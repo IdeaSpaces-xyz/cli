@@ -83,7 +83,7 @@ describe("agent tool contract data", () => {
     expect(group.entries).toEqual(data.entries.filter(e => e.job === "J4").map(e => ({ id: e.id, does: e.text.does, use_when: e.text.use_when })));
     expect(discover(data, "J4")).toEqual(group);
     const full = discover(data, "threads.post");
-    expect(full.entry).toEqual(entries.find(e => e.id === "threads.post"));
+    expect(full.entry).toEqual(data.entries.find(e => e.id === "threads.post"));
     for (const id of ["write", "commit", "search", "agents"]) expect(discover(data, id).entry).toHaveProperty("id", id);
     expect(() => discover(data, "unknown")).toThrow("Unknown capabilities");
     expect(() => discover(data, "__proto__")).toThrow("Unknown capabilities");

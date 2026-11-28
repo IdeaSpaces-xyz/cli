@@ -7,6 +7,9 @@
  * - **Moved:** the Threads that moved since this reader's held position, as `threads recent --reader`
  *   reads them (a reader's first look stores a baseline), each with its newest post.
  *
+ * Who wrote a post is the agent its `written_by` names, when it names one, else its author: a post an
+ * agent wrote beside its person is the agent's, never the person's, and a post nobody signed is nobody's.
+ *
  * Names are claims, compared exactly and never resolved, as the protocol says. Nothing is written here
  * except the baseline `threads recent` stores on a reader's first look; no post is marked read.
  */
@@ -14,6 +17,7 @@ import { closeSync, existsSync, openSync, readSync, readdirSync } from "node:fs"
 import { join } from "node:path";
 import { loadThread, type LocalThread } from "./threads.js";
 import { recentForReader, type MovedThread } from "./thread-recent.js";
+import { writerNames, writtenBy } from "./who-is-writing.js";
 
 /** How much of each post file is read to find a `to:` line before a Thread is loaded whole. */
 const HEAD_BYTES = 8192;
@@ -22,7 +26,8 @@ export const EXCERPT_CHARS = 280;
 
 export interface InboxAsk {
   thread: string; slug: string; thread_name: string;
-  post: { id: string; date: string | null; author: string | null; name?: string; summary?: string; excerpt: string };
+  /** `written_by` is the name of the agent that wrote it, beside the person in `author`. */
+  post: { id: string; date: string | null; author: string | null; written_by?: string; name?: string; summary?: string; excerpt: string };
   to: string[];
   /** The reader's names this post names, in the post's order. */
   matched: string[];
@@ -63,13 +68,14 @@ const plain = (body: string) => {
 
 /** The asks one Thread holds for these names, oldest first: each until one of them replies to it. */
 export function threadAsks(thread: LocalThread, names: ReadonlySet<string>): InboxAsk[] {
-  const mine = (post: { frontmatter: { author?: string } }) => !!post.frontmatter.author && names.has(post.frontmatter.author);
+  const mine = (post: { frontmatter: Record<string, unknown> }) => writerNames(post.frontmatter).some((name) => names.has(name));
   const answered = new Set(thread.posts.filter(mine).flatMap((post) => post.inReplyTo));
   return thread.posts.flatMap((post) => {
     const matched = (post.to ?? []).filter((name) => names.has(name));
     if (!matched.length || mine(post) || answered.has(post.id)) return [];
     return [{ thread: thread.path, slug: thread.slug, thread_name: thread.name,
       post: { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null,
+        ...(writtenBy(post.frontmatter) ? { written_by: writtenBy(post.frontmatter)!.name } : {}),
         ...(post.frontmatter.name ? { name: post.frontmatter.name } : {}), ...(post.frontmatter.summary ? { summary: post.frontmatter.summary } : {}),
         excerpt: plain(post.body) },
       to: post.to!, matched }];

@@ -20,7 +20,8 @@ import {
 } from "../local/threads.js";
 import { LINE_LIMIT, commitBlocker, placeLine } from "../local/first-thread.js";
 import { readInbox } from "../local/inbox.js";
-import { claimedBy, markText, singleLine } from "../local/claims.js";
+import { claimedWriter, markText, singleLine } from "../local/claims.js";
+import { agentIn, agentWriter, whoIsReading, whoIsWriting } from "../local/who-is-writing.js";
 import { deepLine, displayPost, displayThread } from "../local/display.js";
 import { checkText, checkThreads } from "../local/thread-check.js";
 import { readThreadShare, shareLine, STATE_WORDS, type ThreadShare } from "../local/thread-state.js";
@@ -256,14 +257,14 @@ function localText(
     if (thread.about.length) parts.push(`About: ${clip(thread.about.map(attachmentText).join(", "), 600)}`);
     if (options?.currentMapPost) {
       const p = options.currentMapPost;
-      parts.push(`Current Map post: ${singleLine(p.id, 120)} · ${singleLine(p.kind, 60)} · ${singleLine(p.date ?? "undated", 60)} · ${clip(singleLine(p.frontmatter.name ?? p.id, 200), 200)} · ${claimedBy(p.frontmatter.author)}\n  ${clip(singleLine(p.frontmatter.summary ?? "(no summary)", 400), 400)}`);
+      parts.push(`Current Map post: ${singleLine(p.id, 120)} · ${singleLine(p.kind, 60)} · ${singleLine(p.date ?? "undated", 60)} · ${clip(singleLine(p.frontmatter.name ?? p.id, 200), 200)} · ${claimedWriter(p.frontmatter)}\n  ${clip(singleLine(p.frontmatter.summary ?? "(no summary)", 400), 400)}`);
     }
     if (options?.filtered && posts.length) {
       parts.push(
         posts
           .map(
             (p) =>
-              `${p.id} · ${p.kind} · ${p.date ?? "undated"} · ${clip(p.frontmatter.name ?? p.id, 200)} · in_reply_to ${p.inReplyTo.join(", ") || "—"} · ${claimedBy(p.frontmatter.author)}${stateOf(p)}${p.marks?.length ? ` · marks: ${p.marks.map((m) => `${markText(m)}`).join(", ")}` : ""}\n  ${clip(p.frontmatter.summary ?? "(no summary)", 400)}`,
+              `${p.id} · ${p.kind} · ${p.date ?? "undated"} · ${clip(p.frontmatter.name ?? p.id, 200)} · in_reply_to ${p.inReplyTo.join(", ") || "—"} · ${claimedWriter(p.frontmatter)}${stateOf(p)}${p.marks?.length ? ` · marks: ${p.marks.map((m) => `${markText(m)}`).join(", ")}` : ""}\n  ${clip(p.frontmatter.summary ?? "(no summary)", 400)}`,
           )
           .join("\n\n"),
       );
@@ -296,11 +297,12 @@ function localText(
     context,
     ...posts.map(
       (p) =>
-        `\n${p.id} · ${claimedBy(p.frontmatter.author)} · ${p.kind}${stateOf(p)}${p.inReplyTo.length ? ` ↳ ${p.inReplyTo.join(", ")}` : ""}${p.frontmatter.tags?.length ? ` · tags: ${p.frontmatter.tags.join(", ")}` : ""}${p.to?.length ? ` · asks: ${p.to.join(", ")}` : ""}\n${p.frontmatter.name ?? ""}\n${p.body}${p.marks?.length ? `\nMarks: ${p.marks.map((m) => `${markText(m)}`).join(", ")}` : ""}`,
+        `\n${p.id} · ${claimedWriter(p.frontmatter)} · ${p.kind}${stateOf(p)}${p.inReplyTo.length ? ` ↳ ${p.inReplyTo.join(", ")}` : ""}${p.frontmatter.tags?.length ? ` · tags: ${p.frontmatter.tags.join(", ")}` : ""}${p.to?.length ? ` · asks: ${p.to.join(", ")}` : ""}\n${p.frontmatter.name ?? ""}\n${p.body}${p.marks?.length ? `\nMarks: ${p.marks.map((m) => `${markText(m)}`).join(", ")}` : ""}`,
     ),
   ].join("\n");
 }
-function selectedWriterName(): string {
+/** The caller of a selected cross-Space post, by its own Agreement: its name, and its address when it is an agent's. */
+function selectedWriter(): { name: string; address?: string } {
   const cwd = realpathSync(process.cwd());
   const prefix = spawnSync(gitBinary(), ["rev-parse", "--show-prefix"], { cwd, encoding: "utf8", env: sanitizedGitEnvironment() });
   // Derive the checkout root from native cwd, not Git's differently spelled
@@ -327,32 +329,14 @@ function selectedWriterName(): string {
       }
       const name = fm.name.replace(/^Agreement\s*[—-]\s*/, "").trim();
       if (!name || name.length > 900 || /[\r\n]/.test(name)) throw new Error("Caller Agreement name must be a single line of at most 900 characters.");
-      return name;
+      const agent = agentIn(readFileSync(agreement, "utf8"));
+      return { name, ...(agent?.address ? { address: agent.address } : {}) };
     }
     if (at === boundary) break;
     at = dirname(at);
   }
   throw new Error("Selected Thread posts require the caller's own _agent/agreement.md with a name; no git-author fallback.");
 }
-export function writerName(explicit?: string): string {
-  if (explicit) return explicit;
-  let at = resolve(process.cwd());
-  while (true) {
-    const agreement = join(at, "_agent", "agreement.md");
-    if (existsSync(agreement)) {
-      const fm = parseFrontmatter(readFileSync(agreement, "utf8"));
-      if (typeof fm?.agreement === "string" && fm.agreement.startsWith("agent:repo:") && typeof fm.name === "string") {
-        return fm.name.replace(/^Agreement\s*[—-]\s*/, "");
-      }
-    }
-    if (dirname(at) === at) break;
-    at = dirname(at);
-  }
-  const result = spawnSync(gitBinary(), ["config", "user.name"], { cwd: process.cwd(), encoding: "utf8", env: sanitizedGitEnvironment() });
-  if (result.status === 0 && result.stdout.trim()) return result.stdout.trim();
-  throw new Error("No writer identity. Pass --author <name> (or set git user.name / run from an agent Agreement).");
-}
-
 export const threadsCommand: CommandDef = {
   name: "threads",
   description: "List, read and write local or hosted Threads (local posts stay in Git)",
@@ -364,7 +348,7 @@ export const threadsCommand: CommandDef = {
     capabilities: "ideaspaces threads capabilities --json",
     list: "ideaspaces threads list [<directory>] [--depth name|summary|full] [--new|--unread] [--hosted] [--limit <n>] [--cursor <cursor>] [--reader <name>]",
     recent: "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit <n>]",
-    inbox: "ideaspaces threads inbox --as <names> [--reader <name>] [--limit <n>] [--hosted]",
+    inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted]",
     ...Object.fromEntries(["open", "read"].map((verb) => [verb,
       `ideaspaces threads ${verb} <slug|path> [--depth name|summary|children|surface|full] [--post <id>] [--since <date|activity-id>] [--limit <n>] [--order older|newer] [--new] [--ack] [--reader <name>] [--agreement summary|full] [--map <file> --member <n> [--checkout <root>]] [--pin <sha> --position <path>]\n       ideaspaces threads ${verb} x_<id> [--limit <n>] [--cursor <cursor>]`])),
     new: "ideaspaces threads new <slug> --about <title> [--summary <line>] [--attached-to <post>] [--map <file>]\n       ideaspaces threads new <slug> --from-note <note.md> [--about <title>] [--attached-to <post>]\n       ideaspaces threads new --hosted --name <title> --summary <text> --message <text> [--home map:<id>] [--recipients <handles-or-emails>] [--map <file>] [--tags <labels>] [--post-id <id>]",
@@ -396,7 +380,7 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads reply x_<id> --reply-to msg_parent --message 'Reply' [--map context.map.md] [--tags label] [--post-id msg_id]  # alias of post; old n_ parents are not accepted",
     "ideaspaces threads ack x_<id> --cursor <cursor from open>  # or --seq <n>; reading never acknowledges",
     "ideaspaces threads ack <slug|path> --through <post-id|latest> [--reader <name>]  # a local read position; other readers keep theirs",
-    "ideaspaces threads inbox --as human,er [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, until you answer them, then the Threads that moved since your position (as threads recent); --hosted adds the service's unread. Names are compared exactly",
+    "ideaspaces threads inbox [--as <names>] [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, until you answer them, then the Threads that moved since your position (as threads recent); --hosted adds the service's unread. Who you are is worked out: this Space's person is asked as human, and an agent in its own folder by its name; a post an agent wrote is that agent's, never its person's. --as types other names, compared exactly",
     "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit 50]  # which local Threads moved, ids and counts only; --cursor writes nothing; a reader's first look stores a baseline; the host may name the reader with IDEASPACES_READER",
     "ideaspaces threads ack --recent <cursor> [--reader <name>]  # move a reader's recent position; a look never does",
     "ideaspaces threads close x_<id> --message 'Why' [--post-id msg_id]  # preview; --yes appends a closure Note",
@@ -406,8 +390,8 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads new <slug> --about 'Title' [--summary 'What it is for'] [--attached-to post:msg_parent] [--map context.map.md]  # opens with that line; a place's first Thread without --summary opens with the line its Agreement's summary (or else its first firefly's) gives; says when Git can't commit posts here",
     "ideaspaces threads new <slug> --from-note Ideas/garden.md [--attached-to post:msg_parent]  # commits the Note (that one file), opens the Thread about it, with the Note's Map pinned and the Note first, in full; a member with no depth gets summary; a Note inside a Thread goes in its notes/ folder",
     "ideaspaces threads open <slug|path> [--depth name|summary|children|surface|full] [--post msg_id] [--limit 10] [--order older|newer] [--since msg_id] [--new] [--agreement full]  # each local post says local only, committed or pushed (Git, no network)",
-    `ideaspaces threads post <slug|path> --message 'Which one?' --to human,d-pm  # who the post asks: names as an author would write them, or <type>:<id> addresses; a reader compares them exactly; it grants no access and notifies no one`,
-    `ideaspaces threads post <slug|path> --message 'Decision' [--reply-to msg_id|latest] [--map <note>] [--author Name] [--tags ux] [--no-check-links] [--no-commit]  # a local post is committed (that one file, never pushed) unless --no-commit; --kind is one of ${KIND_HELP}; a label goes in --tags; a post carrying --map <note> is the Thread's current Map`,
+    `ideaspaces threads post <slug|path> --message 'Which one?' --to human,d-pm  # who the post asks: a name is matched without case against this Space's person (human, or the name they sign with), its agents and whoever wrote in the Thread, and written in one spelling; a name that matches nobody is refused with the list; someone outside is asked by @handle; it grants no access and notifies no one`,
+    `ideaspaces threads post <slug|path> --message 'Decision' [--reply-to msg_id|latest] [--map <note>] [--author Name] [--tags ux] [--no-check-links] [--no-commit]  # who is writing is worked out: an agent in its own folder is written beside its person, a person at a terminal by the name they sign with, and anything else carries no name; --author is for a person who types who they are; a local post is saved to history (that one file, never shared) unless --no-commit; --kind is one of ${KIND_HELP}; a label goes in --tags; a post carrying --map <note> is the Thread's current Map`,
     "ideaspaces threads close <slug|path> --message 'Rationale' [--no-commit]  # writes closed: true (beside the legacy kind closure, for older readers); committed like any local post",
     "ideaspaces threads locate msg_opening <space-root> [<space-root> ...]",
     "ideaspaces threads launch-text <slug|path> --post msg_id [--member <ordinal>] [--pov <agent-folder>] [--budget <chars>] [--json]  # the text a session launched from that post starts with; see --help",
@@ -529,10 +513,13 @@ export const threadsCommand: CommandDef = {
         return 0;
       }
       if (sub === "inbox") {
-        if (rest.length) throw new Error("Usage: threads inbox --as <names> [--reader <name>] [--limit <n>] [--hosted]");
+        if (rest.length) throw new Error("Usage: threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted]");
         for (const flag of ["as", "reader", "limit"]) if (flags[flag] === true) throw new Error(`--${flag} requires a value.`);
-        const names = str(flags, "as")?.split(",").map((name) => name.trim()).filter(Boolean) ?? [];
-        if (!names.length) throw new Error("Say who you are in a post's to: --as <name>[,<name>…], every name you go by (an author's name, @handle, person:<handle>, agent:<id>). Names are compared exactly.");
+        // Who is reading is worked out unless it is typed: an agent in its folder, else the Space's person,
+        // human. Never the name the person set, which entries they did not write also carry (who-is-writing.ts).
+        const typed = str(flags, "as")?.split(",").map((name) => name.trim()).filter(Boolean) ?? [];
+        if (flags.as !== undefined && !typed.length) throw new Error("--as names who you are in a post's to: <name>[,<name>…], every name you go by. Leave it out to read as this Space's person, or as the agent whose folder you are in.");
+        const names = typed.length ? typed : whoIsReading();
         const limit = flags.limit === undefined ? 50 : Number(flags.limit);
         if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error("--limit must be a whole number from 1 to 500.");
         const reader = readerName(str(flags, "reader"));
@@ -566,7 +553,7 @@ export const threadsCommand: CommandDef = {
         }
         const lines = [
           result.asks.length ? `Asks you (${result.asks.length}):` : "Nothing asks you.",
-          ...result.asks.map((ask) => `  ${ask.slug}  ${ask.post.id} · ${ask.post.author ?? "unknown"} · to ${ask.matched.join(", ")}\n    ${ask.post.name ?? ask.post.excerpt}`),
+          ...result.asks.map((ask) => `  ${ask.slug}  ${ask.post.id} · ${ask.post.written_by ? `${ask.post.written_by}, ${ask.post.author ? `${ask.post.author}'s agent` : "an agent"}` : ask.post.author ?? "unknown"} · to ${ask.matched.join(", ")}\n    ${ask.post.name ?? ask.post.excerpt}`),
           result.moved.baseline ? `Baseline set for ${reader}: later reads show what moved after this point.`
             : result.moved.threads.length ? `Moved (${result.moved.threads.length}${result.moved.moved > result.moved.threads.length ? ` of ${result.moved.moved}` : ""}):` : "Nothing moved.",
           ...result.moved.threads.map((row) => `  ${row.slug}  ${row.new_thread ? `new Thread, ${row.new_posts} posts` : row.new_posts ? `${row.new_posts} new` : "changed"}${row.newest?.name ? ` · ${row.newest.name}` : ""}`),
@@ -982,7 +969,10 @@ export const threadsCommand: CommandDef = {
         // A one-line reason, never stdin: a move without a stated reason is refused before anything is read.
         const message = str(flags, "message") ?? "";
         if (!message.trim()) throw new Error(`--message is required: say why the Thread moves. ${usage}`);
-        const result = attachThread(resolveLocalThread(rest[0]), rest[1], { message, author: writerName(str(flags, "author")) });
+        const moved = resolveLocalThread(rest[0]);
+        const mover = whoIsWriting(str(flags, "author"), moved);
+        if (mover.note) output.log(mover.note);
+        const result = attachThread(moved, rest[1], { message, ...(mover.author ? { author: mover.author } : {}), ...(mover.writtenBy ? { writtenBy: mover.writtenBy } : {}) });
         if (result.cycleCheckSkipped.length) {
           output.log(`Cycle check skipped ${result.cycleCheckSkipped.length} Thread(s) whose parent cannot be read: ${result.cycleCheckSkipped.join(", ")}. A cycle through them is not ruled out; once they read again, \`threads open <slug> --depth summary\` shows each parent.`);
         }
@@ -1033,12 +1023,19 @@ export const threadsCommand: CommandDef = {
         const to = typeof flags.to === "string" ? flags.to.split(",").map((name) => name.trim()) : undefined;
 
         const body = str(flags, "message") ?? await stdin();
-        const { post, path, warnings } = appendPost(target?.thread.path ?? resolveLocalThread(rest[0]), { body, checkLinks: flags["no-check-links"] !== true, name: str(flags, "name"),
-          summary: str(flags, "summary"), author: target ? selectedWriterName() : writerName(str(flags, "author")), replyTo: parents,
+        const into = target?.thread.path ?? resolveLocalThread(rest[0]);
+        // Who is writing is worked out, never guessed: stated, an agent from its folder's Agreement beside the
+        // person, a person at a terminal, or nobody (who-is-writing.ts). A selected cross-Space post is always
+        // its caller's own: an agent's beside the person of the caller's folder, else the caller's name.
+        const caller = target ? selectedWriter() : undefined;
+        const writer = caller ? (caller.address ? agentWriter(caller, process.cwd()) : { author: caller.name, how: "agent" as const }) : whoIsWriting(str(flags, "author"), into);
+        const { post, path, warnings } = appendPost(into, { body, checkLinks: flags["no-check-links"] !== true, name: str(flags, "name"),
+          summary: str(flags, "summary"), ...(writer.author ? { author: writer.author } : {}), ...(writer.writtenBy ? { writtenBy: writer.writtenBy } : {}), replyTo: parents,
           kind: kind as ThreadKind, mark: str(flags, "mark"), supersedes: str(flags, "supersedes"), map, tags, ...(to ? { to } : {}),
           rejectEscapedNewlines: typeof flags.message === "string", verifyTarget: target?.verifyWrite,
           onDefaultReplyTo: (id) => output.log(`Replying to opening post ${id}. Pass --reply-to <id> to answer a specific post, or --reply-to latest for newest.`) });
         for (const warning of warnings) output.log(`Link warning: ${warning}`);
+        if ("note" in writer && writer.note) output.log(writer.note);
         // The tool that writes a post commits it (the human, 2026-11-12): that one path, never pushed.
         // A commit that fails leaves the written post and says why; it is not a failed post.
         const outcome: PostCommit = flags["no-commit"] === true

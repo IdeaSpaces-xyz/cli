@@ -109,11 +109,11 @@ describe("threads inbox", () => {
     expect(read.sides.local.warnings).toEqual([expect.stringContaining("Thread lane has 1 post that can't be read")]);
   });
 
-  it("says who you must be, and reports the hosted side without failing the local one", async () => {
+  it("works out who is reading, and reports the hosted side without failing the local one", async () => {
     const dir = space();
     const none = await threads(dir, ["inbox"], {});
-    expect(none.code).toBe(1);
-    expect(none.err).toContain("Say who you are in a post's to: --as");
+    expect(none.code).toBe(0);
+    expect(none.json.as).toEqual(["human"]);
     await threads(dir, ["new", "lane"], { about: "Lane" });
     const ask = await post(dir, "lane", { message: "Here?", author: "d-pm", to: "human" });
     const read = await inbox(dir, { as: "human", hosted: true });

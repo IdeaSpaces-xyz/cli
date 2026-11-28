@@ -36,12 +36,34 @@ export function validateEntries(items: readonly Entry[]): void {
   for (const entry of items) for (const call of entry.calls ?? []) if (!ids.has(call)) throw new Error(`${entry.id}: unknown call ${call}`);
 }
 export const threadsCapabilities = { schema: "ideaspaces.threads.capabilities.v1", transport: "/threads", legacy_exchange_fallback: false };
+/** Terminal callers may state a name; model tools get only the writer the host can establish.
+ * Keep the command contract for terminal parsing and source-drift checks, but remove these inputs
+ * from the published agent schema AND its argv mappings. This is not an authentication boundary.
+ */
+function agentEntry(source: Entry): Entry {
+  const entry = structuredClone(source);
+  const hidden = ["author", "author_name", "author_email", "co_author", ...(entry.id === "threads.inbox" ? ["as"] : [])];
+  for (const name of hidden) {
+    const flag = entry.cli?.flags[name]?.flag.replace(/^--/, "");
+    delete entry.parameters.properties?.[name];
+    if (entry.parameters.required) entry.parameters.required = entry.parameters.required.filter(key => key !== name);
+    if (entry.cli) {
+      delete entry.cli.flags[name];
+      for (const key of ["local_flags", "hosted_flags"] as const) {
+        if (entry.cli[key]) entry.cli[key] = entry.cli[key]!.filter(key => key !== flag);
+      }
+    }
+  }
+  return entry;
+}
 export function buildCatalog(cli: BuildIdentity, protocol: BuildIdentity): Catalog {
   validateEntries(entries);
+  const tools = entries.map(agentEntry);
+  validateEntries(tools);
   return {
     schema: "ideaspaces.agent-tools", version: 1, cli, protocol,
-    digest: `sha256:${createHash("sha256").update(canonicalJSON(entries)).digest("hex")}`,
-    groups, entries, exclusions,
+    digest: `sha256:${createHash("sha256").update(canonicalJSON(tools)).digest("hex")}`,
+    groups, entries: tools, exclusions,
     capabilities: { threads: threadsCapabilities, agent: agentRunCapabilities() },
   };
 }

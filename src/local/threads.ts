@@ -589,6 +589,8 @@ export function writersOf(posts: readonly { frontmatter: Record<string, unknown>
 
 export function appendPost(dir: string, options: {
   body: string; name?: string; summary?: string; author?: string; replyTo?: string[];
+  /** The agent that did the writing, beside the person in `author` (who-is-writing.ts). */
+  writtenBy?: { agent: string; name: string };
   kind?: ThreadKind; mark?: string; attachedTo?: string; supersedes?: string; map?: unknown; tags?: string[];
   /** Who the post asks (`to`): names, @handles or typed addresses, checked by `validateAddressees`, then matched by `matchAsked`. */
   to?: string[];
@@ -613,7 +615,7 @@ export function appendPost(dir: string, options: {
     throw new Error("--message contains repeated literal \\n sequences. Pass real newlines (for example Bash $'first\\nsecond'); to post literal escapes intentionally, pipe the body on stdin instead.");
   }
   if (Buffer.byteLength(options.body) > MAX_POST) throw new Error(`Post body exceeds ${MAX_POST} bytes.`);
-  for (const value of [options.name, options.summary, options.author]) {
+  for (const value of [options.name, options.summary, options.author, options.writtenBy?.name, options.writtenBy?.agent]) {
     if (value && (/[\r\n]/.test(value) || value.length > 1000)) throw new Error("Post header values must be single-line and at most 1,000 characters.");
   }
   if (options.tags !== undefined) validateTags(options.tags);
@@ -692,7 +694,9 @@ export function appendPost(dir: string, options: {
     ...(options.name ? { name: options.name } : {}), ...(options.summary ? { summary: options.summary } : {}),
     ...(options.tags && options.tags.length ? { tags: [...new Set(options.tags)] } : {}),
     ...(to ? { to: to.length === 1 ? to[0] : to } : {}),
-    ...(options.author ? { author: options.author } : {}), ...(options.map !== undefined ? { map: options.map } : {}),
+    ...(options.author ? { author: options.author } : {}),
+    ...(options.writtenBy ? { written_by: { agent: options.writtenBy.agent, name: options.writtenBy.name } } : {}),
+    ...(options.map !== undefined ? { map: options.map } : {}),
   };
   const content = `---\n${stringify(fields)}---\n\n${options.body.trim()}\n`;
   const parsed = parseThreadPost(content, basename(path));
@@ -904,7 +908,7 @@ function withAttachedTo(content: string, value: string): string {
 export function attachThread(
   dir: string,
   target: string,
-  options: { message: string; author: string },
+  options: { message: string; author?: string; writtenBy?: { agent: string; name: string } },
   writes: AttachWrites = { appendPost, writeAgreement: writeAgreementFile },
 ): AttachResult {
   const thread = loadThread(dir);
@@ -994,6 +998,7 @@ export function attachThread(
       kind: "reframe",
       replyTo: ["latest"],
       author: options.author,
+      ...(options.writtenBy ? { writtenBy: options.writtenBy } : {}),
       parent: `post:${value}`,
       body: `Moved this Thread; its name and summary are unchanged.\n\n- Previous parent: ${previousText}\n- New parent: ${resolved.parent.id} · ${parentName} (${resolved.parent.path})\n- Origin, unchanged: ${originText}\n\nWhy: ${options.message.trim()}\n`,
     });

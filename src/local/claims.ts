@@ -21,6 +21,18 @@ export function claimedBy(author: unknown): string {
   return name ? `claimed by ${name}` : "no author claimed";
 }
 
+/**
+ * Who wrote an entry, for a line a person or an agent reads: the agent `written_by` names, shown as its
+ * owner's agent and never alone, else the author. Both are claims.
+ */
+export function claimedWriter(frontmatter: Record<string, unknown>): string {
+  const by = frontmatter.written_by;
+  const agent = by && typeof by === "object" && !Array.isArray(by) ? singleLine((by as { name?: unknown }).name) : "";
+  if (!agent) return claimedBy(frontmatter.author);
+  const person = singleLine(frontmatter.author);
+  return `claimed by ${agent}, ${person ? `${person}'s agent` : "an agent"}`;
+}
+
 /** A folded mark as text: `done (claimed by Scout)`. A mark is a decision signal, so its author is a claim too. */
 export function markText(mark: { mark: string; author?: string }): string {
   return `${singleLine(mark.mark, 60)} (${claimedBy(mark.author)})`;

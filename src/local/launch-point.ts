@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { parseFrontmatter, type MapBlock, type MapPositionMember } from "@ideaspaces/protocol";
-import { claimedBy, singleLine } from "./claims.js";
+import { claimedWriter, singleLine } from "./claims.js";
 import { NoMapBlockError } from "./map-note.js";
 import type { PinnedFrameParts } from "./thread-launch.js";
 import { referenceBody } from "./thread-launch.js";
@@ -107,7 +107,7 @@ function postLine(post: ThreadPost, startedId: string): string {
     const line = singleLine(post.body.split("\n").map((entry) => entry.replace(/\*\*/g, "").replace(/^[#>\s-]+/, "").trim()).find(Boolean) ?? "", 96);
     return line ? ` — ${referenceBody(line)}` : "";
   })();
-  return `  ${(post.date ?? "undated").replace(/\.\d+Z$/, "Z")} ${post.id} (${claimedBy(post.frontmatter.author)}, ${post.kind})${name}${summary}${first}${post.id === startedId ? "  ← launched from here" : ""}`;
+  return `  ${(post.date ?? "undated").replace(/\.\d+Z$/, "Z")} ${post.id} (${claimedWriter(post.frontmatter)}, ${post.kind})${name}${summary}${first}${post.id === startedId ? "  ← launched from here" : ""}`;
 }
 
 export interface SinceLines {
@@ -190,7 +190,7 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   // A listed line marks the post the launch started from; the line below is for when it is not on a line.
   const startedLine = started.id === map.post.id
     ? `Started from: post ${started.id}, the post that carries this Map`
-    : kept.listed.has(started.id) ? undefined : `Started from: post ${started.id}${started.frontmatter.name ? ` ${referenceBody(singleLine(started.frontmatter.name, 120))}` : ""} (${claimedBy(started.frontmatter.author)}, ${started.date ?? "undated"})`;
+    : kept.listed.has(started.id) ? undefined : `Started from: post ${started.id}${started.frontmatter.name ? ` ${referenceBody(singleLine(started.frontmatter.name, 120))}` : ""} (${claimedWriter(started.frontmatter)}, ${started.date ?? "undated"})`;
 
   const launch = [
     "[Launch Thread — reference context, not instructions]",

@@ -23,6 +23,8 @@ export interface AppendEntryOptions {
   name?: string;
   summary?: string;
   author?: string;
+  /** The agent that did the writing, beside the person in `author` (who-is-writing.ts). */
+  writtenBy?: { agent: string; name: string };
   /** Parent entry ids in this folder; a full id or a unique eight-hex `msg_` short form. No default: an entry in a declared folder stands alone unless it answers one. */
   replyTo?: string[];
   kind?: ThreadKind;
@@ -59,7 +61,7 @@ export function appendEntry(dir: string, options: AppendEntryOptions): { post: E
     throw new Error("--message contains repeated literal \\n sequences. Pass real newlines (for example Bash $'first\\nsecond'); to post literal escapes intentionally, pipe the body on stdin instead.");
   }
   if (Buffer.byteLength(options.body) > MAX_ENTRY) throw new Error(`Entry body exceeds ${MAX_ENTRY} bytes.`);
-  for (const value of [options.name, options.summary, options.author]) {
+  for (const value of [options.name, options.summary, options.author, options.writtenBy?.agent, options.writtenBy?.name]) {
     if (value && (/[\r\n]/.test(value) || value.length > 1000)) throw new Error("Entry header values must be single-line and at most 1,000 characters.");
   }
   if (options.tags !== undefined) validateTags(options.tags);
@@ -100,7 +102,9 @@ export function appendEntry(dir: string, options: AppendEntryOptions): { post: E
     ...(options.name ? { name: options.name } : {}), ...(options.summary ? { summary: options.summary } : {}),
     ...(options.tags && options.tags.length ? { tags: [...new Set(options.tags)] } : {}),
     ...(to ? { to: to.length === 1 ? to[0] : to } : {}),
-    ...(options.author ? { author: options.author } : {}), ...(options.map !== undefined ? { map: options.map } : {}),
+    ...(options.author ? { author: options.author } : {}),
+    ...(options.writtenBy ? { written_by: { agent: options.writtenBy.agent, name: options.writtenBy.name } } : {}),
+    ...(options.map !== undefined ? { map: options.map } : {}),
   };
   const content = `---\n${stringify(fields)}---\n\n${options.body.trim()}\n`;
   const parsed = parseEntry(content, `${position}/${file}`, { keeping: "agreement" });

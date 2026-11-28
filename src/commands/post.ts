@@ -25,7 +25,7 @@ import {
 import { createOutput, type Output } from "../output.js";
 import type { CommandDef } from "../types.js";
 import { postVerb } from "./hosted-threads.js";
-import { writerName } from "./threads.js";
+import { whoIsWriting } from "../local/who-is-writing.js";
 
 type Flags = Record<string, string | boolean>;
 const str = (flags: Flags, key: string): string | undefined => (typeof flags[key] === "string" ? flags[key] : undefined);
@@ -47,6 +47,12 @@ function commitLine(outcome: PostCommit, noCommit: boolean): string {
     : noCommit ? "\nState: local only. Written, not committed (--no-commit); commit and push it for anyone else to read it."
     : outcome.reason === NOT_IN_GIT_REPOSITORY ? "\nState: local only. This folder is not in a Git repository, so there is nothing to commit or push here; the file is on this disk only."
     : `\nState: local only. Written, not committed: ${outcome.reason}. The entry is on this disk; commit that file when you can.`;
+}
+
+/** What an entry carries of its writer, with the line the caller is told when it carries no name (who-is-writing.ts). */
+function signature(writer: ReturnType<typeof whoIsWriting>, output: Output): { author?: string; writtenBy?: { agent: string; name: string } } {
+  if (writer.note) output.log(writer.note);
+  return { ...(writer.author ? { author: writer.author } : {}), ...(writer.writtenBy ? { writtenBy: writer.writtenBy } : {}) };
 }
 
 function parseClosed(value: string | boolean | undefined): boolean | undefined {
@@ -105,7 +111,6 @@ export const postCommand: CommandDef = {
       const parents = str(flags, "reply-to")?.split(",").map((id) => id.trim());
       if (parents?.some((id) => !id)) throw new Error("--reply-to must name non-empty entry ids, separated by commas.");
       const map = str(flags, "map") ? loadLocalThreadMap(str(flags, "map")!) : undefined;
-      const author = writerName(str(flags, "author"));
       const noCommit = flags["no-commit"] === true;
       if (kind === "snapshot") output.log("snapshot is a legacy kind: written as a post carrying the Map, which readers take as the folder's current Map.");
 
@@ -120,10 +125,11 @@ export const postCommand: CommandDef = {
         const attachedTo = parentRef ?? about?.[0];
         if (map !== undefined) validateThreadMomentMap(map); // before createThread touches the folder
         const thread = createThread(newSlug, name, process.cwd(), attachedTo);
+        const signed = signature(whoIsWriting(str(flags, "author"), thread.path), output);
         if (summary !== name) writeFileSync(join(thread.path, "README.md"), `---\n${stringify({ name, summary })}---\n\n# ${name}\n`);
         let opening: ReturnType<typeof appendPost>;
         try {
-          opening = appendPost(thread.path, { body: body.trim() || name, name, summary, author, attachedTo, ...(parentRef ? { parent: parentRef } : {}), ...(about !== undefined ? { about } : {}), map, tags, ...(to ? { to } : {}) });
+          opening = appendPost(thread.path, { body: body.trim() || name, name, summary, ...signed, attachedTo, ...(parentRef ? { parent: parentRef } : {}), ...(about !== undefined ? { about } : {}), map, tags, ...(to ? { to } : {}) });
         } catch (error) {
           throw new Error(`Thread created at ${thread.path}, but its opening post was not written: ${error instanceof Error ? error.message : String(error)}. Use ideaspaces post ${newSlug} --message <opening> to complete it; do not rerun --new.`);
         }
@@ -149,8 +155,9 @@ export const postCommand: CommandDef = {
       const keeping = folderKeeping(dir);
       if (!keeping) throw new Error(`${target} keeps no time: it is not a Thread, and its Agreement does not say keeps_time: true. Write a Note there with ideaspaces write, or turn time on in its _agent/agreement.md.`);
       const body = str(flags, "message") ?? await stdin();
+      const signed = signature(whoIsWriting(str(flags, "author"), dir), output);
       const common = {
-        body, name: str(flags, "name"), summary: str(flags, "summary"), author, replyTo: parents, kind: kind as ThreadKind, mark: str(flags, "mark"),
+        body, name: str(flags, "name"), summary: str(flags, "summary"), ...signed, replyTo: parents, kind: kind as ThreadKind, mark: str(flags, "mark"),
         supersedes: str(flags, "supersedes"), map, tags, ...(to ? { to } : {}), ...(parentRef !== undefined ? { parent: parentRef } : {}), ...(about !== undefined ? { about } : {}),
         ...(closed !== undefined ? { closed } : {}), rejectEscapedNewlines: typeof flags.message === "string",
       };
