@@ -17,6 +17,7 @@ import { closeSync, existsSync, openSync, readSync, readdirSync } from "node:fs"
 import { join } from "node:path";
 import { loadThread, type LocalThread } from "./threads.js";
 import { recentForReader, type MovedThread } from "./thread-recent.js";
+import { nameTheySet, spaceOf } from "./who-can-be-asked.js";
 import { writerNames, writtenBy } from "./who-is-writing.js";
 
 /** How much of each post file is read to find a `to:` line before a Thread is loaded whole. */
@@ -68,7 +69,8 @@ const plain = (body: string) => {
 
 /** The asks one Thread holds for these names, oldest first: each until one of them replies to it. */
 export function threadAsks(thread: LocalThread, names: ReadonlySet<string>): InboxAsk[] {
-  const mine = (post: { frontmatter: Record<string, unknown> }) => writerNames(post.frontmatter).some((name) => names.has(name));
+  const person = nameTheySet(spaceOf(thread.path));
+  const mine = (post: { frontmatter: Record<string, unknown> }) => writerNames(post.frontmatter, person).some((name) => names.has(name));
   const answered = new Set(thread.posts.filter(mine).flatMap((post) => post.inReplyTo));
   return thread.posts.flatMap((post) => {
     const matched = (post.to ?? []).filter((name) => names.has(name));

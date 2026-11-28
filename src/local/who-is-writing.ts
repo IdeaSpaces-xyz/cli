@@ -16,7 +16,19 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseFrontmatter } from "@ideaspaces/protocol";
 import { SIGN_HOW } from "../git.js";
-import { agreementName, nameTheySet, SPACE_PERSON, spaceOf } from "./who-can-be-asked.js";
+import { agreementName, nameKey, nameTheySet, SPACE_PERSON, spaceOf } from "./who-can-be-asked.js";
+
+/** Role labels cannot name an agent or count as an agent's person. */
+const ROLE_NAMES = new Set(["human", "person", "agent", "everyone", "user", "assistant", "system", "owner", "member", "admin"]);
+export function isPersonName(name: string, ...people: (string | undefined)[]): boolean {
+  const key = nameKey(name);
+  return key === SPACE_PERSON || people.some(person => person && nameKey(person) === key);
+}
+export function checkAgentName(name: string, ...people: (string | undefined)[]): void {
+  if (ROLE_NAMES.has(nameKey(name)) || isPersonName(name, ...people)) {
+    throw new Error("An agent needs its own name, not a role or the person's name. Nothing was written.");
+  }
+}
 
 /** The agent that did the writing, as an entry's `written_by` holds it. */
 export interface WrittenBy { agent: string; name: string }
@@ -49,7 +61,7 @@ export function agentHere(cwd = process.cwd()): { name: string; address?: string
     const agreement = join(at, "_agent", "agreement.md");
     if (existsSync(agreement)) {
       const found = agentIn(readFileSync(agreement, "utf8"));
-      if (found) return found;
+      if (found) { checkAgentName(found.name, nameTheySet(cwd)); return found; }
     }
     if (dirname(at) === at) return undefined;
   }
@@ -74,17 +86,21 @@ export const UNSIGNED_PERSON_NOTE = `No name is on this post: your work isn't si
  * named in the caller's folder. An agent with no id of its own keeps its name as the author, as
  * before: no id is made up for it. An agent with nobody to write beside is written alone.
  */
-export function agentWriter(agent: { name: string; address?: string }, where: string): Writer {
+export function agentWriter(agent: { name: string; address?: string }, where: string, stated?: string, destination?: string): Writer {
+  checkAgentName(agent.name, nameTheySet(where), destination ? nameTheySet(spaceOf(destination)) : undefined);
   if (!agent.address) return { author: agent.name, how: "agent" };
-  const person = nameTheySet(where);
+  const person = stated ?? nameTheySet(where);
   return { ...(person ? { author: person } : {}), writtenBy: { agent: agent.address, name: agent.name }, how: "agent" };
 }
 
 /** Who is writing an entry into `where`, a Thread or a folder that keeps time. */
 export function whoIsWriting(stated: string | undefined, where: string, cwd = process.cwd(), terminal = personAtTerminal()): Writer {
-  if (stated) return { author: stated, how: "stated" };
   const agent = agentHere(cwd);
-  if (agent) return agentWriter(agent, cwd);
+  if (stated && isPersonName(stated, nameTheySet(cwd), nameTheySet(spaceOf(where))) && (agent || !terminal)) {
+    throw new Error("Only a person at a terminal can name the person writing. Nothing was written.");
+  }
+  if (agent) return agentWriter(agent, cwd, stated, where);
+  if (stated) return { author: stated, how: "stated" };
   if (!terminal) return { how: "nobody", note: NOBODY_NOTE };
   const person = nameTheySet(spaceOf(where));
   return person ? { author: person, how: "person" } : { how: "nobody", note: UNSIGNED_PERSON_NOTE };
@@ -101,9 +117,10 @@ export function whoIsReading(cwd = process.cwd()): string[] {
 }
 
 /** The names an entry's writer goes by: the agent `written_by` names, when it names one, else the author. */
-export function writerNames(frontmatter: Record<string, unknown>): string[] {
+export function writerNames(frontmatter: Record<string, unknown>, person?: string): string[] {
   const by = writtenBy(frontmatter);
-  if (by) return [by.name, by.agent];
+  if (by) return [...(!ROLE_NAMES.has(nameKey(by.name)) && !isPersonName(by.name, person, typeof frontmatter.author === "string" ? frontmatter.author : undefined) ? [by.name] : []), by.agent];
+  if (frontmatter.written_by !== undefined) return [];
   return typeof frontmatter.author === "string" && frontmatter.author ? [frontmatter.author] : [];
 }
 

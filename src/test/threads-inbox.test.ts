@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { appendPost } from "../local/threads.js";
 import { threadsCommand } from "../commands/threads.js";
 
 const ROOT_ID = "n_0123456789abcdef01234567";
@@ -45,7 +46,10 @@ async function threads(dir: string, args: string[], options: Record<string, stri
     return { code: 1, json: undefined, out, err: err + (error instanceof Error ? error.message : String(error)) };
   } finally { process.stdout.write = stdout; process.stderr.write = stderr; process.chdir(before); }
 }
-const post = async (dir: string, thread: string, options: Record<string, string>) => (await threads(dir, ["post", thread], options)).json;
+// Entries by other people are fixture data, not impersonations through the caller's CLI.
+const post = async (dir: string, thread: string, options: Record<string, string>) => appendPost(join(dir, "_threads", thread), {
+  body: options.message, author: options.author, name: options.name, to: options.to?.split(","), replyTo: options["reply-to"]?.split(","),
+}).post;
 const inbox = async (dir: string, options: Record<string, string | boolean> = { as: "human,er" }) => (await threads(dir, ["inbox"], options)).json;
 
 describe("threads inbox", () => {

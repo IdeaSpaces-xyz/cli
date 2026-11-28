@@ -11,6 +11,7 @@ import { parseThreadPost } from "@ideaspaces/protocol";
 import { threadsCommand } from "../commands/threads.js";
 import { postCommand } from "../commands/post.js";
 import { buildCatalog } from "../agent-tools/catalog.js";
+import { appendPost } from "../local/threads.js";
 import { whoIsWriting } from "../local/who-is-writing.js";
 import { catalogFlagError } from "../agent-tools/flags.js";
 
@@ -162,7 +163,7 @@ describe("who is writing a post", { timeout: 20_000 }, () => {
 
 describe("who an ask waits for", { timeout: 20_000 }, () => {
   const inbox = async (cwd: string, options: Record<string, string | boolean> = {}) => (await run(threadsCommand, cwd, ["inbox"], options));
-  const ask = async (dir: string, to: string, author = "d-pm") => (await run(threadsCommand, dir, ["post", "lane"], { message: "Which colour?", author, to })).json;
+  const ask = async (dir: string, to: string, author = "d-pm") => appendPost(join(dir, "_threads", "lane"), { body: "Which colour?", author, to: to.split(",") }).post;
 
   it("without --as, the reader is worked out: the Space's person is human, never the name a writer got by default", async () => {
     const { dir } = await space();
@@ -188,9 +189,9 @@ describe("who an ask waits for", { timeout: 20_000 }, () => {
     await run(threadsCommand, pilot, ["post", lane], { message: "Ann is away until Thursday.", "reply-to": asked.id });
     const read = await inbox(dir, { as: "human,Ann Lee" });
     expect(read.json.asks.map((row: any) => row.post.id)).toEqual([asked.id]);
-    // And the person's own reply ends it.
-    await run(threadsCommand, dir, ["post", "lane"], { message: "Blue.", author: "Ann Lee", "reply-to": asked.id });
-    expect((await inbox(dir, { as: "human,Ann Lee" })).json.asks).toEqual([]);
+    // Another claimed writer does not stand in for the person.
+    await run(threadsCommand, dir, ["post", "lane"], { message: "Blue.", author: "Reviewer", "reply-to": asked.id });
+    expect((await inbox(dir, { as: "human,Ann Lee" })).json.asks.map((row: any) => row.post.id)).toEqual([asked.id]);
   });
 
   it("in an agent's folder the reader is that agent, by its name and its address, and its own reply ends its ask", async () => {
@@ -239,4 +240,38 @@ it("an agent uses its caller's signing name, not the destination owner's", async
   git(pilot, "config", "user.name", "Ben Okri");
   expect(whoIsWriting(undefined, lane, pilot, false)).toMatchObject({ author: "Ben Okri", writtenBy: { name: "Pilot" } });
   expect(git(dir, "config", "user.name")).toBe("Ann Lee");
+});
+
+describe("an agent cannot stand in for the person", () => {
+  it("refuses a typed person from an agent folder or an automatic caller", async () => {
+    const { dir, pilot } = await space("Ann Lee", true);
+    for (const author of ["human", "HUMAN", "ann lee"]) {
+      const result = await run(threadsCommand, pilot, ["post", "lane"], { message: "Not the person", author });
+      expect(result.code, result.err).toBe(1);
+      expect(result.err).toContain("Only a person at a terminal can name the person writing.");
+    }
+    expect(() => whoIsWriting("human", dir, dir, false)).toThrow("Only a person at a terminal");
+    expect(whoIsWriting("human", dir, dir, true).author).toBe("human");
+  });
+
+  it("a typed author never drops the folder's agent", async () => {
+    const { pilot, lane } = await space("Ann Lee", true);
+    const result = await run(threadsCommand, pilot, ["post", lane], { message: "Draft", author: "Reviewer" });
+    expect(result.code, result.err).toBe(0);
+    expect(header(result.json.path)).toMatchObject({ author: "Reviewer", written_by: { agent: `agent:${PILOT}`, name: "Pilot" } });
+  });
+
+  it.each(["human", "HUMAN", "person", "agent", "everyone", "Ann Lee"])("refuses the agent name %s, with or without an id", async (name) => {
+    const { dir, pilot, lane } = await space("Ann Lee", true);
+    for (const id of [PILOT, undefined]) {
+      agent(dir, "pilot", name, id);
+      expect(() => whoIsWriting(undefined, lane, pilot, false)).toThrow("An agent needs its own name");
+    }
+  });
+
+  it("a stored agent claim never supplies the person's names, even when malformed", async () => {
+    const { writerNames } = await import("../local/who-is-writing.js");
+    expect(writerNames({ author: "human", written_by: { agent: `agent:${PILOT}`, name: "human" } })).not.toContain("human");
+    expect(writerNames({ author: "human", written_by: {} })).toEqual([]);
+  });
 });

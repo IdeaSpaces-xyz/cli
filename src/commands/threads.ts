@@ -1028,7 +1028,7 @@ export const threadsCommand: CommandDef = {
         // person, a person at a terminal, or nobody (who-is-writing.ts). A selected cross-Space post is always
         // its caller's own: an agent's beside the person of the caller's folder, else the caller's name.
         const caller = target ? selectedWriter() : undefined;
-        const writer = caller ? (caller.address ? agentWriter(caller, process.cwd()) : { author: caller.name, how: "agent" as const }) : whoIsWriting(str(flags, "author"), into);
+        const writer = caller ? agentWriter(caller, process.cwd(), undefined, into) : whoIsWriting(str(flags, "author"), into);
         const { post, path, warnings } = appendPost(into, { body, checkLinks: flags["no-check-links"] !== true, name: str(flags, "name"),
           summary: str(flags, "summary"), ...(writer.author ? { author: writer.author } : {}), ...(writer.writtenBy ? { writtenBy: writer.writtenBy } : {}), replyTo: parents,
           kind: kind as ThreadKind, mark: str(flags, "mark"), supersedes: str(flags, "supersedes"), map, tags, ...(to ? { to } : {}),
