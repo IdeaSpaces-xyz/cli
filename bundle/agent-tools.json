@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.11.0",
-    "commit": "9c63753c566dc1f63681709a44da188103f492ea"
+    "commit": "33925acbc2c03ae0a52aebbe2083ca2db5c0ba65"
   },
   "protocol": {
     "version": "0.34.0",
     "commit": "50e37831f488ddd0ba13b9bcfbf60a88047c767d"
   },
-  "digest": "sha256:e420043b45448e27ab10b9b5aff50f453ad723097a82996d2c3b8e8309850324",
+  "digest": "sha256:c32736a9fff5eca6ebc123f1708a2db4e883902fe5efc4d1feb646766bf8306c",
   "groups": [
     {
       "id": "read",
@@ -5245,7 +5245,7 @@
         "cli": ">=0.9.0"
       },
       "text": {
-        "does": "Share with a person, by @handle or an existing account's email, at an explicit grade; IdeaSpaces sends no invitation emails.",
+        "does": "Share with a person by @handle at an explicit grade; email recipients are refused locally before any request.",
         "use_when": "When the person explicitly requested sharing.",
         "check": "Verify recipient and grade; history is a separate explicit grant.",
         "bound": "Unbounded service result for this repo/node; no client-side continuation."
@@ -5256,11 +5256,11 @@
         "properties": {
           "recipient": {
             "type": "string",
-            "description": "Positional recipient for share.person."
+            "description": "Their @handle; email recipients are refused locally."
           },
           "grade": {
             "type": "string",
-            "description": "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work."
+            "description": "explore, copy or collaborate; fork, viewer, copying and editor remain accepted aliases."
           },
           "history": {
             "type": "boolean",
@@ -5335,7 +5335,7 @@
           },
           "grade": {
             "type": "string",
-            "description": "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work."
+            "description": "explore, copy or collaborate; fork, viewer, copying and editor remain accepted aliases."
           },
           "repo": {
             "type": "string",
@@ -5770,7 +5770,7 @@
           },
           "grade": {
             "type": "string",
-            "description": "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work."
+            "description": "explore, copy or collaborate; fork, viewer, copying and editor remain accepted aliases."
           },
           "reason": {
             "type": "string",
@@ -5910,7 +5910,7 @@
           },
           "grade": {
             "type": "string",
-            "description": "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work."
+            "description": "explore, copy or collaborate; fork, viewer, copying and editor remain accepted aliases."
           }
         },
         "required": [
