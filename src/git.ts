@@ -74,7 +74,7 @@ export const NEVER_GUESS: readonly string[] = ["-c", "user.useConfigOnly=true"];
 
 /** What a person does to have their work signed, in the CLI's own verbs. */
 export const SIGN_HOW =
-  "Sign in with `ideaspaces login`, then run `ideaspaces publish` here (or `ideaspaces link` for a Space you already published): from then on its changes are signed as you.";
+  "Have the person who owns this Space set how their changes are signed, then try again. Signing your work does not require sharing it.";
 
 /** What a person reads when a save stops because nothing says who they are. No word of Git. */
 export function notSigned(what = "this wasn't saved to history"): string {

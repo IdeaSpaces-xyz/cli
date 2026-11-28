@@ -1,4 +1,4 @@
-// An ask is matched, or refused (the identity contract, rule 3; card msg_5b6537a5, part 2).
+// An ask is matched, or refused (the identity contract, rule 3).
 // Who a post asks is matched against the people and agents of that Space or Thread without case, written
 // in one spelling, and refused with the list of who can be asked there when it matches nobody. A bare
 // word is a name from that list, never a handle; a handle carries @.

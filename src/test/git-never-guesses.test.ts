@@ -1,4 +1,4 @@
-// Git never guesses who is writing (the identity contract, rule 3; card msg_5b6537a5, part 1).
+// Git never guesses who is writing (the identity contract, rule 3).
 // Every commit the CLI makes is made with user.useConfigOnly: with no name set, the commit stops and the
 // CLI says so in a person's words. No commit goes out under the machine's name.
 import { afterEach, describe, expect, it } from "vitest";
@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
-import { commitPaths, GitError, mergeUpstream, rebaseOntoUpstream } from "../git.js";
+import { commitPaths, GitError, mergeUpstream, rebaseOntoUpstream, notSigned } from "../git.js";
 import { commitPost, createThread, appendPost } from "../local/threads.js";
 import { commitBlocker } from "../local/first-thread.js";
 import { createCommand } from "../commands/create.js";
@@ -24,7 +24,7 @@ const commits = (cwd: string) => spawnSync("git", ["rev-list", "--count", "--all
 
 /** What a person reads when a save stops for want of a name. Pinned word for word. */
 const NOT_SIGNED = "Your changes aren't signed yet, so this wasn't saved to history. Nothing is signed with a guessed name. " +
-  "Sign in with `ideaspaces login`, then run `ideaspaces publish` here (or `ideaspaces link` for a Space you already published): from then on its changes are signed as you.";
+  "Have the person who owns this Space set how their changes are signed, then try again. Signing your work does not require sharing it.";
 
 const NOT_TAKEN_IN = NOT_SIGNED.replace("this wasn't saved to history", "the new changes weren't taken in");
 
@@ -84,7 +84,7 @@ describe("Git never guesses on the CLI's commits", { timeout: 20_000 }, () => {
     const dir = unsigned();
     expect(commitBlocker(dir)).toBe(
       "Your changes aren't signed yet, so posts here are written but not saved to history. Nothing is signed with a guessed name. " +
-      "Sign in with `ideaspaces login`, then run `ideaspaces publish` here (or `ideaspaces link` for a Space you already published): from then on its changes are signed as you.");
+      "Have the person who owns this Space set how their changes are signed, then try again. Signing your work does not require sharing it.");
   });
 
   it("create makes the Space and leaves it unsaved, with the person's sentence", async () => {
@@ -101,7 +101,7 @@ describe("Git never guesses on the CLI's commits", { timeout: 20_000 }, () => {
     expect(existsSync(join(dir, "space", "_agent", "agreement.md"))).toBe(true);
     expect(commits(join(dir, "space"))).toBe("0");
     expect(out).toContain("Working locally: the Space is made. Your changes aren't signed yet, so the new Space wasn't saved to history. Nothing is signed with a guessed name. " +
-      "Sign in with `ideaspaces login`, then run `ideaspaces publish` here (or `ideaspaces link` for a Space you already published): from then on its changes are signed as you.");
+      "Have the person who owns this Space set how their changes are signed, then try again. Signing your work does not require sharing it.");
     expect(out).not.toMatch(/tell me who you are|user\.name|user\.email|auto-detection|git init|git add/i);
   });
 
@@ -150,7 +150,7 @@ describe("Git never guesses on the CLI's commits", { timeout: 20_000 }, () => {
   });
 });
 
-/** Git's words, from AX's count of 2026-11-16 (agents/ax/proofs/2026-11-16-git-words/slips.py), with the settings' names. */
+/** Implementation words that must not leak into the new signing guidance. */
 const GIT_WORDS = /\b(commit(?:ted|s)?|push(?:ed)?|merge[ds]?|branch(?:es)?|rebase|worktree|uncommitted|HEAD|origin\/main|repo(?:sitory)?|checkout|git|sha|config|staged|index|user\.name|user\.email|useConfigOnly)\b/i;
 
 describe("the sentence a person reads carries no word of Git", () => {
@@ -192,4 +192,8 @@ describe("every Git call in src/ that can make a commit is told never to guess",
     const answer = await localEffectGitRunner(dir, ["config", "--get", "user.useConfigOnly"]);
     expect(answer.stdout.trim()).toBe("true");
   });
+});
+
+it("missing signing details never tells a person to share their local work", () => {
+  expect(notSigned()).not.toMatch(/publish|login|link/);
 });
