@@ -24,7 +24,7 @@ import { basename, join } from "node:path";
 import { createRepo, fetchAuthMe, UnauthorizedError, ApiStatusError } from "../auth/api.js";
 import { hostedConfig, HostAuthRefusal } from "../auth/credentials.js";
 import { identityEmail, identityName } from "../auth/identity.js";
-import { gitBinary, sanitizedGitEnvironment } from "../git.js";
+import { gitBinary, NEVER_GUESS, sanitizedGitEnvironment } from "../git.js";
 import { canonicalGitUrl, canonicalRepoUrl } from "../repo-locator.js";
 import { inspectLocalRootIdentity } from "../root-identity.js";
 
@@ -157,7 +157,7 @@ export async function publishInHost(cwd: string, flags: { name?: string }, check
   const before = git(cwd, ["rev-parse", "HEAD"]).stdout;
   let added = false;
   if (tip.stdout !== email) {
-    const commit = git(cwd, ["-c", `user.email=${email}`, "-c", `user.name=${identityName({ name: me.name, username: me.username })}`, "-c", "commit.gpgsign=false",
+    const commit = git(cwd, [...NEVER_GUESS, "-c", `user.email=${email}`, "-c", `user.name=${identityName({ name: me.name, username: me.username })}`, "-c", "commit.gpgsign=false",
       "commit", "--allow-empty", "--no-verify", "-q", "-m", "Published to IdeaSpaces"], isolatedGitEnv());
     if (!commit.ok) return fail("push_refused", "invalid_request", "The publishing commit couldn't be made. Nothing was pushed.");
     added = true;

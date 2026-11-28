@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { HOSTED_THREAD_ID, THREAD_ADDRESSEES_MAX, THREAD_ADDRESSEE_MAX_LENGTH, parseAddressees, currentThreadMap, isPinnedMomentMap, isPostReference, inspectThreadPosts, parseFrontmatter, parseMap, parseThreadAttachment, parseThreadAgreementAttachment, parseThreadPost, reconstructThreadTimeline, resolveThreadParent as resolveProtocolParent, selectEntries, type CurrentThreadMap, type ThreadAttachment, type ThreadPost, type ThreadKind, type TimeCursor } from "@ideaspaces/protocol";
 import { stringify } from "yaml";
-import { gitAvailability, gitBinary, markPrivateThreadsWorktree, sanitizedGitEnvironment } from "../git.js";
+import { gitAvailability, gitBinary, markPrivateThreadsWorktree, NEVER_GUESS, notSigned, sanitizedGitEnvironment, stoppedUnsigned } from "../git.js";
 import { readCheckoutAt } from "./map-resolve.js";
 import { PERSON_READER, readerCursorDirectory } from "./thread-recent.js";
 import { checkPostLinks } from "./post-links.js";
@@ -726,10 +726,12 @@ export function commitPost(postPath: string, message: string): PostCommit {
   if (inside.status !== 0 || inside.stdout.trim() !== "true") return { committed: false, reason: NOT_IN_GIT_REPOSITORY };
   const added = retrying(["add", "--", file]);
   if (added.status !== 0) return { committed: false, reason: failure(added) };
-  const committed = retrying(["commit", "-q", "-m", message, "--", file]);
+  const committed = retrying([...NEVER_GUESS, "commit", "-q", "-m", message, "--", file]);
   if (committed.status !== 0) {
     run(["rm", "--cached", "-q", "--", file]); // back to untracked, as the post was written
-    return { committed: false, reason: failure(committed) };
+    // Git never guesses a name here: with none set it stops, and the reason is the person's sentence.
+    const said = `${committed.stderr ?? ""}\n${committed.stdout ?? ""}`;
+    return { committed: false, reason: stoppedUnsigned(said) ? notSigned() : failure(committed) };
   }
   const head = run(["rev-parse", "HEAD"]);
   return { committed: true, commit: head.status === 0 ? head.stdout.trim() : "" };

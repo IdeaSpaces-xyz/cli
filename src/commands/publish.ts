@@ -45,7 +45,7 @@ import {
   identityEmail as formatIdentityEmail,
   identityName as formatIdentityName,
 } from "../auth/identity.js";
-import { gitBinary, normalizeRepoUrl } from "../git.js";
+import { gitBinary, NEVER_GUESS, normalizeRepoUrl } from "../git.js";
 import { hasRootAction } from "../root-actions.js";
 import {
   inspectLocalRootIdentity,
@@ -639,7 +639,7 @@ export const publishCommand: CommandDef = {
         // first-publish (the recovery case); the alternative (--author="N <e>")
         // would require knowing user.name and bypass the silent fall-through
         // when name isn't configured.
-        const amend = runGit(cwd, ["commit", "--amend", "--no-edit", "--reset-author"]);
+        const amend = runGit(cwd, [...NEVER_GUESS, "commit", "--amend", "--no-edit", "--reset-author"]);
         if (!amend.ok) {
           // Two common failure modes: gpg signing without a configured key,
           // and missing user.name (CI envs that set EMAIL but not NAME).
