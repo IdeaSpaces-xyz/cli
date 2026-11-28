@@ -105,7 +105,7 @@ describe("Git never guesses on the CLI's commits", { timeout: 20_000 }, () => {
     expect(out).not.toMatch(/tell me who you are|user\.name|user\.email|auto-detection|git init|git add/i);
   });
 
-  it("the save verb refuses in the person's words, and names its own two flags", async () => {
+  it("the save verb refuses without asking an automatic caller for signing details", async () => {
     const dir = unsigned();
     writeFileSync(join(dir, "note.md"), "# Note\n");
     const old = process.cwd(); process.chdir(dir);
@@ -116,7 +116,8 @@ describe("Git never guesses on the CLI's commits", { timeout: 20_000 }, () => {
     try { code = await commitCommand.run(["note.md"], { m: "Save" }, { json: false, quiet: false, yes: false, help: false }); }
     finally { process.stdout.write = write; process.stderr.write = errWrite; process.chdir(old); }
     expect(code).toBe(1);
-    expect(out).toContain(`${NOT_SIGNED} Or name yourself for this one save with --author-name and --author-email.`);
+    expect(out).toContain(NOT_SIGNED);
+    expect(out).not.toContain("--author-name");
     expect(out).not.toMatch(/git config|user\.name|user\.email|Git identity/);
     expect(commits(dir)).toBe("0");
   });

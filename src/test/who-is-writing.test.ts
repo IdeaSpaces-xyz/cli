@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseThreadPost } from "@ideaspaces/protocol";
 import { threadsCommand } from "../commands/threads.js";
+import { commitCommand } from "../commands/commit.js";
 import { postCommand } from "../commands/post.js";
 import { buildCatalog } from "../agent-tools/catalog.js";
 import { appendPost } from "../local/threads.js";
@@ -58,7 +59,7 @@ async function space(name: string | null = "Ann Lee", inAgent = false): Promise<
   return { dir, pilot, lane: join(inAgent ? pilot : dir, "_threads", "lane") };
 }
 
-async function run(command: typeof threadsCommand | typeof postCommand, cwd: string, args: string[], options: Record<string, string | boolean>, json = true) {
+async function run(command: typeof threadsCommand | typeof postCommand | typeof commitCommand, cwd: string, args: string[], options: Record<string, string | boolean>, json = true) {
   const before = process.cwd(); process.chdir(cwd);
   const stdout = process.stdout.write, stderr = process.stderr.write;
   let out = "", err = "";
@@ -274,4 +275,18 @@ describe("an agent cannot stand in for the person", () => {
     expect(writerNames({ author: "human", written_by: { agent: `agent:${PILOT}`, name: "human" } })).not.toContain("human");
     expect(writerNames({ author: "human", written_by: {} })).toEqual([]);
   });
+});
+
+ it("offers one-time signing details only to a terminal person", async () => {
+  const { dir, pilot } = await space(null);
+  writeFileSync(join(dir, "note.md"), "Note");
+  writeFileSync(join(pilot, "note.md"), "Note");
+  const runSave = (where: string) => run(commitCommand, where, ["note.md"], { message: "Save" }, false);
+  atTerminal(false);
+  expect((await runSave(dir)).err).not.toContain("--author-name");
+  atTerminal(true);
+  expect((await runSave(dir)).err).toContain("Or name yourself for this one save with --author-name and --author-email.");
+  expect((await runSave(pilot)).err).not.toContain("--author-name");
+  process.env.CLAUDECODE = "1";
+  expect((await runSave(dir)).err).not.toContain("--author-name");
 });
