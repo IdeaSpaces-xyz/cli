@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
-import { commitPaths, GitError, mergeUpstream } from "../git.js";
+import { commitPaths, GitError, mergeUpstream, rebaseOntoUpstream } from "../git.js";
 import { commitPost, createThread, appendPost } from "../local/threads.js";
 import { commitBlocker } from "../local/first-thread.js";
 import { createCommand } from "../commands/create.js";
@@ -25,6 +25,8 @@ const commits = (cwd: string) => spawnSync("git", ["rev-list", "--count", "--all
 /** What a person reads when a save stops for want of a name. Pinned word for word. */
 const NOT_SIGNED = "Your changes aren't signed yet, so this wasn't saved to history. Nothing is signed with a guessed name. " +
   "Sign in with `ideaspaces login`, then run `ideaspaces publish` here (or `ideaspaces link` for a Space you already published): from then on its changes are signed as you.";
+
+const NOT_TAKEN_IN = NOT_SIGNED.replace("this wasn't saved to history", "the new changes weren't taken in");
 
 /**
  * A repository whose Git has no name of its own, on a machine where Git could guess one: EMAIL is the
@@ -119,7 +121,8 @@ describe("Git never guesses on the CLI's commits", { timeout: 20_000 }, () => {
     expect(commits(dir)).toBe("0");
   });
 
-  it("taking in someone's changes stops too when it would have to sign a joining change", () => {
+  /** Two sides that both moved, so taking the other side in has to sign something. */
+  function bothMoved(): string {
     const origin = unsigned();
     git(origin, "config", "user.name", "Origin"); git(origin, "config", "user.email", "origin@example.org");
     writeFileSync(join(origin, "a.md"), "a\n"); git(origin, "add", "a.md"); git(origin, "commit", "-q", "-m", "a");
@@ -131,12 +134,19 @@ describe("Git never guesses on the CLI's commits", { timeout: 20_000 }, () => {
     writeFileSync(join(dir, "c.md"), "c\n"); git(dir, "add", "c.md");
     git(dir, "-c", "user.name=Local", "-c", "user.email=local@example.org", "commit", "-q", "-m", "c");
     git(dir, "fetch", "-q");
+    return dir;
+  }
+
+  it.each([["joining", mergeUpstream], ["replaying", rebaseOntoUpstream]] as const)("taking in someone's changes by %s stops too, and leaves everything as it was", (_how, takeIn) => {
+    const dir = bothMoved();
     const before = git(dir, "rev-parse", "HEAD");
     let thrown: unknown;
-    try { mergeUpstream(dir); } catch (error) { thrown = error; }
+    try { takeIn(dir); } catch (error) { thrown = error; }
     expect(thrown).toBeInstanceOf(GitError);
-    expect((thrown as Error).message).toBe(NOT_SIGNED);
+    expect((thrown as Error).message).toBe(NOT_TAKEN_IN);
     expect(git(dir, "rev-parse", "HEAD")).toBe(before);
+    expect(git(dir, "status", "--porcelain")).toBe("");
+    expect(readdirSync(join(dir, ".git")).filter((name) => /^(MERGE_HEAD|rebase-merge|rebase-apply)$/.test(name))).toEqual([]);
   });
 });
 
@@ -146,6 +156,7 @@ const GIT_WORDS = /\b(commit(?:ted|s)?|push(?:ed)?|merge[ds]?|branch(?:es)?|reba
 describe("the sentence a person reads carries no word of Git", () => {
   it("holds for the pinned sentence", () => {
     expect(NOT_SIGNED).not.toMatch(GIT_WORDS);
+    expect(NOT_TAKEN_IN).not.toMatch(GIT_WORDS);
   });
 });
 
@@ -156,7 +167,8 @@ describe("every Git call in src/ that can make a commit is told never to guess",
       : /\.ts$/.test(entry.name) && !/\.test\.ts$/.test(entry.name) ? [join(dir, entry.name)] : []);
   // A Git verb that signs, as an argument followed by one of its own: "commit", "-q" or "rebase", "@{upstream}".
   // The same word as a command's name, a plan's step or an error's phase has no Git argument after it.
-  const SIGNS = /"(commit|merge|rebase|cherry-pick|revert|am)"\s*,\s*"(?:-|@\{)/;
+  // Putting a half-done one back ("--abort") signs nothing.
+  const SIGNS = /"(commit|merge|rebase|cherry-pick|revert|am)"\s*,\s*"(?!--abort")(?:-|@\{)/;
   it("names NEVER_GUESS on the same line, or on the line the argument list opens", () => {
     const src = join(__dirname, "..");
     const missing: string[] = [];

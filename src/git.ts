@@ -17,6 +17,8 @@ import { join, resolve } from "node:path";
 import { isIdeaspacePath } from "@ideaspaces/protocol";
 
 export class GitError extends Error {}
+/** A save stopped because nothing says who signs it. Its message is the person's sentence, whole. */
+export class UnsignedError extends GitError {}
 
 /**
  * Normalizes a git binary path: resolves relative paths containing path separators
@@ -82,11 +84,6 @@ export function notSigned(what = "this wasn't saved to history"): string {
 /** Whether Git's own words say it stopped for want of a name or an address. */
 export function stoppedUnsigned(text: string): boolean {
   return /auto-detection is disabled|please tell me who you are|empty ident name|unable to auto-detect (?:email address|name)|no (?:email|name) was given/i.test(text);
-}
-
-/** Git's failure text, or the person's sentence when it stopped for want of a name. */
-export function inPersonsWords(text: string, what?: string): string {
-  return stoppedUnsigned(text) ? notSigned(what) : text;
 }
 
 /** Per-OS install hint, surfaced whenever git is missing from PATH. */
@@ -178,9 +175,10 @@ function gitOrThrow(args: string[], cwd?: string): string {
 }
 
 /** As gitOrThrow, for a call that signs: a stop for want of a name is said in the person's words. */
-function signedOrThrow(args: string[], cwd?: string): string {
+function signedOrThrow(args: string[], cwd?: string, what?: string): string {
   const r = git(args, cwd);
-  if (!r.ok) throw new GitError(inPersonsWords(r.err || r.out || `git ${args.join(" ")} failed`));
+  if (!r.ok && stoppedUnsigned(`${r.err}\n${r.out}`)) throw new UnsignedError(notSigned(what));
+  if (!r.ok) throw new GitError(r.err || r.out || `git ${args.join(" ")} failed`);
   return r.out;
 }
 
@@ -538,14 +536,24 @@ export function remoteState(cwd?: string): RemoteState {
   return { upstream: up.out, ahead, behind };
 }
 
-/** Rebase onto upstream. Throws (leaving git's state) on conflict. */
+const NOT_TAKEN_IN = "the new changes weren't taken in";
+
+/**
+ * Rebase onto upstream. Throws (leaving git's state) on conflict. A stop for want of a name is not a
+ * conflict: Git has already begun, so it is put back as it was before the person's sentence is thrown.
+ */
 export function rebaseOntoUpstream(cwd?: string): void {
-  signedOrThrow([...NEVER_GUESS, "rebase", "@{upstream}"], cwd);
+  try {
+    signedOrThrow([...NEVER_GUESS, "rebase", "@{upstream}"], cwd, NOT_TAKEN_IN);
+  } catch (error) {
+    if (error instanceof UnsignedError) git(["rebase", "--abort"], cwd);
+    throw error;
+  }
 }
 
-/** Merge upstream (non-rebase integration). */
+/** Merge upstream (non-rebase integration). Stopped for want of a name, Git has changed nothing. */
 export function mergeUpstream(cwd?: string): void {
-  signedOrThrow([...NEVER_GUESS, "merge", "--no-edit", "@{upstream}"], cwd);
+  signedOrThrow([...NEVER_GUESS, "merge", "--no-edit", "@{upstream}"], cwd, NOT_TAKEN_IN);
 }
 
 const PRIVATE_THREADS_MARKER = "ideaspaces-private-threads";
