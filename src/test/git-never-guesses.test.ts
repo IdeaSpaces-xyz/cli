@@ -74,7 +74,7 @@ describe("Git never guesses on the CLI's commits", { timeout: 20_000 }, () => {
     const thread = createThread("t", "T", dir);
     const { path } = appendPost(thread.path, { body: "Hello", author: "Tester" });
     const outcome = commitPost(path, "Thread t: post");
-    expect(outcome).toEqual({ committed: false, reason: NOT_SIGNED });
+    expect(outcome).toEqual({ committed: false, unsigned: true, reason: NOT_SIGNED });
     expect(existsSync(path)).toBe(true);
     expect(commits(dir)).toBe("0");
     expect(git(dir, "diff", "--cached", "--name-only")).toBe("");

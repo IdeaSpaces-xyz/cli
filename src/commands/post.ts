@@ -14,7 +14,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { stringify } from "yaml";
 import { isPostReference, parseThreadAttachment, type ThreadKind } from "@ideaspaces/protocol";
 import { allowedFlags } from "../agent-tools/flags.js";
-import { commitPaths, GitError } from "../git.js";
+import { commitPaths, GitError, UnsignedError } from "../git.js";
 import { appendEntry, folderPosition } from "../local/entry-writer.js";
 import { folderKeeping } from "../local/folder-state.js";
 import { loadLocalThreadMap } from "../local/thread-map-member.js";
@@ -45,6 +45,7 @@ async function stdin(): Promise<string> {
 
 function commitLine(outcome: PostCommit, noCommit: boolean): string {
   return outcome.committed ? `\nCommitted ${outcome.commit.slice(0, 12)}: only this entry's file. Not pushed; push it for anyone else to read it.`
+    : outcome.unsigned ? `\n${outcome.reason}`
     : noCommit ? "\nState: local only. Written, not committed (--no-commit); commit and push it for anyone else to read it."
     : outcome.reason === NOT_IN_GIT_REPOSITORY ? "\nState: local only. This folder is not in a Git repository, so there is nothing to commit or push here; the file is on this disk only."
     : `\nState: local only. Written, not committed: ${outcome.reason}. The entry is on this disk; commit that file when you can.`;
@@ -142,7 +143,7 @@ export const postCommand: CommandDef = {
             const files = [join(thread.path, "README.md"), join(thread.path, "_agent", "agreement.md"), opening.path];
             outcome = { committed: true, commit: commitPaths(`Thread ${thread.slug}: opened\n\n${name}`, files, thread.path) };
           } catch (error) {
-            outcome = { committed: false, reason: error instanceof GitError || error instanceof Error ? error.message : String(error) };
+            outcome = { committed: false, ...(error instanceof UnsignedError ? { unsigned: true } : {}), reason: error instanceof GitError || error instanceof Error ? error.message : String(error) };
           }
         }
         output.result({ path: thread.path, slug: thread.slug, thread_id: opening.post.id, opening_post_id: opening.post.id, date: opening.post.date, name, summary,

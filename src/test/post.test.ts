@@ -209,3 +209,15 @@ it("an unmatched opening ask makes no Thread", async () => {
   expect(existsSync(join(root, "_threads", "fresh"))).toBe(false);
   expect(git("status", "--porcelain")).toBe(before);
 });
+
+it("an unsigned post shows its signing sentence alone", async () => {
+  const thread = createThread("unsigned", "Unsigned", root);
+  appendPost(thread.path, { body: "Start", author: "Other" });
+  git("config", "--unset", "user.name"); git("config", "--unset", "user.email");
+  for (const command of [postCommand, threadsCommand]) {
+    const result = await run(command, command === postCommand ? ["unsigned"] : ["post", "unsigned"], { message: "Kept", author: "Tester" }, { ...JSON_FLAGS, json: false });
+    expect(result.exit, result.err).toBe(0);
+    expect(result.text).toContain("Your changes aren't signed yet");
+    expect(result.text).not.toMatch(/\b(git|commit(?:ted)?|push(?:ed)?)\b|\.\./i);
+  }
+});

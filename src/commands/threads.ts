@@ -1038,6 +1038,7 @@ export const threadsCommand: CommandDef = {
         const postShare = readThreadShare(dirname(path), [basename(path)]);
         const posted = postShare.states.get(basename(path));
         const commitLine = outcome.committed ? `\nCommitted ${outcome.commit.slice(0, 12)}: only this post's file. Not pushed; push it for anyone else to read it.`
+          : outcome.unsigned ? `\n${outcome.reason}`
           : flags["no-commit"] === true ? "\nState: local only. Written, not committed (--no-commit); commit and push it for anyone else to read it."
           : outcome.reason === NOT_IN_GIT_REPOSITORY ? "\nState: local only. This folder is not in a Git repository, so there is nothing to commit or push here; the file is on this disk only."
           : `\nState: local only. Written, not committed: ${outcome.reason}. The post is on this disk; commit that file when you can.`;

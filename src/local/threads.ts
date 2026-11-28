@@ -709,7 +709,7 @@ export function appendPost(dir: string, options: {
 }
 
 /** What happened to the commit a written post asks for: its sha, or why it was not made. The post is on disk either way. */
-export type PostCommit = { committed: true; commit: string } | { committed: false; reason: string };
+export type PostCommit = { committed: true; commit: string } | { committed: false; reason: string; unsigned?: boolean };
 export const NOT_IN_GIT_REPOSITORY = "this folder is not in a Git repository";
 
 /**
@@ -746,7 +746,7 @@ export function commitPost(postPath: string, message: string): PostCommit {
   if (committed.status !== 0) {
     run(["rm", "--cached", "-q", "--", file]); // back to untracked, as the post was written
     // Git never guesses a name here: with none set it stops, and the reason is the person's sentence.
-    return { committed: false, reason: signingIdentityMissing(cwd) ? notSigned() : failure(committed) };
+    return signingIdentityMissing(cwd) ? { committed: false, unsigned: true, reason: notSigned() } : { committed: false, reason: failure(committed) };
   }
   const head = run(["rev-parse", "HEAD"]);
   return { committed: true, commit: head.status === 0 ? head.stdout.trim() : "" };
