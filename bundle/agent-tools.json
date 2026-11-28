@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.11.0",
-    "commit": "9c63753c566dc1f63681709a44da188103f492ea"
+    "commit": "054ad3f73cb813b1b2a436d62bebefe4aaa9c5c1"
   },
   "protocol": {
     "version": "0.34.0",
     "commit": "50e37831f488ddd0ba13b9bcfbf60a88047c767d"
   },
-  "digest": "sha256:e420043b45448e27ab10b9b5aff50f453ad723097a82996d2c3b8e8309850324",
+  "digest": "sha256:7efeaf2a1374e7ae8d08c2b32f641897a1eb9414a6f564e16fb5c8364d0007d2",
   "groups": [
     {
       "id": "read",
@@ -1499,14 +1499,6 @@
             "type": "boolean",
             "description": "Commit all staged files, NOT this session captures."
           },
-          "author_name": {
-            "type": "string",
-            "description": "Explicit Git commit author name."
-          },
-          "author_email": {
-            "type": "string",
-            "description": "Explicit Git commit author email."
-          },
           "op": {
             "type": "string",
             "description": "Commit operation trailer."
@@ -1518,10 +1510,6 @@
           "conversation": {
             "type": "string",
             "description": "Existing local runtime conversation id."
-          },
-          "co_author": {
-            "type": "string",
-            "description": "Agent identity for a co-author commit trailer."
           },
           "message": {
             "type": "string",
@@ -1545,12 +1533,6 @@
             "flag": "--all",
             "boolean": "bare"
           },
-          "author_name": {
-            "flag": "--author-name"
-          },
-          "author_email": {
-            "flag": "--author-email"
-          },
           "op": {
             "flag": "--op"
           },
@@ -1559,9 +1541,6 @@
           },
           "conversation": {
             "flag": "--conversation"
-          },
-          "co_author": {
-            "flag": "--co-author"
           },
           "message": {
             "flag": "--message",
@@ -1666,14 +1645,10 @@
           },
           "to": {
             "type": "array",
-            "description": "Local: who it asks, by name as an author would write it or a typed <type>:<id> address; a claim readers compare exactly. Grants no access and notifies no one.",
+            "description": "Local: who it asks, matched without case against this Space or Thread. Unknown names are refused with the list. An outside handle carries @. Grants no access and notifies no one.",
             "items": {
               "type": "string"
             }
-          },
-          "author": {
-            "type": "string",
-            "description": "Local author claim, not verified identity; defaults to the nearest agent Agreement's name."
           },
           "no_check_links": {
             "type": "boolean",
@@ -1745,9 +1720,6 @@
             "flag": "--to",
             "list": "csv"
           },
-          "author": {
-            "flag": "--author"
-          },
           "no_check_links": {
             "flag": "--no-check-links",
             "boolean": "bare"
@@ -1775,7 +1747,6 @@
           "supersedes",
           "tags",
           "to",
-          "author",
           "no-check-links",
           "no-commit"
         ],
@@ -1861,10 +1832,6 @@
             "type": "string",
             "description": "Value of a local mark replying to exactly one post."
           },
-          "author": {
-            "type": "string",
-            "description": "Local author claim, not verified identity."
-          },
           "name": {
             "type": "string",
             "description": "Human-readable name/title."
@@ -1890,7 +1857,7 @@
           },
           "to": {
             "type": "array",
-            "description": "Local: who it asks, by name as an author would write it or a typed <type>:<id> address; a claim readers compare exactly. Grants no access and notifies no one.",
+            "description": "Local: who it asks, matched without case against this Space or Thread. Unknown names are refused with the list. An outside handle carries @. Grants no access and notifies no one.",
             "items": {
               "type": "string"
             }
@@ -1941,9 +1908,6 @@
           "mark": {
             "flag": "--mark"
           },
-          "author": {
-            "flag": "--author"
-          },
           "name": {
             "flag": "--name"
           },
@@ -1983,7 +1947,6 @@
           "reply-to",
           "kind",
           "mark",
-          "author",
           "name",
           "summary",
           "supersedes",
@@ -2057,10 +2020,6 @@
             "type": "string",
             "description": "Local immutable post kind: post, reframe, correction or mark. snapshot and closure are legacy spellings, written as a post carrying a Map and as closed: true. Hosted kind is chosen by its verb."
           },
-          "author": {
-            "type": "string",
-            "description": "Local author claim, not verified identity."
-          },
           "name": {
             "type": "string",
             "description": "Human-readable name/title."
@@ -2114,9 +2073,6 @@
           "kind": {
             "flag": "--kind"
           },
-          "author": {
-            "flag": "--author"
-          },
           "name": {
             "flag": "--name"
           },
@@ -2145,7 +2101,6 @@
           "map",
           "reply-to",
           "kind",
-          "author",
           "name",
           "summary",
           "supersedes",
@@ -2363,10 +2318,6 @@
           "message": {
             "type": "string",
             "description": "Exact message/content; stdin is accepted where documented."
-          },
-          "author": {
-            "type": "string",
-            "description": "Local author claim, not verified identity."
           }
         },
         "required": [
@@ -2388,14 +2339,10 @@
         "flags": {
           "message": {
             "flag": "--message"
-          },
-          "author": {
-            "flag": "--author"
           }
         },
         "local_flags": [
-          "message",
-          "author"
+          "message"
         ]
       },
       "output": {
@@ -3175,7 +3122,7 @@
       "text": {
         "does": "Read what waits for a reader: posts whose to names them until they answer, then the Threads that moved since their position.",
         "use_when": "Find what is asked of you, and what moved, before reading Threads one by one.",
-        "check": "Pass every name you go by in --as; names are compared exactly. An ask leaves only when one of your names replies to it; reading or ack doesn't clear it. A reader's first look sets a baseline; reading marks nothing read.",
+        "check": "The reader is the agent in its own folder, or human. An unnamed writer is nobody; an agent's post is not its person's reply. Reading marks nothing read. A reader's first look sets a baseline.",
         "bound": "Every ask in this Space's Threads; moved Threads default 50, max 500, as threads recent; --hosted drains the service's unread list."
       },
       "bound": {
@@ -3187,13 +3134,6 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "as": {
-            "type": "array",
-            "description": "Every name the reader goes by in a post's to: an author's name, @handle, person:<handle> or agent:<id>.",
-            "items": {
-              "type": "string"
-            }
-          },
           "reader": {
             "type": "string",
             "description": "Local reader identity; defaults to IDEASPACES_READER or person."
@@ -3210,9 +3150,7 @@
             "description": "Also read the service's unread Threads under your login."
           }
         },
-        "required": [
-          "as"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "cli": {
@@ -3222,10 +3160,6 @@
         ],
         "positional": [],
         "flags": {
-          "as": {
-            "flag": "--as",
-            "list": "csv"
-          },
           "reader": {
             "flag": "--reader"
           },
@@ -3238,7 +3172,6 @@
           }
         },
         "local_flags": [
-          "as",
           "reader",
           "limit",
           "hosted"
