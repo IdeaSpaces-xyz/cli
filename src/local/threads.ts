@@ -9,6 +9,7 @@ import { gitAvailability, gitBinary, markPrivateThreadsWorktree, NEVER_GUESS, no
 import { readCheckoutAt } from "./map-resolve.js";
 import { PERSON_READER, readerCursorDirectory } from "./thread-recent.js";
 import { checkPostLinks } from "./post-links.js";
+import { writtenBy } from "./writer-identity.js";
 import { matchAsked } from "./who-can-be-asked.js";
 
 const MAX_POST = 1024 * 1024;
@@ -581,8 +582,8 @@ export function parentReference(value: string): ThreadAttachment {
 /** Everyone who has written these entries, oldest first: the author each states, and the agent that wrote for them. */
 export function writersOf(posts: readonly { frontmatter: Record<string, unknown> }[]): string[] {
   return posts.flatMap((post) => {
-    const by = post.frontmatter.written_by;
-    const agent = by && typeof by === "object" && typeof (by as { name?: unknown }).name === "string" ? [(by as { name: string }).name] : [];
+    const by = writtenBy(post.frontmatter);
+    const agent = by ? [by.name] : [];
     return [...(typeof post.frontmatter.author === "string" ? [post.frontmatter.author] : []), ...agent];
   });
 }

@@ -207,9 +207,9 @@ describe("who an ask waits for", { timeout: 20_000 }, () => {
     expect(read.json.asks).toEqual([]);
     // The agent's own ask to the person is the person's to answer, and shows who wrote it.
     const mine = await inbox(dir, { as: "human" });
-    expect(mine.json.asks.map((row: any) => [row.post.author, row.post.written_by])).toEqual([["Ann Lee", "Pilot"]]);
+    expect(mine.json.asks.map((row: any) => [row.post.author, row.post.written_by])).toEqual([["Ann Lee", { agent: `agent:${PILOT}`, name: "Pilot" }]]);
     const text = await run(threadsCommand, dir, ["inbox"], { as: "human" }, false);
-    expect(text.out).toContain("Pilot, Ann Lee's agent · to human");
+    expect(text.out).toContain("claimed by Pilot, Ann Lee's agent · to human");
   });
 
   it("the help no longer gives the person's default name as the person, and --as is no longer required of a tool", () => {

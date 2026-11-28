@@ -1,3 +1,4 @@
+import { writtenBy } from "./writer-identity.js";
 /**
  * Words a local writer chose, put on one line.
  *
@@ -26,9 +27,9 @@ export function claimedBy(author: unknown): string {
  * owner's agent and never alone, else the author. Both are claims.
  */
 export function claimedWriter(frontmatter: Record<string, unknown>): string {
-  const by = frontmatter.written_by;
-  const agent = by && typeof by === "object" && !Array.isArray(by) ? singleLine((by as { name?: unknown }).name) : "";
-  if (!agent) return claimedBy(frontmatter.author);
+  const by = writtenBy(frontmatter);
+  if (!by) return claimedBy(frontmatter.written_by === undefined ? frontmatter.author : undefined);
+  const agent = singleLine(by.name);
   const person = singleLine(frontmatter.author);
   return `claimed by ${agent}, ${person ? `${person}'s agent` : "an agent"}`;
 }

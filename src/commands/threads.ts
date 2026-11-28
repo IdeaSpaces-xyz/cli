@@ -322,15 +322,9 @@ function selectedWriter(): { name: string; address?: string } {
           !existsSync(agreement) || lstatSync(agreement).isSymbolicLink() || !lstatSync(agreement).isFile()) {
         throw new Error("Caller POV needs a regular _agent/agreement.md with a name to author a selected Thread post.");
       }
-      const fm = parseFrontmatter(readFileSync(agreement, "utf8"));
-      if (typeof fm?.name !== "string" || !fm.name.trim() ||
-          (fm.agreement !== undefined && (typeof fm.agreement !== "string" || !fm.agreement.startsWith("agent:repo:")))) {
-        throw new Error("Caller POV _agent/agreement.md needs an agent name (and agent:repo: kind if declared) to author a selected Thread post.");
-      }
-      const name = fm.name.replace(/^Agreement\s*[—-]\s*/, "").trim();
-      if (!name || name.length > 900 || /[\r\n]/.test(name)) throw new Error("Caller Agreement name must be a single line of at most 900 characters.");
-      const agent = agentIn(readFileSync(agreement, "utf8"));
-      return { name, ...(agent?.address ? { address: agent.address } : {}) };
+      const agent = agentIn(readFileSync(agreement, "utf8"), true);
+      if (!agent) throw new Error("The caller's Agreement needs an agent name. Nothing was written.");
+      return agent;
     }
     if (at === boundary) break;
     at = dirname(at);
@@ -553,7 +547,7 @@ export const threadsCommand: CommandDef = {
         }
         const lines = [
           result.asks.length ? `Asks you (${result.asks.length}):` : "Nothing asks you.",
-          ...result.asks.map((ask) => `  ${ask.slug}  ${ask.post.id} · ${ask.post.written_by ? `${ask.post.written_by}, ${ask.post.author ? `${ask.post.author}'s agent` : "an agent"}` : ask.post.author ?? "unknown"} · to ${ask.matched.join(", ")}\n    ${ask.post.name ?? ask.post.excerpt}`),
+          ...result.asks.map((ask) => `  ${ask.slug}  ${ask.post.id} · ${claimedWriter(ask.post)} · to ${ask.matched.join(", ")}\n    ${ask.post.name ?? ask.post.excerpt}`),
           result.moved.baseline ? `Baseline set for ${reader}: later reads show what moved after this point.`
             : result.moved.threads.length ? `Moved (${result.moved.threads.length}${result.moved.moved > result.moved.threads.length ? ` of ${result.moved.moved}` : ""}):` : "Nothing moved.",
           ...result.moved.threads.map((row) => `  ${row.slug}  ${row.new_thread ? `new Thread, ${row.new_posts} posts` : row.new_posts ? `${row.new_posts} new` : "changed"}${row.newest?.name ? ` · ${row.newest.name}` : ""}`),

@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { loadThread, type LocalThread } from "./threads.js";
 import { recentForReader, type MovedThread } from "./thread-recent.js";
 import { nameTheySet, spaceOf } from "./who-can-be-asked.js";
+import type { WrittenBy } from "./writer-identity.js";
 import { writerNames, writtenBy } from "./who-is-writing.js";
 
 /** How much of each post file is read to find a `to:` line before a Thread is loaded whole. */
@@ -27,8 +28,8 @@ export const EXCERPT_CHARS = 280;
 
 export interface InboxAsk {
   thread: string; slug: string; thread_name: string;
-  /** `written_by` is the name of the agent that wrote it, beside the person in `author`. */
-  post: { id: string; date: string | null; author: string | null; written_by?: string; name?: string; summary?: string; excerpt: string };
+  /** `written_by` is the parsed claim of the agent that wrote it, beside the person in `author`. */
+  post: { id: string; date: string | null; author: string | null; written_by?: WrittenBy; name?: string; summary?: string; excerpt: string };
   to: string[];
   /** The reader's names this post names, in the post's order. */
   matched: string[];
@@ -77,7 +78,7 @@ export function threadAsks(thread: LocalThread, names: ReadonlySet<string>): Inb
     if (!matched.length || mine(post) || answered.has(post.id)) return [];
     return [{ thread: thread.path, slug: thread.slug, thread_name: thread.name,
       post: { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null,
-        ...(writtenBy(post.frontmatter) ? { written_by: writtenBy(post.frontmatter)!.name } : {}),
+        ...(writtenBy(post.frontmatter) ? { written_by: writtenBy(post.frontmatter)! } : {}),
         ...(post.frontmatter.name ? { name: post.frontmatter.name } : {}), ...(post.frontmatter.summary ? { summary: post.frontmatter.summary } : {}),
         excerpt: plain(post.body) },
       to: post.to!, matched }];

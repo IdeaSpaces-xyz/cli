@@ -15,11 +15,10 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { parseFrontmatter } from "@ideaspaces/protocol";
+import { agentIn, checkAgentName, nameKey, SPACE_PERSON } from "./writer-identity.js";
+export { agreementName, nameKey, SPACE_PERSON } from "./writer-identity.js";
 import { gitBinary, sanitizedGitEnvironment } from "../git.js";
 
-/** The word a Space's own person is asked by, whatever name they set. */
-export const SPACE_PERSON = "human";
 
 export interface Askable {
   /** The one spelling written into a post. */
@@ -31,27 +30,13 @@ export interface Askable {
   address?: string;
 }
 
-/** How two spellings of a name are compared: without case, and without the spaces around or doubled inside. */
-export function nameKey(name: string): string {
-  return name.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
-}
-
-/** An agent's name as its Agreement gives it, without the "Agreement — " that leads the title. */
-export function agreementName(name: string): string {
-  return name.replace(/^Agreement\s*[—-]\s*/, "").trim();
-}
-
 /** The agent a folder is, by its `_agent/agreement.md`: the kind line says agent, and it has a name. */
 export function agentOf(folder: string): { name: string; address?: string } | undefined {
   const agreement = join(folder, "_agent", "agreement.md");
   if (!existsSync(agreement)) return undefined;
-  let fm: Record<string, unknown> | null;
-  try { fm = parseFrontmatter(readFileSync(agreement, "utf8")) as Record<string, unknown> | null; } catch { return undefined; }
-  if (typeof fm?.agreement !== "string" || !fm.agreement.startsWith("agent:") || typeof fm.name !== "string") return undefined;
-  const name = agreementName(fm.name);
-  if (!name || /[\r\n]/.test(name)) return undefined;
-  const id = typeof fm.root_node_id === "string" && /^n_[0-9a-f]{24}$/.test(fm.root_node_id) ? fm.root_node_id : undefined;
-  return { name, ...(id ? { address: `agent:${id}` } : {}) };
+  const agent = agentIn(readFileSync(agreement, "utf8"));
+  if (agent) checkAgentName(agent.name, nameTheySet(folder));
+  return agent;
 }
 
 /** The name the person set for signing their work in this place, read from what is set and never guessed. */
