@@ -360,13 +360,13 @@ describe("share access inspection", () => {
 });
 
 describe("share person — a grade on a Space, not a seat in a repo", () => {
-  it("shares by an existing account's email from the folder you are standing in, with no repo_id anywhere", async () => {
-    expect(await shareCommand.run(["person", "bob@example.com"], {}, JSON_G)).toBe(0);
+  it("shares by a handle from the folder you are standing in, with no repo_id anywhere", async () => {
+    expect(await shareCommand.run(["person", "@bob"], {}, JSON_G)).toBe(0);
 
     // The done-when's first clause: the owner never discovers an internal
     // repository identifier to share what they are looking at.
     expect(addPersonShareMock).toHaveBeenCalledWith(expect.anything(), ROOT, {
-      email: "bob@example.com",
+      username: "bob",
       // IdeaSpaces sends no invitation emails; asking for one is what the service refuses.
       invite_if_no_match: false,
       grade: "explore",
@@ -382,7 +382,7 @@ describe("share person — a grade on a Space, not a seat in a repo", () => {
     addPersonShareMock.mockResolvedValue(addResult({ grade: "collaborate", share_history: true }));
 
     expect(
-      await shareCommand.run(["person", "bob@example.com"], { grade: "collaborate", history: true }, JSON_G),
+      await shareCommand.run(["person", "@bob"], { grade: "collaborate", history: true }, JSON_G),
     ).toBe(0);
 
     expect(addPersonShareMock).toHaveBeenCalledWith(
@@ -394,12 +394,12 @@ describe("share person — a grade on a Space, not a seat in a repo", () => {
   });
 
   it("refuses a grade the product does not have", async () => {
-    expect(await shareCommand.run(["person", "bob@example.com"], { grade: "owner" }, JSON_G)).toBe(1);
-    expect(stderr).toContain("explore, fork, collaborate");
+    expect(await shareCommand.run(["person", "@bob"], { grade: "owner" }, JSON_G)).toBe(1);
+    expect(stderr).toContain("explore, copy, collaborate");
     expect(addPersonShareMock).not.toHaveBeenCalled();
   });
 
-  it("reports an unknown address as invited rather than as failure", async () => {
+  it("preserves a service invitation response for a handle", async () => {
     addPersonShareMock.mockResolvedValue(
       addResult({
         status: "invited",
@@ -419,9 +419,9 @@ describe("share person — a grade on a Space, not a seat in a repo", () => {
       }),
     );
 
-    expect(await shareCommand.run(["person", "new@example.com"], { grade: "fork" }, TEXT_G)).toBe(0);
+    expect(await shareCommand.run(["person", "@bob"], { grade: "fork" }, TEXT_G)).toBe(0);
     expect(stdout).toContain("No account yet");
-    expect(stdout).toContain("fork");
+    expect(stdout).toContain("copy");
   });
 
   it("says an existing relationship was left alone rather than silently reporting success", async () => {
@@ -429,7 +429,7 @@ describe("share person — a grade on a Space, not a seat in a repo", () => {
     // absorbed: someone else granted this, and we did not change it.
     addPersonShareMock.mockResolvedValue(addResult({ status: "already_direct" }));
 
-    expect(await shareCommand.run(["person", "bob@example.com"], {}, TEXT_G)).toBe(0);
+    expect(await shareCommand.run(["person", "@bob"], {}, TEXT_G)).toBe(0);
     expect(stdout).toContain("already has direct access");
     expect(stdout).toContain("Nothing changed");
   });
@@ -440,7 +440,7 @@ describe("share person — a grade on a Space, not a seat in a repo", () => {
     });
 
     const code = await shareCommand.run(
-      ["person", "bob@example.com"],
+      ["person", "@bob"],
       { repo: `https://example.test/repos/${ROOT}` },
       JSON_G,
     );
@@ -461,7 +461,7 @@ describe("share person — a grade on a Space, not a seat in a repo", () => {
     repoRootMock.mockImplementation(() => {
       throw new Error("not inside a git repository");
     });
-    const parsed = parseArgs(["share", "person", "bob@example.com", ...tail.split(" ")]);
+    const parsed = parseArgs(["share", "person", "@bob", ...tail.split(" ")]);
 
     const code = await shareCommand.run(parsed.args, parsed.flags, {
       ...parsed.global,
@@ -480,7 +480,7 @@ describe("share person — a grade on a Space, not a seat in a repo", () => {
     });
 
     const code = await shareCommand.run(
-      ["person", "bob@example.com"],
+      ["person", "@bob"],
       { space: `https://example.test/spaces/${ROOT}` },
       JSON_G,
     );
@@ -492,7 +492,7 @@ describe("share person — a grade on a Space, not a seat in a repo", () => {
   it("says which way it could not tell, when the clone is unbound", async () => {
     resolveSpaceBindingMock.mockResolvedValue({ failure: "ambiguous" });
 
-    expect(await shareCommand.run(["person", "bob@example.com"], {}, JSON_G)).toBe(1);
+    expect(await shareCommand.run(["person", "@bob"], {}, JSON_G)).toBe(1);
     expect(stderr).toContain("more than one");
     expect(addPersonShareMock).not.toHaveBeenCalled();
   });
@@ -500,7 +500,7 @@ describe("share person — a grade on a Space, not a seat in a repo", () => {
   it("names conflicting Agreement and Foundation identities", async () => {
     resolveSpaceBindingMock.mockResolvedValue({ failure: "identity-entrypoint-conflict" });
 
-    expect(await shareCommand.run(["person", "bob@example.com"], {}, JSON_G)).toBe(1);
+    expect(await shareCommand.run(["person", "@bob"], {}, JSON_G)).toBe(1);
     expect(stderr).toContain("Agreement and Foundation declare different root identities");
     expect(addPersonShareMock).not.toHaveBeenCalled();
   });
@@ -508,7 +508,7 @@ describe("share person — a grade on a Space, not a seat in a repo", () => {
   it("does not share an unpublished fork as though it were hosted", async () => {
     resolveSpaceBindingMock.mockResolvedValue({ failure: "unpublished" });
 
-    expect(await shareCommand.run(["person", "bob@example.com"], {}, JSON_G)).toBe(1);
+    expect(await shareCommand.run(["person", "@bob"], {}, JSON_G)).toBe(1);
     expect(stderr).toContain("unpublished local fork");
     expect(stderr).toContain("Publish it before sharing");
     expect(addPersonShareMock).not.toHaveBeenCalled();
@@ -519,7 +519,7 @@ describe("share person — a grade on a Space, not a seat in a repo", () => {
       throw new Error("not inside a git repository");
     });
 
-    expect(await shareCommand.run(["person", "bob@example.com"], {}, JSON_G)).toBe(1);
+    expect(await shareCommand.run(["person", "@bob"], {}, JSON_G)).toBe(1);
     expect(stderr).toContain("--repo");
   });
 });
@@ -565,7 +565,7 @@ describe("the product Share surface", () => {
 
     stderr = "";
     expect(await shareCommand.run(["team", "acme.com"], { grade: "owner" }, JSON_G)).toBe(1);
-    expect(stderr).toContain("explore, fork, collaborate");
+    expect(stderr).toContain("explore, copy, collaborate");
     expect(listEligibleTeamAudiencesMock).not.toHaveBeenCalled();
   });
 
@@ -634,9 +634,9 @@ describe("the product Share surface", () => {
     });
 
     expect(await shareCommand.run(["list"], {}, TEXT_G)).toBe(0);
-    expect(stdout).toContain("public — anyone can view and fork locally; publishing requires sign-in");
+    expect(stdout).toContain("public — anyone can read and copy it; sharing a copy requires sign-in");
     expect(stdout).toContain("bob");
-    expect(stdout).toContain("fork + history");
+    expect(stdout).toContain("copy + history");
     expect(stdout).toContain("clone through another path");
     expect(stdout).toContain("new@example.com");
     expect(stdout).toContain("delivery failed (provider_rejected); resend available");
@@ -820,7 +820,7 @@ describe("share person — one person at a time", () => {
     // address would be the exact surprise this command's reporting exists to
     // avoid.
     expect(
-      await shareCommand.run(["person", "a@x.com", "b@x.com"], { grade: "fork" }, JSON_G),
+      await shareCommand.run(["person", "@bob", "b@x.com"], { grade: "fork" }, JSON_G),
     ).toBe(1);
     expect(stderr).toContain("Usage: ideaspaces share person");
     expect(addPersonShareMock).not.toHaveBeenCalled();
@@ -831,8 +831,8 @@ describe("share grade compatibility", () => {
   it.each([
     ["Explore", ["read"], "explore"],
     ["Explore with history", ["read", "history"], "explore + history"],
-    ["Fork", ["read", "space_copy"], "fork"],
-    ["Fork with history", ["read", "history", "space_copy"], "fork + history"],
+    ["Copy", ["read", "space_copy"], "copy"],
+    ["Fork with history", ["read", "history", "space_copy"], "copy + history"],
     ["legacy Collaborate", ["read", "git_fetch", "git_push"], "collaborate"],
     ["backfilled Collaborate", ["read", "write", "history", "git_fetch", "git_push"], "collaborate + history"],
     ["new Collaborate", ["read", "write", "space_copy"], "collaborate"],
@@ -840,9 +840,9 @@ describe("share grade compatibility", () => {
     ["write implies content", ["write", "space_copy"], "collaborate"],
     ["write-only legacy Explore", ["write"], "explore"],
     ["write-only legacy Collaborate", ["write", "git_fetch", "git_push"], "collaborate"],
-    ["copy and Git without edit", ["read", "space_copy", "git_fetch", "git_push"], "view, fork, clone, push"],
-    ["fetch-only custom access", ["read", "write", "space_copy", "git_fetch"], "view, edit, fork, clone"],
-    ["push-only custom access", ["read", "write", "space_copy", "git_push"], "view, edit, fork, push"],
+    ["copy and Git without edit", ["read", "space_copy", "git_fetch", "git_push"], "view, copy, clone, push"],
+    ["fetch-only custom access", ["read", "write", "space_copy", "git_fetch"], "view, edit, copy, clone"],
+    ["push-only custom access", ["read", "write", "space_copy", "git_push"], "view, edit, copy, push"],
     ["no direct access", [], "no exact direct grade"],
   ])("lists %s without guessing from effective access", async (_name, direct, label) => {
     listPersonSharesMock.mockResolvedValue({ standings: [{
@@ -862,7 +862,7 @@ describe("share grade compatibility", () => {
       effective_capabilities: ["read", "write", "space_copy"],
     }], actions: {} });
     expect(await shareCommand.run(["list"], {}, TEXT_G)).toBe(0);
-    expect(stdout).toContain("fork; also edit through another path");
+    expect(stdout).toContain("copy; also edit through another path");
   });
 });
 
@@ -875,7 +875,7 @@ describe("Collaborate history disclosure", () => {
       expect(stderr).toContain(warning); // disclosure precedes the outward write
       return result;
     });
-    expect(await shareCommand.run(["person", "bob@example.com"], { grade: "collaborate", history: true }, JSON_G)).toBe(0);
+    expect(await shareCommand.run(["person", "@bob"], { grade: "collaborate", history: true }, JSON_G)).toBe(0);
     expect(JSON.parse(stdout)).toEqual(result);
   });
 
@@ -899,7 +899,7 @@ describe("Collaborate history disclosure", () => {
   it.each([
     ["explore", true], ["fork", true], ["collaborate", false],
   ])("does not claim a clone for %s with history=%s", async (grade, history) => {
-    expect(await shareCommand.run(["person", "bob@example.com"], { grade, history }, TEXT_G)).toBe(0);
+    expect(await shareCommand.run(["person", "@bob"], { grade, history }, TEXT_G)).toBe(0);
     expect(stderr).not.toContain(warning);
   });
 
@@ -1028,7 +1028,7 @@ describe("share invitation and history lifecycle", () => {
       new Error('POST /person-shares → 409: {"detail":"invitation_grade_conflict"}'),
     );
 
-    expect(await shareCommand.run(["person", "new@example.com"], { grade: "collaborate" }, JSON_G)).toBe(1);
+    expect(await shareCommand.run(["person", "@bob"], { grade: "collaborate" }, JSON_G)).toBe(1);
     expect(stderr).toContain("share remove <email>");
     expect(stderr).toContain("then share again");
   });
@@ -1062,14 +1062,14 @@ describe("what the live walk found", () => {
     // history clause ran straight into the name. Only visible by running it.
     addPersonShareMock.mockResolvedValue(addResult({ grade: "fork", share_history: true }));
 
-    await shareCommand.run(["person", "bob@example.com"], { grade: "fork", history: true }, TEXT_G);
+    await shareCommand.run(["person", "@bob"], { grade: "fork", history: true }, TEXT_G);
 
-    expect(stdout).toContain("Shared with bob at fork, with the trail");
+    expect(stdout).toContain("Shared with bob at copy, with the trail");
     expect(stdout).not.toContain("trail with bob");
   });
 
   it("labels the recipient route instead of printing a bare path", async () => {
-    await shareCommand.run(["person", "bob@example.com"], {}, TEXT_G);
+    await shareCommand.run(["person", "@bob"], {}, TEXT_G);
     // The server returns a route, not a URL; unlabelled it reads as stray output.
     expect(stdout).toContain("They reach it at");
   });
@@ -1083,7 +1083,7 @@ describe("what the live walk found", () => {
       ),
     );
 
-    expect(await shareCommand.run(["person", "bob@example.com"], {}, JSON_G)).toBe(1);
+    expect(await shareCommand.run(["person", "@bob"], {}, JSON_G)).toBe(1);
     expect(stderr).toContain("ownership record was never established");
     expect(stderr).toContain("CLI 0.1.22");
     expect(stderr).not.toContain("root_governance_unestablished");
@@ -1106,7 +1106,7 @@ describe("every outcome says something true", () => {
   for (const [status, over, expected] of cases) {
     it(`${status} reads as a sentence`, async () => {
       addPersonShareMock.mockResolvedValue(addResult({ status, ...over }));
-      await shareCommand.run(["person", "bob@example.com"], {}, TEXT_G);
+      await shareCommand.run(["person", "@bob"], {}, TEXT_G);
       for (const fragment of expected) expect(stdout).toContain(fragment);
       // The generic pronoun is a fallback, never the answer when a name or an
       // address was available.
@@ -1129,7 +1129,7 @@ describe("every outcome says something true", () => {
       }),
     );
 
-    await shareCommand.run(["person", "nouser@example.com"], {}, TEXT_G);
+    await shareCommand.run(["person", "@bob"], {}, TEXT_G);
     expect(stdout).toContain("nouser@example.com");
     expect(stdout).not.toContain("them");
   });
@@ -1139,7 +1139,7 @@ describe("the product verbs need a session", () => {
   // The pattern this repo tests elsewhere (agents, clone) and this command did
   // not: every new subcommand refuses before touching the network.
   for (const argv of [
-    ["person", "bob@example.com"],
+    ["person", "@bob"],
     ["list"],
     ["remove", "bob@example.com"],
     ["resend", "bob@example.com"],
@@ -1160,9 +1160,9 @@ describe("the product verbs need a session", () => {
 describe("person argument errors", () => {
   it("rejects malformed or multiple recipients before sharing", async () => {
     expect(await shareCommand.run(["person", "notanemail"], {}, JSON_G)).toBe(1);
-    expect(stderr).toContain("Expected an email address or @handle");
+    expect(stderr).toContain("Use their @handle to share with them.");
     stderr = "";
-    expect(await shareCommand.run(["person", "a@x.com", "b@x.com"], {}, JSON_G)).toBe(1);
+    expect(await shareCommand.run(["person", "@bob", "b@x.com"], {}, JSON_G)).toBe(1);
     expect(stderr).toContain("Usage: ideaspaces share person");
     expect(addPersonShareMock).not.toHaveBeenCalled();
   });
@@ -1176,7 +1176,7 @@ describe("share refusals other than the governance one", () => {
       new Error('POST /api/v1/nodes/n_x/person-shares → 409: {"detail":"Person Share is unavailable for this target"}'),
     );
 
-    expect(await shareCommand.run(["person", "bob@example.com"], {}, JSON_G)).toBe(1);
+    expect(await shareCommand.run(["person", "@bob"], {}, JSON_G)).toBe(1);
     expect(stderr).toContain("Direct person sharing is unavailable");
     expect(stderr).not.toContain("409");
   });
@@ -1210,7 +1210,7 @@ describe("a refusal in the service's words, with its link", () => {
   it("says no email was sent when the service refuses an invitation email", async () => {
     addPersonShareMock.mockRejectedValue(refused(409,
       '{"detail":"Copy the link or invite by handle; invitation emails are disabled"}'));
-    expect(await shareCommand.run(["person", "new@example.com"], {}, JSON_G)).toBe(1);
+    expect(await shareCommand.run(["person", "@bob"], {}, JSON_G)).toBe(1);
     expect(stderr).toContain("IdeaSpaces sends no invitation emails, so nothing was sent");
     expect(stderr).toContain("@handle");
     expect(stderr).not.toContain("→ 409");
@@ -1231,12 +1231,12 @@ describe("a refusal in the service's words, with its link", () => {
   });
 });
 
-describe("an email names an existing account", () => {
-  it("says no account has the address, and gives the Space's link instead of an invitation", async () => {
+describe("handle responses and help", () => {
+  it("preserves the service no-match answer and Space link for a handle", async () => {
     addPersonShareMock.mockResolvedValue(addResult({ status: "no_match", relationship: null }));
-    expect(await shareCommand.run(["person", "nobody@example.com"], {}, TEXT_G)).toBe(0);
+    expect(await shareCommand.run(["person", "@bob"], {}, TEXT_G)).toBe(0);
     expect(addPersonShareMock).toHaveBeenCalledWith(expect.anything(), ROOT,
-      expect.objectContaining({ email: "nobody@example.com", invite_if_no_match: false }));
+      expect.objectContaining({ username: "bob", invite_if_no_match: false }));
     expect(stdout).toContain("No IdeaSpaces account has that address, so nothing was shared");
     expect(stdout).toContain(`https://example.test/repos/${ROOT}`);
   });
@@ -1244,7 +1244,7 @@ describe("an email names an existing account", () => {
   it("leads its help examples with an @handle", () => {
     const firstPerson = shareCommand.examples?.find((line) => line.includes("share person"));
     expect(firstPerson).toContain("share person @someone");
-    expect(shareCommand.examples?.join("\n")).toContain("IdeaSpaces sends no invitation emails");
+    expect(shareCommand.examples?.join("\n")).not.toContain("existing account's email");
   });
 });
 
@@ -1263,14 +1263,14 @@ describe("one set of grade words", () => {
 
   it("names the three grades and the older words in --help", () => {
     expect(shareCommand.help).toContain("explore");
-    expect(shareCommand.help).toContain("fork (read it and take an independent copy; Copy on the web)");
-    expect(shareCommand.help).toContain("viewer, copying (or copy) and editor still work");
+    expect(shareCommand.help).toContain("copy (read it and take an independent copy)");
+    expect(shareCommand.help).toContain("fork, viewer, copying and editor still work");
   });
 });
 
 describe("what people actually type", () => {
   it("takes a grade in any case", async () => {
-    expect(await shareCommand.run(["person", "bob@example.com"], { grade: "Fork" }, JSON_G)).toBe(0);
+    expect(await shareCommand.run(["person", "@bob"], { grade: "Fork" }, JSON_G)).toBe(0);
     expect(addPersonShareMock).toHaveBeenCalledWith(
       expect.anything(),
       ROOT,
@@ -1303,5 +1303,40 @@ describe("people says what you may not do, before you find out by refusal", () =
     expect(stdout).toContain("You cannot add people here");
     // The one that was missing: without it, the first sign is a 403 from unshare.
     expect(stdout).toContain("You cannot change who has it");
+  });
+});
+
+describe("local email refusal", () => {
+  it.each(["bob@example.com", "new@example.com", "Me@Example.COM", " bob@example.com ", "@bob@example.com"])("refuses %s before config, resolution or any request", async recipient => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No request allowed"));
+    try {
+      for (const mode of [TEXT_G, JSON_G]) {
+        stdout = ""; stderr = "";
+        expect(await shareCommand.run(["person", recipient], { grade: "copy" }, mode)).toBe(1);
+        if (mode.json) expect(JSON.parse(stdout)).toEqual({ status: "refused", reason: "email_not_supported", sent: false, next: { command: "ideaspaces share person", recipient: "<@handle>" } });
+        else expect(stdout.trim()).toBe("Sharing by email is unavailable; use their @handle instead.");
+        expect(stdout + stderr).not.toContain(recipient);
+      }
+      expect(loadConfigMock).not.toHaveBeenCalled();
+      expect(repoRootMock).not.toHaveBeenCalled();
+      expect(resolveSpaceBindingMock).not.toHaveBeenCalled();
+      expect(addPersonShareMock).not.toHaveBeenCalled();
+      expect(fetch).not.toHaveBeenCalled();
+    } finally { fetch.mockRestore(); }
+  });
+  it.each(["copy", "fork"])("shows copy for %s but preserves the service's grade", async grade => {
+    addPersonShareMock.mockResolvedValue(addResult({ grade: "fork" }));
+    expect(await shareCommand.run(["person", "@bob"], { grade }, TEXT_G)).toBe(0);
+    expect(stdout).toContain("at copy");
+    expect(addPersonShareMock).toHaveBeenCalledWith(expect.anything(), ROOT, expect.objectContaining({ username: "bob", grade: "fork" }));
+    stdout = "";
+    expect(await shareCommand.run(["person", "@bob"], { grade }, JSON_G)).toBe(0);
+    expect(JSON.parse(stdout).grade).toBe("fork");
+  });
+  it("teaches handles and copy in help", () => {
+    expect(shareCommand.subcommands!.person).toContain("<@handle>");
+    expect(shareCommand.subcommands!.person).toContain("explore|copy|collaborate");
+    expect(shareCommand.help).toContain("copy (read it and take an independent copy)");
+    expect(shareCommand.examples!.some(line => line.includes("share person") && line.includes("@example.com"))).toBe(false);
   });
 });

@@ -48,7 +48,7 @@ import { parseRepoLocator } from "../repo-locator.js";
 import { createOutput, type Output } from "../output.js";
 import type { CommandDef, GlobalFlags } from "../types.js";
 import { NODE_ID } from "./thread-flags.js";
-import { parseShareGrade, SHARE_GRADE_HELP } from "../share-grades.js";
+import { parseShareGrade, shownShareGrade, SHARE_GRADE_HELP } from "../share-grades.js";
 
 type Flags = Record<string, string | boolean>;
 
@@ -89,14 +89,15 @@ function repoFlag(flags: Flags): string | undefined {
 function parseGrade(flags: Flags, output: Output): ShareGrade | null {
   const grade = parseShareGrade(flagStr(flags, "grade") ?? "explore");
   if (!grade) {
-    output.error(`--grade must be one of: ${GRADES.join(", ")} (the older viewer, copying and editor still work)`);
+    output.error(`--grade must be one of: ${GRADES.map(shownShareGrade).join(", ")} (the older viewer, copying and editor still work)`);
     return null;
   }
   return grade;
 }
 
 /**
- * An email names an existing account, as on the web: IdeaSpaces sends no
+ * Existing-share management still accepts an email. New shares refuse it
+ * before this parser is called. IdeaSpaces sends no
  * invitation emails, and asking for one (`invite_if_no_match`) is the one thing
  * the service refuses with an email.
  */
@@ -131,9 +132,9 @@ function rejectLegacyShare(sub: string, output: Output): number {
     "set-access": "Use `ideaspaces share visibility public|private`.",
     members: "Use `ideaspaces share list`.",
     invites: "Use `ideaspaces share list`.",
-    "legacy-invite": "Use `ideaspaces share person <email> --grade explore|fork|collaborate`.",
+    "legacy-invite": "Use `ideaspaces share person <@handle> --grade explore|copy|collaborate`.",
     revoke: "Use `ideaspaces share remove <email>`.",
-    invite: "Use `ideaspaces share person <email> --grade explore|fork|collaborate`.",
+    invite: "Use `ideaspaces share person <@handle> --grade explore|copy|collaborate`.",
     people: "Use `ideaspaces share list`.",
     unshare: "Use `ideaspaces share remove <email|@handle|team:hostname>`.",
   };
@@ -183,7 +184,7 @@ function capabilitySummary(capabilities: ShareCapability[]): string {
     read: "view",
     write: "edit",
     history: "history",
-    space_copy: "fork",
+    space_copy: "copy",
     git_fetch: "clone",
     git_push: "push",
   };
@@ -261,9 +262,9 @@ function describeShare(res: PersonShareAddResult, spaceLink?: string): string {
   const where = res.recipient_route ? `\nThey reach it at ${res.recipient_route}` : "";
   switch (res.status) {
     case "added":
-      return `Shared with ${who} at ${res.grade}${history}.${where}`;
+      return `Shared with ${who} at ${shownShareGrade(res.grade)}${history}.${where}`;
     case "invited":
-      return `No account yet — invited ${who} at ${res.grade}${history}.\nThey get access when they accept.`;
+      return `No account yet — invited ${who} at ${shownShareGrade(res.grade)}${history}.\nThey get access when they accept.`;
     case "already_pending":
       return `Already invited ${who}; that invitation still stands.`;
     case "already_direct":
@@ -314,7 +315,7 @@ function describeTeamShareRefusal(err: unknown): string | null {
     return "You must be an active member of that registered team to share with it.";
   }
   if (message.includes("git_authority_not_established")) {
-    return "Collaborate is not available for this Space yet. Choose explore or fork.";
+    return "Collaborate is not available for this Space yet. Choose explore or copy.";
   }
   if (message.includes("root_governance_unestablished")) {
     return "Team sharing is not available for this Space yet.";
@@ -333,13 +334,22 @@ async function shareWithPerson(
   const who = rest[0];
   if (!who || rest.length !== 1) {
     output.error(
-      "Usage: ideaspaces share person <email|@handle> [--grade explore|fork|collaborate] [--history] [--repo <url>]",
+      "Usage: ideaspaces share person <@handle> [--grade explore|copy|collaborate] [--history] [--repo <url>]",
+    );
+    return 1;
+  }
+  // Stop before loading a sign-in or resolving a target; no address leaves this process.
+  if (who.includes("@") && (!who.startsWith("@") || who.slice(1).includes("@"))) {
+    output.result(
+      { status: "refused", reason: "email_not_supported", sent: false,
+        next: { command: "ideaspaces share person", recipient: "<@handle>" } },
+      "Sharing by email is unavailable; use their @handle instead.",
     );
     return 1;
   }
   const selector = personSelector(who);
-  if (!selector) {
-    output.error(`Expected an email address or @handle, got: ${who}`);
+  if (!selector || !("username" in selector)) {
+    output.error("Use their @handle to share with them.");
     return 1;
   }
   const grade = parseGrade(flags, output);
@@ -370,7 +380,7 @@ async function shareWithTeam(
   const hostname = rest[0]?.replace(/^team:/i, "").toLowerCase();
   if (!hostname || rest.length !== 1) {
     output.error(
-      "Usage: ideaspaces share team <hostname> [--grade explore|fork|collaborate] [--repo <url>]",
+      "Usage: ideaspaces share team <hostname> [--grade explore|copy|collaborate] [--repo <url>]",
     );
     return 1;
   }
@@ -403,8 +413,8 @@ async function shareWithTeam(
   output.result(
     result,
     unchanged
-      ? `${hostname} already has ${grade} access.`
-      : `${hostname}'s access is now ${grade}.`,
+      ? `${hostname} already has ${shownShareGrade(grade)} access.`
+      : `${hostname}'s access is now ${shownShareGrade(grade)}.`,
   );
   return 0;
 }
@@ -448,7 +458,7 @@ async function listProductAccess(rest: string[], flags: Flags, output: Output): 
   if (!visibility) {
     lines.push("  unavailable");
   } else if (visibility.read_public && visibility.copy_access === "public") {
-    lines.push("  public — anyone can view and fork locally; publishing requires sign-in");
+    lines.push("  public — anyone can read and copy it; sharing a copy requires sign-in");
   } else if (!visibility.read_public && visibility.copy_access === "owner") {
     lines.push("  private");
   } else {
@@ -463,7 +473,7 @@ async function listProductAccess(rest: string[], flags: Flags, output: Output): 
   for (const standing of standings) {
     const grade = personStandingGrade(standing);
     const history = standing.direct_capabilities.includes("history") ? " + history" : "";
-    const direct = grade ?? (capabilitySummary(standing.direct_capabilities) || "no exact direct grade");
+    const direct = shownShareGrade(grade) ?? (capabilitySummary(standing.direct_capabilities) || "no exact direct grade");
     const effectiveOnly = standing.effective_capabilities.filter(
       (capability) => !standing.direct_capabilities.includes(capability),
     );
@@ -474,7 +484,7 @@ async function listProductAccess(rest: string[], flags: Flags, output: Output): 
   }
   for (const invite of invites) {
     lines.push(
-      `  ${invite.invited_email.padEnd(24)} invited (${invite.grade}${invite.share_history ? " + history" : ""})` +
+      `  ${invite.invited_email.padEnd(24)} invited (${shownShareGrade(invite.grade)}${invite.share_history ? " + history" : ""})` +
         invitationDeliverySummary(invite),
     );
   }
@@ -497,7 +507,7 @@ async function listProductAccess(rest: string[], flags: Flags, output: Output): 
   } else {
     for (const team of teams.relationships) {
       lines.push(
-        `  ${(team.hostname ?? "unavailable team").padEnd(24)} ${team.grade ?? (capabilitySummary(team.direct_capabilities) || "no exact grade")}`,
+        `  ${(team.hostname ?? "unavailable team").padEnd(24)} ${shownShareGrade(team.grade) ?? (capabilitySummary(team.direct_capabilities) || "no exact grade")}`,
       );
     }
   }
@@ -773,7 +783,7 @@ async function resendInvitation(
     resent,
     resent.delivery_status === "failed"
       ? `Tried to resend the invitation to ${resent.invited_email}, but delivery failed${resent.delivery_error ? `: ${resent.delivery_error}` : "."}`
-      : `Resent the ${resent.grade} invitation to ${resent.invited_email}.`,
+      : `Resent the ${shownShareGrade(resent.grade)} invitation to ${resent.invited_email}.`,
   );
   return 0;
 }
@@ -851,8 +861,8 @@ async function setVisibility(
       [
         "Plan — make this Space public.",
         "",
-        "  Anyone can view and fork it locally without an account. Publishing",
-        "  requires sign-in; Git history, clone, and push remain private.",
+        "  Anyone can read and copy it without an account; sharing a copy",
+        "  requires sign-in and its earlier versions stay private.",
         "",
         "Nothing has changed yet — re-run with --yes to apply.",
       ].join("\n"),
@@ -866,8 +876,8 @@ async function setVisibility(
   output.result(
     { ...result, visibility: requested },
     requested === "public"
-      ? "Public — anyone can view and fork locally without an account. Publishing requires sign-in; Git history, clone, and push remain private."
-      : "Private — public view and fork are off. Named people and team access are unchanged.",
+      ? "Public — anyone can read and copy it without an account; sharing a copy requires sign-in and its earlier versions stay private."
+      : "Private — public reading and copying are off. Named people and team access are unchanged.",
   );
   return 0;
 }
@@ -942,8 +952,8 @@ export const shareCommand: CommandDef = {
   usage: USAGE,
   help: SHARE_GRADE_HELP,
   subcommands: {
-    person: "ideaspaces share person <email|@handle> [--grade explore|fork|collaborate] [--history] [--repo <url>]",
-    team: "ideaspaces share team <hostname> [--grade explore|fork|collaborate] [--repo <url>]",
+    person: "ideaspaces share person <@handle> [--grade explore|copy|collaborate] [--history] [--repo <url>]",
+    team: "ideaspaces share team <hostname> [--grade explore|copy|collaborate] [--repo <url>]",
     status: "ideaspaces share status [<repo-url>|--repo <url>]",
     log: "ideaspaces share log [<repo-url>|--repo <url>] [--node <node-id>] [--json]",
     list: "ideaspaces share list [--repo <url>]",
@@ -954,8 +964,7 @@ export const shareCommand: CommandDef = {
   },
   examples: [
     "ideaspaces share person @someone --grade explore",
-    "ideaspaces share person someone@example.com --grade explore  # an existing account's email; IdeaSpaces sends no invitation emails",
-    "ideaspaces share person @someone --grade fork",
+    "ideaspaces share person @someone --grade copy",
     `ideaspaces share person @someone --grade collaborate --history  # ${COLLABORATE_HISTORY_WARNING}`,
     "ideaspaces share team acme.com --grade collaborate",
     "ideaspaces share status --repo https://ideaspaces.xyz/repos/n_0123456789abcdef01234567  # crawls the whole Space; may take a while, exits nonzero on failure",

@@ -1,8 +1,6 @@
 /**
- * One set of grade words for every sharing verb, the service's own: a person,
- * a team and an access request all take `explore`, `fork` or `collaborate`, and
- * `--json` carries the same three. The older words still work, so a script or
- * an agent that learned them keeps going.
+ * Service grade values stay explore/fork/collaborate. People see copy for fork;
+ * old spellings remain accepted, and JSON keeps the service's values.
  */
 export type ShareGradeWord = "explore" | "fork" | "collaborate";
 
@@ -27,5 +25,10 @@ export function parseShareGrade(value: string): ShareGradeWord | null {
 
 /** For help text: the three words, and the older ones that still mean them. */
 export const SHARE_GRADE_HELP =
-  "Grades: explore (read it), fork (read it and take an independent copy; Copy on the web), " +
-  "collaborate (read and edit it). The older words viewer, copying (or copy) and editor still work.";
+  "Grades: explore (read it), copy (read it and take an independent copy), " +
+  "collaborate (read and edit it). The older words fork, viewer, copying and editor still work.";
+
+/** Display wording only: service requests and JSON keep their existing values. */
+export function shownShareGrade(grade: string | null | undefined): string | null | undefined {
+  return grade === "fork" ? "copy" : grade;
+}

@@ -138,3 +138,11 @@ describe("agent tool contract data", () => {
     expect(catalogFlagError("map", ["add", "m.map.md", "thread:x_1"], { "if-mach": "abc" })).toContain("--if-mach");
   });
 });
+
+it("share.person teaches handles only, with copy as the shown grade", () => {
+  const entry = entries.find(e => e.id === "share.person")!;
+  expect(entry.text.does).toBe("Share with a person by @handle at an explicit grade; email recipients are refused locally before any request.");
+  expect(JSON.stringify(entry)).not.toContain("or an existing account's email");
+  expect(entry.parameters.properties!.recipient.description).toContain("@handle");
+  expect(entry.parameters.properties!.grade.description).toContain("explore, copy or collaborate");
+});
