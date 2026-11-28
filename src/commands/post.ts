@@ -20,11 +20,12 @@ import { folderKeeping } from "../local/folder-state.js";
 import { loadLocalThreadMap } from "../local/thread-map-member.js";
 import {
   appendPost, commitPost, createThread, isHostedThreadTarget, KIND_HELP, NOT_IN_GIT_REPOSITORY, resolveLocalThread, validateThreadMomentMap,
-  type PostCommit,
+  threadBase, validateAddressees, type PostCommit,
 } from "../local/threads.js";
 import { createOutput, type Output } from "../output.js";
 import type { CommandDef } from "../types.js";
 import { postVerb } from "./hosted-threads.js";
+import { matchAsked } from "../local/who-can-be-asked.js";
 import { whoIsWriting } from "../local/who-is-writing.js";
 
 type Flags = Record<string, string | boolean>;
@@ -124,12 +125,14 @@ export const postCommand: CommandDef = {
         // During the window the opening carries parent or about beside attached_to, which readers before 0.33.0 read.
         const attachedTo = parentRef ?? about?.[0];
         if (map !== undefined) validateThreadMomentMap(map); // before createThread touches the folder
+        const prospective = join(threadBase(), "_threads", newSlug);
+        const matchedTo = to === undefined ? undefined : matchAsked(validateAddressees(to), prospective);
+        const signed = signature(whoIsWriting(str(flags, "author"), prospective), output);
         const thread = createThread(newSlug, name, process.cwd(), attachedTo);
-        const signed = signature(whoIsWriting(str(flags, "author"), thread.path), output);
         if (summary !== name) writeFileSync(join(thread.path, "README.md"), `---\n${stringify({ name, summary })}---\n\n# ${name}\n`);
         let opening: ReturnType<typeof appendPost>;
         try {
-          opening = appendPost(thread.path, { body: body.trim() || name, name, summary, ...signed, attachedTo, ...(parentRef ? { parent: parentRef } : {}), ...(about !== undefined ? { about } : {}), map, tags, ...(to ? { to } : {}) });
+          opening = appendPost(thread.path, { body: body.trim() || name, name, summary, ...signed, attachedTo, ...(parentRef ? { parent: parentRef } : {}), ...(about !== undefined ? { about } : {}), map, tags, ...(matchedTo ? { to: matchedTo } : {}) });
         } catch (error) {
           throw new Error(`Thread created at ${thread.path}, but its opening post was not written: ${error instanceof Error ? error.message : String(error)}. Use ideaspaces post ${newSlug} --message <opening> to complete it; do not rerun --new.`);
         }

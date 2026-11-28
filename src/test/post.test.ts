@@ -199,3 +199,13 @@ describe("ideaspaces post", () => {
     expect(existsSync(join(root, "_threads", "x"))).toBe(false);
   }, 60_000);
 });
+
+it("an unmatched opening ask makes no Thread", async () => {
+  const before = git("status", "--porcelain");
+  const result = await post([], { new: "fresh", name: "Fresh", message: "Who?", to: "nobody-x" });
+  expect(result.exit).toBe(1);
+  expect(result.err).toContain('Nobody here goes by "nobody-x"');
+  expect(result.err).not.toContain("Thread created");
+  expect(existsSync(join(root, "_threads", "fresh"))).toBe(false);
+  expect(git("status", "--porcelain")).toBe(before);
+});
