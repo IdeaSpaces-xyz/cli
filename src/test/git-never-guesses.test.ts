@@ -215,3 +215,16 @@ describe("every Git call in src/ that can make a commit is told never to guess",
 it("missing signing details never tells a person to share their local work", () => {
   expect(notSigned()).not.toMatch(/publish|login|link/);
 });
+
+it("ignores injected settings in every signing runner", async () => {
+  const dir = unsigned();
+  saved.GIT_CONFIG_PARAMETERS = process.env.GIT_CONFIG_PARAMETERS;
+  process.env.GIT_CONFIG_PARAMETERS = "'user.name=Impostor' 'user.email=impostor@example.test'";
+  const { sanitizedGitEnvironment } = await import("../git.js");
+  const { localEffectGitRunner } = await import("../local-effects-adapter.js");
+  expect(sanitizedGitEnvironment().GIT_CONFIG_PARAMETERS).toBeUndefined();
+  expect((await localEffectGitRunner(dir, ["config", "--get", "user.name"])).ok).toBe(false);
+  writeFileSync(join(dir, "note.md"), "Note");
+  expect(() => commitPaths("Save", ["note.md"], dir)).toThrow(NOT_SIGNED);
+  expect(commits(dir)).toBe("0");
+});

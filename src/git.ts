@@ -55,6 +55,7 @@ export function sanitizedGitEnvironment(overrides: NodeJS.ProcessEnv = {}): Node
     "GIT_COMMITTER_NAME",
     "GIT_COMMITTER_EMAIL",
     "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_PARAMETERS",
   ]) {
     delete env[key];
   }
@@ -151,7 +152,7 @@ export function gitAvailable(): boolean {
 function git(args: string[], cwd?: string): { ok: boolean; out: string; err: string } {
   const bin = gitBinary();
   const isCustom = bin !== "git";
-  const r = spawnSync(bin, args, { encoding: "utf-8", cwd });
+  const r = spawnSync(bin, args, { encoding: "utf-8", cwd, env: { ...process.env, GIT_CONFIG_PARAMETERS: undefined } });
   // ENOENT & friends — git not on PATH. spawnSync sets r.error and leaves
   // status null; surface the actionable hint instead of a blank "git … failed".
   if (r.error) {
@@ -169,7 +170,7 @@ function git(args: string[], cwd?: string): { ok: boolean; out: string; err: str
 
 /** Exit code of a git invocation (for `--quiet` diff probes). -1 on spawn error. */
 function gitExit(args: string[], cwd?: string): number {
-  const r = spawnSync(gitBinary(), args, { encoding: "utf-8", cwd });
+  const r = spawnSync(gitBinary(), args, { encoding: "utf-8", cwd, env: { ...process.env, GIT_CONFIG_PARAMETERS: undefined } });
   return r.status ?? -1;
 }
 

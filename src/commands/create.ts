@@ -663,6 +663,7 @@ async function maybeSetIdentity(targetDir: string): Promise<void> {
 
 function runGit(cwd: string, args: string[]): void {
   const r = spawnSync(gitBinary(), ["-C", cwd, ...args], {
+    env: { ...process.env, GIT_CONFIG_PARAMETERS: undefined },
     encoding: "utf-8",
   });
   if (r.error) {

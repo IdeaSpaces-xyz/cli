@@ -66,7 +66,7 @@ interface PublishFlags {
 }
 
 function runGit(cwd: string, args: string[]): { ok: boolean; stderr: string; stdout: string } {
-  const r = spawnSync(gitBinary(), ["-C", cwd, ...args], { encoding: "utf-8" });
+  const r = spawnSync(gitBinary(), ["-C", cwd, ...args], { env: { ...process.env, GIT_CONFIG_PARAMETERS: undefined }, encoding: "utf-8" });
   // ENOENT and friends — git not on PATH. spawnSync returns status: null and
   // sets r.error; without this guard the caller surfaces an empty-stderr 1.
   if (r.error) {
