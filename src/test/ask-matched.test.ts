@@ -61,8 +61,8 @@ describe("who a post asks is matched, or refused", { timeout: 20_000 }, () => {
     const dir = space(); await thread(dir);
     const asked = await run(threadsCommand, dir, ["post", "decision"], { message: "Which one?", author: "Tester", to: "ui/ux, D-PM ,HUMAN,ann lee" });
     expect(asked.code).toBe(0);
-    expect(asked.json.to).toEqual(["UI/UX", "d-pm", "human", "Ann Lee"]);
-    expect(toOf(asked.json.path)).toEqual(["UI/UX", "d-pm", "human", "Ann Lee"]);
+    expect(asked.json.to).toEqual(["UI/UX", "d-pm", "human"]);
+    expect(toOf(asked.json.path)).toEqual(["UI/UX", "d-pm", "human"]);
   });
 
   it("takes an agent by its folder's name too, and writes the name its Agreement gives", async () => {
@@ -82,7 +82,7 @@ describe("who a post asks is matched, or refused", { timeout: 20_000 }, () => {
     const before = posts(dir).length;
     const asked = await run(threadsCommand, dir, ["post", "decision"], { message: "Which one?", author: "Tester", to: "the human,A1,d-pm" });
     expect(asked.code).toBe(1);
-    expect(asked.err).toContain("Nobody here goes by \"the human\" or \"A1\", so nothing was written. You can ask: human, Ann Lee, d-pm, UI/UX. " +
+    expect(asked.err).toContain("Nobody here goes by \"the human\" or \"A1\", so nothing was written. You can ask: human, d-pm, UI/UX. " +
       "To ask someone from outside this Space, write their @handle.");
     expect(posts(dir).length).toBe(before);
   });
@@ -125,7 +125,7 @@ describe("who a post asks is matched, or refused", { timeout: 20_000 }, () => {
     const refused = await run(postCommand, dir, ["decision"], { message: "Which one?", author: "Tester", to: "nobody-here" });
     expect(refused.code).toBe(1);
     // Tester wrote the post above, so Tester can be asked in this Thread.
-    expect(refused.err).toContain("You can ask: human, Ann Lee, d-pm, UI/UX, Tester.");
+    expect(refused.err).toContain("You can ask: human, d-pm, UI/UX, Tester.");
   });
 
   it("the refusal carries no word of Git", async () => {
@@ -135,4 +135,13 @@ describe("who a post asks is matched, or refused", { timeout: 20_000 }, () => {
     expect(asked.err).toContain("Nobody here goes by");
     expect(asked.err).not.toMatch(/\b(commit(?:ted|s)?|push(?:ed)?|merge[ds]?|branch(?:es)?|rebase|worktree|uncommitted|HEAD|origin\/main|repo(?:sitory)?|checkout|git|sha|config|staged|index)\b/i);
   });
+});
+
+it("the set name finds human and appears in the default inbox", async () => {
+  const dir = space(); await thread(dir);
+  const asked = await run(threadsCommand, dir, ["post", "decision"], { message: "Which one?", author: "Tester", to: "ann lee,HUMAN" });
+  expect(asked.code, asked.err).toBe(0);
+  expect(toOf(asked.json.path)).toEqual(["human"]);
+  const inbox = await run(threadsCommand, dir, ["inbox"], {});
+  expect(inbox.json.asks.map((row: any) => row.post.id)).toEqual([asked.json.id]);
 });

@@ -64,7 +64,7 @@ describe("threads inbox", () => {
 
     let read = await inbox(dir);
     expect(read.schema).toBe("ideaspaces.threads.inbox.v1");
-    expect(read.asks.map((ask: any) => [ask.post.id, ask.matched])).toEqual([[first.id, ["human"]], [second.id, ["er"]]]);
+    expect(read.asks.map((ask: any) => [ask.post.id, ask.matched])).toEqual([[first.id, ["human"]], [second.id, ["human"]]]);
     expect(read.asks[0]).toMatchObject({ slug: "lane", thread_name: "Lane", to: ["human"],
       post: { author: "d-pm", name: "Colour", excerpt: "Which colour should the button be?" } });
     expect(read.sides).toEqual({ local: { complete: true }, hosted: { state: "not_checked" } });

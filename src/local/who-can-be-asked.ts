@@ -61,9 +61,8 @@ export function spaceOf(dir: string): string {
  */
 export function whoCanBeAsked(dir: string, writers: readonly string[] = []): Askable[] {
   const space = spaceOf(dir);
-  const list: Askable[] = [{ name: SPACE_PERSON, kind: "person" }];
   const set = nameTheySet(space);
-  if (set) list.push({ name: set, kind: "person" });
+  const list: Askable[] = [{ name: SPACE_PERSON, kind: "person", ...(set ? { also: [set] } : {}) }];
   const agents: Askable[] = [];
   const own = agentOf(space);
   if (own) agents.push({ ...own, kind: "agent", also: [basename(space)] });
@@ -76,7 +75,7 @@ export function whoCanBeAsked(dir: string, writers: readonly string[] = []): Ask
     }
   }
   agents.sort((a, b) => nameKey(a.name) < nameKey(b.name) ? -1 : nameKey(a.name) > nameKey(b.name) ? 1 : 0);
-  list.push(...agents, ...writers.filter((name) => name.trim() && !/[\r\n]/.test(name)).map((name): Askable => ({ name: name.trim(), kind: "writer" })));
+  list.push(...agents, ...writers.filter((name) => name.trim() && !/[\r\n]/.test(name) && (!set || nameKey(name) !== nameKey(set))).map((name): Askable => ({ name: name.trim(), kind: "writer" })));
   const seen = new Set<string>();
   return list.filter((row) => !seen.has(nameKey(row.name)) && seen.add(nameKey(row.name)));
 }
