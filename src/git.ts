@@ -81,9 +81,14 @@ export function notSigned(what = "this wasn't saved to history"): string {
   return `Your changes aren't signed yet, so ${what}. Nothing is signed with a guessed name. ${SIGN_HOW}`;
 }
 
-/** Whether Git's own words say it stopped for want of a name or an address. */
-export function stoppedUnsigned(text: string): boolean {
-  return /auto-detection is disabled|please tell me who you are|empty ident name|unable to auto-detect (?:email address|name)|no (?:email|name) was given/i.test(text);
+/** Ask Git whether both signing identities are usable; inspect status, never translated diagnostics.
+ * Called after a signing operation fails, so unsigned fast-forward reads remain allowed.
+ */
+export function signingIdentityMissing(cwd = process.cwd()): boolean {
+  return ["GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"].some(identity => {
+    const result = spawnSync(gitBinary(), [...NEVER_GUESS, "var", identity], { cwd, encoding: "utf8", env: sanitizedGitEnvironment() });
+    return result.status !== 0;
+  });
 }
 
 /** Per-OS install hint, surfaced whenever git is missing from PATH. */
@@ -177,7 +182,7 @@ function gitOrThrow(args: string[], cwd?: string): string {
 /** As gitOrThrow, for a call that signs: a stop for want of a name is said in the person's words. */
 function signedOrThrow(args: string[], cwd?: string, what?: string): string {
   const r = git(args, cwd);
-  if (!r.ok && stoppedUnsigned(`${r.err}\n${r.out}`)) throw new UnsignedError(notSigned(what));
+  if (!r.ok && signingIdentityMissing(cwd)) throw new UnsignedError(notSigned(what));
   if (!r.ok) throw new GitError(r.err || r.out || `git ${args.join(" ")} failed`);
   return r.out;
 }
@@ -546,7 +551,9 @@ export function rebaseOntoUpstream(cwd?: string): void {
   try {
     signedOrThrow([...NEVER_GUESS, "rebase", "@{upstream}"], cwd, NOT_TAKEN_IN);
   } catch (error) {
-    if (error instanceof UnsignedError) git(["rebase", "--abort"], cwd);
+    if (error instanceof UnsignedError && !git(["rebase", "--abort"], cwd).ok) {
+      throw new UnsignedError("The changes could not be taken in, and the interrupted attempt could not be put back. Your files are still here; ask the person who manages this Space for help.");
+    }
     throw error;
   }
 }

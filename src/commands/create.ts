@@ -34,7 +34,7 @@ import { createOutput } from "../output.js";
 import { loadStoredCredentials } from "../auth/credentials.js";
 import { fetchAuthMe } from "../auth/api.js";
 import { identityEmail, identityName } from "../auth/identity.js";
-import { gitAvailability, gitBinary, NEVER_GUESS, notSigned, stoppedUnsigned } from "../git.js";
+import { gitAvailability, gitBinary, NEVER_GUESS, notSigned, signingIdentityMissing } from "../git.js";
 import { mintDeclaredRootIdentity } from "../root-identity.js";
 import type { CommandDef } from "../types.js";
 import {
@@ -605,6 +605,7 @@ async function applyPlan(opts: {
   if (availability.state !== "usable") {
     return { versioned: false, gitNote: availability.hint, commitPaths, rootNodeId };
   }
+  let signing = false;
   try {
     if (!inspection.isGitRepo) {
       runGit(targetDir, ["init", "-q", "-b", "main"]);
@@ -618,13 +619,14 @@ async function applyPlan(opts: {
     // boundary files already in place).
     if (commitPaths.length) {
       runGit(targetDir, ["add", "--", ...commitPaths]);
+      signing = true;
       runGit(targetDir, [...NEVER_GUESS, "commit", "-q", "-m", "Initial ideaspace scaffold", "--", ...commitPaths]);
     }
     return { versioned: true, commitPaths, rootNodeId };
   } catch (err) {
     const said = err instanceof Error ? err.message : String(err);
     // Git never guesses a name: with none set the Space is made and its first save stops, in the person's words.
-    const unsigned = stoppedUnsigned(said);
+    const unsigned = signing && signingIdentityMissing(targetDir);
     return {
       versioned: false,
       gitNote: unsigned ? notSigned("the new Space wasn't saved to history") : said,

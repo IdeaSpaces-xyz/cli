@@ -137,6 +137,24 @@ describe("Git never guesses on the CLI's commits", { timeout: 20_000 }, () => {
     return dir;
   }
 
+  function german(): void {
+    for (const key of ["LC_ALL", "LANG", "LANGUAGE"]) { saved[key] = process.env[key]; process.env[key] = key === "LANGUAGE" ? "de" : "de_DE.UTF-8"; }
+  }
+  it("recognizes an unsigned save independently of the language", () => {
+    const dir = unsigned(); german();
+    writeFileSync(join(dir, "note.md"), "Note");
+    expect(() => commitPaths("Save", ["note.md"], dir)).toThrow(NOT_SIGNED);
+    expect(commits(dir)).toBe("0");
+  });
+  it("puts an unsigned replay back in another language", () => {
+    const dir = bothMoved(); german();
+    const before = git(dir, "rev-parse", "HEAD");
+    expect(() => rebaseOntoUpstream(dir)).toThrow(NOT_TAKEN_IN);
+    expect(git(dir, "rev-parse", "HEAD")).toBe(before);
+    expect(git(dir, "status", "--porcelain")).toBe("");
+    expect(existsSync(join(dir, ".git", "rebase-merge"))).toBe(false);
+  });
+
   it.each([["joining", mergeUpstream], ["replaying", rebaseOntoUpstream]] as const)("taking in someone's changes by %s stops too, and leaves everything as it was", (_how, takeIn) => {
     const dir = bothMoved();
     const before = git(dir, "rev-parse", "HEAD");
