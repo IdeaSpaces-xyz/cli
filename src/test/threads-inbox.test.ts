@@ -14,6 +14,11 @@ afterEach(() => {
 });
 
 function git(dir: string, ...args: string[]) { return execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim(); }
+/** An agent of the Space, by its folder's Agreement: who a post asks is matched against these (ask-matched.test.ts). */
+function agent(dir: string, folder: string, name: string): void {
+  mkdirSync(join(dir, "agents", folder, "_agent"), { recursive: true });
+  writeFileSync(join(dir, "agents", folder, "_agent", "agreement.md"), `---\nname: Agreement — ${name}\nagreement: agent:repo:n_0935a5df1f883eeb60bcdfbb\nsummary: ${name} works here.\n---\n`);
+}
 function space(): string {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "is-inbox-"))); temp.push(dir);
   process.env.HOME = dir;
@@ -21,6 +26,7 @@ function space(): string {
   delete process.env.IDEASPACES_READER;
   mkdirSync(join(dir, "_agent"));
   writeFileSync(join(dir, "_agent", "agreement.md"), `---\nname: Agreement — Home\nsummary: Home.\nroot_node_id: ${ROOT_ID}\n---\n`);
+  agent(dir, "d-pm", "d-pm"); agent(dir, "ui-ux", "UI/UX"); agent(dir, "integrator", "Integrator");
   git(dir, "init", "-q", "-b", "main"); git(dir, "config", "user.name", "er"); git(dir, "config", "user.email", "er@example.test");
   git(dir, "add", "-A"); git(dir, "commit", "-qm", "init");
   return dir;

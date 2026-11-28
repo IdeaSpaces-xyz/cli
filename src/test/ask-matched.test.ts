@@ -1,0 +1,138 @@
+// An ask is matched, or refused (the identity contract, rule 3; card msg_5b6537a5, part 2).
+// Who a post asks is matched against the people and agents of that Space or Thread without case, written
+// in one spelling, and refused with the list of who can be asked there when it matches nobody. A bare
+// word is a name from that list, never a handle; a handle carries @.
+import { afterEach, describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseThreadPost } from "@ideaspaces/protocol";
+import { threadsCommand } from "../commands/threads.js";
+import { postCommand } from "../commands/post.js";
+
+const temp: string[] = [];
+const saved = { HOME: process.env.HOME, GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL };
+afterEach(() => {
+  for (const [key, value] of Object.entries(saved)) value === undefined ? delete process.env[key] : process.env[key] = value;
+  for (const dir of temp.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+const git = (dir: string, ...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
+
+function agent(dir: string, folder: string, name: string, id: string): void {
+  mkdirSync(join(dir, "agents", folder, "_agent"), { recursive: true });
+  writeFileSync(join(dir, "agents", folder, "_agent", "agreement.md"),
+    `---\nname: Agreement — ${name}\nagreement: agent:repo:n_0935a5df1f883eeb60bcdfbb\nsummary: ${name} works here.\nroot_node_id: ${id}\n---\n`);
+}
+
+/** A Space whose person set the name Ann Lee, with two agents, UI/UX and d-pm, and one Thread. */
+function space(): string {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "is-ask-"))); temp.push(dir);
+  process.env.HOME = dir;
+  process.env.GIT_CONFIG_GLOBAL = join(dir, "no-global-gitconfig");
+  mkdirSync(join(dir, "_agent"));
+  writeFileSync(join(dir, "_agent", "agreement.md"), "---\nname: Agreement — Fixture\nsummary: Keeps the fixture.\nroot_node_id: n_0123456789abcdef01234567\n---\n");
+  agent(dir, "ui-ux", "UI/UX", "n_aaaaaaaaaaaaaaaaaaaaaaaa");
+  agent(dir, "d-pm", "d-pm", "n_bbbbbbbbbbbbbbbbbbbbbbbb");
+  git(dir, "init", "-q", "-b", "main"); git(dir, "config", "user.name", "Ann Lee"); git(dir, "config", "user.email", "ann@example.test");
+  git(dir, "add", "-A"); git(dir, "commit", "-qm", "init");
+  return dir;
+}
+
+async function run(command: typeof threadsCommand | typeof postCommand, dir: string, args: string[], options: Record<string, string | boolean>) {
+  const before = process.cwd(); process.chdir(dir);
+  const stdout = process.stdout.write, stderr = process.stderr.write;
+  let out = "", err = "";
+  process.stdout.write = ((chunk: string) => { out += chunk; return true; }) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: string) => { err += chunk; return true; }) as typeof process.stderr.write;
+  try {
+    const code = await command.run(args, options, { json: true, quiet: false, yes: false, help: false });
+    return { code, json: code === 0 && out ? JSON.parse(out) : undefined, out, err };
+  } catch (error) {
+    return { code: 1, json: undefined, out, err: err + (error instanceof Error ? error.message : String(error)) };
+  } finally { process.stdout.write = stdout; process.stderr.write = stderr; process.chdir(before); }
+}
+const posts = (dir: string, slug = "decision") => readdirSync(join(dir, "_threads", slug)).filter((name) => name.endsWith(".md") && name !== "README.md");
+const toOf = (path: string) => (parseThreadPost(readFileSync(path, "utf8"), path) as any).post.to;
+async function thread(dir: string) { expect((await run(threadsCommand, dir, ["new", "decision"], { about: "Decision" })).code).toBe(0); }
+
+describe("who a post asks is matched, or refused", { timeout: 20_000 }, () => {
+  it("matches a typed name without case and writes the one spelling", async () => {
+    const dir = space(); await thread(dir);
+    const asked = await run(threadsCommand, dir, ["post", "decision"], { message: "Which one?", author: "Tester", to: "ui/ux, D-PM ,HUMAN,ann lee" });
+    expect(asked.code).toBe(0);
+    expect(asked.json.to).toEqual(["UI/UX", "d-pm", "human", "Ann Lee"]);
+    expect(toOf(asked.json.path)).toEqual(["UI/UX", "d-pm", "human", "Ann Lee"]);
+  });
+
+  it("takes an agent by its folder's name too, and writes the name its Agreement gives", async () => {
+    const dir = space(); await thread(dir);
+    const asked = await run(threadsCommand, dir, ["post", "decision"], { message: "Which one?", author: "Tester", to: "ui-ux" });
+    expect(asked.json.to).toEqual(["UI/UX"]);
+  });
+
+  it("two spellings of one name are one ask", async () => {
+    const dir = space(); await thread(dir);
+    const asked = await run(threadsCommand, dir, ["post", "decision"], { message: "Which one?", author: "Tester", to: "UI/UX,ui/ux,ui-ux" });
+    expect(asked.json.to).toEqual(["UI/UX"]);
+  });
+
+  it("refuses a name that matches nobody, with the list of who can be asked there, and writes nothing", async () => {
+    const dir = space(); await thread(dir);
+    const before = posts(dir).length;
+    const asked = await run(threadsCommand, dir, ["post", "decision"], { message: "Which one?", author: "Tester", to: "the human,A1,d-pm" });
+    expect(asked.code).toBe(1);
+    expect(asked.err).toContain("Nobody here goes by \"the human\" or \"A1\", so nothing was written. You can ask: human, Ann Lee, d-pm, UI/UX. " +
+      "To ask someone from outside this Space, write their @handle.");
+    expect(posts(dir).length).toBe(before);
+  });
+
+  it("someone who has written in the Thread can be asked there, in the spelling they wrote", async () => {
+    const dir = space(); await thread(dir);
+    expect((await run(threadsCommand, dir, ["post", "decision"], { message: "I'm in.", author: "Ben Okri" })).code).toBe(0);
+    const asked = await run(threadsCommand, dir, ["post", "decision"], { message: "Ben?", author: "Tester", to: "ben okri" });
+    expect(asked.json.to).toEqual(["Ben Okri"]);
+    // In another Thread of the Space, where Ben has not written, the name matches nobody.
+    expect((await run(threadsCommand, dir, ["new", "other"], { about: "Other" })).code).toBe(0);
+    const elsewhere = await run(threadsCommand, dir, ["post", "other"], { message: "Ben?", author: "Tester", to: "ben okri" });
+    expect(elsewhere.code).toBe(1);
+    expect(elsewhere.err).toContain("Nobody here goes by \"ben okri\"");
+  });
+
+  it("a bare word is never a handle: a handle carries @, is written in lower case, and is not looked for in the list", async () => {
+    const dir = space(); await thread(dir);
+    const bare = await run(threadsCommand, dir, ["post", "decision"], { message: "Ben?", author: "Tester", to: "benokri" });
+    expect(bare.code).toBe(1);
+    const handle = await run(threadsCommand, dir, ["post", "decision"], { message: "Ben?", author: "Tester", to: "@BenOkri" });
+    expect(handle.code).toBe(0);
+    expect(handle.json.to).toEqual(["@benokri"]);
+    const nothing = await run(threadsCommand, dir, ["post", "decision"], { message: "Ben?", author: "Tester", to: "@ben okri" });
+    expect(nothing.code).toBe(1);
+    expect(nothing.err).toContain("\"@ben okri\" is not a handle");
+  });
+
+  it("an address with a type is kept as typed", async () => {
+    const dir = space(); await thread(dir);
+    const asked = await run(threadsCommand, dir, ["post", "decision"], { message: "And you?", author: "Tester", to: "agent:n_aaaaaaaaaaaaaaaaaaaaaaaa,person:user_7" });
+    expect(asked.json.to).toEqual(["agent:n_aaaaaaaaaaaaaaaaaaaaaaaa", "person:user_7"]);
+  });
+
+  it("the post verb matches the same way", async () => {
+    const dir = space(); await thread(dir);
+    const asked = await run(postCommand, dir, ["decision"], { message: "Which one?", author: "Tester", to: "D-PM" });
+    expect(asked.code).toBe(0);
+    expect(toOf(asked.json.path)).toEqual(["d-pm"]);
+    const refused = await run(postCommand, dir, ["decision"], { message: "Which one?", author: "Tester", to: "nobody-here" });
+    expect(refused.code).toBe(1);
+    // Tester wrote the post above, so Tester can be asked in this Thread.
+    expect(refused.err).toContain("You can ask: human, Ann Lee, d-pm, UI/UX, Tester.");
+  });
+
+  it("the refusal carries no word of Git", async () => {
+    const dir = space(); await thread(dir);
+    const asked = await run(threadsCommand, dir, ["post", "decision"], { message: "Which one?", author: "Tester", to: "A1" });
+    expect(asked.code).toBe(1);
+    expect(asked.err).toContain("Nobody here goes by");
+    expect(asked.err).not.toMatch(/\b(commit(?:ted|s)?|push(?:ed)?|merge[ds]?|branch(?:es)?|rebase|worktree|uncommitted|HEAD|origin\/main|repo(?:sitory)?|checkout|git|sha|config|staged|index)\b/i);
+  });
+});

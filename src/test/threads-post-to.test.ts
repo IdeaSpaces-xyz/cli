@@ -18,13 +18,19 @@ afterEach(() => {
 
 function git(dir: string, ...args: string[]) { return execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim(); }
 
-/** A Space with one Thread, in a repository with a name and email of its own. */
+/** An agent of the Space, by its folder's Agreement: who a post asks is matched against these (ask-matched.test.ts). */
+function agent(dir: string, folder: string, name: string): void {
+  mkdirSync(join(dir, "agents", folder, "_agent"), { recursive: true });
+  writeFileSync(join(dir, "agents", folder, "_agent", "agreement.md"), `---\nname: Agreement — ${name}\nagreement: agent:repo:n_0935a5df1f883eeb60bcdfbb\nsummary: ${name} works here.\n---\n`);
+}
+/** A Space with one agent, d-pm, in a repository with a name and email of its own. */
 function space(): string {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "is-post-to-"))); temp.push(dir);
   process.env.HOME = dir;
   process.env.GIT_CONFIG_GLOBAL = join(dir, "no-global-gitconfig");
   mkdirSync(join(dir, "_agent"));
   writeFileSync(join(dir, "_agent", "agreement.md"), `---\nname: Agreement — Fixture\nsummary: Keeps the fixture.\nroot_node_id: ${ROOT_ID}\n---\n`);
+  agent(dir, "d-pm", "d-pm");
   git(dir, "init", "-q", "-b", "main"); git(dir, "config", "user.name", "Test"); git(dir, "config", "user.email", "test@example.test");
   git(dir, "add", "-A"); git(dir, "commit", "-qm", "init");
   return dir;

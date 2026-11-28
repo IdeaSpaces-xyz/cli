@@ -9,6 +9,7 @@ import { gitAvailability, gitBinary, markPrivateThreadsWorktree, NEVER_GUESS, no
 import { readCheckoutAt } from "./map-resolve.js";
 import { PERSON_READER, readerCursorDirectory } from "./thread-recent.js";
 import { checkPostLinks } from "./post-links.js";
+import { matchAsked } from "./who-can-be-asked.js";
 
 const MAX_POST = 1024 * 1024;
 const SHA = /^[0-9a-f]{40}$/;
@@ -577,10 +578,19 @@ export function parentReference(value: string): ThreadAttachment {
   return attachment;
 }
 
+/** Everyone who has written these entries, oldest first: the author each states, and the agent that wrote for them. */
+export function writersOf(posts: readonly { frontmatter: Record<string, unknown> }[]): string[] {
+  return posts.flatMap((post) => {
+    const by = post.frontmatter.written_by;
+    const agent = by && typeof by === "object" && typeof (by as { name?: unknown }).name === "string" ? [(by as { name: string }).name] : [];
+    return [...(typeof post.frontmatter.author === "string" ? [post.frontmatter.author] : []), ...agent];
+  });
+}
+
 export function appendPost(dir: string, options: {
   body: string; name?: string; summary?: string; author?: string; replyTo?: string[];
   kind?: ThreadKind; mark?: string; attachedTo?: string; supersedes?: string; map?: unknown; tags?: string[];
-  /** Who the post asks (`to`): names or typed addresses, checked by `validateAddressees`. */
+  /** Who the post asks (`to`): names, @handles or typed addresses, checked by `validateAddressees`, then matched by `matchAsked`. */
   to?: string[];
   /** The Thread's new parent, a post reference; a reframe that carries it moves the Thread. */
   parent?: string;
@@ -607,7 +617,8 @@ export function appendPost(dir: string, options: {
     if (value && (/[\r\n]/.test(value) || value.length > 1000)) throw new Error("Post header values must be single-line and at most 1,000 characters.");
   }
   if (options.tags !== undefined) validateTags(options.tags);
-  const to = options.to === undefined ? undefined : validateAddressees(options.to);
+  // Who it asks is matched against who can be asked here, or refused with the list (who-can-be-asked.ts).
+  const to = options.to === undefined ? undefined : matchAsked(validateAddressees(options.to), thread.path, writersOf(thread.allPosts));
   validateMarkOptions(options.kind, options.mark, options.replyTo);
   if (options.attachedTo !== undefined && thread.allPosts.length) throw new Error("--attached-to belongs only on the opening post; use threads new --attached-to.");
   if (options.parent !== undefined) parentReference(options.parent);
