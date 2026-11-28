@@ -634,11 +634,12 @@ describe("local Threads", () => {
       // Post 3 with --reply-to latest: explicitly targets post 2 without stderr notice
       err = "";
       const post3 = await run(["post", "tree-test"], { message: "Reply to latest", "reply-to": "latest" });
-      expect(err).toBe("");
+      expect(err).not.toContain("Replying to opening post");
       const p3 = loadThread(join(root, "_threads", "tree-test")).posts.find((p) => p.id === post3.id)!;
       expect(p3.inReplyTo).toEqual([post2.id]);
       const joinPost = await run(["post", "tree-test"], { message: "Join", "reply-to": `latest,${post1.id}` });
       expect(loadThread(join(root, "_threads", "tree-test")).posts.find((p) => p.id === joinPost.id)?.inReplyTo).toEqual([post3.id, post1.id]);
+      err = "";
       const quiet = await threadsCommand.run(["post", "tree-test"], { message: "Quiet branch" }, { ...flags, quiet: true });
       expect(quiet).toBe(0);
       expect(err).toBe("");

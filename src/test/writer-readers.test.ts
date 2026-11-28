@@ -18,6 +18,11 @@ describe("one reader of writer claims", () => {
     expect(agentOf(dir)).toEqual({ name: "Pilot", address: `agent:${id}` });
     expect(agentIn(content)).toEqual(agentOf(dir));
   });
+  it("keeps the selected caller's untyped Agreement as a name-only claim", () => {
+    const content = `---\nname: Agreement — Pilot\nroot_node_id: ${id}\n---\n`;
+    expect(agentIn(content)).toBeUndefined();
+    expect(agentIn(content, true)).toEqual({ name: "Pilot" });
+  });
   it("malformed written_by is neither an askable agent nor the person's claim", () => {
     const fm = { author: "Ann Lee", written_by: { name: "Pretender" } };
     expect(writtenBy(fm)).toBeUndefined();

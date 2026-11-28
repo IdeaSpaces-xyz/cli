@@ -23,7 +23,7 @@ export function agentIn(agreement: string, allowUntyped = false): { name: string
   if (!fm || typeof fm.name !== "string" || (fm.agreement === undefined ? !allowUntyped : typeof fm.agreement !== "string" || !fm.agreement.startsWith("agent:"))) return undefined;
   const name = agreementName(fm.name);
   if (!name || /[\r\n]/.test(name) || name.length > 1000) return undefined;
-  const id = typeof fm.root_node_id === "string" && /^n_[0-9a-f]{24}$/.test(fm.root_node_id) ? fm.root_node_id : undefined;
+  const id = typeof fm.agreement === "string" && typeof fm.root_node_id === "string" && /^n_[0-9a-f]{24}$/.test(fm.root_node_id) ? fm.root_node_id : undefined;
   return { name, ...(id ? { address: `agent:${id}` } : {}) };
 }
 
