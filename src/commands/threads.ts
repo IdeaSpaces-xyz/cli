@@ -360,7 +360,7 @@ export const threadsCommand: CommandDef = {
     recent: "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit <n>]",
     inbox: "ideaspaces threads inbox --as <names> [--reader <name>] [--limit <n>] [--hosted]",
     ...Object.fromEntries(["open", "read"].map((verb) => [verb,
-      `ideaspaces threads ${verb} <slug|path> [--depth name|summary|children|surface|full] [--post <id>] [--since <date|activity-id>] [--limit <n>] [--order older|newer] [--new] [--ack] [--reader <name>] [--agreement summary|full] [--map <file> --member <n> [--checkout <root>]] [--pin <sha> --position <path>]\n       ideaspaces threads ${verb} x_<id> [--limit <n>] [--cursor <cursor>]`])),
+      `ideaspaces threads ${verb} <slug|path> [--depth name|summary|children|surface|full] [--post <id>] [--since <date|activity-id>] [--limit <n>] [--order older|newer] [--new] [--ack | --ack-unread] [--reader <name>] [--agreement summary|full] [--map <file> --member <n> [--checkout <root>]] [--pin <sha> --position <path>]\n       ideaspaces threads ${verb} x_<id> [--limit <n>] [--cursor <cursor>]`])),
     new: "ideaspaces threads new <slug> --about <title> [--summary <line>] [--attached-to <post>] [--map <file>]\n       ideaspaces threads new <slug> --from-note <note.md> [--about <title>] [--attached-to <post>]\n       ideaspaces threads new --hosted --name <title> --summary <text> --message <text> [--home map:<id>] [--recipients <handles-or-emails>] [--map <file>] [--tags <labels>] [--post-id <id>]",
     post: "ideaspaces threads post <slug|path> --message <text> [--reply-to <id>] [--to <names>] [--kind <kind>] [--mark <value>] [--supersedes <id>] [--author <name>] [--name <title>] [--summary <text>] [--tags <labels>] [--map <file> [--member <n> --checkout <root>]] [--no-check-links] [--no-commit]\n       ideaspaces threads post x_<id> --message <text> [--reply-to <id>] [--name <title>] [--summary <text>] [--map <file>] [--tags <labels>] [--post-id <id>]",
     send: "ideaspaces threads send <@handle|email> --name <title> --summary <text> --message <text> [--home map:<id>] [--map <file>] [--tags <labels>] [--post-id <id>]",
@@ -386,6 +386,7 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads reply x_<id> --reply-to msg_parent --message 'Reply' [--map context.map.md] [--tags label] [--post-id msg_id]  # alias of post; old n_ parents are not accepted",
     "ideaspaces threads ack x_<id> --cursor <cursor from open>  # or --seq <n>; reading never acknowledges",
     "ideaspaces threads ack <slug|path> --through <post-id|latest> [--reader <name>]  # a local read position; other readers keep theirs",
+    "ideaspaces threads open <slug|path> --depth full --limit 30 --order newer --ack-unread [--reader <name>]  # a page, and every post new since that reader looked marked seen, named in unseen; what an app does on open",
     "ideaspaces threads inbox --as human,er [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, until you answer them, then the Threads that moved since your position (as threads recent); --hosted adds the service's unread. Names are compared exactly",
     "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit 50]  # which local Threads moved, ids and counts only; --cursor writes nothing; a reader's first look stores a baseline; the host may name the reader with IDEASPACES_READER",
     "ideaspaces threads ack --recent <cursor> [--reader <name>]  # move a reader's recent position; a look never does",
@@ -715,7 +716,7 @@ export const threadsCommand: CommandDef = {
           `Created local Thread: ${thread.path}` + (derived ? `\nOpens with what this place is for, from ${derived.source === "agreement" ? "its Agreement" : "its firefly's Agreement"} (${derived.from}): ${line}` : "") + (note ? `\nAbout the Note ${note.position}${note.committed ? `, committed at ${note.commit.slice(0, 12)}` : ""}; its Map has ${note.map.members.length} thing${note.map.members.length === 1 ? "" : "s"}${note.defaultedDepths ? `, ${note.defaultedDepths} read at summary because the Note named no depth` : ""}.` : "")); return 0;
       }
       if (sub === "open") {
-        if (rest.length !== 1) throw new Error("Usage: threads open <path|x_id> [--depth name|summary|children|surface|full] [--post <id>] [--since <date|id>] [--limit <n>] [--order newer|older] [--new] [--ack]");
+        if (rest.length !== 1) throw new Error("Usage: threads open <path|x_id> [--depth name|summary|children|surface|full] [--post <id>] [--since <date|id>] [--limit <n>] [--order newer|older] [--new] [--ack | --ack-unread]");
         if (hostedTarget && flags.agreement !== undefined) throw new Error("--agreement applies to local Threads; a hosted Thread's terms are kept by the service.");
 
         const referenceSelection = agreementFlag(flags.agreement);
@@ -845,6 +846,13 @@ export const threadsCommand: CommandDef = {
         }
 
         const ack = yes(flags, "ack");
+        // --ack-unread: what an app does when a person opens a Thread. The page is any page; what is marked seen is
+        // the whole unread range, the page's posts and the rest, named in `unseen`. One run, where a page and an
+        // ack took two. --ack keeps its meaning: what this read showed, and only a complete read.
+        const ackUnread = yes(flags, "ack-unread");
+        if (ackUnread && (ack || newOnly || since || postId || flags.pin !== undefined || flags.position !== undefined)) {
+          throw new Error("--ack-unread marks the whole unread range seen beside any page; it can't go with --ack, --new, --since, --post or --pin. Use --ack alone to acknowledge only what a complete read shows.");
+        }
         const bodyClipped = rung === "surface" && posts.some((p) => Buffer.byteLength(p.body) > SURFACE_BODY_BYTES);
         if (ack && (rung === "name" || rung === "children" || postId || since || posts.length < totalMatching || bodyClipped)) throw new Error("Cannot --ack an incomplete Thread read (name/children, --post, --since, bounded page or shortened body). Use: threads open <slug> --depth full --new --ack when the complete unread range fits one page.");
         const pin = str(flags, "pin");
@@ -859,12 +867,22 @@ export const threadsCommand: CommandDef = {
         const pinned = pin && position ? readPinnedThreadMember(threadBase(), pin, position) : undefined;
         if (pinned && parseThreadPost(pinned).status !== "valid" && !position?.endsWith("README.md")) throw new Error("Pinned post is invalid.");
         if (ack) acknowledge(stored, [...posts, ...posts.flatMap((p) => p.marks ?? [])], reader);
+        // The range `--depth summary --new` selects, in its order: a post not yet seen, or one with a mark not yet seen.
+        let unseen: string[] | undefined;
+        if (ackUnread) {
+          const before = readCursor(stored, reader);
+          const range = [...stored.posts].sort((a, b) => activity.get(lastActivity(a))! - activity.get(lastActivity(b))!)
+            .filter((p) => !before.has(p.id) || p.marks?.some((m) => !before.has(m.id)));
+          if (range.length) acknowledge(stored, [...range, ...range.flatMap((p) => p.marks ?? [])], reader);
+          unseen = range.map((p) => p.id);
+        }
         // Selection and the cursor are done on what was written; from here the posts are only printed.
         posts = posts.map(displayPost);
         const effectiveRung = postId ? "full" : rung;
         let parent: ThreadParentInfo | null = null;
         let parentWarning: string | undefined;
-        try { parent = deepLine(resolveThreadParent(thread.path)); }
+        // The Thread is loaded already, and only its parent post is read: never the Space's other Threads.
+        try { parent = deepLine(resolveThreadParent(thread.path, undefined, stored)); }
         catch (error) {
           parentWarning = `Thread ${thread.slug} parent cannot be read: ${error instanceof Error ? error.message : String(error)}`;
           output.log(parentWarning);
@@ -935,6 +953,7 @@ export const threadsCommand: CommandDef = {
             : "Read the complete range with --depth summary --order older --limit 50; then continue with --since <last activity id>.";
           humanText += `\n\nShowing ${posts.length} of ${totalMatching} matching posts. ${next}`;
         }
+        if (unseen) humanText += `\n${unseen.length ? `Marked ${unseen.length} unread post${unseen.length === 1 ? "" : "s"} seen for ${reader}: ${unseen.join(", ")}.` : `Nothing unread for ${reader}.`}`;
         const nextActivity = effectiveRung === "summary" && posts.length ? lastActivity(posts.at(-1)!) : undefined;
         if (nextActivity && posts.at(-1)?.id !== nextActivity) humanText += `\nLast activity: ${nextActivity} (folded mark; use this id with --since).`;
         output.result({ schema: "ideaspaces.local-thread.open.v4", ...(focus?.status === "ok" ? { reference: focus } : {}), ...(referenceDiagnostic ? { reference_diagnostic: referenceDiagnostic } : {}), thread: { path: thread.path, thread_id: thread.thread_id, name: thread.name, name_source: thread.nameSource, summary: effectiveRung === "name" ? undefined : thread.summary,
@@ -947,7 +966,8 @@ export const threadsCommand: CommandDef = {
           ...(effectiveRung === "children" || postId ? { child_threads: childThreads, child_threads_total: allChildThreads.length, child_threads_complete: childWarnings === 0 } : {}),
           ...(effectiveRung === "children" ? { branches, branches_total: allBranches.length } : {}),
           ...(rawPost ? { raw_post: rawPost } : {}),
-          ...(pinned ? { pinned: effectiveRung === "full" ? pinned : undefined, pin, position } : {}), shown: posts.length, matching: totalMatching, ...(nextActivity ? { last_activity_id: nextActivity } : {}), acknowledged: ack },
+          ...(pinned ? { pinned: effectiveRung === "full" ? pinned : undefined, pin, position } : {}), shown: posts.length, matching: totalMatching, ...(nextActivity ? { last_activity_id: nextActivity } : {}), acknowledged: ack || ackUnread,
+          ...(unseen ? { unseen } : {}) },
           humanText); return 0;
       }
       if (sub === "attach") {
