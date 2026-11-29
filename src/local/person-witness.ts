@@ -6,7 +6,7 @@
  * the act must be the one written. It stops a model filling flags, never a shell, which can make its own descriptor.
  */
 import { createHash } from "node:crypto";
-import { closeSync } from "node:fs";
+import { closeSync, fstatSync } from "node:fs";
 import { HostTokenError, readFdOnce } from "../auth/host-token.js";
 
 interface Witness { person: string; act: { thread: string; reply_to: string; kind: string; body_sha256: string; supersedes?: string }; expires: number }
@@ -15,14 +15,23 @@ let held: Witness | null = null;
 const AGENT_MARKS = ["IDEASPACES_READER", "IDEASPACES_AGENT", "IDEASPACES_RUN_ID", "IDEASPACES_PARENT_ID", "IDEASPACES_PARENT_RUN_ID", "PI_SESSION_ID", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"];
 const line = (value: unknown, max = 1000): value is string => typeof value === "string" && !!value.trim() && value.length <= max && !/[\r\n]/.test(value);
 
-/** Honour `--person-fd <n>` before the command runs: `threads post` only, and the descriptor is closed either way. */
+/**
+ * Honour `--person-fd <n>` before the command runs: `threads post` only. The app's witness comes on a pipe; any other
+ * descriptor (a file, a terminal, one of Node's own) is refused and neither read nor closed (Security's Low A). A pipe on
+ * another verb is closed unread.
+ */
 export function takePersonFd(raw: string | undefined, command: string | undefined, verb: string | undefined): void {
   if (raw === undefined) return;
+  if (!/^\d+$/.test(raw) || Number(raw) < 3) throw new HostTokenError("--person-fd needs an inherited descriptor number of 3 or more.");
+  const fd = Number(raw);
+  let pipe = false;
+  // Node's `stdio: "pipe"`, as the app spawns the CLI, is a socket pair on Unix; a shell's `|` is a FIFO.
+  try { const kind = fstatSync(fd); pipe = kind.isFIFO() || kind.isSocket(); } catch { /* not open: refused below */ }
+  if (!pipe) throw new HostTokenError(`--person-fd ${fd} is not a pipe, so it isn't the app's witness. Nothing was read or written.`);
   if (command !== "threads" || verb !== "post") {
-    if (/^\d+$/.test(raw) && Number(raw) >= 3) try { closeSync(Number(raw)); } catch { /* not open */ }
+    try { closeSync(fd); } catch { /* not open */ }
     throw new HostTokenError("--person-fd is read only by `ideaspaces threads post`, where the app passes the person's press for one post.");
   }
-  if (!/^\d+$/.test(raw)) throw new HostTokenError("--person-fd needs an inherited descriptor number of 3 or more.");
   let parsed: Partial<Witness> | undefined;
   try { parsed = JSON.parse(readFdOnce(Number(raw), "--person-fd", "one witness line", 8 * 1024).toString("utf8")); } catch (error) {
     if (error instanceof HostTokenError) throw error;
