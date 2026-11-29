@@ -80,7 +80,8 @@ function allotment() {
   posts.unshift({ n: 100, author: "Old-timer", date: "2026-09-01T10:00:00.000Z", to: ["Auditor"] });
   const own = thread(space, "2026-11-20-allotment-plan", posts, { summary: "The beds, seeds and shed for spring are planned and ordered." });
   const seed = thread(space, "2026-11-27-seed-order", [{ n: 200, author: "Scout", date: "2026-11-29T09:02:00.000Z", parent: `post:${id(27)}` }]);
-  const other = thread(space, "2026-11-27-unrelated", [{ n: 300, author: "Scout", date: "2026-11-29T09:03:00.000Z" }]);
+  // Under a post of another Thread: a sibling, not a subthread of this one.
+  const other = thread(space, "2026-11-27-unrelated", [{ n: 300, author: "Scout", date: "2026-11-29T09:03:00.000Z", parent: `post:${id(200)}` }]);
   return { space, own, seed, other };
 }
 
