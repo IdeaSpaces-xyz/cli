@@ -6,6 +6,8 @@ export interface GlobalFlags {
   gitBin?: string;
   /** Raw `--token-fd <n>`: the inherited descriptor a host writes its token into (IDEASPACES_AUTH=host only). */
   tokenFd?: string;
+  /** Raw `--person-fd <n>`: the inherited descriptor an app writes the person's one-use witness into (`threads post` only). */
+  personFd?: string;
   help: boolean;
 }
 

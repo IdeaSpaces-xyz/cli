@@ -22,6 +22,7 @@ import { LINE_LIMIT, commitBlocker, placeLine } from "../local/first-thread.js";
 import { readInbox } from "../local/inbox.js";
 import { claimedWriter, markText, singleLine } from "../local/claims.js";
 import { agentIn, agentWriter, whoIsReading, whoIsWriting } from "../local/who-is-writing.js";
+import { witnessedPerson } from "../local/person-witness.js";
 import { deepLine, displayPost, displayThread } from "../local/display.js";
 import { checkText, checkThreads } from "../local/thread-check.js";
 import { readThreadShare, shareLine, STATE_WORDS, type ThreadShare } from "../local/thread-state.js";
@@ -1022,7 +1023,10 @@ export const threadsCommand: CommandDef = {
         // person, a person at a terminal, or nobody (who-is-writing.ts). A selected cross-Space post is always
         // its caller's own: an agent's beside the person of the caller's folder, else the caller's name.
         const caller = target ? selectedWriter() : undefined;
-        const writer = caller ? agentWriter(caller, process.cwd(), undefined, into) : whoIsWriting(str(flags, "author"), into);
+        // The app's press for this one post (person-witness.ts): the person, and nothing else names them.
+        const person = witnessedPerson({ thread: into, replyTo: str(flags, "reply-to"), kind, body, supersedes: str(flags, "supersedes") });
+        if (person !== undefined && (caller || flags.author !== undefined)) throw new Error("--person-fd names who is writing; omit --author. Nothing was written.");
+        const writer = person !== undefined ? { author: person, how: "person" as const } : caller ? agentWriter(caller, process.cwd(), undefined, into) : whoIsWriting(str(flags, "author"), into);
         const { post, path, warnings } = appendPost(into, { body, checkLinks: flags["no-check-links"] !== true, name: str(flags, "name"),
           summary: str(flags, "summary"), ...(writer.author ? { author: writer.author } : {}), ...(writer.writtenBy ? { writtenBy: writer.writtenBy } : {}), replyTo: parents,
           kind: kind as ThreadKind, mark: str(flags, "mark"), supersedes: str(flags, "supersedes"), map, tags, ...(to ? { to } : {}),

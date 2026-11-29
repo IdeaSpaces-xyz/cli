@@ -41,16 +41,39 @@ export function personAtTerminal(env: NodeJS.ProcessEnv = process.env, streams: 
   return streams.stdout.isTTY === true || streams.stderr.isTTY === true;
 }
 
-/** The agent whose folder `cwd` is in: the nearest Agreement, walking up, whose kind line says agent. */
-export function agentHere(cwd = process.cwd()): { name: string; address?: string } | undefined {
-  for (let at = resolve(cwd); ; at = dirname(at)) {
-    const agreement = join(at, "_agent", "agreement.md");
-    if (existsSync(agreement)) {
-      const found = agentIn(readFileSync(agreement, "utf8"));
-      if (found) { checkAgentName(found.name, nameTheySet(cwd)); return found; }
-    }
-    if (dirname(at) === at) return undefined;
+/**
+ * The agent the app says is writing (`IDEASPACES_AGENT`, from its own record of which folder is which agent):
+ * `{"name", "agent"?}`, or `none` for no agent. A label, never the person; undefined when the app said nothing.
+ */
+function agentTheAppNamed(env: NodeJS.ProcessEnv = process.env): { name: string; address?: string } | null | undefined {
+  const raw = (env.IDEASPACES_AGENT ?? "").trim();
+  if (!raw) return undefined;
+  if (raw === "none") return null;
+  let named: { name?: unknown; agent?: unknown } | undefined;
+  try { named = JSON.parse(raw); } catch { /* refused below */ }
+  if (!named || typeof named.name !== "string" || !named.name.trim() || /[\r\n]/.test(named.name) || (named.agent !== undefined && (typeof named.agent !== "string" || !/^agent:n_[0-9a-f]{24}$/.test(named.agent)))) {
+    throw new Error("IDEASPACES_AGENT is not the app's {\"name\", \"agent\"} line. Nothing was written.");
   }
+  return { name: named.name.trim(), ...(typeof named.agent === "string" ? { address: named.agent } : {}) };
+}
+
+/**
+ * The agent whose folder `cwd` is in: the one the app names, else the nearest Agreement, walking up, whose kind
+ * line says agent. An Agreement that disagrees with the app is shown in `shown`, never taken.
+ */
+export function agentHere(cwd = process.cwd()): { name: string; address?: string; shown?: string } | undefined {
+  let file: { name: string; address?: string } | undefined;
+  for (let at = resolve(cwd); !file; at = dirname(at)) {
+    const agreement = join(at, "_agent", "agreement.md");
+    if (existsSync(agreement)) file = agentIn(readFileSync(agreement, "utf8"));
+    if (dirname(at) === at) break;
+  }
+  const named = agentTheAppNamed();
+  const found = named === undefined ? file : named ?? undefined;
+  if (found) checkAgentName(found.name, nameTheySet(cwd));
+  if (named === undefined || !file || (file.name === named?.name && file.address === named?.address)) return found;
+  const shown = `This folder's Agreement says ${file.address ?? file.name}; the app knows this writer as ${named ? named.address ?? named.name : "no agent"}, and wrote that.`;
+  return found ? { ...found, shown } : undefined;
 }
 
 export const NOBODY_NOTE = "No name is on this post: nothing here says who is writing, and no name is guessed. An agent is named by its own folder; a person's posts carry the name they sign their work with.";
@@ -74,7 +97,7 @@ export function whoIsWriting(stated: string | undefined, where: string, cwd = pr
   if (stated && isPersonName(stated, nameTheySet(cwd), nameTheySet(spaceOf(where))) && (agent || !terminal)) {
     throw new Error("Only a person at a terminal can name the person writing. Nothing was written.");
   }
-  if (agent) return agentWriter(agent, cwd, stated, where);
+  if (agent) return { ...agentWriter(agent, cwd, stated, where), ...(agent.shown ? { note: agent.shown } : {}) };
   if (stated) return { author: stated, how: "stated" };
   if (!terminal) return { how: "nobody", note: NOBODY_NOTE };
   const person = nameTheySet(spaceOf(where));

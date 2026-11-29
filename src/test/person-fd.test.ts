@@ -7,10 +7,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseThreadPost } from "@ideaspaces/protocol";
+import { takePersonFd, witnessedPerson } from "../local/person-witness.js";
 
 const BUNDLE = resolve("bundle/ideaspaces.js");
 const PILOT = "n_aaaaaaaaaaaaaaaaaaaaaaaa";
@@ -175,6 +176,9 @@ describe.skipIf(!existsSync(BUNDLE))("--person-fd: the person, witnessed by the 
     // fd 7, so no descriptor Git opens for itself is mistaken for it; the hook compares the file's inode.
     writeFileSync(hook, `#!/bin/sh\nif [ -e /dev/fd/7 ] && [ "$(stat -L -f %i /dev/fd/7 2>/dev/null || stat -L -c %i /dev/fd/7 2>/dev/null)" = "${inode}" ]; then echo open > "${seen}"; else echo closed > "${seen}"; fi\n`);
     chmodSync(hook, 0o755);
+    // Control: the same hook, started with fd 7 on the file, says open.
+    execFileSync("/bin/sh", ["-c", `"${hook}" 7<"${file}"`]);
+    expect(readFileSync(seen, "utf8").trim()).toBe("open");
     const fd = openSync(file, "r");
     try {
       const ran = await cli(s.dir, post(s, "Hooked.", ["--person-fd", "7"]), appEnv(s.dir), { file: fd, fd: 7 });
@@ -182,6 +186,24 @@ describe.skipIf(!existsSync(BUNDLE))("--person-fd: the person, witnessed by the 
       expect(ran.json!.committed).toBe(true);
     } finally { closeSync(fd); }
     expect(readFileSync(seen, "utf8").trim()).toBe("closed");
+  });
+});
+
+// In this process: on macOS a Node child inherits no descriptor it wasn't given, so the hook above can't see a CLI
+// that forgot to close; Linux gives them. This holds the close itself, wherever it runs.
+describe("--person-fd in process: the descriptor is closed once read, taken or refused", () => {
+  it("closes the descriptor after reading it, and when the verb refuses it", () => {
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "is-person-fd-"))); temp.push(dir);
+    const file = join(dir, "w.json");
+    writeFileSync(file, JSON.stringify({ person: "Ann Lee", act: { thread: "/x/_threads/a", reply_to: "msg_1", kind: "post", body_sha256: sha("b") }, expires: Date.now() + 60_000 }));
+    const read = openSync(file, "r");
+    takePersonFd(String(read), "threads", "post");
+    expect(() => fstatSync(read)).toThrow(/EBADF/);
+    expect(witnessedPerson({ thread: "/x/_threads/a", replyTo: "msg_1", kind: "post", body: "b" }, {})).toBe("Ann Lee");
+    expect(witnessedPerson({ thread: "/x/_threads/a", replyTo: "msg_1", kind: "post", body: "b" }, {})).toBeUndefined(); // once
+    const refused = openSync(file, "r");
+    expect(() => takePersonFd(String(refused), "threads", "open")).toThrow(/only by `ideaspaces threads post`/);
+    expect(() => fstatSync(refused)).toThrow(/EBADF/);
   });
 });
 
