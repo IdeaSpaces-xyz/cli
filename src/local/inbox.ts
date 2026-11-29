@@ -132,10 +132,12 @@ function asksFromFiles(threadsDir: string, slugs: readonly string[], readers: Re
  * that disagrees, is a control failure (I2): the Thread is re-derived from its files and the answer is theirs.
  */
 function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, readers: ReadonlyArray<ReadonlySet<string>>, union: readonly string[]): { asks: InboxAsk[][]; unreadable: number } | { warning: string } | { thread: LocalThread } {
-  let record: ThreadRecord = index.ensure(scan, start);
+  // What the read prints of the Thread (its name, its unreadable posts) comes from its files, never a row (IX1-A).
+  const checked = index.checked(scan, start);
   const answer = (rec: ThreadRecord) => "error" in rec.state ? { warning: `Thread ${scan.slug} cannot be read: ${rec.state.error}` } : { thread: rec.thread! };
-  if ("error" in record.state || record.thread) return answer(record);
-  const state = record.state;
+  if ("error" in checked.record.state) return answer(checked.record);
+  if (checked.record.thread || !checked.thread) return answer(checked.record.thread ? checked.record : index.ensure(scan, start, true));
+  const state = checked.thread;
   const disagree = (detail: string, file: string) => answer(index.disagreed(scan, start, { detail, file }));
   const full = () => answer(index.ensure(scan, start, true));
   const fresh = (file: string): ThreadPost | "missing" | "invalid" => {
@@ -221,15 +223,23 @@ export function readInbox(root: string, threadsDir: string, names: readonly stri
       let thread: LocalThread | undefined;
       let newest: ThreadPost | undefined;
       if (read.handle) {
-        const scan = read.scans?.get(row.slug) ?? scanThread(path, row.slug, read.start!, false);
-        let record = read.handle.ensure(scan, read.start!);
-        if (record.stored && !record.thread && !read.handle.rowsMatch(scan)) record = read.handle.disagreed(scan, read.start!, { detail: "post row without a file" });
+        const handle = read.handle;
+        const scan = read.scans?.get(row.slug) ?? scanThread(path, row.slug, read.start!, true);
+        // Its name from its files, and its newest post's words from that post's file (IX1-A).
+        let { record, thread: checked } = handle.checked(scan, read.start!);
         if ("error" in record.state) throw new Error(record.state.error);
-        if (record.thread) { thread = record.thread; newest = thread.posts.at(-1); }
-        else {
-          newest = read.handle.posts(row.slug).filter((post) => post.ord >= 0).sort((a, b) => a.ord - b.ord).at(-1)?.post;
-          return { ...row, path: record.state.path, name: record.state.name, ...(newest ? { newest: newestOf(newest) } : {}) };
+        thread = checked;
+        newest = thread?.posts.at(-1);
+        if (thread && newest && !record.thread) {
+          const fresh = handle.readPost(row.slug, newest.path);
+          if (typeof fresh === "string" || !sameFacts(newest, fresh)) {
+            record = handle.disagreed(scan, read.start!, { detail: "newest post", file: newest.path });
+            if ("error" in record.state) throw new Error(record.state.error);
+            thread = record.thread;
+            newest = thread?.posts.at(-1);
+          }
         }
+        if (!thread) throw new Error("cannot be derived");
       } else {
         thread = loadThread(path);
         newest = thread.posts.at(-1);

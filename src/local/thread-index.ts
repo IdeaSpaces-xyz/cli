@@ -26,7 +26,7 @@ import { chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openS
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseFrontmatter, type ThreadPost } from "@ideaspaces/protocol";
+import { parseFrontmatter, parseThreadPost, type ThreadPost } from "@ideaspaces/protocol";
 import { loadThread, THREAD_NOTES_FOLDER, threadsFolder, type LocalThread } from "./threads.js";
 
 export const INDEX_SCHEMA = 1;
@@ -47,6 +47,8 @@ export interface IndexInfo {
   disagreed: number;
   /** Why the index file was rebuilt in this run. */
   rebuilt?: string;
+  /** What was refused, when `reason` is refused: said on stderr under `--json` only. */
+  detail?: string;
 }
 
 interface Statement { run(...params: unknown[]): unknown; get(...params: unknown[]): any; all(...params: unknown[]): any[] }
@@ -236,10 +238,27 @@ export function scanThread(dir: string, slug: string, startNs: bigint, heads: bo
   return { slug, dir, entries };
 }
 
+/** The folder's post files, in the protocol's code-unit order: every `.md` file but the README. */
+function postFiles(scan: ThreadScan): string[] {
+  return scan.entries.filter((entry) => entry.stat.startsWith("f:") && entry.name.endsWith(".md") && entry.name !== "README.md").map((entry) => entry.name);
+}
+
+/**
+ * Whether a post may set what a read prints of its Thread (its name, summary, `closed`, parent or about), by its own
+ * bytes, never by a row (IX1-A): a reframe or a closure, or a `parent`, `attached_to`, `about` or `closed` field.
+ * Anything the line scan can't read plainly (no closing `---` in the bytes read, a flow mapping, a merge key) may.
+ */
+function setsState(head: string | null | undefined): boolean {
+  if (head === null || head === undefined) return true;
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(head)?.[1];
+  if (fm === undefined || /^\s*[{[]/.test(fm) || fm.includes("<<")) return true;
+  return /^["']?(?:parent|attached_to|about|closed)["']?[ \t]*:/m.test(fm) || /^["']?kind["']?[ \t]*:[ \t]*["']?(?:reframe|closure)\b/m.test(fm);
+}
+
 const sameStats = (a: ThreadScan, b: ThreadScan) => a.entries.length === b.entries.length && a.entries.every((entry, n) => entry.name === b.entries[n]!.name && entry.stat === b.entries[n]!.stat);
 
 /** What a Thread's row holds: `loadThread`'s result without bodies, or the error it threw. */
-export type ThreadState = Omit<LocalThread, "posts" | "allPosts" | "currentMap" | "readme"> | { error: string };
+export type ThreadState = (Omit<LocalThread, "posts" | "allPosts" | "currentMap" | "readme"> & { indexNotes?: string[] }) | { error: string };
 export interface IndexedPost { file: string; seq: number; ord: number; post: ThreadPost }
 export interface ThreadRecord { slug: string; state: ThreadState; stored: boolean; thread?: LocalThread }
 
@@ -263,8 +282,10 @@ function stateOf(thread: LocalThread): ThreadState {
 /** Same facts, compared field by field, for Security's I1. */
 export function sameFacts(row: ThreadPost, fresh: ThreadPost): boolean {
   const list = (value: unknown) => JSON.stringify(Array.isArray(value) ? value : []);
+  const field = (post: ThreadPost, key: string) => (post.frontmatter as Record<string, unknown>)[key] ?? null;
   return row.id === fresh.id && row.kind === fresh.kind && list(row.to) === list(fresh.to) && list(row.inReplyTo) === list(fresh.inReplyTo) &&
-    (row.frontmatter.author ?? null) === (fresh.frontmatter.author ?? null);
+    field(row, "author") === field(fresh, "author") && field(row, "name") === field(fresh, "name") && field(row, "summary") === field(fresh, "summary") &&
+    (row.date ?? null) === (fresh.date ?? null);
 }
 
 /** A post file whose frontmatter starts and never closes: being written now (Scout's trap 3). */
@@ -284,14 +305,16 @@ export class ThreadIndex {
    * index: the read goes on from the files.
    */
   static open(root: string, threadsDir: string): ThreadIndex | IndexInfo {
-    const files = (reason: string): IndexInfo => ({ source: "files", reason, parsed: 0, disagreed: 0 });
+    const files = (reason: string, detail?: string): IndexInfo => ({ source: "files", reason, parsed: 0, disagreed: 0, ...(detail ? { detail } : {}) });
     if (process.env.IDEASPACES_THREAD_INDEX === "off") return files("off");
     const module = sqlite();
     if (!module) return files("no_sqlite");
     const home = join(homedir(), ".ideaspaces");
     const base = join(home, "index");
     const dir = join(base, createHash("sha256").update(root).digest("hex").slice(0, 32));
-    if (!privateFolder(home, false) || !privateFolder(base, true) || !privateFolder(dir, true)) return files("refused");
+    for (const [folder, tighten] of [[home, false], [base, true], [dir, true]] as const) {
+      if (!privateFolder(folder, tighten)) return files("refused", `${folder} is a symlink, not a folder, or not this user's`);
+    }
     const path = join(dir, `v${INDEX_SCHEMA}-${build()}.sqlite`);
     const busy = Number(process.env.IDEASPACES_THREAD_INDEX_BUSY_MS) || BUSY_MS_DEFAULT;
     let rebuilt: string | undefined;
@@ -309,7 +332,7 @@ export class ThreadIndex {
       for (const suffix of ["", "-wal", "-shm"]) {
         const state = fileState(`${path}${suffix}`);
         if (state === "symlink") { try { unlinkSync(`${path}${suffix}`); } catch { /* refused below */ } logEvent(dir, { event: "symlink_removed", file: `${path}${suffix}` }); refused = "symlink"; }
-        else if (state === "other") return files("refused");
+        else if (state === "other") return files("refused", `${path}${suffix} is not a regular file of this user's`);
       }
       if (refused) { if (!reset(refused)) return files("rebuild_cap"); continue; }
       let before: number | undefined;
@@ -396,7 +419,12 @@ export class ThreadIndex {
   ensure(scan: ThreadScan, startNs: bigint, force = false): ThreadRecord {
     if (!force && this.fresh(scan)) {
       const state = this.readState(scan.slug);
-      if (state) return { slug: scan.slug, state, stored: true };
+      if (state && !("error" in state)) return { slug: scan.slug, state, stored: true };
+      // An error's words are never served from a row (IX1-A): the files say it again, and nothing is written.
+      if (state) {
+        this.info.parsed++;
+        try { loadThread(scan.dir); } catch (error) { return { slug: scan.slug, state: { error: message(error) }, stored: false }; }
+      }
     }
     return this.derive(scan, startNs, force);
   }
@@ -424,7 +452,7 @@ export class ThreadIndex {
     try {
       if (locked && !force && this.fresh(scan)) {
         const state = this.readState(scan.slug);
-        if (state) { this.db.exec("COMMIT"); locked = false; return { slug: scan.slug, state, stored: true }; }
+        if (state && !("error" in state)) { this.db.exec("COMMIT"); locked = false; return { slug: scan.slug, state, stored: true }; }
       }
       this.info.parsed++;
       let thread: LocalThread | undefined;
@@ -437,6 +465,10 @@ export class ThreadIndex {
         return { slug: scan.slug, state, stored: false, ...(thread ? { thread } : {}) };
       }
       const unreadable = new Set(thread?.unreadablePosts.map((path) => path.split("/").pop()!) ?? []);
+      if (thread && !("error" in state)) {
+        const posts = new Set(thread.allPosts.map((post) => post.path));
+        state.indexNotes = postFiles(again).filter((name) => !posts.has(name) && !unreadable.has(name));
+      }
       for (const table of ["threads", "files", "posts", "post_to", "replies"]) this.db.prepare(`DELETE FROM ${table} WHERE slug = ?`).run(scan.slug);
       const file = this.db.prepare("INSERT INTO files (slug, name, stat, trusted) VALUES (?, ?, ?, ?)");
       for (const entry of again.entries) {
@@ -485,18 +517,110 @@ export class ThreadIndex {
     return this.db.prepare(`SELECT DISTINCT file FROM replies WHERE slug = ? AND reply_to IN (${ids.map(() => "?").join(", ")})`).all(slug, ...ids).map((row) => row.file as string);
   }
 
-  /** Whether every post row names a regular file the sweep found in the folder, once. */
-  rowsMatch(scan: ThreadScan): boolean {
-    const files = new Set(scan.entries.filter((entry) => entry.stat.startsWith("f:")).map((entry) => entry.name));
-    const rows = this.db.prepare("SELECT file FROM posts WHERE slug = ?").all(scan.slug).map((row) => row.file as string);
-    return rows.every((file) => files.delete(file));
-  }
-
   /** A mismatch is a control failure, never a clean result (Security I2): counted, logged, and the Thread re-derived. */
   disagreed(scan: ThreadScan, startNs: bigint, detail: Record<string, unknown>): ThreadRecord {
     this.info.disagreed++;
     logEvent(this.dir, { event: "disagreed", message: "index disagreed with files", thread: scan.slug, ...detail });
     return this.derive(scan, startNs, true);
+  }
+
+  /**
+   * A Thread as a read prints it, with nothing a row says put into its words (Security IX1-A). Its posts' places and
+   * dates come from the rows. Its name, summary, `closed`, parent, about, warnings and unreadable posts come from the
+   * files that set them: the opening post, every post whose own bytes may set Thread state, every post a stored
+   * warning or the unreadable list names, and the targets of marks among them, all read now with `loadThread`. Every
+   * post file must be exactly one of a row, an unreadable post or a Note, and each one read must agree with its row;
+   * else the Thread is re-derived from all its files (I2).
+   */
+  checked(scan: ThreadScan, start: bigint): { record: ThreadRecord; thread?: LocalThread } {
+    const record = this.ensure(scan, start);
+    if ("error" in record.state) return { record };
+    if (record.thread) return { record, thread: record.thread };
+    const thread = this.fromFiles(scan, record);
+    if (typeof thread === "string") {
+      const again = this.disagreed(scan, start, { detail: thread });
+      return { record: again, ...(again.thread ? { thread: again.thread } : {}) };
+    }
+    return { record, thread };
+  }
+
+  private fromFiles(scan: ThreadScan, record: ThreadRecord): LocalThread | string {
+    const state = record.state as Exclude<ThreadState, { error: string }>;
+    const rows = this.posts(scan.slug);
+    const byFile = new Map(rows.map((row) => [row.file, row]));
+    const files = postFiles(scan);
+    const base = (path: string) => path.split("/").pop()!;
+    const unreadable = new Set(state.unreadablePosts.map(base));
+    const notes = new Set(state.indexNotes ?? []);
+    if (byFile.size !== rows.length || byFile.size + unreadable.size + notes.size !== files.length) return "post files and rows differ";
+    for (const file of files) if ([byFile.has(file), unreadable.has(file), notes.has(file)].filter(Boolean).length !== 1) return "post files and rows differ";
+    const heads = new Map(scan.entries.map((entry) => [entry.name, entry.head]));
+    const only = new Set<string>();
+    for (const file of files) { only.add(file); if (!notes.has(file)) break; } // the opening: the first file that isn't a Note
+    for (const file of files) {
+      let head = heads.get(file);
+      if (head === undefined) {
+        try {
+          const fd = openSync(join(scan.dir, file), constants.O_RDONLY | constants.O_NOFOLLOW);
+          try { const buffer = Buffer.alloc(HEAD_BYTES); head = buffer.toString("utf8", 0, readSync(fd, buffer, 0, HEAD_BYTES, 0)); } finally { closeSync(fd); }
+        } catch { head = null; }
+      }
+      if (setsState(head)) only.add(file);
+    }
+    for (const file of [...unreadable, ...notes]) only.add(file);
+    for (const warning of state.warnings) {
+      const named = /^_threads\/[^/]+\/([^/:]+\.md): /.exec(warning)?.[1];
+      if (named && byFile.has(named)) only.add(named);
+    }
+    let sub: LocalThread | undefined;
+    for (let pass = 0; pass < 3; pass++) {
+      try { sub = loadThread(scan.dir, { only }); } catch { return "a file read again doesn't load"; }
+      const ids = new Set(sub.allPosts.map((post) => post.id));
+      let more = false;
+      for (const post of sub.allPosts) {
+        if (post.kind !== "mark" || post.inReplyTo.length !== 1 || ids.has(post.inReplyTo[0]!)) continue;
+        const target = rows.find((row) => row.post.id === post.inReplyTo[0]);
+        if (target && !only.has(target.file)) { only.add(target.file); more = true; }
+      }
+      if (!more) break;
+    }
+    const read = new Map(sub!.allPosts.map((post) => [post.path, post]));
+    const readUnreadable = new Set(sub!.unreadablePosts.map(base));
+    for (const file of only) {
+      if (unreadable.has(file) !== readUnreadable.has(file)) return "unreadable posts differ";
+      if (byFile.has(file) !== read.has(file)) return "a row for a post that isn't one";
+      const post = read.get(file);
+      if (post && !sameFacts(byFile.get(file)!.post, post)) return "facts";
+    }
+    const pick = (row: IndexedPost) => (read.has(row.file) ? factsOf(read.get(row.file)!) : row.post);
+    let readme: string;
+    try { readme = readFileSync(join(this.threadsDir, scan.slug, "README.md"), "utf8"); } catch { return "README unreadable"; }
+    const { indexNotes: _notes, writeRefusal: _refusal, ...kept } = state;
+    const display = { ...sub! } as Partial<LocalThread>;
+    for (const key of ["posts", "allPosts", "currentMap", "readme"] as const) delete display[key];
+    // The row's own words must be the files' (I2): a planted name, summary, state or warning is a disagreement.
+    const shown = (thread: Partial<LocalThread>) => JSON.stringify(["thread_id", "name", "summary", "nameSource", "summarySource", "closed", "writeRefusal",
+      "attachment", "parentSource", "origin", "about", "warnings", "unreadablePosts"].map((key) => (thread as Record<string, unknown>)[key] ?? null));
+    if (shown(state) !== shown(display)) return "display state";
+    return {
+      ...kept, ...display,
+      posts: rows.filter((row) => row.ord >= 0).sort((a, b) => a.ord - b.ord).map(pick),
+      allPosts: rows.map(pick),
+      currentMap: undefined as unknown as LocalThread["currentMap"], readme,
+    } as LocalThread;
+  }
+
+  /** The post files of this Space whose row has this id: (slug, file) pairs. */
+  filesWithId(id: string): Array<[string, string]> {
+    return this.db.prepare("SELECT slug, file FROM posts WHERE id = ?").all(id).map((row) => [row.slug as string, row.file as string]);
+  }
+
+  /** A post's facts as its file holds them now, or why not: the row must agree (I2). */
+  readPost(slug: string, file: string): ThreadPost | "missing" | "invalid" {
+    let content: string;
+    try { content = readFileSync(join(this.threadsDir, slug, file), "utf8"); } catch { return "missing"; }
+    const parsed = parseThreadPost(content, `_threads/${slug}/${file}`);
+    return parsed.status === "valid" ? parsed.post : "invalid";
   }
 
   /** A Thread as `loadThread` gives it, without bodies, from its row; the README is read from its file now. */
@@ -538,24 +662,52 @@ export function listIndexed(base: string, root: string, onError?: (message: stri
     const slugs = readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
     index.prune(slugs);
     const rows: LocalThread[] = [];
+    const scans = new Map<string, ThreadScan>();
     for (const slug of slugs) {
-      const scan = scanThread(join(base, slug), slug, start, false);
-      let record = index.ensure(scan, start);
+      const scan = scanThread(join(base, slug), slug, start, true);
+      scans.set(slug, scan);
+      const { record, thread } = index.checked(scan, start);
       if ("error" in record.state) {
         if (!onError) throw new Error(record.state.error);
         onError(`Thread ${slug} cannot be read: ${record.state.error}`);
         continue;
       }
-      // A row whose file isn't in the folder, or two rows for one file, is planted: re-derive (Security I2).
-      if (record.stored && !record.thread && !index.rowsMatch(scan)) record = index.disagreed(scan, start, { detail: "post row without a file" });
-      if ("error" in record.state) {
-        if (!onError) throw new Error(record.state.error);
-        onError(`Thread ${slug} cannot be read: ${record.state.error}`);
-        continue;
-      }
-      let thread = index.liteThread(record);
-      if (!thread) { record = index.ensure(scan, start, true); thread = record.thread ?? index.liteThread(record); }
       if (thread) rows.push(thread);
+    }
+    // A parent's title is its post's own words: each post a Thread names as its parent is read from its file (IX1-A).
+    const bySlug = new Map(rows.map((thread, n) => [thread.slug, n]));
+    const named = new Map<string, Set<string>>();
+    for (const thread of rows) {
+      const attachment = thread.attachment;
+      if (!attachment || attachment === "unknown" || !["post", "id", "path"].includes(attachment.kind)) continue;
+      const target = attachment.value;
+      const path = /^_threads\/([^/.][^/]*)\/([^/]+\.md)$/.exec(target);
+      for (const [slug, file] of path ? [[path[1]!, path[2]!]] : index.filesWithId(target)) {
+        if (!named.has(slug!)) named.set(slug!, new Set());
+        named.get(slug!)!.add(file!);
+      }
+    }
+    for (const [slug, files] of named) {
+      const at = bySlug.get(slug);
+      if (at === undefined) continue;
+      const thread = rows[at]!;
+      let disagree: string | undefined;
+      const fresh = new Map<string, ThreadPost>();
+      for (const file of files) {
+        const row = thread.allPosts.find((post) => post.path === file);
+        if (!row) continue;
+        const post = index.readPost(slug, file);
+        if (typeof post === "string") { disagree = `parent post ${post}`; break; }
+        if (!sameFacts(row, post)) { disagree = "parent post facts"; break; }
+        fresh.set(file, factsOf({ ...post, path: file }));
+      }
+      if (disagree) {
+        const again = index.disagreed(scans.get(slug)!, start, { detail: disagree });
+        if (again.thread) rows[at] = again.thread;
+        continue;
+      }
+      const swap = (post: ThreadPost) => fresh.get(post.path) ?? post;
+      rows[at] = { ...thread, posts: thread.posts.map(swap), allPosts: thread.allPosts.map(swap) };
     }
     return { threads: rows.sort((a, b) => a.slug.localeCompare(b.slug)), index: index.info };
   } finally { index.close(); }

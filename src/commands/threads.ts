@@ -414,6 +414,11 @@ export const threadsCommand: CommandDef = {
   ],
   async run(args, flags, global) {
     const output = createOutput(global);
+    // A refused index folder turns the index off for the read; said on stderr under --json only, so the text an agent
+    // reads never changes (AX, v24 msg_409f891d; d-pm on Security's msg_1608d844).
+    const indexOff = (index: IndexInfo | undefined) => {
+      if (global.json && index?.source === "files" && index.reason === "refused") output.log(`Thread index off: ${index.detail ?? "its folder was refused"}. This read came from the files.`);
+    };
     const [sub, ...rest] = args;
     try {
       if (sub === "capabilities") {
@@ -519,6 +524,7 @@ export const threadsCommand: CommandDef = {
           const readers = [...new Set(str(flags, "readers")!.split(",").map((name) => name.trim()).filter(Boolean))];
           if (!readers.length || readers.length > 50) throw new Error("--readers takes 1 to 50 names, one per reader, comma-separated; names are compared exactly.");
           const result = readInboxReaders(threadBase(), threadsDirectory(), readers);
+          indexOff(result.index);
           for (const warning of result.warnings) output.log(warning);
           const lines = result.readers.flatMap((row) => [
             row.asks.length ? `${row.reader}: asks you (${row.asks.length}):` : `${row.reader}: nothing asks you.`,
@@ -535,6 +541,7 @@ export const threadsCommand: CommandDef = {
         if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error("--limit must be a whole number from 1 to 500.");
         const reader = readerName(str(flags, "reader"));
         const result = readInbox(threadBase(), threadsDirectory(), names, reader, limit);
+        indexOff(result.index);
         for (const warning of result.warnings) output.log(warning);
         // Hosted: what's new on the service's read positions. Its posts don't carry to yet, so no hosted asks.
         type HostedRow = { source: "hosted"; id: string; name: string; unread_count: number; last_post_at?: string | null };
@@ -623,6 +630,7 @@ export const threadsCommand: CommandDef = {
                 const listed = listIndexed(base, threadBase(cwd), warn);
                 localThreads = listed.threads;
                 index = listed.index;
+                indexOff(index);
               }
             }
             for (const thread of localThreads) {

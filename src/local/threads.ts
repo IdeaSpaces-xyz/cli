@@ -208,6 +208,11 @@ export interface LoadThreadOptions {
    * that resolves to nothing is an error, never a silent full read.
    */
   asOf?: TimeCursor;
+  /**
+   * Read only these post files (names in the folder): the Thread index's check of what a read prints (v24 IX1-A).
+   * The folder's other entries are still checked as always; the result's posts are only these.
+   */
+  only?: ReadonlySet<string>;
 }
 
 /** `--as-of` and `--since` take a moment (an ISO instant or a day), an entry id, or an entry's filename. */
@@ -233,6 +238,7 @@ export function loadThread(dir: string, options: LoadThreadOptions = {}): LocalT
     // A Thread's notes/ folder holds the person's Notes about it, never posts: only direct files are posts.
     if (entry.name === THREAD_NOTES_FOLDER && entry.isDirectory()) continue;
     if (!entry.isFile() || !entry.name.endsWith(".md")) throw new Error(`Unexpected thread entry: ${entry.name}`);
+    if (options.only && !options.only.has(entry.name)) continue;
     sources.push({ path: `_threads/${slug}/${entry.name}`, content: safeFile(join(path, entry.name)) });
   }
   if (options.asOf) {
