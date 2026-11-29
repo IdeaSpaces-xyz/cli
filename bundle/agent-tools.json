@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.11.0",
-    "commit": "9c63753c566dc1f63681709a44da188103f492ea"
+    "commit": "08eb9ce8bd5e5da948364a440d3550008e1db04a"
   },
   "protocol": {
     "version": "0.34.0",
     "commit": "50e37831f488ddd0ba13b9bcfbf60a88047c767d"
   },
-  "digest": "sha256:e420043b45448e27ab10b9b5aff50f453ad723097a82996d2c3b8e8309850324",
+  "digest": "sha256:52c149e74b9fa056208c0e7cd40b162858a61342336d9d94af03fdd141906ec1",
   "groups": [
     {
       "id": "read",
@@ -5260,7 +5260,7 @@
           },
           "grade": {
             "type": "string",
-            "description": "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work."
+            "description": "explore, copy or collaborate: the levels Explore, Copy and Collaborate. fork, the value --json carries for Copy, also works."
           },
           "history": {
             "type": "boolean",
@@ -5335,7 +5335,7 @@
           },
           "grade": {
             "type": "string",
-            "description": "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work."
+            "description": "explore, copy or collaborate: the levels Explore, Copy and Collaborate. fork, the value --json carries for Copy, also works."
           },
           "repo": {
             "type": "string",
@@ -5770,7 +5770,7 @@
           },
           "grade": {
             "type": "string",
-            "description": "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work."
+            "description": "explore, copy or collaborate: the levels Explore, Copy and Collaborate. fork, the value --json carries for Copy, also works."
           },
           "reason": {
             "type": "string",
@@ -5910,7 +5910,7 @@
           },
           "grade": {
             "type": "string",
-            "description": "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work."
+            "description": "explore, copy or collaborate: the levels Explore, Copy and Collaborate. fork, the value --json carries for Copy, also works."
           }
         },
         "required": [

@@ -1,14 +1,31 @@
 /**
- * One set of grade words for every sharing verb, the service's own: a person,
- * a team and an access request all take `explore`, `fork` or `collaborate`, and
- * `--json` carries the same three. The older words still work, so a script or
- * an agent that learned them keeps going.
+ * One set of level words for every sharing verb. A person reads Explore, Copy
+ * and Collaborate; `--grade` takes `explore`, `copy` or `collaborate`. The
+ * service's own values stay what they are: `--json` carries `explore`, `fork`
+ * and `collaborate`, and `fork` still works as a `--grade` word. Earlier words
+ * still parse, so a script or an agent that learned them keeps going; they are
+ * no longer shown.
  */
 export type ShareGradeWord = "explore" | "fork" | "collaborate";
 
 export const SHARE_GRADES: readonly ShareGradeWord[] = ["explore", "fork", "collaborate"];
 
-/** Earlier words for the same three grades: the request verb's and the web's. */
+/** The words a person reads for each grade, the same on the web and in the Desktop. */
+export const SHARE_GRADE_LABELS: Readonly<Record<ShareGradeWord, string>> = {
+  explore: "Explore",
+  fork: "Copy",
+  collaborate: "Collaborate",
+};
+
+/** The word for a served grade; a grade this CLI doesn't know is shown as it came. */
+export function shareGradeLabel(grade: string): string {
+  return Object.hasOwn(SHARE_GRADE_LABELS, grade) ? SHARE_GRADE_LABELS[grade as ShareGradeWord] : grade;
+}
+
+/** The `--grade` words shown in usage lines. */
+export const SHARE_GRADE_FLAG = "explore|copy|collaborate";
+
+/** Other words for the same grades: `copy`, the shown word for `fork`, and earlier words, which still parse and are not shown. */
 const GRADE_ALIASES: Readonly<Record<string, ShareGradeWord>> = {
   viewer: "explore",
   copy: "fork",
@@ -25,7 +42,11 @@ export function parseShareGrade(value: string): ShareGradeWord | null {
   return Object.hasOwn(GRADE_ALIASES, word) ? GRADE_ALIASES[word] : null;
 }
 
-/** For help text: the three words, and the older ones that still mean them. */
+/** For help text: the three levels, and the words `--json` carries for them. */
 export const SHARE_GRADE_HELP =
-  "Grades: explore (read it), fork (read it and take an independent copy; Copy on the web), " +
-  "collaborate (read and edit it). The older words viewer, copying (or copy) and editor still work.";
+  "Levels: Explore (see it as it is now), Copy (take your own copy to change, without its earlier versions), " +
+  "Collaborate (change it together). --grade takes explore, copy or collaborate; " +
+  "--json carries the service's values explore, fork and collaborate.";
+
+/** The refusal for a --grade word that names no level. */
+export const INVALID_GRADE = "Invalid --grade: must be explore, copy or collaborate.";

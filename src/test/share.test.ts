@@ -395,7 +395,7 @@ describe("share person — a grade on a Space, not a seat in a repo", () => {
 
   it("refuses a grade the product does not have", async () => {
     expect(await shareCommand.run(["person", "bob@example.com"], { grade: "owner" }, JSON_G)).toBe(1);
-    expect(stderr).toContain("explore, fork, collaborate");
+    expect(stderr).toContain("explore, copy or collaborate");
     expect(addPersonShareMock).not.toHaveBeenCalled();
   });
 
@@ -421,7 +421,7 @@ describe("share person — a grade on a Space, not a seat in a repo", () => {
 
     expect(await shareCommand.run(["person", "new@example.com"], { grade: "fork" }, TEXT_G)).toBe(0);
     expect(stdout).toContain("No account yet");
-    expect(stdout).toContain("fork");
+    expect(stdout).toContain("at Copy");
   });
 
   it("says an existing relationship was left alone rather than silently reporting success", async () => {
@@ -565,7 +565,7 @@ describe("the product Share surface", () => {
 
     stderr = "";
     expect(await shareCommand.run(["team", "acme.com"], { grade: "owner" }, JSON_G)).toBe(1);
-    expect(stderr).toContain("explore, fork, collaborate");
+    expect(stderr).toContain("explore, copy or collaborate");
     expect(listEligibleTeamAudiencesMock).not.toHaveBeenCalled();
   });
 
@@ -636,12 +636,12 @@ describe("the product Share surface", () => {
     expect(await shareCommand.run(["list"], {}, TEXT_G)).toBe(0);
     expect(stdout).toContain("public — anyone can view and fork locally; publishing requires sign-in");
     expect(stdout).toContain("bob");
-    expect(stdout).toContain("fork + history");
+    expect(stdout).toContain("Copy + history");
     expect(stdout).toContain("clone through another path");
     expect(stdout).toContain("new@example.com");
     expect(stdout).toContain("delivery failed (provider_rejected); resend available");
     expect(stdout).toContain("acme.com");
-    expect(stdout).toContain("collaborate");
+    expect(stdout).toContain("acme.com                 Collaborate");
   });
 
   it("surfaces person-management blocks on the primary list", async () => {
@@ -829,17 +829,17 @@ describe("share person — one person at a time", () => {
 
 describe("share grade compatibility", () => {
   it.each([
-    ["Explore", ["read"], "explore"],
-    ["Explore with history", ["read", "history"], "explore + history"],
-    ["Fork", ["read", "space_copy"], "fork"],
-    ["Fork with history", ["read", "history", "space_copy"], "fork + history"],
-    ["legacy Collaborate", ["read", "git_fetch", "git_push"], "collaborate"],
-    ["backfilled Collaborate", ["read", "write", "history", "git_fetch", "git_push"], "collaborate + history"],
-    ["new Collaborate", ["read", "write", "space_copy"], "collaborate"],
-    ["new Collaborate with history", ["read", "write", "history", "space_copy", "git_fetch", "git_push"], "collaborate + history"],
-    ["write implies content", ["write", "space_copy"], "collaborate"],
-    ["write-only legacy Explore", ["write"], "explore"],
-    ["write-only legacy Collaborate", ["write", "git_fetch", "git_push"], "collaborate"],
+    ["Explore", ["read"], "Explore"],
+    ["Explore with history", ["read", "history"], "Explore + history"],
+    ["Fork", ["read", "space_copy"], "Copy"],
+    ["Fork with history", ["read", "history", "space_copy"], "Copy + history"],
+    ["legacy Collaborate", ["read", "git_fetch", "git_push"], "Collaborate"],
+    ["backfilled Collaborate", ["read", "write", "history", "git_fetch", "git_push"], "Collaborate + history"],
+    ["new Collaborate", ["read", "write", "space_copy"], "Collaborate"],
+    ["new Collaborate with history", ["read", "write", "history", "space_copy", "git_fetch", "git_push"], "Collaborate + history"],
+    ["write implies content", ["write", "space_copy"], "Collaborate"],
+    ["write-only legacy Explore", ["write"], "Explore"],
+    ["write-only legacy Collaborate", ["write", "git_fetch", "git_push"], "Collaborate"],
     ["copy and Git without edit", ["read", "space_copy", "git_fetch", "git_push"], "view, fork, clone, push"],
     ["fetch-only custom access", ["read", "write", "space_copy", "git_fetch"], "view, edit, fork, clone"],
     ["push-only custom access", ["read", "write", "space_copy", "git_push"], "view, edit, fork, push"],
@@ -862,7 +862,7 @@ describe("share grade compatibility", () => {
       effective_capabilities: ["read", "write", "space_copy"],
     }], actions: {} });
     expect(await shareCommand.run(["list"], {}, TEXT_G)).toBe(0);
-    expect(stdout).toContain("fork; also edit through another path");
+    expect(stdout).toContain("Copy; also edit through another path");
   });
 });
 
@@ -1064,7 +1064,7 @@ describe("what the live walk found", () => {
 
     await shareCommand.run(["person", "bob@example.com"], { grade: "fork", history: true }, TEXT_G);
 
-    expect(stdout).toContain("Shared with bob at fork, with the trail");
+    expect(stdout).toContain("Shared with bob at Copy, with the trail");
     expect(stdout).not.toContain("trail with bob");
   });
 
@@ -1095,7 +1095,7 @@ describe("every outcome says something true", () => {
   // was ungrammatical only for a recipient with no username — a shape the live
   // walk could not produce, because both real accounts had one.
   const cases: Array<[string, Record<string, unknown>, string[]]> = [
-    ["added", {}, ["Shared with bob at explore"]],
+    ["added", {}, ["Shared with bob at Explore"]],
     ["already_direct", {}, ["already has direct access", "Nothing changed"]],
     ["already_pending", {}, ["still stands"]],
     ["self", {}, ["your own address"]],
@@ -1261,10 +1261,11 @@ describe("one set of grade words", () => {
     });
   }
 
-  it("names the three grades and the older words in --help", () => {
+  it("names the three levels and the --json values in --help, and no earlier word", () => {
     expect(shareCommand.help).toContain("explore");
-    expect(shareCommand.help).toContain("fork (read it and take an independent copy; Copy on the web)");
-    expect(shareCommand.help).toContain("viewer, copying (or copy) and editor still work");
+    expect(shareCommand.help).toContain("Copy (take your own copy to change, without its earlier versions)");
+    expect(shareCommand.help).toContain("--json carries the service's values explore, fork and collaborate");
+    expect(shareCommand.help).not.toMatch(/viewer|editor|copying/i);
   });
 });
 
@@ -1303,5 +1304,34 @@ describe("people says what you may not do, before you find out by refusal", () =
     expect(stdout).toContain("You cannot add people here");
     // The one that was missing: without it, the first sign is a 403 from unshare.
     expect(stdout).toContain("You cannot change who has it");
+  });
+});
+
+describe("the level words: Explore, Copy, Collaborate", () => {
+  it("takes copy, sends the service's fork, and prints Copy; --json keeps fork", async () => {
+    addPersonShareMock.mockResolvedValue(addResult({ grade: "fork" }));
+    expect(await shareCommand.run(["person", "bob@example.com"], { grade: "copy" }, TEXT_G)).toBe(0);
+    expect(addPersonShareMock).toHaveBeenCalledWith(expect.anything(), ROOT, expect.objectContaining({ grade: "fork" }));
+    expect(stdout).toContain("Shared with bob at Copy.");
+
+    stdout = "";
+    expect(await shareCommand.run(["person", "bob@example.com"], { grade: "fork" }, JSON_G)).toBe(0);
+    expect(JSON.parse(stdout)).toMatchObject({ grade: "fork" });
+  });
+
+  it("shows no earlier word in its help, usage or a refusal, and still reads one", async () => {
+    for (const shown of [shareCommand.usage, shareCommand.help ?? "", ...Object.values(shareCommand.subcommands ?? {}), ...(shareCommand.examples ?? [])]) {
+      expect(shown).not.toMatch(/viewer|commenter|editor|allow copying/i);
+    }
+    expect(shareCommand.subcommands?.person).toContain("--grade explore|copy|collaborate");
+
+    expect(await shareCommand.run(["person", "bob@example.com"], { grade: "owner" }, TEXT_G)).toBe(1);
+    expect(stderr).toContain("must be explore, copy or collaborate");
+    expect(stderr).not.toMatch(/viewer|editor|copying/i);
+
+    addPersonShareMock.mockResolvedValue(addResult({ grade: "collaborate" }));
+    expect(await shareCommand.run(["person", "bob@example.com"], { grade: "editor" }, TEXT_G)).toBe(0);
+    expect(addPersonShareMock).toHaveBeenLastCalledWith(expect.anything(), ROOT, expect.objectContaining({ grade: "collaborate" }));
+    expect(stdout).toContain("at Collaborate");
   });
 });

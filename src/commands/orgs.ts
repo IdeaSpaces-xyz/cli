@@ -58,8 +58,8 @@ async function members(rest: string[], output: Output): Promise<number> {
     if (active.some((member) => member.username)) {
       lines.push(
         "",
-        `Share with one of them: ideaspaces share person @handle --grade explore|fork|collaborate`,
-        `Share with all of them: ideaspaces share team ${hostname} --grade explore|fork|collaborate`,
+        `Share with one of them: ideaspaces share person @handle --grade explore|copy|collaborate`,
+        `Share with all of them: ideaspaces share team ${hostname} --grade explore|copy|collaborate`,
       );
     }
     output.result(result, lines.join("\n"));

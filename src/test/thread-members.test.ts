@@ -77,7 +77,8 @@ describe("threads members", () => {
     answers[`GET /api/v1/threads/${T}`] = { status: 200, body: DETAIL };
     expect(await threads(["members", T])).toBe(0);
     expect(stdout).toContain(`${T}  Letter`);
-    expect(stdout).toMatch(/People \(2\):\n\s+@ada\s+Editor\n\s+@bo\s+Commenter/);
+    expect(stdout).toMatch(/People \(2\):\n\s+@ada\s+Owner\n\s+@bo\s+Commenter/);
+    expect(stdout).not.toContain("Editor"); // the service's word for the owner; --json keeps it
     expect(stdout).toMatch(/Agents \(1\):\n\s+Keeper\s+Commenter\s+agent:n_0123456789abcdef01234567\s+\(added by @ada\)/);
     expect(stdout).not.toContain("Old key"); // seen posting, not a member
     expect(stdout).toMatch(/Pending invitations \(1\):\n\s+old@example\.com\s+view\s+inv_abc/);

@@ -104,7 +104,7 @@ describe("ideaspaces request", () => {
       grade: "explore",
       reason: "Need to review finding",
     });
-    expect(stdout()).toContain("Requested explore access to n_0123456789abcdef01234567");
+    expect(stdout()).toContain("Requested Explore access to n_0123456789abcdef01234567");
     expect(stdout()).toContain(`(request ${REQUEST_ID})`);
     expect(stdout()).toContain("The owner will decide.");
   });
@@ -168,7 +168,7 @@ describe("ideaspaces request", () => {
     expect(code).toBe(0);
     expect(stdout()).toContain("Incoming access requests (1):");
     expect(stdout()).toContain(`${REQUEST_ID}  Access request for ${TARGET}`);
-    expect(stdout()).toContain("person:user_2 requests explore");
+    expect(stdout()).toContain("person:user_2 requests Explore");
     expect(stdout()).toContain("Reason: Please give access");
   });
 
@@ -190,7 +190,7 @@ describe("ideaspaces request", () => {
     expect(code).toBe(0);
     expect(stdout()).toContain("Your access requests (1):");
     expect(stdout()).toContain(`${REQUEST_ID}  Access request for ${TARGET}`);
-    expect(stdout()).toContain("Requested: explore · State: pending");
+    expect(stdout()).toContain("Requested: Explore · State: pending");
   });
 
   it("approves an incoming request", async () => {
@@ -209,7 +209,7 @@ describe("ideaspaces request", () => {
     const code = await requestCommand.run(["approve", REQUEST_ID], {}, TEXT_GLOBAL);
     expect(code).toBe(0);
     expect(approveAccessRequestMock).toHaveBeenCalledWith(CFG, REQUEST_ID, { grade: undefined });
-    expect(stdout()).toContain(`Approved explore access for request ${REQUEST_ID} (${TARGET}).`);
+    expect(stdout()).toContain(`Approved Explore access for request ${REQUEST_ID} (${TARGET}).`);
   });
 
   it("takes the grades share takes, and keeps the older words as aliases", async () => {
@@ -225,15 +225,17 @@ describe("ideaspaces request", () => {
       expect(await requestCommand.run(["approve", REQUEST_ID], { grade: word }, TEXT_GLOBAL)).toBe(0);
       expect(approveAccessRequestMock).toHaveBeenCalledWith(CFG, REQUEST_ID, { grade });
     }
-    expect(stdout()).toContain(`Approved fork access for request ${REQUEST_ID}`);
-    expect(requestCommand.usage).toContain("--grade explore|fork|collaborate");
-    expect(requestCommand.usage).not.toContain("viewer|editor|copying");
+    expect(stdout()).toContain(`Approved Copy access for request ${REQUEST_ID}`);
+    expect(requestCommand.usage).toContain("--grade explore|copy|collaborate");
+    for (const shown of [requestCommand.usage, requestCommand.help ?? "", ...Object.values(requestCommand.subcommands ?? {})]) {
+      expect(shown).not.toMatch(/viewer|commenter|editor|allow copying/i);
+    }
   });
 
-  it("names the grades and their older words when a grade is wrong", async () => {
+  it("names the three levels when a grade is wrong, and no earlier word", async () => {
     expect(await requestCommand.run([TARGET], { grade: "owner" }, TEXT_GLOBAL)).toBe(1);
-    expect(stderr()).toContain("must be explore, fork or collaborate");
-    expect(stderr()).toContain("viewer, copying and editor still work");
+    expect(stderr()).toContain("must be explore, copy or collaborate");
+    expect(stderr()).not.toMatch(/viewer|editor|copying/i);
     expect(createAccessRequestMock).not.toHaveBeenCalled();
   });
 

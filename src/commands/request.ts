@@ -10,7 +10,7 @@ import {
 } from "../auth/api.js";
 import { loadConfig } from "../auth/credentials.js";
 import { createOutput, type Output } from "../output.js";
-import { parseShareGrade, SHARE_GRADE_HELP, type ShareGradeWord } from "../share-grades.js";
+import { INVALID_GRADE, parseShareGrade, SHARE_GRADE_FLAG, SHARE_GRADE_HELP, shareGradeLabel, type ShareGradeWord } from "../share-grades.js";
 import type { CommandDef, GlobalFlags } from "../types.js";
 
 type Flags = Record<string, string | boolean>;
@@ -19,9 +19,9 @@ const NODE_ID = /^n_(?:[0-9a-f]{12}|[0-9a-f]{24})$/;
 
 export const REQUEST_USAGE =
   "ideaspaces request <ask|list|approve|deny|cancel> ...\n" +
-  "       ideaspaces request <node_id> [--grade explore|fork|collaborate] [--reason 'why']\n" +
+  `       ideaspaces request <node_id> [--grade ${SHARE_GRADE_FLAG}] [--reason 'why']\n` +
   "       ideaspaces request list [--incoming|--mine]\n" +
-  "       ideaspaces request approve <request_id> [--grade explore|fork|collaborate]\n" +
+  `       ideaspaces request approve <request_id> [--grade ${SHARE_GRADE_FLAG}]\n` +
   "       ideaspaces request deny <request_id>  # or decline\n" +
   "       ideaspaces request cancel <request_id>";
 
@@ -30,13 +30,11 @@ function flagString(flags: Flags, name: string): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
-/** The same three grades `share` takes; the request verb's older words still work. */
+/** The same three levels `share` takes; earlier words still parse. */
 export function parseGrade(grade?: string): ShareGradeWord | null {
   return grade ? parseShareGrade(grade) : "explore";
 }
 
-const INVALID_GRADE =
-  "Invalid --grade: must be explore, fork or collaborate (the older viewer, copying and editor still work).";
 
 async function runAuthenticated(
   output: Output,
@@ -74,7 +72,7 @@ async function ask(target: string, flags: Flags, output: Output): Promise<number
 
   return runAuthenticated(output, async (config) => {
     const result = await createAccessRequest(config, target, { grade, reason });
-    const gradeLabel = result.requested_grade;
+    const gradeLabel = shareGradeLabel(result.requested_grade);
     const text = `Requested ${gradeLabel} access to ${result.target_node_id} (request ${result.id}). The owner will decide.`;
     output.result(result, text);
     return 0;
@@ -95,7 +93,7 @@ async function list(args: string[], flags: Flags, output: Output): Promise<numbe
       for (const req of requests) {
         lines.push(
           `${req.id}  Access request for ${req.target_node_id}`,
-          `  Requested: ${req.requested_grade} · State: ${req.state}`,
+          `  Requested: ${shareGradeLabel(req.requested_grade)} · State: ${req.state}`,
         );
         if (req.reason) lines.push(`  Reason: ${req.reason}`);
         lines.push("");
@@ -114,7 +112,7 @@ async function list(args: string[], flags: Flags, output: Output): Promise<numbe
     for (const req of requests) {
       lines.push(
         `${req.id}  Access request for ${req.target_node_id}`,
-        `  ${req.requester} requests ${req.requested_grade}`,
+        `  ${req.requester} requests ${shareGradeLabel(req.requested_grade)}`,
       );
       if (req.reason) lines.push(`  Reason: ${req.reason}`);
       lines.push("");
@@ -139,7 +137,7 @@ async function approve(requestId: string, flags: Flags, output: Output): Promise
 
   return runAuthenticated(output, async (config) => {
     const result = await approveAccessRequest(config, requestId, { grade });
-    const gradeLabel = result.approved_grade ?? result.requested_grade;
+    const gradeLabel = shareGradeLabel(result.approved_grade ?? result.requested_grade);
     const text = `Approved ${gradeLabel} access for request ${result.id} (${result.target_node_id}).`;
     output.result(result, text);
     return 0;
@@ -180,10 +178,10 @@ export const requestCommand: CommandDef = {
   usage: REQUEST_USAGE,
   help: SHARE_GRADE_HELP,
   subcommands: {
-    ask: "ideaspaces request ask <node_id> [--grade explore|fork|collaborate] [--reason <text>]",
+    ask: `ideaspaces request ask <node_id> [--grade ${SHARE_GRADE_FLAG}] [--reason <text>]`,
     list: "ideaspaces request list [--incoming|--mine]",
     incoming: "ideaspaces request incoming",
-    approve: "ideaspaces request approve <request_id> [--grade explore|fork|collaborate]",
+    approve: `ideaspaces request approve <request_id> [--grade ${SHARE_GRADE_FLAG}]`,
     deny: "ideaspaces request deny <request_id>",
     decline: "ideaspaces request decline <request_id>",
     cancel: "ideaspaces request cancel <request_id>",

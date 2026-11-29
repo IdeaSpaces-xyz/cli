@@ -5252,7 +5252,7 @@ export const entries: Entry[] = [
         },
         "grade": {
           "type": "string",
-          "description": "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work."
+          "description": "explore, copy or collaborate: the levels Explore, Copy and Collaborate. fork, the value --json carries for Copy, also works."
         },
         "history": {
           "type": "boolean",
@@ -5327,7 +5327,7 @@ export const entries: Entry[] = [
         },
         "grade": {
           "type": "string",
-          "description": "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work."
+          "description": "explore, copy or collaborate: the levels Explore, Copy and Collaborate. fork, the value --json carries for Copy, also works."
         },
         "repo": {
           "type": "string",
@@ -5762,7 +5762,7 @@ export const entries: Entry[] = [
         },
         "grade": {
           "type": "string",
-          "description": "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work."
+          "description": "explore, copy or collaborate: the levels Explore, Copy and Collaborate. fork, the value --json carries for Copy, also works."
         },
         "reason": {
           "type": "string",
@@ -5902,7 +5902,7 @@ export const entries: Entry[] = [
         },
         "grade": {
           "type": "string",
-          "description": "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work."
+          "description": "explore, copy or collaborate: the levels Explore, Copy and Collaborate. fork, the value --json carries for Copy, also works."
         }
       },
       "required": [
