@@ -189,3 +189,18 @@ describe("excluded agent names stay reserved", () => {
     expect(() => agentOf(broken)).toThrow();
   });
 });
+
+it("N5: a rejected folder alias cannot take a valid agent's own name", async () => {
+  const dir = space(); await thread(dir);
+  agent(dir, "scout", "Owner", "n_cccccccccccccccccccccccc");
+  agent(dir, "s2", "Scout", "n_dddddddddddddddddddddddd");
+  const lane = join(dir, "_threads", "decision");
+  expect(whoCanBeAsked(lane).map(row => row.name)).toContain("Scout");
+  for (const name of ["Scout", "scout", "s2"]) {
+    const result = await run(threadsCommand, dir, ["post", "decision"], { message: "Which?", to: name });
+    expect(result.code, result.err).toBe(0);
+    expect(toOf(result.json.path)).toEqual(["Scout"]);
+  }
+  expect(() => matchAsked(["Owner"], lane)).toThrow("Agents named with a role or the person's name are left out; give them a name of their own.");
+  expect(matchAsked(["ann lee", "human"], lane)).toEqual(["human"]);
+});

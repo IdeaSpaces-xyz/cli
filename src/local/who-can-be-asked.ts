@@ -73,7 +73,7 @@ export function whoCanBeAsked(dir: string, writers: readonly string[] = []): Ask
   return discoverAskable(dir, writers).list;
 }
 
-function discoverAskable(dir: string, writers: readonly string[]): { list: Askable[]; refused: Set<string> } {
+function discoverAskable(dir: string, writers: readonly string[]): { list: Askable[]; refused: Set<string>; excluded: boolean } {
   const space = spaceOf(dir);
   const set = nameTheySet(space);
   const list: Askable[] = [{ name: SPACE_PERSON, kind: "person", ...(set ? { also: [set] } : {}) }];
@@ -94,6 +94,9 @@ function discoverAskable(dir: string, writers: readonly string[]): { list: Askab
       addAgent(join(folder, entry.name), entry.name);
     }
   }
+  // Real agent names outrank rejected folder aliases; keep the exclusion fact for the explanation.
+  const excluded = refused.size > 0;
+  for (const agent of agents) refused.delete(nameKey(agent.name));
   agents.sort((a, b) => nameKey(a.name) < nameKey(b.name) ? -1 : nameKey(a.name) > nameKey(b.name) ? 1 : 0);
   list.push(...agents, ...writers.filter((name) => name.trim() && !/[\r\n]/.test(name) && (!set || nameKey(name) !== nameKey(set))).map((name): Askable => ({ name: name.trim(), kind: "writer" })));
   const seen = new Set<string>();
@@ -101,7 +104,7 @@ function discoverAskable(dir: string, writers: readonly string[]): { list: Askab
     list: list.filter(row => row.kind === "person" || !refused.has(nameKey(row.name)))
       .filter(row => !seen.has(nameKey(row.name)) && seen.add(nameKey(row.name)))
       .map(row => row.kind === "person" || !row.also ? row : { ...row, also: row.also.filter(alias => !refused.has(nameKey(alias))) }),
-    refused,
+    refused, excluded,
   };
 }
 
@@ -114,7 +117,7 @@ const LISTED = 40;
  * lower case, a typed address as it is. Throws, before anything is written, on a name that matches nobody.
  */
 export function matchAsked(typed: readonly string[], dir: string, writers: readonly string[] = []): string[] {
-  const { list, refused } = discoverAskable(dir, writers);
+  const { list, refused, excluded } = discoverAskable(dir, writers);
   const person = list.find(row => row.kind === "person")!;
   const personKeys = new Set([person.name, ...(person.also ?? [])].map(nameKey));
   const byKey = new Map<string, string>();
@@ -140,7 +143,7 @@ export function matchAsked(typed: readonly string[], dir: string, writers: reado
     const shown = names.length > LISTED ? `${names.slice(0, LISTED).join(", ")}, and ${names.length - LISTED} more` : names.join(", ");
     throw new Error(`Nobody here goes by ${nobody.map((name) => `"${name}"`).join(" or ")}, so nothing was written. You can ask: ${shown}. ` +
       "To ask someone from outside this Space, write their @handle." +
-      (refused.size ? " Agents named with a role or the person's name are left out; give them a name of their own." : ""));
+      (excluded ? " Agents named with a role or the person's name are left out; give them a name of their own." : ""));
   }
   return [...new Set(written)];
 }
