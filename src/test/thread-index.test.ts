@@ -117,6 +117,9 @@ function fixture() {
     const twin = "---\nid: msg_twin\ndate: 2026-11-21T10:00:00.000Z\nkind: post\nauthor: d-pm\nto: human\n---\nTwin.\n";
     writeFileSync(join(dir, "_threads", "broken", "2026-11-21T10-00-00-000Z-a.md"), twin);
     writeFileSync(join(dir, "_threads", "broken", "2026-11-21T10-00-01-000Z-b.md"), twin);
+    // Every file an hour old, so no fixture file falls in a sweep's racy window and a plant always meets a trusted index.
+    const past = new Date(Date.now() - 3_600_000);
+    for (const name of readdirSync(join(dir, "_threads"), { recursive: true }).map(String)) utimesSync(join(dir, "_threads", name), past, past);
     return { dir, ask1, ask2, ask3, ask4 };
   } finally { process.chdir(cwd); }
 }
@@ -416,7 +419,7 @@ describe("the Thread index: faster, never different", () => {
     const ghost = JSON.stringify({ id: "msg_broken", path: broken, kind: "post", to: [], inReplyTo: [], frontmatter: { author: "d-pm" }, body: "" });
     const ALL = [0, 1, 2, 3];
     /** Each plant, which reads must catch it, and the detail each logs (IX1-C: the detector itself is tested, not only the output). */
-    const plants: Array<{ sql: string; detects: number[] | ((read: number) => string | RegExp | undefined); detail?: string; reads?: number[] }> = [
+    const plants: Array<{ sql: string; detects: number[] | ((read: number) => string | RegExp | undefined); detail?: string | RegExp; reads?: number[] }> = [
       { sql: `UPDATE threads SET state = json_set(state, '$.name', '${words}', '$.summary', '${words}', '$.nameSource', 'reframe') WHERE slug = 'lane'`, detects: ALL, detail: "display state" },
       { sql: `UPDATE threads SET state = json_set(state, '$.closed', json('true')) WHERE slug = 'lane'`, detects: ALL, detail: "display state" },
       { sql: `UPDATE threads SET state = json_set(state, '$.warnings', json_array('${words}')) WHERE slug = 'lane'`, detects: ALL, detail: "display state" },
@@ -426,13 +429,15 @@ describe("the Thread index: faster, never different", () => {
       // An unreadable post for a file that isn't there: the counts.
       { sql: `UPDATE threads SET state = json_set(state, '$.unreadablePosts', json_array('_threads/lane/2026-11-29T00-00-00-000Z-msg_nowhere.md')) WHERE slug = 'lane'`, detects: ALL, detail: "post files and rows differ" },
       // A valid post moved from the rows to the unreadable list: each file once, the counts equal, the files disagree.
-      { sql: `UPDATE threads SET state = json_set(state, '$.unreadablePosts', json_array('_threads/lane/${valid}')) WHERE slug = 'lane'; DELETE FROM posts WHERE slug = 'lane' AND file = '${valid}'; DELETE FROM post_to WHERE slug = 'lane' AND file = '${valid}'`, detects: ALL, detail: "unreadable posts differ" },
+      // Both checks of that one file hold it, so either may speak (IX1-D); the unreadable check alone is the next plant's.
+      { sql: `UPDATE threads SET state = json_set(state, '$.unreadablePosts', json_array('_threads/lane/${valid}')) WHERE slug = 'lane'; DELETE FROM posts WHERE slug = 'lane' AND file = '${valid}'; DELETE FROM post_to WHERE slug = 'lane' AND file = '${valid}'`, detects: ALL, detail: /^(unreadable posts differ|a row for a post that isn't one)$/ },
       // An unreadable post dropped from the list and given a forged row: the warning still names it.
       { sql: `UPDATE threads SET state = json_set(state, '$.unreadablePosts', json('[]')) WHERE slug = 'quiet'; INSERT INTO posts (slug, file, seq, ord, id, author, post) VALUES ('quiet', '${broken}', 99, 99, 'msg_broken', 'd-pm', '${ghost}')`, detects: ALL, detail: "unreadable posts differ" },
       // A post that sets state, its row's author changed: the file read again disagrees.
       { sql: `UPDATE posts SET author = 'Forged', post = json_set(post, '$.frontmatter.author', 'Forged') WHERE slug = 'lane' AND file = '${reframe}'`, detects: ALL, detail: "facts" },
-      // An error is read again from the files, which load: it is corrected and its words never shown.
-      { sql: `UPDATE threads SET state = json_object('error', '${words}') WHERE slug = 'lane'`, detects: [] },
+      // An error is read again from the files: one that loads, or a real error with planted words, is a disagreement (IX1-D).
+      { sql: `UPDATE threads SET state = json_object('error', '${words}') WHERE slug = 'lane'`, detects: ALL, detail: "error state" },
+      { sql: `UPDATE threads SET state = json_object('error', '${words}') WHERE slug = 'broken'`, detects: ALL, detail: "error state" },
       // The child's parent post: its title in the list (read again as a parent, or first as a post its own Thread reads), an ask in the inbox.
       { sql: `UPDATE posts SET post = json_set(post, '$.frontmatter.name', '${words}') WHERE id = '${ask1.id}'`, detects: (read) => (read < 2 ? /^(parent post )?facts$/ : "facts") },
       { sql: `UPDATE posts SET post = json_set(post, '$.frontmatter.name', '${words}', '$.frontmatter.summary', '${words}') WHERE id = '${ask2.id}'`, detects: (read) => (read < 2 ? undefined : "facts") },
@@ -447,7 +452,7 @@ describe("the Thread index: faster, never different", () => {
     for (const plant of plants) {
       for (const [n, [args, options]] of reads.entries()) {
         if (plant.reads && !plant.reads.includes(n)) continue;
-        const detail = typeof plant.detects === "function" ? plant.detects(n) : plant.detects.includes(n) ? plant.detail : undefined;
+        const detail: string | RegExp | undefined = typeof plant.detects === "function" ? plant.detects(n) : plant.detects.includes(n) ? plant.detail : undefined;
         await sleep(20); await threads(dir, args, options);
         // The detector: the plant is counted and logged as a disagreement with the files, with its detail.
         sql(dir, plant.sql);
@@ -500,7 +505,7 @@ describe("the Thread index: faster, never different", () => {
     const moved = await both(dir, ["inbox"], AS_PERSON);
     expect(moved.text.out).toContain("What moved");
     expect(moved.text.out).not.toContain(words);
-  });
+  }, 120_000);
 
   it("a refused index folder turns the index off, said on stderr under --json only", async () => {
     const { dir } = fixture();
