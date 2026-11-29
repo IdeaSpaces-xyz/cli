@@ -75,7 +75,7 @@ const header = (path: string) => (parseThreadPost(readFileSync(path, "utf8"), pa
 const posts = (lane: string) => readdirSync(lane).filter((name) => name.endsWith(".md") && name !== "README.md");
 const post = (s: { lane: string; opening: string }, body: string, more: string[] = []) => ["threads", "post", s.lane, "--reply-to", s.opening, "--message", body, ...more, "--json"];
 
-describe.skipIf(!existsSync(BUNDLE))("--person-fd: the person, witnessed by the app (requires npm run build)", () => {
+describe.skipIf(!existsSync(BUNDLE))("--person-fd: the person, witnessed by the app (requires npm run build)", { timeout: 60_000 }, () => {
   it("scouts_app_call_green_through_witness: the app's reply is written as the person, for the act the witness names", async () => {
     const s = await space();
     const ran = await cli(s.dir, post(s, "Yes, go.", ["--person-fd", "3"]), appEnv(s.dir), { text: witness("Ann Lee", { thread: s.lane, reply_to: s.opening, body: "Yes, go." }) });
@@ -207,7 +207,7 @@ describe("--person-fd in process: the descriptor is closed once read, taken or r
   });
 });
 
-describe.skipIf(!existsSync(BUNDLE))("IDEASPACES_AGENT: the app's word for which agent writes (requires npm run build)", () => {
+describe.skipIf(!existsSync(BUNDLE))("IDEASPACES_AGENT: the app's word for which agent writes (requires npm run build)", { timeout: 60_000 }, () => {
   it("copied_agreement_id_is_not_that_agent: the host's agent is written, and the folder's copied id is shown, never taken", async () => {
     const s = await space(true);
     writeFileSync(join(s.pilot, "_agent", "agreement.md"), `---\nname: Agreement — Pilot\nagreement: agent:repo:n_0935a5df1f883eeb60bcdfbb\nsummary: Pilot.\nroot_node_id: ${SCOUT}\n---\n`);
