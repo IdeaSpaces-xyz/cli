@@ -157,6 +157,24 @@ describe("the Here block's fixes of 2026-11-29 (Security msg_c48da077, AX msg_3e
     expect(under).toContain(`Under: post ${id(500)} in ${own}.`);
   });
 
+  it("takes a sibling's parent by the state rule: a later post's parent first, and an opening whose header is long", () => {
+    const { space, own, seed } = allotment();
+    // Agent tooling's shape: the opening's header runs past the first 8 KB (a long Map), its attached_to near the top.
+    const long = thread(space, "2026-11-23-long-head", []);
+    writeFileSync(join(long, `2026-11-23T10-00-00-000Z-${id(800)}.md`), `---\nid: ${id(800)}\ndate: 2026-11-23T10:00:00.000Z\nkind: post\nattached_to: post:${id(6)}\nauthor: AX\nrefs:\n${"  - a line of the long header that a Map's members make\n".repeat(300)}---\nOpened.\n`);
+    // Security audit's shape: the Agreement names a post elsewhere, a later post's parent moves it here.
+    const moved = thread(space, "2026-11-24-moved-here", [{ n: 810, author: "AX", date: "2026-11-24T10:00:00.000Z" },
+      { n: 811, author: "AX", date: "2026-11-25T10:00:00.000Z", parent: `post:${id(7)}` }], { agreementParent: `post:${id(200)}` });
+    // And the other way: the Agreement names a post here, a later post moved it to the seed order.
+    const away = thread(space, "2026-11-24-moved-away", [{ n: 820, author: "AX", date: "2026-11-24T10:00:00.000Z" },
+      { n: 821, author: "AX", date: "2026-11-25T10:00:00.000Z", parent: `post:${id(200)}` }], { agreementParent: `post:${id(8)}` });
+    const text = renderHere(hereFiles(loadThread(own), { now: NOW }), {}, { zone: ZONE }).join("\n");
+    expect(text).toContain(`- ${long}:`);
+    expect(text).toContain(`- ${moved}:`);
+    expect(text).not.toContain(away);
+    expect(renderHere(hereFiles(loadThread(seed), { now: NOW }), {}, { zone: ZONE }).join("\n")).toContain(`- ${away}:`);
+  });
+
   it("reads the README's **Holder:**, puts the holder right after you, and never cuts it", () => {
     const { space } = allotment();
     const posts: Post[] = Array.from({ length: 9 }, (_, i) => ({ n: 600 + i, author: `Writer${i}`, date: `2026-11-28T1${i}:00:00.000Z` }));
