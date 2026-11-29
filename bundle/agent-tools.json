@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.11.0",
-    "commit": "4c7dbbba88af0f680ad0167dc5954a7da4e8147f"
+    "commit": "df260a7315bfa00c19bf59ea2edca4e44685d350"
   },
   "protocol": {
     "version": "0.34.0",
     "commit": "50e37831f488ddd0ba13b9bcfbf60a88047c767d"
   },
-  "digest": "sha256:bc50b75f7c4b798f84ce9d0c93f8c9c2fc49d7d41eec2bcd03d08ec033b88862",
+  "digest": "sha256:918dd16dcc8891c39ab759d28400ec341bc220659da33c15abc7d1cdd4dfa20d",
   "groups": [
     {
       "id": "read",
@@ -785,6 +785,10 @@
             "type": "boolean",
             "description": "Explicitly acknowledge the selected local read; reading alone never acknowledges."
           },
+          "ack_unread": {
+            "type": "boolean",
+            "description": "Local: beside any page, mark every post new since this reader looked as seen and name them in unseen. Not with ack, new, since, post or pin."
+          },
           "since": {
             "type": "string",
             "description": "Continuation position from the prior page or ISO filter where supported."
@@ -863,6 +867,10 @@
             "flag": "--ack",
             "boolean": "bare"
           },
+          "ack_unread": {
+            "flag": "--ack-unread",
+            "boolean": "bare"
+          },
           "since": {
             "flag": "--since"
           },
@@ -904,6 +912,7 @@
           "depth",
           "new",
           "ack",
+          "ack-unread",
           "since",
           "post",
           "map",
@@ -940,7 +949,8 @@
           "child_threads",
           "cursor",
           "older_cursor",
-          "last_activity_id"
+          "last_activity_id",
+          "unseen"
         ]
       }
     },
