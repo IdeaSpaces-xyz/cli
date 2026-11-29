@@ -5,6 +5,8 @@ import { assembleContentReference, HOSTED_THREAD_ID, isPostReference, parseFront
 import { agreementFlag, preferredContractSource } from "../contract-source.js";
 import { loadLocalThreadMap, selectPinnedThreadMember } from "../local/thread-map-member.js";
 import { assembleLaunchText } from "../local/launch-text.js";
+import { hereFiles, parseHereFacts, renderHere, threadOwner } from "../local/thread-here.js";
+export { threadOwner };
 import { prepareNoteForThread } from "../local/thread-from-note.js";
 import { selectLocalThreadTarget } from "../local/cross-thread-target.js";
 import { isHostAuth, peekConfig } from "../auth/credentials.js";
@@ -70,24 +72,6 @@ async function stdin(): Promise<string> {
 function activityOf(row: { latest_activity_at?: string | null; last_post_at?: string | null }): number {
   const at = Date.parse(row.latest_activity_at ?? row.last_post_at ?? "");
   return Number.isNaN(at) ? 0 : at;
-}
-
-/** Who a Thread belongs to: the README names someone (`owner:`/`holder:`, "Held by X" in the summary, or a `Holder:` line), else whoever opened it. */
-export function threadOwner(thread: LocalThread): { owner: string | null; owner_source: "readme" | "opening_post" | null } {
-  const fm = parseFrontmatter(thread.readme) ?? {};
-  const clean = (value: string) => value.replace(/[*_`]/g, "").trim();
-  for (const key of ["owner", "holder"]) {
-    const value = fm[key];
-    if (typeof value === "string" && clean(value)) return { owner: clean(value), owner_source: "readme" };
-  }
-  const summary = typeof fm.summary === "string" ? fm.summary : "";
-  const held = /\bHeld by ([\w/-]+)/.exec(summary);
-  if (held) return { owner: held[1], owner_source: "readme" };
-  const line = /^(?:Holder|Owner):\s*\**([^*\n(,.;]+)/m.exec(thread.readme.replace(/^---\n[\s\S]*?\n---\n/, ""));
-  if (line && clean(line[1])) return { owner: clean(line[1]), owner_source: "readme" };
-  const opening = thread.allPosts.find((post) => post.id === thread.thread_id);
-  const author = opening?.frontmatter.author;
-  return typeof author === "string" && author.trim() ? { owner: author.trim(), owner_source: "opening_post" } : { owner: null, owner_source: null };
 }
 
 function localRows(threads: LocalThread[], newOnly: boolean, onError: (message: string) => void, reader?: string) {
@@ -356,10 +340,10 @@ export function writerName(explicit?: string): string {
 export const threadsCommand: CommandDef = {
   name: "threads",
   description: "List, read and write local or hosted Threads (local posts stay in Git)",
-  usage: "ideaspaces threads <list|recent|open|read|new|post|send|reply|members|add|remove|ack|close|rename|locate|launch-text|attach|render|check|init|push|capabilities> ...",
+  usage: "ideaspaces threads <list|recent|open|read|new|post|send|reply|members|add|remove|ack|close|rename|locate|launch-text|here|attach|render|check|init|push|capabilities> ...",
   help: "For hosted new or send, --home map:<id> places the Thread in a hosted Space. Placement is not a grant and does not add a Map member. Local and remote Spaces remain independent; local Threads do not accept --home.\n\n" +
-    "launch-text builds the text a session starts with when it is launched from a post of a local Thread. The frame is that Thread as it is now: its Agreement in full, its current Map (the Map of the newest post that carries one, of any kind, else the opening post's), and one line per post written since that Map. The Note is a member of the Map: the post launched from, the Map's own post, or a post either is attached to; else the Note the Thread is about (a Thread opened on a Note); else the Map's first post in a Thread; else its one member at full; --member <ordinal> names another. A post Note is loaded whole, pinned in its own Thread; a Note that is no post is read in the Map at its declared depth, and the frame says which member it is. Any other Thread's Agreement is one line and where to read it. " +
-    "A launch is never refused for size: Map members are lowered, then dropped from the last up, and the posts-since lines and the Thread's Agreement give way before the Note does. What did not arrive whole is named, with where to read it. --budget lowers the Map's character budget; the whole text is still held to 16 KiB in bytes. Reads the Note at its authored pin and writes nothing.",
+    "launch-text builds the text a session starts with when it is launched from a post of a local Thread. The frame is that Thread as it is now: its Agreement in full, its current Map (the Map of the newest post that carries one, of any kind, else the opening post's), and one line per post written since that Map. The Note is a member of the Map: the post launched from, the Map's own post, or a post either is attached to; else the Note the Thread is about (a Thread opened on a Note); else the post launched from, loaded whole (at HEAD when committed as it is on disk); --member <ordinal> names another. After the Thread comes its Here block (threads here); --facts <json> adds an app's own half. A post Note is loaded whole, pinned in its own Thread; a Note that is no post is read in the Map at its declared depth, and the frame says which member it is. Any other Thread's Agreement is one line and where to read it. " +
+    "A launch is never refused for size: Map members are lowered, then dropped from the last up, and the posts-since lines, the Here block's lists and the Thread's Agreement give way before the Note does. What did not arrive whole is named, with where to read it. --budget lowers the Map's character budget; the whole text is still held to 16 KiB in bytes. Reads the Note at its authored pin and writes nothing.",
   subcommands: {
     capabilities: "ideaspaces threads capabilities --json",
     list: "ideaspaces threads list [<directory>] [--depth name|summary|full] [--new|--unread] [--hosted] [--limit <n>] [--cursor <cursor>] [--reader <name>]",
@@ -376,7 +360,8 @@ export const threadsCommand: CommandDef = {
     close: "ideaspaces threads close <slug|path> --message <text> [--reply-to <id>] [--author <name>] [--name <title>] [--summary <text>] [--map <file>] [--no-commit]\n       ideaspaces threads close x_<id> --message <text> [--post-id <id>] [--yes]",
     rename: "ideaspaces threads rename x_<id> --name <title> --summary <text> --message <text> [--post-id <id>]",
     locate: "ideaspaces threads locate <opening-id> <space-root> [<space-root> ...]",
-    "launch-text": "ideaspaces threads launch-text <slug|path> --post <id> [--member <n>] [--pov <agent-folder>] [--budget <chars>] [--json]",
+    "launch-text": "ideaspaces threads launch-text <slug|path> --post <id> [--member <n>] [--pov <agent-folder>] [--budget <chars>] [--facts <json>] [--json]",
+    here: "ideaspaces threads here <slug|path> [--you <name>] [--before <id|moment>] [--facts <json>] [--json]",
     attach: "ideaspaces threads attach <slug|path> <post> --message <text> [--author <name>]",
     render: "ideaspaces threads render <slug|path>",
     check: "ideaspaces threads check [<slug|path>] [--strict]",
@@ -411,6 +396,7 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads close <slug|path> --message 'Rationale' [--no-commit]  # writes closed: true (beside the legacy kind closure, for older readers); committed like any local post",
     "ideaspaces threads locate msg_opening <space-root> [<space-root> ...]",
     "ideaspaces threads launch-text <slug|path> --post msg_id [--member <ordinal>] [--pov <agent-folder>] [--budget <chars>] [--json]  # the text a session launched from that post starts with; see --help",
+    "ideaspaces threads here <slug|path> [--you <name>] [--before msg_id]  # the Here block: the Thread, what it is about, where it sits, who wrote or is asked in the last 30 days, its subthreads, each a pointer look opens; --before reads an earlier 30 days; --facts adds an app's conversations",
     "ideaspaces threads attach <slug|path> post:msg_parent --message 'Why it moves'  # one reframe carrying parent, no name or summary (the Thread keeps its own); the Agreement's attached_to is written too, for older readers",
     "ideaspaces threads open <slug|path> --map context.map.md --member 0 [--checkout /path/to/root]  # pinned selection",
     "ideaspaces threads open <slug|path> --pin <sha> --position _threads/<slug>/<post>.md",
@@ -465,7 +451,7 @@ export const threadsCommand: CommandDef = {
       if (flagError) throw new Error(flagError);
       if (sub === "read") return threadsCommand.run(["open", ...rest], flags, global);
       if (sub === "launch-text") {
-        if (rest.length !== 1) throw new Error("Usage: threads launch-text <slug|path> --post <msg_id> [--member <ordinal>] [--pov <agent-folder>] [--budget <chars>] [--json]");
+        if (rest.length !== 1) throw new Error("Usage: threads launch-text <slug|path> --post <msg_id> [--member <ordinal>] [--pov <agent-folder>] [--budget <chars>] [--facts <json>] [--json]");
         if (isHostedThreadTarget(rest[0])) throw new Error("threads launch-text reads a local Thread; a hosted x_ Thread has no pinned Map to launch from.");
         const post = str(flags, "post");
         if (!post) throw new Error("--post <msg_id> is required: name the post the session starts from. Run `ideaspaces threads open <thread>` to list posts.");
@@ -477,7 +463,8 @@ export const threadsCommand: CommandDef = {
         }
         if (flags.member !== undefined && !str(flags, "member")) throw new Error("--member requires a zero-based ordinal of the post's Map.");
         if (flags.pov !== undefined && !str(flags, "pov")) throw new Error("--pov requires an agent folder.");
-        const launch = await assembleLaunchText({ thread: rest[0], post, member: str(flags, "member"), pov: str(flags, "pov"), budget });
+        const facts = flags.facts === undefined ? undefined : parseHereFacts(str(flags, "facts") ?? "");
+        const launch = await assembleLaunchText({ thread: rest[0], post, member: str(flags, "member"), pov: str(flags, "pov"), budget, ...(facts ? { facts } : {}) });
         for (const entry of launch.cut) {
           output.log(entry.kind === "depth"
             ? `Lowered [${entry.index}] ${entry.address} ${entry.declared}→${entry.effective}: ${entry.reason}`
@@ -491,6 +478,20 @@ export const threadsCommand: CommandDef = {
         }
         for (const entry of launch.merged) output.log(`Not repeated ${entry.address} [${entry.index}]: it is this launch's Note`);
         output.result(launch, launch.text);
+        return 0;
+      }
+      if (sub === "here") {
+        if (rest.length !== 1) throw new Error("Usage: threads here <slug|path> [--you <name>] [--before <id|moment>] [--facts <json>] [--json]");
+        if (isHostedThreadTarget(rest[0])) throw new Error("threads here reads a local Thread's files; for a hosted x_ Thread, threads members lists who is in it.");
+        const facts = flags.facts === undefined ? {} : parseHereFacts(str(flags, "facts") ?? "");
+        const you = str(flags, "you");
+        if (flags.you !== undefined && (!you || /[\r\n]/.test(you))) throw new Error("--you is one name, as `to` takes it.");
+        // A Thread named by its folder is read from its own Space, wherever the command runs.
+        const holder = loadThread(resolveLocalThread(rest[0], isAbsolute(rest[0]) ? dirname(dirname(rest[0])) : process.cwd()));
+        const owner = threadOwner(holder);
+        const files = hereFiles(holder, { ...(str(flags, "before") ? { before: str(flags, "before") } : {}), holder: owner.owner_source === "readme" ? owner.owner : null });
+        const text = renderHere(files, { ...facts, ...(you ? { you } : {}) }).join("\n");
+        output.result({ ...files, text }, text);
         return 0;
       }
       if (sub === "locate") {

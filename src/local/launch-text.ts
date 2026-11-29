@@ -1,10 +1,12 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { MapBlock, MapPositionMember, ThreadAttachment } from "@ideaspaces/protocol";
 import { validateAgentPov } from "./agent-pov.js";
-import { singleLine } from "./claims.js";
-import { aboutMember, findLaunchMap, firstThreadPostMember, isThreadPostPosition, memberMatches, noteCandidates, onlyFullMember, postsSince, renderLaunchFrame, type LaunchFrame, type LaunchNote, type NoteChoice } from "./launch-point.js";
+import { aboutMember, findLaunchMap, isThreadPostPosition, memberMatches, noteCandidates, postsSince, renderLaunchFrame, type LaunchFrame, type LaunchNote, type NoteChoice } from "./launch-point.js";
 import { inspectLocalRootIdentity } from "../root-identity.js";
+import { gitBinary, sanitizedGitEnvironment } from "../git.js";
+import { hereFiles, renderHere, threadOwner, HERE_CAPS, HERE_CAPS_SMALL, type HereCaps, type HereFacts } from "./thread-here.js";
 import { loadMapNote } from "./map-note.js";
 import {
   loadMapOrientation,
@@ -15,7 +17,7 @@ import {
   type MapOrientationMerged,
   type MapOrientationResult,
 } from "./map-orientation.js";
-import { prepareThreadLaunch, type ThreadReadReceipt } from "./thread-launch.js";
+import { prepareThreadLaunch, selectedPostLines, type ThreadReadReceipt } from "./thread-launch.js";
 import { loadThread, resolveLocalThread, threadBase } from "./threads.js";
 
 /**
@@ -153,10 +155,12 @@ export interface LaunchText {
    * The Note, a member of the Map. `post`: a post, loaded whole with its Thread pinned. `note`: a Note that is
    * no post (the Note a Thread was opened on), read in the Map at its declared depth.
    */
-  note: { member: number; by: NoteChoice; position: string; pin: string } & (
-    | { kind: "post"; thread: string; post: string; closed: boolean | "unknown" }
-    | { kind: "note" }
-  );
+  note:
+    | ({ member: number; by: NoteChoice; position: string; pin: string } & (
+      | { kind: "post"; thread: string; post: string; closed: boolean | "unknown" }
+      | { kind: "note" }))
+    /** The post launched from, when nothing ties the Map to a member: no member, and `pin` null when it isn't committed as it is on disk. */
+    | { kind: "post"; member: null; by: "started-from"; position: string; pin: string | null; thread: string; post: string; closed: boolean | "unknown" };
   /** `agreement` is how the launch Thread's own Agreement went in: `whole`, `line` when the launch had no room, or `none`. */
   agreement: "whole" | "line" | "none";
   map: { budget: number; chars: number };
@@ -178,8 +182,8 @@ export interface LaunchTextInput {
   post: string;
   /**
    * Which member of the Map is the Note. Without it: this post, the Map's post, or the post either is attached to,
-   * when that is a member; else the Note the Thread is about; else the Map's first post in a Thread; else the
-   * Map's one member at full (`note.by` says which).
+   * when that is a member; else the Note the Thread is about; else the post launched from itself, loaded whole
+   * (`note.by` says which).
    */
   member?: string;
   /** An agent folder whose Agreement goes in, as `agent run` does. */
@@ -187,32 +191,32 @@ export interface LaunchTextInput {
   cwd?: string;
   /** The Map's own budget in characters. It can only lower the Map; the launch's cap is in bytes and still applies. */
   budget?: number;
+  /** The app's own facts for the Here block: its conversations here, who works or listens, who "you" are. */
+  facts?: HereFacts;
 }
 
 const POST_ID = /^msg_[0-9a-f-]+$/;
 
-function memberLine(map: MapBlock, index: number): string {
-  const member = map.members[index] as { root?: number; position?: string; address?: string; depth?: string };
-  // A root's own folder is "." in every root; its root says which (Desktop Bugs msg_a0b39905: nine "." in one list).
-  const root = member.position === "." && member.root !== undefined ? map.roots[member.root] : undefined;
-  // A name and a position are the Map author's words, and a refusal reaches a model unfenced: each is one line,
-  // with no control or format character (a direction mark), and at most 120 characters (Security msg_5a947e9c).
-  const words = (value: unknown) => singleLine(typeof value === "string" ? value.replace(/\p{Cf}/gu, "") : String(value), 120);
-  const where = root ? `@${words(root.name ?? root.root_node_id ?? member.root)}//.` : words(member.position ?? member.address);
-  return `[${index}] ${where} (${words(member.depth ?? "summary")})`;
+/** The repository's HEAD, when the file at `position` is committed there exactly as `text`; else null. Read-only Git. */
+function committedAt(repo: string, position: string, text: string): string | null {
+  const run = (args: string[]) => spawnSync(gitBinary(), ["-C", repo, ...args], { encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0" }), maxBuffer: 16 * 1024 * 1024, timeout: 5_000 });
+  const head = run(["rev-parse", "--verify", "HEAD"]);
+  const sha = head.status === 0 ? head.stdout.trim() : "";
+  if (!/^[0-9a-f]{40}$/.test(sha)) return null;
+  const shown = run(["show", `${sha}:./${position}`]);
+  return shown.status === 0 && shown.stdout === text ? sha : null;
 }
 
 /**
  * The Note's ordinal: the one asked for, else the first member that is one of the candidate posts, else the
- * Map's first post in a Thread (a Map is authored in priority order). `by` says which, so a fallback is visible.
+ * Note the Thread is about; else `started`: the post launched from is the Note. `by` says which.
  */
 function selectNote(
   map: MapBlock,
   candidates: Array<{ id: string; by: NoteChoice }>,
-  postId: string,
   member: string | undefined,
   about: { links: ThreadAttachment[]; localRoot?: string },
-): { index: number; by: NoteChoice } {
+): { index: number; by: NoteChoice } | { started: true } {
   if (member !== undefined) {
     if (!/^(0|[1-9][0-9]*)$/.test(member) || Number(member) >= map.members.length) {
       throw new Error(`--member must be a zero-based ordinal of the Thread's Map (0 to ${map.members.length - 1}); got ${JSON.stringify(member)}.`);
@@ -224,16 +228,9 @@ function selectNote(
   // A Thread opened on a Note is about it (its opening post's `about`): that Note is the Thread's Note.
   const subject = aboutMember(map, about.links, about.localRoot);
   if (subject !== undefined) return { index: subject, by: "about" };
-  const first = firstThreadPostMember(map);
-  if (first !== undefined) return { index: first, by: "first-member" };
-  const full = onlyFullMember(map);
-  if (full !== undefined) return { index: full, by: "only-full" };
-  const listed = map.members.flatMap((entry, index) => typeof (entry as MapPositionMember).position === "string" ? [`  ${memberLine(map, index)}`] : []).join("\n");
-  throw new Error(
-    `Neither post ${postId}, the post that carries the Map, nor anything they are attached to is a member of the Map; the Map names no post in a Thread, ` +
-    `the Thread is about none of its members, and not exactly one is at full, so nothing says which member is the Note. ` +
-    `Name one with --member <ordinal>:\n${listed || "  (the Map has no position members)"}`,
-  );
+  // Nothing ties the Map to a member: the post launched from is the Note (the human, 2026-11-29), not the Map's
+  // first member, which in AX's read was another Thread's snapshot the launch had nothing to do with.
+  return { started: true };
 }
 
 /**
@@ -257,15 +254,16 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   const note = loadMapNote(source.file, cwd);
   const base = threadBase(dirname(dirname(directory)));
   const about = { links: holder.about, localRoot: inspectLocalRootIdentity(base).root_node_id ?? undefined };
-  const chosen = selectNote(note.map, noteCandidates(holder, started, source.post), started.id, input.member, about);
-  const ordinal = chosen.index;
-  const selected = note.map.members[ordinal] as MapPositionMember;
-  if (typeof selected.position !== "string") throw new Error(`Map member ${ordinal} is an address, not a Note at a position; choose a position member with --member.`);
-  const pin = note.map.roots[selected.root]?.sha;
-  if (!pin) throw new Error(`Map member ${ordinal} is in root ${selected.root}, which has no pin; a launch reads its Note at a pin.`);
+  const choice = selectNote(note.map, noteCandidates(holder, started, source.post), input.member, about);
+  const chosen = "started" in choice ? undefined : choice;
+  const ordinal = chosen?.index;
+  const selected = ordinal === undefined ? undefined : note.map.members[ordinal] as MapPositionMember;
+  if (selected && typeof selected.position !== "string") throw new Error(`Map member ${ordinal} is an address, not a Note at a position; choose a position member with --member.`);
+  const pin = selected ? note.map.roots[selected.root]?.sha : undefined;
+  if (selected && !pin) throw new Error(`Map member ${ordinal} is in root ${selected.root}, which has no pin; a launch reads its Note at a pin.`);
   // A post is loaded whole in its pinned Thread; any other Note (the one a Thread was opened on, one in a
   // Thread's notes/) is read by the Map at its declared depth, and the frame names it.
-  const home = isThreadPostPosition(selected.position) ? /^_threads\/([^/]+)\//.exec(selected.position)![1] : undefined;
+  const home = selected && isThreadPostPosition(selected.position) ? /^_threads\/([^/]+)\//.exec(selected.position)![1] : undefined;
 
   let pov: { path: string; text: string } | undefined;
   if (input.pov !== undefined) {
@@ -279,24 +277,35 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   const pinned = noteDirectory
     ? prepareThreadLaunch(pov?.path ?? base, noteDirectory, source.file, String(ordinal), { requireAuthor: false, readOnly: true, frameLimit: false })
     : undefined;
-  const launchNote: LaunchNote = pinned && noteDirectory
-    ? { kind: "post", parts: pinned.parts, directory: noteDirectory, inLaunchThread: noteDirectory === directory }
-    : { kind: "note", parts: { map: basename(source.file), ordinal, pin, position: selected.position, depth: selected.depth ?? "summary", by: chosen.by } };
+  const startedPosition = `_threads/${holder.slug}/${started.path}`;
+  const launchNote: LaunchNote = !chosen
+    ? { kind: "started", parts: { position: startedPosition, pin: committedAt(base, startedPosition, readFileSync(startedFile, "utf8")), threadName: holder.name,
+      post: selectedPostLines(started), summaryFromBody: started.frontmatter.summary === undefined } }
+    : pinned && noteDirectory
+      ? { kind: "post", parts: pinned.parts, directory: noteDirectory, inLaunchThread: noteDirectory === directory }
+      : { kind: "note", parts: { map: basename(source.file), ordinal: ordinal!, pin: pin!, position: selected!.position, depth: selected!.depth ?? "summary", by: chosen.by } };
+  // The Here block (the files' half, and the app's when it gave its facts), held to its smaller caps before the
+  // Thread's Agreement gives way.
+  const owner = threadOwner(holder);
+  const hereOf = hereFiles(holder, { holder: owner.owner_source === "readme" ? owner.owner : null });
   const since = postsSince(holder, source.post);
   // Room is made in this order: the Map's members first (last up, in `loadLaunchMap`), then the lines of posts
   // since the Map, the oldest first, one at a time, and only then the Thread's Agreement, down to one line. What
   // decided the Thread is the cheapest current record, so it outlasts the lines and the Map. The Agreement of the
   // one who launches and the Note never give way.
+  const here = (agreement: "whole" | "line", caps: HereCaps) => renderHere(hereOf, input.facts ?? {}, { agreementAbove: agreement === "whole", caps });
   const listable = renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, agreement: "whole" }).listed;
-  const steps: Array<{ agreement: "whole" | "line"; sinceMax: number }> = [
-    ...Array.from({ length: listable + 1 }, (_, i) => ({ agreement: "whole" as const, sinceMax: listable - i })),
-    ...Array.from({ length: Math.min(listable, 3) + 1 }, (_, i) => ({ agreement: "line" as const, sinceMax: Math.min(listable, 3) - i })),
+  // Room is made in this order: the Map, the lines of posts since it, the Here block's lists, then the Agreement.
+  const steps: Array<{ agreement: "whole" | "line"; sinceMax: number; caps: HereCaps }> = [
+    ...Array.from({ length: listable + 1 }, (_, i) => ({ agreement: "whole" as const, sinceMax: listable - i, caps: HERE_CAPS })),
+    { agreement: "whole" as const, sinceMax: 0, caps: HERE_CAPS_SMALL },
+    ...Array.from({ length: Math.min(listable, 3) + 1 }, (_, i) => ({ agreement: "line" as const, sinceMax: Math.min(listable, 3) - i, caps: HERE_CAPS_SMALL })),
   ];
   let frame: LaunchFrame | undefined;
   let map: MapOrientationResult | undefined;
   let failure: unknown;
   for (const step of steps) {
-    frame = renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, ...step });
+    frame = renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, agreement: step.agreement, sinceMax: step.sinceMax, here: here(step.agreement, step.caps) });
     try {
       // `agent run` reads the Map with the agent folder as its context, which sets how the Map's own path is shown.
       map = await loadLaunchMap(source.file, pov?.path ?? cwd, { pov: pov?.text, frame: frame.text, loadedAsNote: pinned?.citation, budget: input.budget });
@@ -353,9 +362,11 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     post: { id: started.id, path: startedFile },
     map_post: { id: source.post.id, path: source.file, kind: source.post.kind, origin: source.origin },
     since: { total: since.length, listed: since.length - frame.omittedSince },
-    note: pinned
-      ? { kind: "post", thread: pinned.receipt.thread, post: pinned.parentId, member: ordinal, by: chosen.by, position: selected.position, pin, closed: pinned.closed }
-      : { kind: "note", member: ordinal, by: chosen.by, position: selected.position, pin },
+    note: !chosen
+      ? { kind: "post", thread: holder.slug, post: started.id, member: null, by: "started-from", position: startedPosition, pin: launchNote.kind === "started" ? launchNote.parts.pin : null, closed: holder.closed }
+      : pinned
+        ? { kind: "post", thread: pinned.receipt.thread, post: pinned.parentId, member: ordinal!, by: chosen.by, position: selected!.position, pin: pin!, closed: pinned.closed }
+        : { kind: "note", member: ordinal!, by: chosen.by, position: selected!.position, pin: pin! },
     agreement: frame.agreement,
     map: { budget: map.budget, chars: map.text.length },
     lowered: map.lowered,
@@ -363,6 +374,8 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     cut,
     merged: map.merged,
     // A Note that is no post supplies no post: the receipt names the launch Thread and the Map member.
-    receipt: pinned?.receipt ?? { thread: holder.slug, name: holder.name, post_count: 0, people: [], map: `${basename(source.file)}#${ordinal}` },
+    receipt: pinned?.receipt ?? (!chosen
+      ? { thread: holder.slug, name: holder.name, post_count: 1, people: started.frontmatter.author ? [started.frontmatter.author] : [], map: null }
+      : { thread: holder.slug, name: holder.name, post_count: 0, people: [], map: `${basename(source.file)}#${ordinal}` }),
   };
 }
