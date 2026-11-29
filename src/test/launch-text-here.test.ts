@@ -79,6 +79,23 @@ describe("a launch from a post that is not in the Map", () => {
   });
 });
 
+describe("a Note loaded at summary (Security msg_c48da077, Low 1)", () => {
+  it("names the post and says where to read it whole, with no body, when the launch asks for summary", async () => {
+    const s = space();
+    git(s.dir, "add", "-A"); git(s.dir, "commit", "-q", "-m", "posts");
+    const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, noteDepth: "summary" });
+    const note = result.text.slice(result.text.indexOf("[Note —"));
+    expect(note).toContain(`Selected post: ${s.ask}`);
+    expect(note).not.toContain("Body (JSON string");
+    expect(note).toContain(`Read it whole: look with target ${s.thread} and post ${s.ask}.`);
+    // A member post at summary too.
+    const asked = await assembleLaunchText({ thread: s.thread, post: s.ask, member: "0", cwd: s.dir, noteDepth: "summary" });
+    const memberNote = asked.text.slice(asked.text.indexOf("[Note —"));
+    expect(memberNote).not.toContain("Body (JSON string");
+    expect(memberNote).toContain("Read it whole: look with target ");
+  });
+});
+
 describe("the Here block in a launch", () => {
   it("comes after the launch Thread and before the Note, with the Agreement above, whole", async () => {
     const s = space();

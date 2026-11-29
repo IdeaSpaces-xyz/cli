@@ -360,7 +360,7 @@ export const threadsCommand: CommandDef = {
     close: "ideaspaces threads close <slug|path> --message <text> [--reply-to <id>] [--author <name>] [--name <title>] [--summary <text>] [--map <file>] [--no-commit]\n       ideaspaces threads close x_<id> --message <text> [--post-id <id>] [--yes]",
     rename: "ideaspaces threads rename x_<id> --name <title> --summary <text> --message <text> [--post-id <id>]",
     locate: "ideaspaces threads locate <opening-id> <space-root> [<space-root> ...]",
-    "launch-text": "ideaspaces threads launch-text <slug|path> --post <id> [--member <n>] [--pov <agent-folder>] [--budget <chars>] [--facts <json>] [--json]",
+    "launch-text": "ideaspaces threads launch-text <slug|path> --post <id> [--member <n>] [--pov <agent-folder>] [--budget <chars>] [--facts <json>] [--note-depth summary] [--json]",
     here: "ideaspaces threads here <slug|path> [--you <name>] [--before <id|moment>] [--facts <json>] [--agreement-above] [--json]",
     attach: "ideaspaces threads attach <slug|path> <post> --message <text> [--author <name>]",
     render: "ideaspaces threads render <slug|path>",
@@ -464,7 +464,9 @@ export const threadsCommand: CommandDef = {
         if (flags.member !== undefined && !str(flags, "member")) throw new Error("--member requires a zero-based ordinal of the post's Map.");
         if (flags.pov !== undefined && !str(flags, "pov")) throw new Error("--pov requires an agent folder.");
         const facts = flags.facts === undefined ? undefined : parseHereFacts(str(flags, "facts") ?? "");
-        const launch = await assembleLaunchText({ thread: rest[0], post, member: str(flags, "member"), pov: str(flags, "pov"), budget, ...(facts ? { facts } : {}) });
+        const noteDepth = str(flags, "note-depth");
+        if (flags["note-depth"] !== undefined && noteDepth !== "summary") throw new Error("--note-depth takes summary: a post Note without its body, and where to read it whole.");
+        const launch = await assembleLaunchText({ thread: rest[0], post, member: str(flags, "member"), pov: str(flags, "pov"), budget, ...(facts ? { facts } : {}), ...(noteDepth ? { noteDepth: "summary" as const } : {}) });
         for (const entry of launch.cut) {
           output.log(entry.kind === "depth"
             ? `Lowered [${entry.index}] ${entry.address} ${entry.declared}→${entry.effective}: ${entry.reason}`

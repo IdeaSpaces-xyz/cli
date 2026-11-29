@@ -193,6 +193,8 @@ export interface LaunchTextInput {
   budget?: number;
   /** The app's own facts for the Here block: its conversations here, who works or listens, who "you" are. */
   facts?: HereFacts;
+  /** `summary`: a post Note without its body, and where to read it whole. */
+  noteDepth?: "summary";
 }
 
 const POST_ID = /^msg_[0-9a-f-]+$/;
@@ -293,6 +295,8 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   // since the Map, the oldest first, one at a time, and only then the Thread's Agreement, down to one line. What
   // decided the Thread is the cheapest current record, so it outlasts the lines and the Map. The Agreement of the
   // one who launches and the Note never give way.
+  const noteAt = launchNote.kind === "started" ? { thread: directory, post: started.id }
+    : launchNote.kind === "post" && pinned ? { thread: launchNote.directory, post: pinned.parentId } : undefined;
   const here = (agreement: "whole" | "line", caps: HereCaps) => renderHere(hereOf, input.facts ?? {}, { agreementAbove: agreement === "whole", caps });
   const listable = renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, agreement: "whole" }).listed;
   // Room is made in this order: the Map, the lines of posts since it, the Here block's lists, then the Agreement.
@@ -305,7 +309,8 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   let map: MapOrientationResult | undefined;
   let failure: unknown;
   for (const step of steps) {
-    frame = renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, agreement: step.agreement, sinceMax: step.sinceMax, here: here(step.agreement, step.caps) });
+    frame = renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, agreement: step.agreement, sinceMax: step.sinceMax, here: here(step.agreement, step.caps),
+      ...(input.noteDepth ? { noteDepth: input.noteDepth, ...(noteAt ? { noteAt } : {}) } : {}) });
     try {
       // `agent run` reads the Map with the agent folder as its context, which sets how the Map's own path is shown.
       map = await loadLaunchMap(source.file, pov?.path ?? cwd, { pov: pov?.text, frame: frame.text, loadedAsNote: pinned?.citation, budget: input.budget });

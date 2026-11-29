@@ -223,6 +223,13 @@ export interface LaunchFrameInput {
   note: LaunchNote;
   /** The Here block's lines, after the launch Thread and before the Note. */
   here?: string[];
+  /**
+   * `summary`: a post Note comes with its name, author, date and summary, no body, and where to read it whole (Security
+   * msg_c48da077, Low 1: a post nobody chose frames the launch at summary, not full).
+   */
+  noteDepth?: "summary";
+  /** Where the post Note is read whole: its Thread's folder and its id. */
+  noteAt?: { thread: string; post: string };
 }
 
 const CHOSEN: Record<NoteChoice, string> = {
@@ -299,13 +306,23 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     "[End launch Thread]",
   ];
 
-  const noteFrame = input.note.kind === "note" ? mapNoteFrame(input.note.parts) : input.note.kind === "started" ? startedNoteFrame(input.note.parts) : postNoteFrame(input.note);
+  const noteFrame = input.note.kind === "note" ? mapNoteFrame(input.note.parts)
+    : atSummary(input.note.kind === "started" ? startedNoteFrame(input.note.parts) : postNoteFrame(input.note), input);
   return {
     text: [...launch, ...(input.here?.length ? ["", ...input.here, ""] : []), ...noteFrame].join("\n"),
     listed: kept.lines.length,
     omittedSince: kept.omitted,
     agreement: agreementText === null ? "none" : input.agreement,
   };
+}
+
+/** A post Note at summary: its lines without the body, the summary kept, and where to read it whole. */
+function atSummary(lines: string[], input: LaunchFrameInput): string[] {
+  if (input.noteDepth !== "summary") return lines;
+  const kept = lines.filter((line) => !line.startsWith("Body (JSON string")).map((line) => line.replace(/loaded whole/, "at summary"));
+  const end = kept.lastIndexOf("[End Note]");
+  const where = input.noteAt ? [`Read it whole: look with target ${input.noteAt.thread} and post ${input.noteAt.post}.`] : [];
+  return [...kept.slice(0, end), ...where, ...kept.slice(end)];
 }
 
 function startedNoteFrame(note: StartedNoteParts): string[] {

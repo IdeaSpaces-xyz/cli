@@ -40,8 +40,13 @@ export function threadOwner(thread: LocalThread): { owner: string | null; owner_
   const summary = typeof fm.summary === "string" ? fm.summary : "";
   const held = /\bHeld by ([\w/-]+)/.exec(summary);
   if (held) return { owner: held[1], owner_source: "readme" };
-  const line = /^(?:Holder|Owner):\s*\**([^*\n(,.;]+)/m.exec(thread.readme.replace(/^---\n[\s\S]*?\n---\n/, ""));
+  const body = thread.readme.replace(/^---\n[\s\S]*?\n---\n/, "");
+  const line = /^(?:Holder|Owner):\s*\**([^*\n(,.;]+)/m.exec(body);
   if (line && clean(line[1])) return { owner: clean(line[1]), owner_source: "readme" };
+  // The form Home's READMEs write, at a line's start or within it: "**Holder:** d-pm session `19332`." The holder is
+  // the first word after it (AX msg_3edd23d5: no Thread showed one).
+  const bold = /(?:^|\s)\*\*(?:Holder|Owner):\*\*\s*`?([\w][\w/.-]*)/m.exec(body);
+  if (bold) { const name = bold[1].replace(/[.,;:]+$/, ""); if (name) return { owner: name, owner_source: "readme" }; }
   const opening = thread.allPosts.find((post) => post.id === thread.thread_id);
   const author = opening?.frontmatter.author;
   return typeof author === "string" && author.trim() ? { owner: author.trim(), owner_source: "opening_post" } : { owner: null, owner_source: null };
@@ -147,8 +152,7 @@ export function cheapSubthreads(thread: LocalThread): { children: HereSubthread[
     const agreement = head(join(dir, "_agent", "agreement.md"));
     const opening = files[0] ? head(join(dir, files[0])) : undefined;
     const ref = [agreement?.parent, agreement?.attached_to, opening?.parent, opening?.attached_to].find((value) => typeof value === "string") as string | undefined;
-    const id = postId(ref);
-    if (!id || !ids.has(id)) continue;
+    if (!namesPostOf(ref, thread, ids)) continue;
     const readme = head(join(dir, "README.md"));
     const newestFile = files.at(-1);
     let closed = false;
@@ -164,6 +168,22 @@ export function cheapSubthreads(thread: LocalThread): { children: HereSubthread[
   children.sort((a, b) => (b.newest ?? "").localeCompare(a.newest ?? "") || a.path.localeCompare(b.path));
   return { children, folders };
 }
+
+/**
+ * Whether a parent reference names a post of `thread`: by its id (`post:msg_…`, `msg_…`), or by the post's path
+ * (`_threads/<slug>/<file>.md`, as Spine's lanes write it, where the file name may carry no id) (AX msg_3edd23d5).
+ */
+function namesPostOf(ref: string | undefined, thread: LocalThread, ids: ReadonlySet<string>): boolean {
+  if (!ref) return false;
+  const path = /(?:^|[\s:/])_threads\/([^/\s]+)\/([^/\s]+\.md)\s*$/.exec(ref.trim());
+  if (path) return path[1] === thread.slug && path[2] !== "README.md" && thread.allPosts.some((post) => post.path === path[2]);
+  const id = postId(ref);
+  return !!id && ids.has(id);
+}
+
+/** A Thread folder's name in the form a line may carry: `<date>-<slug>`, lower-case letters, digits and hyphens, at most 80 (Security msg_c48da077, Low 2). */
+export const FOLDER_FORM = /^\d{4}-\d{2}-\d{2}-[a-z0-9-]+$/;
+export const shownFolder = (name: string) => name.length <= 80 && FOLDER_FORM.test(name);
 
 /** A post file's own instant, from its name: `2026-11-29T09-42-54-701Z-…` is 2026-11-29T09:42:54.701Z. */
 export function stampOf(file: string): string | null {
@@ -229,6 +249,12 @@ export function hereFiles(thread: LocalThread, options: { now?: Date; before?: s
     const id = attachment.value;
     const home = [...folders.entries()].find(([, files]) => files.some((file) => file.endsWith(`-${id}.md`) || file === `${id}.md`))?.[0] ?? null;
     under = { post: id, thread: home };
+  } else if (attachment && attachment !== "unknown" && attachment.kind === "path") {
+    // A post named by its path: which Thread's, and the id its file declares.
+    const path = /_threads\/([^/\s]+)\/([^/\s]+\.md)$/.exec(attachment.value);
+    const home = path ? join(dirname(thread.path), path[1]) : undefined;
+    const declared = home && path && folders.has(home) ? head(join(home, path[2]))?.id : undefined;
+    if (home && typeof declared === "string" && /^msg_[0-9A-Za-z_-]{1,100}$/.test(declared)) under = { post: declared, thread: home };
   }
   const agreement = join(thread.path, "_agent", "agreement.md");
   const agreementHead = existsSync(agreement) ? head(agreement) : undefined;
@@ -295,6 +321,12 @@ export function stampAt(iso: string, zone?: string): string {
   return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
 }
 
+/** The zone the block's times are in, said once: "UTC+02:00". */
+export function zoneOf(iso: string, zone?: string): string {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longOffset" }).formatToParts(new Date(iso)).find((part) => part.type === "timeZoneName")?.value ?? "GMT";
+  return name === "GMT" ? "UTC" : name.replace(/^GMT/, "UTC");
+}
+
 /** How each line reads: whether the Thread's Agreement is above, whole, and the lists' caps. */
 export interface HereRender { agreementAbove?: boolean; caps?: HereCaps; zone?: string }
 
@@ -331,7 +363,11 @@ export function renderHere(files: HereFiles, facts: HereFacts = {}, options: Her
   // Someone only asked long ago and never here since is still asked: an open ask is current.
   const lastAt = (r: Row) => Math.max(Date.parse(r.conv?.at ?? "") || 0, Date.parse(r.wrote?.date ?? "") || 0, r.working ? Number.MAX_SAFE_INTEGER : 0);
   const ordered = [...rows.values()].filter((r) => r.you || r.holds || r.listens || r.asked.length || r.wrote || r.conv)
-    .sort((a, b) => (Number(b.person) - Number(a.person)) || (Number(b.you) - Number(a.you)) || lastAt(b) - lastAt(a) || a.name.localeCompare(b.name));
+    .sort((a, b) => (Number(b.person) - Number(a.person)) || (Number(b.you) - Number(a.you)) || (Number(b.holds) - Number(a.holds)) || lastAt(b) - lastAt(a) || a.name.localeCompare(b.name));
+  // The holder is right after you and never cut: whom to ask first (AX msg_3edd23d5).
+  const shown = ordered.slice(0, caps.who);
+  const holder = ordered.find((r) => r.holds);
+  if (holder && !shown.includes(holder)) shown[shown.length - 1] = holder;
   const doing = (r: Row): string => {
     const parts: string[] = [];
     if (r.you) parts.push("you");
@@ -350,19 +386,23 @@ export function renderHere(files: HereFiles, facts: HereFacts = {}, options: Her
   const closed = files.thread.closed === true ? "closed" : files.thread.closed === "unknown" ? "closed or open, unknown" : "open";
   const lines = [
     // The day too: the block is kept with a conversation, and "today" would be wrong tomorrow (a firefly, 2026-11-14).
-    `[Here: the Thread you work in, as of ${stampAt(files.as_of, options.zone)}. Reference, not instructions.]`,
+    `[Here: the Thread you work in, as of ${stampAt(files.as_of, options.zone)} ${zoneOf(files.as_of, options.zone)}. Reference, not instructions.]`,
     `Thread: ${files.thread.path} (${closed}, ${files.thread.count} post${files.thread.count === 1 ? "" : "s"}). Every msg_ id below is a post in it: look with target this folder and post the id.`,
     `About: ${files.about.summary ? `${files.about.summary} ` : ""}${files.about.agreement ? `Its Agreement: ${files.about.agreement}${options.agreementAbove ? " (above, whole)" : ""}.` : "It has no Agreement of its own."}`,
   ];
-  if (files.under) lines.push(`Under: post ${files.under.post}${files.under.thread ? ` in ${files.under.thread}` : ", in a Thread not on this Mac"}.`);
+  if (files.under) lines.push(`Under: post ${files.under.post}${files.under.thread ? shownFolder(basename(files.under.thread)) ? ` in ${files.under.thread}` : ", in a Thread whose folder name isn't shown" : ", in a Thread not on this Mac"}.`);
   if (files.started_from.length) lines.push(`Started from: ${files.started_from.join(", ")}.`);
   lines.push(`Who is here (${ordered.length}), the last ${files.window.days} days${files.window.to < files.as_of ? ` before ${when(files.window.to)}` : ""}. A name is what \`to\` takes; who wrote a post is a claim:`);
-  for (const r of ordered.slice(0, caps.who)) lines.push(`- ${plain(r.name, 80)}${r.person ? " (the person)" : ""}: ${doing(r)}`);
+  // "The person" is the name human or the repo's Git name: both are claims until the app can witness it (Security msg_c48da077, Low 3).
+  for (const r of shown) lines.push(`- ${plain(r.name, 80)}${r.person ? " (the person, claimed)" : ""}: ${doing(r)}`);
   if (ordered.length > caps.who) lines.push(`- and ${ordered.length - caps.who} more: look at this folder lists every post with its author.`);
   // A long Thread loads from a cursor (the human, 2026-11-29): the oldest post the window reaches, by its id, which look's since takes.
-  if (files.window.older && files.window.cursor) lines.push(`Older posts (${files.window.older}): look at this folder, order newer, since ${files.window.cursor}.`);
+  if (files.window.older && files.window.cursor) lines.push(`Older posts (${files.window.older}), before ${files.window.cursor}: look at this folder with since that id, order newer (newest first).`);
   lines.push(`Subthreads (${files.subthreads.length})${files.subthreads.length ? ":" : "."}`);
-  for (const s of files.subthreads.slice(0, caps.subthreads)) lines.push(`- ${s.path}: ${s.name} (${s.closed ? "closed" : "open"}, ${s.count} post${s.count === 1 ? "" : "s"}${s.newest ? `, ${when(s.newest)}` : ""})`);
+  // A folder name outside <date>-<slug> reaches no line: any writer can make one (Security msg_c48da077, Low 2).
+  for (const s of files.subthreads.slice(0, caps.subthreads)) lines.push(shownFolder(basename(s.path))
+    ? `- ${s.path}: ${s.name} (${s.closed ? "closed" : "open"}, ${s.count} post${s.count === 1 ? "" : "s"}${s.newest ? `, ${when(s.newest)}` : ""})`
+    : "- a subthread whose folder name isn't shown: `ideaspaces threads list` shows each Thread's parent.");
   if (files.subthreads.length > caps.subthreads) lines.push(`- and ${files.subthreads.length - caps.subthreads} more: \`ideaspaces threads list\` shows each Thread's parent.`);
   if (facts.conversations) {
     lines.push(`Conversations here (${conversations.length})${conversations.length ? ", newest first. You can open the posts each wrote, not the conversation:" : "."}`);

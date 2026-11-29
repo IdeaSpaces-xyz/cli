@@ -332,9 +332,10 @@ export const lookCommand: CommandDef = {
     }
     // A Thread read at summary or children also says who is here (the Here block's files half), as the same lines
     // an agent launched in it was given, so a look refreshes what the block said. A post, a past moment, or a deeper
-    // read of the posts themselves carries none.
+    // read of the posts themselves, or a later page, carries none.
     let here: (HereFiles & { text: string }) | undefined;
-    if (state && keeping === "placement" && !asOf && (depth === "summary" || depth === "children")) {
+    // A paged look (since given) leaves it out: the first page carried it (AX msg_3edd23d5: 1,564 B of a 7,822 B page).
+    if (state && keeping === "placement" && !asOf && !since && (depth === "summary" || depth === "children")) {
       try {
         const thread = loadThread(path);
         const owner = threadOwner(thread);

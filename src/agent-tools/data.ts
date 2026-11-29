@@ -7344,6 +7344,11 @@ export const entries: Entry[] = [
         "facts": {
           "type": "string",
           "description": "An app's own facts for the Here block, as a JSON object: its conversations here, who works or listens, who you are."
+        },
+        "note_depth": {
+          "type": "string",
+          "description": "summary: a post Note without its body, and where to read it whole.",
+          "enum": ["summary"]
         }
       },
       "required": [
@@ -7375,6 +7380,9 @@ export const entries: Entry[] = [
         },
         "facts": {
           "flag": "--facts"
+        },
+        "note_depth": {
+          "flag": "--note-depth"
         }
       },
       "local_flags": [
@@ -7382,7 +7390,8 @@ export const entries: Entry[] = [
         "member",
         "pov",
         "budget",
-        "facts"
+        "facts",
+        "note-depth"
       ]
     },
     "output": {
