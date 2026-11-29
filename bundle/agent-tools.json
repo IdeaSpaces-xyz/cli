@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.11.0",
-    "commit": "0726e29b5b39d759ca67c5910b8b971a7a70fbff"
+    "commit": "a0c8fc447b1f96b18e7e26846393623531c8ea07"
   },
   "protocol": {
     "version": "0.34.0",
     "commit": "50e37831f488ddd0ba13b9bcfbf60a88047c767d"
   },
-  "digest": "sha256:356297d64b7cc112ded858d648e1af9ec8b1a543bac05dc011543916444c6fb9",
+  "digest": "sha256:1504f1c494e0a1a735d526be7b67c4377147e6f3838f892a3256b9b4c0f91542",
   "groups": [
     {
       "id": "read",
@@ -7352,6 +7352,13 @@
           "facts": {
             "type": "string",
             "description": "An app's own facts for the Here block, as a JSON object: its conversations here, who works or listens, who you are."
+          },
+          "note_depth": {
+            "type": "string",
+            "description": "summary: a post Note without its body, and where to read it whole.",
+            "enum": [
+              "summary"
+            ]
           }
         },
         "required": [
@@ -7383,6 +7390,9 @@
           },
           "facts": {
             "flag": "--facts"
+          },
+          "note_depth": {
+            "flag": "--note-depth"
           }
         },
         "local_flags": [
@@ -7390,7 +7400,8 @@
           "member",
           "pov",
           "budget",
-          "facts"
+          "facts",
+          "note-depth"
         ]
       },
       "output": {
