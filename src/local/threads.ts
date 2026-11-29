@@ -125,6 +125,9 @@ function safeDirectory(path: string): string {
   return realpathSync(abs);
 }
 
+/** `_threads/` as `listLocal` takes it: a real folder, never a symlink; its real path. */
+export function threadsFolder(path: string): string { return safeDirectory(path); }
+
 function safeFile(path: string): string {
   if (lstatSync(path).isSymbolicLink() || !lstatSync(path).isFile()) throw new Error(`Refusing non-regular thread file: ${path}`);
   if (lstatSync(path).size > MAX_POST) throw new Error(`Thread file exceeds ${MAX_POST} bytes: ${path}`);

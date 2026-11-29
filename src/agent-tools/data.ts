@@ -3079,7 +3079,8 @@ export const entries: Entry[] = [
         "hosted_checked",
         "local_complete",
         "hosted_error",
-        "cursor"
+        "cursor",
+        "index"
       ]
     }
   },
@@ -3177,7 +3178,7 @@ export const entries: Entry[] = [
     "text": {
       "does": "Read what waits for a reader: posts whose to names them until they answer, then the Threads that moved since their position.",
       "use_when": "Find what is asked of you, and what moved, before reading Threads one by one.",
-      "check": "Pass every name you go by in --as; names are compared exactly. An ask leaves only when one of your names replies to it; reading or ack doesn't clear it. A reader's first look sets a baseline; reading marks nothing read.",
+      "check": "Pass every name you go by in --as, or several readers in --readers; names are compared exactly. An ask leaves only when one of your names replies to it; reading or ack doesn't clear it. A reader's first look sets a baseline; reading marks nothing read.",
       "bound": "Every ask in this Space's Threads; moved Threads default 50, max 500, as threads recent; --hosted drains the service's unread list."
     },
     "bound": {
@@ -3210,11 +3211,16 @@ export const entries: Entry[] = [
         "hosted": {
           "type": "boolean",
           "description": "Also read the service's unread Threads under your login."
+        },
+        "readers": {
+          "type": "array",
+          "description": "Instead of as: several readers, one name each, read at once; each reader's asks are listed apart, with no moved Threads. Not with as, reader, limit or hosted.",
+          "items": {
+            "type": "string"
+          }
         }
       },
-      "required": [
-        "as"
-      ],
+      "required": [],
       "additionalProperties": false
     },
     "cli": {
@@ -3237,13 +3243,18 @@ export const entries: Entry[] = [
         "hosted": {
           "flag": "--hosted",
           "boolean": "bare"
+        },
+        "readers": {
+          "flag": "--readers",
+          "list": "csv"
         }
       },
       "local_flags": [
         "as",
         "reader",
         "limit",
-        "hosted"
+        "hosted",
+        "readers"
       ]
     },
     "output": {
@@ -3254,7 +3265,8 @@ export const entries: Entry[] = [
         "asks",
         "moved",
         "hosted",
-        "sides"
+        "sides",
+        "index"
       ]
     }
   },

@@ -1,0 +1,556 @@
+/**
+ * The Thread index: one throwaway SQLite file per Space, derived from the post files, that makes a read faster and
+ * never different (v24 4.7 and 4.8; Integrator's card msg_5d2e56b6; Security's terms msg_3614170b; AX's read
+ * msg_409f891d; Scout's rules msg_e08f2228).
+ *
+ * - **What it holds:** for each Thread, what `loadThread` derives from its files (its name, summary, parent, warnings,
+ *   unreadable posts), and for each post its facts without its body (id, author, `to`, `in_reply_to`, kind, date, name,
+ *   summary, place in the timeline), beside every file's fingerprint (inode, size, mtime and ctime in nanoseconds).
+ *   Never an inbox row, a reader, a position, a hosted post or a result per reader (the Inbox page's rule 3).
+ * - **Where:** `~/.ideaspaces/index/<sha256 of the Space's real path>/v<schema>-<build>.sqlite`, folders 0700 and this
+ *   user's, outside every repo. Another build never opens this file; it keeps its own.
+ * - **How it stays true:** every read lstats the files in its scope and re-derives a Thread whose fingerprints moved,
+ *   by equality, never "newer than". A file whose mtime or ctime is not before the start of the sweep that indexed it
+ *   is not trusted (Git's racy rule), nor is a post whose frontmatter doesn't close. A Thread is stat'ed, read, then
+ *   stat'ed again; if it moved meanwhile nothing is stored. A writer takes `BEGIN IMMEDIATE`, so a reader waits for the
+ *   build already running, and rechecks inside it, so thirty readers on a stale Thread parse it once.
+ * - **Opened as untrusted:** defensive mode, `trusted_schema` off, no extensions; `sqlite_master` must be exactly this
+ *   build's schema; the Space's real path and root id are checked inside; a symlinked file or folder is refused. A file
+ *   that fails any of that, or is corrupt, is rebuilt and logged in `events.jsonl` beside it, never on stdout or stderr;
+ *   past `REBUILD_CAP` rebuilds an hour, reads come from the files.
+ * - **Nothing decides from it.** Reach, wakes, listeners, the host's record, a witness or a share never read it; a
+ *   test checks who imports this module.
+ */
+import { createHash } from "node:crypto";
+import { chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeSync, type BigIntStats } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseFrontmatter, type ThreadPost } from "@ideaspaces/protocol";
+import { loadThread, THREAD_NOTES_FOLDER, threadsFolder, type LocalThread } from "./threads.js";
+
+export const INDEX_SCHEMA = 1;
+/** How much of each post file is read for a `to:` line, as `threads inbox` always read it. */
+export const HEAD_BYTES = 8192;
+/** Rebuilds of one index in an hour before reads come from the files (Security I2). */
+export const REBUILD_CAP = 10;
+const BUSY_MS_DEFAULT = 5000;
+
+/** How a read was answered, for `--json` only (AX: nothing new in the text). */
+export interface IndexInfo {
+  source: "index" | "files";
+  /** Why the files answered: off, no_sqlite, busy, rebuild_cap, refused, error. */
+  reason?: string;
+  /** Threads this run derived from their files. */
+  parsed: number;
+  /** Rows that disagreed with their files and were re-derived (Security I2). */
+  disagreed: number;
+  /** Why the index file was rebuilt in this run. */
+  rebuilt?: string;
+}
+
+interface Statement { run(...params: unknown[]): unknown; get(...params: unknown[]): any; all(...params: unknown[]): any[] }
+interface Database { exec(sql: string): void; prepare(sql: string): Statement; close(): void; enableDefensive?(on: boolean): void }
+interface SqliteModule { DatabaseSync: new (path: string, options?: Record<string, unknown>) => Database }
+
+const DDL = [
+  "CREATE TABLE meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL) STRICT",
+  "CREATE TABLE threads (slug TEXT PRIMARY KEY NOT NULL, state TEXT NOT NULL) STRICT",
+  "CREATE TABLE files (slug TEXT NOT NULL, name TEXT NOT NULL, stat TEXT NOT NULL, trusted INTEGER NOT NULL, PRIMARY KEY (slug, name)) STRICT",
+  "CREATE TABLE posts (slug TEXT NOT NULL, file TEXT NOT NULL, seq INTEGER NOT NULL, ord INTEGER NOT NULL, id TEXT NOT NULL, author TEXT, post TEXT NOT NULL, PRIMARY KEY (slug, file)) STRICT",
+  "CREATE TABLE post_to (slug TEXT NOT NULL, file TEXT NOT NULL, addressee TEXT NOT NULL) STRICT",
+  "CREATE TABLE replies (slug TEXT NOT NULL, file TEXT NOT NULL, reply_to TEXT NOT NULL) STRICT",
+  "CREATE INDEX posts_id ON posts (id)",
+  "CREATE INDEX post_to_addressee ON post_to (addressee)",
+  "CREATE INDEX replies_reply_to ON replies (reply_to)",
+];
+
+let sqliteModule: SqliteModule | null | undefined;
+/** `node:sqlite` when this Node has it, with its experimental notice kept off stderr (AX); else null. */
+function sqlite(): SqliteModule | null {
+  if (sqliteModule !== undefined) return sqliteModule;
+  const get = (process as unknown as { getBuiltinModule?: (id: string) => unknown }).getBuiltinModule;
+  if (typeof get !== "function") return sqliteModule = null;
+  const emit = process.emitWarning;
+  process.emitWarning = function (warning: string | Error, ...rest: unknown[]) {
+    const text = typeof warning === "string" ? warning : warning?.message;
+    if (/SQLite/i.test(String(text))) return;
+    return (emit as (...args: unknown[]) => void).call(process, warning, ...rest);
+  } as typeof process.emitWarning;
+  try {
+    const found = get("node:sqlite") as SqliteModule | undefined;
+    return sqliteModule = found && typeof found.DatabaseSync === "function" ? found : null;
+  } catch {
+    return sqliteModule = null;
+  } finally {
+    process.emitWarning = emit;
+  }
+}
+
+let expected: string | undefined;
+/** `sqlite_master` exactly as this build makes it: a planted table, view, trigger or index differs. */
+function expectedMaster(module: SqliteModule): string {
+  if (expected) return expected;
+  const db = new module.DatabaseSync(":memory:");
+  try {
+    for (const statement of DDL) db.exec(statement);
+    return expected = JSON.stringify(master(db));
+  } finally { db.close(); }
+}
+function master(db: Database): unknown[] {
+  return db.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name").all().map((row) => ({ ...row }));
+}
+
+let buildKey: string | undefined;
+/** This build's own file, by its stat: a new bundle (or a new source in a test) is a new index, never an old one reread. */
+function build(): string {
+  if (buildKey) return buildKey;
+  let own = "unknown";
+  try {
+    const st = statSync(fileURLToPath(import.meta.url), { bigint: true });
+    own = `${st.ino}:${st.size}:${st.mtimeNs}`;
+  } catch { /* no file to stat: the schema alone keys it */ }
+  return buildKey = createHash("sha256").update(`${INDEX_SCHEMA}\0${own}`).digest("hex").slice(0, 16);
+}
+
+const uid = () => (typeof process.getuid === "function" ? process.getuid() : undefined);
+const code = (error: unknown) => (error as NodeJS.ErrnoException | undefined)?.code;
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** A folder this user owns, never a symlink; made 0700 when absent, and the index's own folders kept 0700. */
+function privateFolder(path: string, tighten: boolean): boolean {
+  let st;
+  try { st = lstatSync(path); } catch (error) {
+    if (code(error) !== "ENOENT") return false;
+    try { mkdirSync(path, { mode: 0o700 }); st = lstatSync(path); } catch { return false; }
+  }
+  if (st.isSymbolicLink() || !st.isDirectory()) return false;
+  if (uid() !== undefined && st.uid !== uid()) return false;
+  if (tighten && (st.mode & 0o077) !== 0) { try { chmodSync(path, 0o700); } catch { return false; } }
+  return true;
+}
+
+/** Append one line to the index's own log, never through a symlink. Reads never print it (AX). */
+function logEvent(dir: string, record: Record<string, unknown>): void {
+  const path = join(dir, "events.jsonl");
+  try {
+    try { if (lstatSync(path).size > 256 * 1024) renameSync(path, `${path}.1`); } catch { /* none yet */ }
+    const fd = openSync(path, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 0o600);
+    try { writeSync(fd, `${JSON.stringify({ at: new Date().toISOString(), ...record })}\n`); } finally { closeSync(fd); }
+  } catch { /* the log is best effort; the read goes on */ }
+}
+
+/** Whether one more rebuild fits in this hour (Security I2: a shell can't make a rebuild loop). */
+function allowRebuild(dir: string): boolean {
+  const path = join(dir, "rebuilds.json");
+  const now = Date.now();
+  let times: number[] = [];
+  try {
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    try { const parsed = JSON.parse(readFileSync(fd, "utf8")); if (Array.isArray(parsed)) times = parsed.filter((t) => typeof t === "number"); } finally { closeSync(fd); }
+  } catch { /* none yet, or unreadable: start again */ }
+  times = times.filter((t) => now - t < 3_600_000);
+  if (times.length >= REBUILD_CAP) return false;
+  times.push(now);
+  try {
+    const tmp = `${path}.${process.pid}.tmp`;
+    const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o600);
+    try { writeSync(fd, JSON.stringify(times)); } finally { closeSync(fd); }
+    renameSync(tmp, path);
+  } catch { /* best effort */ }
+  return true;
+}
+
+/** "absent", "file", or why this path can't be opened: a symlink, not a regular file, someone else's. */
+function fileState(path: string): "absent" | "file" | "symlink" | "other" {
+  let st;
+  try { st = lstatSync(path); } catch (error) { return code(error) === "ENOENT" ? "absent" : "other"; }
+  if (st.isSymbolicLink()) return "symlink";
+  if (!st.isFile() || (uid() !== undefined && st.uid !== uid())) return "other";
+  return "file";
+}
+
+function rootNodeId(root: string): string {
+  try {
+    const fm = parseFrontmatter(readFileSync(join(root, "_agent", "agreement.md"), "utf8"));
+    return typeof fm?.root_node_id === "string" ? fm.root_node_id : "";
+  } catch { return ""; }
+}
+
+/** One post file, or another entry of a Thread folder, as the sweep saw it. */
+interface ScanEntry { name: string; stat: string; trusted: boolean; head?: string | null }
+export interface ThreadScan { slug: string; dir: string; entries: ScanEntry[]; error?: string }
+
+function statText(kind: string, st: BigIntStats): string { return `${kind}:${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}`; }
+
+/**
+ * Every entry `loadThread` reads or refuses, with its fingerprint: the post files, README.md, `_agent/agreement.md`,
+ * and anything else in the folder (which `loadThread` refuses), but not `notes/`. With `heads`, each post file's first
+ * bytes come with it, from the same open: the stat is the descriptor's, so the head and the stat agree.
+ */
+export function scanThread(dir: string, slug: string, startNs: bigint, heads: boolean): ThreadScan {
+  const entries: ScanEntry[] = [];
+  const trusted = (st: BigIntStats) => st.mtimeNs < startNs && st.ctimeNs < startNs;
+  let listing;
+  try { listing = readdirSync(dir, { withFileTypes: true }); } catch (error) { return { slug, dir, entries, error: message(error) }; }
+  for (const entry of listing) {
+    const path = join(dir, entry.name);
+    if (entry.name === THREAD_NOTES_FOLDER && entry.isDirectory()) continue;
+    if (entry.name === "_agent" && entry.isDirectory()) {
+      entries.push({ name: "_agent", stat: "d", trusted: true });
+      try {
+        const st = lstatSync(join(path, "agreement.md"), { bigint: true });
+        entries.push({ name: "_agent/agreement.md", stat: statText(st.isSymbolicLink() ? "l" : st.isFile() ? "f" : "o", st), trusted: st.isFile() && trusted(st) });
+      } catch (error) {
+        entries.push({ name: "_agent/agreement.md", stat: code(error) === "ENOENT" ? "absent" : "error", trusted: code(error) === "ENOENT" });
+      }
+      continue;
+    }
+    if (!entry.isFile()) {
+      // `loadThread` refuses these; re-derive every time, so what it says about them is never stale.
+      entries.push({ name: entry.name, stat: entry.isDirectory() ? "d" : entry.isSymbolicLink() ? "l" : "o", trusted: false });
+      continue;
+    }
+    const post = entry.name.endsWith(".md") && entry.name !== "README.md";
+    if (heads && post) {
+      let fd: number | undefined;
+      try {
+        fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+        const st = fstatSync(fd, { bigint: true });
+        const buffer = Buffer.alloc(HEAD_BYTES);
+        const read = readSync(fd, buffer, 0, HEAD_BYTES, 0);
+        entries.push({ name: entry.name, stat: statText("f", st), trusted: trusted(st), head: buffer.toString("utf8", 0, read) });
+      } catch {
+        entries.push({ name: entry.name, stat: "error", trusted: false, head: null });
+      } finally { if (fd !== undefined) closeSync(fd); }
+      continue;
+    }
+    try {
+      const st = lstatSync(path, { bigint: true });
+      entries.push({ name: entry.name, stat: statText(st.isFile() ? "f" : "o", st), trusted: trusted(st) });
+    } catch {
+      entries.push({ name: entry.name, stat: "error", trusted: false });
+    }
+  }
+  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return { slug, dir, entries };
+}
+
+const sameStats = (a: ThreadScan, b: ThreadScan) => a.entries.length === b.entries.length && a.entries.every((entry, n) => entry.name === b.entries[n]!.name && entry.stat === b.entries[n]!.stat);
+
+/** What a Thread's row holds: `loadThread`'s result without bodies, or the error it threw. */
+export type ThreadState = Omit<LocalThread, "posts" | "allPosts" | "currentMap" | "readme"> | { error: string };
+export interface IndexedPost { file: string; seq: number; ord: number; post: ThreadPost }
+export interface ThreadRecord { slug: string; state: ThreadState; stored: boolean; thread?: LocalThread }
+
+/** A post's facts without its body or its full frontmatter: what the reads in this slice show. */
+function factsOf(post: ThreadPost): ThreadPost {
+  const fm = post.frontmatter as Record<string, unknown>;
+  const frontmatter: Record<string, unknown> = {};
+  for (const key of ["author", "name", "summary", "mark", "written_by"]) if (fm[key] !== undefined) frontmatter[key] = fm[key];
+  const { body: _body, frontmatter: _fm, marks: _marks, ...rest } = post as ThreadPost & { marks?: unknown };
+  return { ...rest, frontmatter, body: "" } as unknown as ThreadPost;
+}
+function stateOf(thread: LocalThread): ThreadState {
+  const { posts: _posts, allPosts: _all, currentMap: _map, readme: _readme, ...state } = thread;
+  return state;
+}
+/** Same facts, compared field by field, for Security's I1. */
+export function sameFacts(row: ThreadPost, fresh: ThreadPost): boolean {
+  const list = (value: unknown) => JSON.stringify(Array.isArray(value) ? value : []);
+  return row.id === fresh.id && row.kind === fresh.kind && list(row.to) === list(fresh.to) && list(row.inReplyTo) === list(fresh.inReplyTo) &&
+    (row.frontmatter.author ?? null) === (fresh.frontmatter.author ?? null);
+}
+
+/** A post file whose frontmatter starts and never closes: being written now (Scout's trap 3). */
+function halfWritten(path: string): boolean {
+  try {
+    const head = readFileSync(path, "utf8").slice(0, HEAD_BYTES * 8);
+    return head.startsWith("---") && !/\r?\n---/.test(head.slice(3));
+  } catch { return true; }
+}
+
+export class ThreadIndex {
+  readonly info: IndexInfo;
+  private constructor(readonly db: Database, readonly root: string, readonly threadsDir: string, readonly dir: string, info: IndexInfo) { this.info = info; }
+
+  /**
+   * The Space's index, opened as untrusted (Security I3), or why the files answer instead. Never throws for a broken
+   * index: the read goes on from the files.
+   */
+  static open(root: string, threadsDir: string): ThreadIndex | IndexInfo {
+    const files = (reason: string): IndexInfo => ({ source: "files", reason, parsed: 0, disagreed: 0 });
+    if (process.env.IDEASPACES_THREAD_INDEX === "off") return files("off");
+    const module = sqlite();
+    if (!module) return files("no_sqlite");
+    const home = join(homedir(), ".ideaspaces");
+    const base = join(home, "index");
+    const dir = join(base, createHash("sha256").update(root).digest("hex").slice(0, 32));
+    if (!privateFolder(home, false) || !privateFolder(base, true) || !privateFolder(dir, true)) return files("refused");
+    const path = join(dir, `v${INDEX_SCHEMA}-${build()}.sqlite`);
+    const busy = Number(process.env.IDEASPACES_THREAD_INDEX_BUSY_MS) || BUSY_MS_DEFAULT;
+    let rebuilt: string | undefined;
+    const reset = (reason: string, aside = false): boolean => {
+      if (!allowRebuild(dir)) { logEvent(dir, { event: "rebuild_cap", reason }); return false; }
+      if (aside) { try { if (fileState(path) === "file") renameSync(path, `${path}.corrupt`); } catch { /* removed below */ } }
+      for (const suffix of ["", "-wal", "-shm"]) rmSync(`${path}${suffix}`, { force: true });
+      logEvent(dir, { event: "rebuilt", reason, file: path });
+      rebuilt = reason;
+      return true;
+    };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      // Security I3: never through a symlink, and only this user's regular files.
+      let refused: string | undefined;
+      for (const suffix of ["", "-wal", "-shm"]) {
+        const state = fileState(`${path}${suffix}`);
+        if (state === "symlink") { try { unlinkSync(`${path}${suffix}`); } catch { /* refused below */ } logEvent(dir, { event: "symlink_removed", file: `${path}${suffix}` }); refused = "symlink"; }
+        else if (state === "other") return files("refused");
+      }
+      if (refused) { if (!reset(refused)) return files("rebuild_cap"); continue; }
+      let before: number | undefined;
+      try { before = Number(lstatSync(path).ino); } catch { before = undefined; }
+      let db: Database | undefined;
+      try {
+        db = new module.DatabaseSync(path, { allowExtension: false, enableForeignKeyConstraints: false });
+        db.enableDefensive?.(true);
+        db.exec("PRAGMA trusted_schema = OFF");
+        db.exec(`PRAGMA busy_timeout = ${busy}`);
+        const after = lstatSync(path);
+        if (after.isSymbolicLink() || (before !== undefined && Number(after.ino) !== before)) { db.close(); db = undefined; if (!reset("swapped")) return files("rebuild_cap"); continue; }
+        db.exec("PRAGMA journal_mode = WAL");
+        db.exec("PRAGMA synchronous = NORMAL");
+        let problem = ThreadIndex.check(db, module, root);
+        if (problem === "empty") {
+          db.exec("BEGIN IMMEDIATE");
+          try {
+            if (!master(db).length) {
+              for (const statement of DDL) db.exec(statement);
+              const meta = db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)");
+              meta.run("schema", String(INDEX_SCHEMA)); meta.run("space", root); meta.run("root_node_id", rootNodeId(root)); meta.run("build", build());
+              db.exec(`PRAGMA user_version = ${INDEX_SCHEMA}`);
+            }
+            db.exec("COMMIT");
+          } catch (error) { try { db.exec("ROLLBACK"); } catch { /* none open */ } throw error; }
+          problem = ThreadIndex.check(db, module, root);
+        }
+        if (problem) { db.close(); db = undefined; if (!reset(problem)) return files("rebuild_cap"); continue; }
+        return new ThreadIndex(db, root, threadsDir, dir, { source: "index", parsed: 0, disagreed: 0, ...(rebuilt ? { rebuilt } : {}) });
+      } catch (error) {
+        try { db?.close(); } catch { /* closed */ }
+        const errcode = (error as { errcode?: number }).errcode;
+        const text = message(error);
+        if (errcode === 5 || errcode === 6 || /locked|busy/i.test(text)) return files("busy");
+        if (errcode === 11 || errcode === 26 || /malformed|not a database|corrupt/i.test(text)) {
+          logEvent(dir, { event: "corrupt", error: text });
+          if (!reset("corrupt", true)) return files("rebuild_cap");
+          continue;
+        }
+        logEvent(dir, { event: "error", error: text });
+        return files("error");
+      }
+    }
+    return files("error");
+  }
+
+  /** null when this file is this build's index of this Space; else why not. */
+  private static check(db: Database, module: SqliteModule, root: string): string | null {
+    const rows = master(db);
+    if (!rows.length) return "empty";
+    if (JSON.stringify(rows) !== expectedMaster(module)) return "schema";
+    if (db.prepare("PRAGMA user_version").get()?.user_version !== INDEX_SCHEMA) return "version";
+    const meta = new Map(db.prepare("SELECT key, value FROM meta").all().map((row) => [row.key as string, row.value as string]));
+    if (meta.size !== 4 || meta.get("schema") !== String(INDEX_SCHEMA) || meta.get("build") !== build()) return "version";
+    if (meta.get("space") !== root || meta.get("root_node_id") !== rootNodeId(root)) return "space";
+    return null;
+  }
+
+  close(): void { try { this.db.close(); } catch { /* closed */ } }
+
+  /** The sweep's start, as a wall-clock nanosecond floor: a file stamped at or after it isn't trusted yet. */
+  static now(): bigint { return BigInt(Date.now()) * 1_000_000n; }
+
+  private storedFiles(slug: string): Map<string, { stat: string; trusted: boolean }> {
+    return new Map(this.db.prepare("SELECT name, stat, trusted FROM files WHERE slug = ?").all(slug).map((row) => [row.name as string, { stat: row.stat as string, trusted: row.trusted === 1 }]));
+  }
+  private fresh(scan: ThreadScan): boolean {
+    const stored = this.storedFiles(scan.slug);
+    if (stored.size !== scan.entries.length) return false;
+    for (const entry of scan.entries) {
+      const row = stored.get(entry.name);
+      if (!row || row.stat !== entry.stat || !row.trusted) return false;
+    }
+    return this.db.prepare("SELECT 1 AS ok FROM threads WHERE slug = ?").get(scan.slug) !== undefined;
+  }
+  private readState(slug: string): ThreadState | undefined {
+    const row = this.db.prepare("SELECT state FROM threads WHERE slug = ?").get(slug);
+    return row ? JSON.parse(row.state as string) as ThreadState : undefined;
+  }
+
+  /** The Thread's facts, fresh: from its row when every fingerprint is equal, else derived from its files. */
+  ensure(scan: ThreadScan, startNs: bigint, force = false): ThreadRecord {
+    if (!force && this.fresh(scan)) {
+      const state = this.readState(scan.slug);
+      if (state) return { slug: scan.slug, state, stored: true };
+    }
+    return this.derive(scan, startNs, force);
+  }
+
+  /** Every slug in the Space that has rows and is no longer a folder: removed, one write. */
+  prune(slugs: readonly string[]): void {
+    const present = new Set(slugs);
+    const gone = this.db.prepare("SELECT slug FROM threads").all().map((row) => row.slug as string).filter((slug) => !present.has(slug));
+    if (!gone.length) return;
+    try {
+      this.db.exec("BEGIN IMMEDIATE");
+      for (const slug of gone) for (const table of ["threads", "files", "posts", "post_to", "replies"]) this.db.prepare(`DELETE FROM ${table} WHERE slug = ?`).run(slug);
+      this.db.exec("COMMIT");
+    } catch { try { this.db.exec("ROLLBACK"); } catch { /* none open */ } }
+  }
+
+  /**
+   * Derive one Thread from its files and store it, under the write lock: a reader waits here for the writer already
+   * deriving it, then finds it fresh and parses nothing (Scout's trap 4). Stat, read, stat again (trap 3): a Thread
+   * that moved while it was read is answered as read and not stored.
+   */
+  private derive(scan: ThreadScan, startNs: bigint, force: boolean): ThreadRecord {
+    let locked = false;
+    try { this.db.exec("BEGIN IMMEDIATE"); locked = true; } catch { /* busy past the timeout: answer from the files, store nothing */ }
+    try {
+      if (locked && !force && this.fresh(scan)) {
+        const state = this.readState(scan.slug);
+        if (state) { this.db.exec("COMMIT"); locked = false; return { slug: scan.slug, state, stored: true }; }
+      }
+      this.info.parsed++;
+      let thread: LocalThread | undefined;
+      let state: ThreadState;
+      try { thread = loadThread(scan.dir); state = stateOf(thread); } catch (error) { state = { error: message(error) }; }
+      if (!locked) return { slug: scan.slug, state, stored: false, ...(thread ? { thread } : {}) };
+      const again = scanThread(scan.dir, scan.slug, startNs, false);
+      if (scan.error || again.error || !sameStats(scan, again)) {
+        this.db.exec("ROLLBACK"); locked = false;
+        return { slug: scan.slug, state, stored: false, ...(thread ? { thread } : {}) };
+      }
+      const unreadable = new Set(thread?.unreadablePosts.map((path) => path.split("/").pop()!) ?? []);
+      for (const table of ["threads", "files", "posts", "post_to", "replies"]) this.db.prepare(`DELETE FROM ${table} WHERE slug = ?`).run(scan.slug);
+      const file = this.db.prepare("INSERT INTO files (slug, name, stat, trusted) VALUES (?, ?, ?, ?)");
+      for (const entry of again.entries) {
+        const trusted = entry.trusted && !(unreadable.has(entry.name) && halfWritten(join(scan.dir, entry.name)));
+        file.run(scan.slug, entry.name, entry.stat, trusted ? 1 : 0);
+      }
+      if (thread) {
+        const ord = new Map(thread.posts.map((post, n) => [post.id, n]));
+        const post = this.db.prepare("INSERT INTO posts (slug, file, seq, ord, id, author, post) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        const to = this.db.prepare("INSERT INTO post_to (slug, file, addressee) VALUES (?, ?, ?)");
+        const reply = this.db.prepare("INSERT INTO replies (slug, file, reply_to) VALUES (?, ?, ?)");
+        thread.allPosts.forEach((entry, seq) => {
+          const facts = factsOf(entry);
+          const author = typeof entry.frontmatter.author === "string" ? entry.frontmatter.author : null;
+          post.run(scan.slug, entry.path, seq, ord.get(entry.id) ?? -1, entry.id, author, JSON.stringify(facts));
+          for (const name of entry.to ?? []) to.run(scan.slug, entry.path, name);
+          for (const id of entry.inReplyTo ?? []) reply.run(scan.slug, entry.path, id);
+        });
+      }
+      this.db.prepare("INSERT INTO threads (slug, state) VALUES (?, ?)").run(scan.slug, JSON.stringify(state));
+      this.db.exec("COMMIT"); locked = false;
+      return { slug: scan.slug, state, stored: true, ...(thread ? { thread } : {}) };
+    } catch (error) {
+      if (locked) { try { this.db.exec("ROLLBACK"); } catch { /* none open */ } }
+      throw error;
+    }
+  }
+
+  /** The Thread's posts, by their place among all posts (`allPosts`). */
+  posts(slug: string): IndexedPost[] {
+    return this.db.prepare("SELECT file, seq, ord, post FROM posts WHERE slug = ? ORDER BY seq").all(slug)
+      .map((row) => ({ file: row.file as string, seq: row.seq as number, ord: row.ord as number, post: JSON.parse(row.post as string) as ThreadPost }));
+  }
+  post(slug: string, file: string): IndexedPost | undefined {
+    const row = this.db.prepare("SELECT file, seq, ord, post FROM posts WHERE slug = ? AND file = ?").get(slug, file);
+    return row ? { file: row.file as string, seq: row.seq as number, ord: row.ord as number, post: JSON.parse(row.post as string) as ThreadPost } : undefined;
+  }
+  /** Files of this Thread whose `to` names one of these, by the rows. */
+  addressed(slug: string, names: readonly string[]): string[] {
+    if (!names.length) return [];
+    return this.db.prepare(`SELECT DISTINCT file FROM post_to WHERE slug = ? AND addressee IN (${names.map(() => "?").join(", ")})`).all(slug, ...names).map((row) => row.file as string);
+  }
+  /** Files of this Thread whose `in_reply_to` names one of these ids, by the rows. */
+  repliesTo(slug: string, ids: readonly string[]): string[] {
+    if (!ids.length) return [];
+    return this.db.prepare(`SELECT DISTINCT file FROM replies WHERE slug = ? AND reply_to IN (${ids.map(() => "?").join(", ")})`).all(slug, ...ids).map((row) => row.file as string);
+  }
+
+  /** Whether every post row names a regular file the sweep found in the folder, once. */
+  rowsMatch(scan: ThreadScan): boolean {
+    const files = new Set(scan.entries.filter((entry) => entry.stat.startsWith("f:")).map((entry) => entry.name));
+    const rows = this.db.prepare("SELECT file FROM posts WHERE slug = ?").all(scan.slug).map((row) => row.file as string);
+    return rows.every((file) => files.delete(file));
+  }
+
+  /** A mismatch is a control failure, never a clean result (Security I2): counted, logged, and the Thread re-derived. */
+  disagreed(scan: ThreadScan, startNs: bigint, detail: Record<string, unknown>): ThreadRecord {
+    this.info.disagreed++;
+    logEvent(this.dir, { event: "disagreed", message: "index disagreed with files", thread: scan.slug, ...detail });
+    return this.derive(scan, startNs, true);
+  }
+
+  /** A Thread as `loadThread` gives it, without bodies, from its row; the README is read from its file now. */
+  liteThread(record: ThreadRecord): LocalThread | undefined {
+    if ("error" in record.state) return undefined;
+    if (record.thread) return record.thread;
+    const rows = this.posts(record.slug);
+    let readme: string;
+    try { readme = readFileSync(join(this.threadsDir, record.slug, "README.md"), "utf8"); } catch { return undefined; }
+    const allPosts = rows.map((row) => row.post);
+    const posts = rows.filter((row) => row.ord >= 0).sort((a, b) => a.ord - b.ord).map((row) => row.post);
+    return { ...record.state, posts, allPosts, currentMap: undefined as unknown as LocalThread["currentMap"], readme } as LocalThread;
+  }
+}
+
+/**
+ * A Space's Threads as `listLocal` gives them, for reads that show no body: from the index when it can answer, else
+ * from the files, with how it was answered. `onError` hears each Thread that can't be read, in folder order, as
+ * `listLocal` says it.
+ */
+export function listIndexed(base: string, root: string, onError?: (message: string) => void): { threads: LocalThread[]; index: IndexInfo } {
+  threadsFolder(base);
+  const opened = ThreadIndex.open(root, base);
+  const fromFiles = (info: IndexInfo) => {
+    const rows: LocalThread[] = [];
+    for (const entry of readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory())) {
+      try { rows.push(loadThread(join(base, entry.name))); info.parsed++; }
+      catch (error) {
+        if (!onError) throw error;
+        onError(`Thread ${entry.name} cannot be read: ${message(error)}`);
+      }
+    }
+    return { threads: rows.sort((a, b) => a.slug.localeCompare(b.slug)), index: info };
+  };
+  if (!(opened instanceof ThreadIndex)) return fromFiles(opened);
+  const index = opened;
+  try {
+    const start = ThreadIndex.now();
+    const slugs = readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+    index.prune(slugs);
+    const rows: LocalThread[] = [];
+    for (const slug of slugs) {
+      const scan = scanThread(join(base, slug), slug, start, false);
+      let record = index.ensure(scan, start);
+      if ("error" in record.state) {
+        if (!onError) throw new Error(record.state.error);
+        onError(`Thread ${slug} cannot be read: ${record.state.error}`);
+        continue;
+      }
+      // A row whose file isn't in the folder, or two rows for one file, is planted: re-derive (Security I2).
+      if (record.stored && !record.thread && !index.rowsMatch(scan)) record = index.disagreed(scan, start, { detail: "post row without a file" });
+      if ("error" in record.state) {
+        if (!onError) throw new Error(record.state.error);
+        onError(`Thread ${slug} cannot be read: ${record.state.error}`);
+        continue;
+      }
+      let thread = index.liteThread(record);
+      if (!thread) { record = index.ensure(scan, start, true); thread = record.thread ?? index.liteThread(record); }
+      if (thread) rows.push(thread);
+    }
+    return { threads: rows.sort((a, b) => a.slug.localeCompare(b.slug)), index: index.info };
+  } finally { index.close(); }
+}
