@@ -777,6 +777,10 @@ export const entries: Entry[] = [
           "type": "boolean",
           "description": "Explicitly acknowledge the selected local read; reading alone never acknowledges."
         },
+        "ack_unread": {
+          "type": "boolean",
+          "description": "Local: beside any page, mark every post new since this reader looked as seen and name them in unseen. Not with ack, new, since, post or pin."
+        },
         "since": {
           "type": "string",
           "description": "Continuation position from the prior page or ISO filter where supported."
@@ -855,6 +859,10 @@ export const entries: Entry[] = [
           "flag": "--ack",
           "boolean": "bare"
         },
+        "ack_unread": {
+          "flag": "--ack-unread",
+          "boolean": "bare"
+        },
         "since": {
           "flag": "--since"
         },
@@ -896,6 +904,7 @@ export const entries: Entry[] = [
         "depth",
         "new",
         "ack",
+        "ack-unread",
         "since",
         "post",
         "map",
@@ -932,7 +941,8 @@ export const entries: Entry[] = [
         "child_threads",
         "cursor",
         "older_cursor",
-        "last_activity_id"
+        "last_activity_id",
+        "unseen"
       ]
     }
   },
