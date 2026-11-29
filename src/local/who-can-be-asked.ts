@@ -15,7 +15,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { agentIn, checkAgentName, nameKey, SPACE_PERSON } from "./writer-identity.js";
+import { agentIn, isPersonName, nameKey, ROLE_NAMES, SPACE_PERSON } from "./writer-identity.js";
 export { agreementName, nameKey, SPACE_PERSON } from "./writer-identity.js";
 import { gitBinary, sanitizedGitEnvironment } from "../git.js";
 
@@ -30,17 +30,23 @@ export interface Askable {
   address?: string;
 }
 
-/** The agent a folder is, by its `_agent/agreement.md`: the kind line says agent, and it has a name. */
-export function agentOf(folder: string): { name: string; address?: string } | undefined {
+/** Discovery checks names without catching exceptions: only a rejected name is omitted. */
+function inspectAgent(folder: string, spacePerson?: string): { agent?: { name: string; address?: string }; rejectedName?: string } {
   const agreement = join(folder, "_agent", "agreement.md");
-  if (!existsSync(agreement)) return undefined;
+  if (!existsSync(agreement)) return {};
   const agent = agentIn(readFileSync(agreement, "utf8"));
-  // Discovery omits invalid candidates; writer validation still refuses their own posts.
-  if (agent) {
-    try { checkAgentName(agent.name, nameTheySet(folder)); }
-    catch { return undefined; }
+  if (!agent) return {};
+  // The same name predicates as checkAgentName; file and settings failures are not caught.
+  const localPerson = nameTheySet(folder);
+  if (ROLE_NAMES.has(nameKey(agent.name)) || isPersonName(agent.name, localPerson, spacePerson)) {
+    return { rejectedName: agent.name };
   }
-  return agent;
+  return { agent };
+}
+
+/** The askable agent a folder is; an enclosing Space may have a different person. */
+export function agentOf(folder: string, spacePerson?: string): { name: string; address?: string } | undefined {
+  return inspectAgent(folder, spacePerson).agent;
 }
 
 /** The name the person set for signing their work in this place, read from what is set and never guessed. */
@@ -64,24 +70,39 @@ export function spaceOf(dir: string): string {
  * agents by name, then whoever else has written there, oldest first. One row for each name, without case.
  */
 export function whoCanBeAsked(dir: string, writers: readonly string[] = []): Askable[] {
+  return discoverAskable(dir, writers).list;
+}
+
+function discoverAskable(dir: string, writers: readonly string[]): { list: Askable[]; refused: Set<string> } {
   const space = spaceOf(dir);
   const set = nameTheySet(space);
   const list: Askable[] = [{ name: SPACE_PERSON, kind: "person", ...(set ? { also: [set] } : {}) }];
   const agents: Askable[] = [];
-  const own = agentOf(space);
-  if (own) agents.push({ ...own, kind: "agent", also: [basename(space)] });
+  const refused = new Set<string>();
+  function addAgent(folder: string, alias: string): void {
+    const { agent, rejectedName } = inspectAgent(folder, set);
+    if (rejectedName !== undefined) {
+      refused.add(nameKey(rejectedName));
+      refused.add(nameKey(alias));
+    } else if (agent) agents.push({ ...agent, kind: "agent", also: [alias] });
+  }
+  addAgent(space, basename(space));
   const folder = join(space, "agents");
   if (existsSync(folder)) {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
       if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-      const agent = agentOf(join(folder, entry.name));
-      if (agent) agents.push({ ...agent, kind: "agent", also: [entry.name] });
+      addAgent(join(folder, entry.name), entry.name);
     }
   }
   agents.sort((a, b) => nameKey(a.name) < nameKey(b.name) ? -1 : nameKey(a.name) > nameKey(b.name) ? 1 : 0);
   list.push(...agents, ...writers.filter((name) => name.trim() && !/[\r\n]/.test(name) && (!set || nameKey(name) !== nameKey(set))).map((name): Askable => ({ name: name.trim(), kind: "writer" })));
   const seen = new Set<string>();
-  return list.filter((row) => !seen.has(nameKey(row.name)) && seen.add(nameKey(row.name)));
+  return {
+    list: list.filter(row => row.kind === "person" || !refused.has(nameKey(row.name)))
+      .filter(row => !seen.has(nameKey(row.name)) && seen.add(nameKey(row.name)))
+      .map(row => row.kind === "person" || !row.also ? row : { ...row, also: row.also.filter(alias => !refused.has(nameKey(alias))) }),
+    refused,
+  };
 }
 
 const TYPED = /^[a-z][a-z0-9_-]*:\S+$/;
@@ -93,7 +114,9 @@ const LISTED = 40;
  * lower case, a typed address as it is. Throws, before anything is written, on a name that matches nobody.
  */
 export function matchAsked(typed: readonly string[], dir: string, writers: readonly string[] = []): string[] {
-  const list = whoCanBeAsked(dir, writers);
+  const { list, refused } = discoverAskable(dir, writers);
+  const person = list.find(row => row.kind === "person")!;
+  const personKeys = new Set([person.name, ...(person.also ?? [])].map(nameKey));
   const byKey = new Map<string, string>();
   for (const row of list) byKey.set(nameKey(row.name), row.name);
   // An agent's folder name finds it, unless that spelling is already someone's name.
@@ -107,7 +130,8 @@ export function matchAsked(typed: readonly string[], dir: string, writers: reado
       written.push(name.toLowerCase());
     } else if (TYPED.test(name)) written.push(name);
     else {
-      const found = byKey.get(nameKey(name));
+      const key = nameKey(name);
+      const found = refused.has(key) && !personKeys.has(key) ? undefined : byKey.get(key);
       if (found) written.push(found); else nobody.push(name);
     }
   }
@@ -115,8 +139,8 @@ export function matchAsked(typed: readonly string[], dir: string, writers: reado
     const names = list.map((row) => row.name);
     const shown = names.length > LISTED ? `${names.slice(0, LISTED).join(", ")}, and ${names.length - LISTED} more` : names.join(", ");
     throw new Error(`Nobody here goes by ${nobody.map((name) => `"${name}"`).join(" or ")}, so nothing was written. You can ask: ${shown}. ` +
-      "To ask someone from outside this Space, write their @handle. " +
-      "Agents named with a role or the person's name are left out; give them a name of their own.");
+      "To ask someone from outside this Space, write their @handle." +
+      (refused.size ? " Agents named with a role or the person's name are left out; give them a name of their own." : ""));
   }
   return [...new Set(written)];
 }

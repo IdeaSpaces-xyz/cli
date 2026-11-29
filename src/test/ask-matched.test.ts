@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseThreadPost } from "@ideaspaces/protocol";
+import { agentOf, matchAsked, whoCanBeAsked } from "../local/who-can-be-asked.js";
 import { threadsCommand } from "../commands/threads.js";
 import { postCommand } from "../commands/post.js";
 
@@ -144,4 +145,47 @@ it("the set name finds human and appears in the default inbox", async () => {
   expect(toOf(asked.json.path)).toEqual(["human"]);
   const inbox = await run(threadsCommand, dir, ["inbox"], {});
   expect(inbox.json.asks.map((row: any) => row.post.id)).toEqual([asked.json.id]);
+});
+
+
+describe("excluded agent names stay reserved", () => {
+  const explanation = "Agents named with a role or the person's name are left out; give them a name of their own.";
+  it("refuses an excluded name and folder alias instead of redirecting to Helper", async () => {
+    const dir = space(); await thread(dir);
+    agent(dir, "assistant", "Helper", "n_cccccccccccccccccccccccc");
+    agent(dir, "x", "Assistant", "n_dddddddddddddddddddddddd");
+    const lane = join(dir, "_threads", "decision");
+    for (const name of ["Assistant", "ASSISTANT", "x", "X"]) {
+      expect(() => matchAsked([name], lane, ["x"])).toThrow(explanation);
+    }
+    expect(matchAsked(["Helper"], lane)).toEqual(["Helper"]);
+    expect(whoCanBeAsked(lane, ["x"]).map(row => row.name)).not.toContain("x");
+    const before = posts(dir).length;
+    const result = await run(threadsCommand, dir, ["post", "decision"], { message: "Which?", to: "Assistant" });
+    expect(result.code).toBe(1);
+    expect(result.err).toContain(explanation);
+    expect(posts(dir).length).toBe(before);
+  });
+  it("checks a nested agent against the Space's person and preserves the person's alias", async () => {
+    const dir = space(); await thread(dir);
+    agent(dir, "nested", "Ann Lee", "n_cccccccccccccccccccccccc");
+    const nested = join(dir, "agents", "nested");
+    git(nested, "init", "-q"); git(nested, "config", "user.name", "Other Person");
+    const lane = join(dir, "_threads", "decision");
+    expect(whoCanBeAsked(lane).some(row => row.kind === "agent" && row.name === "Ann Lee")).toBe(false);
+    expect(matchAsked(["ann lee"], lane)).toEqual(["human"]);
+    expect(() => matchAsked(["nested"], lane)).toThrow(explanation);
+  });
+  it("keeps the original refusal when no agent was excluded", async () => {
+    const dir = space(); await thread(dir);
+    const lane = join(dir, "_threads", "decision");
+    expect(() => matchAsked(["Nobody"], lane)).toThrowError('Nobody here goes by "Nobody", so nothing was written. You can ask: human, d-pm, UI/UX. To ask someone from outside this Space, write their @handle.');
+    try { matchAsked(["Nobody"], lane); } catch (error) { expect((error as Error).message).not.toContain(explanation); }
+  });
+  it("does not hide an Agreement read error", () => {
+    const dir = space();
+    const broken = join(dir, "agents", "broken");
+    mkdirSync(join(broken, "_agent", "agreement.md"), { recursive: true });
+    expect(() => agentOf(broken)).toThrow();
+  });
 });
