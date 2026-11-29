@@ -243,13 +243,18 @@ export type ThreadState = Omit<LocalThread, "posts" | "allPosts" | "currentMap" 
 export interface IndexedPost { file: string; seq: number; ord: number; post: ThreadPost }
 export interface ThreadRecord { slug: string; state: ThreadState; stored: boolean; thread?: LocalThread }
 
-/** A post's facts without its body or its full frontmatter: what the reads in this slice show. */
+/**
+ * A post's facts without its body, its Map or the rest of its frontmatter: only what this slice's reads show (the
+ * list's dates, owner and parent title; the inbox's ask rule and rows). A read that needs more reads the file.
+ */
+const POST_FACTS = ["id", "path", "date", "fileDate", "dateWarning", "kind", "mark", "to", "inReplyTo"] as const;
 function factsOf(post: ThreadPost): ThreadPost {
   const fm = post.frontmatter as Record<string, unknown>;
   const frontmatter: Record<string, unknown> = {};
   for (const key of ["author", "name", "summary", "mark", "written_by"]) if (fm[key] !== undefined) frontmatter[key] = fm[key];
-  const { body: _body, frontmatter: _fm, marks: _marks, ...rest } = post as ThreadPost & { marks?: unknown };
-  return { ...rest, frontmatter, body: "" } as unknown as ThreadPost;
+  const facts: Record<string, unknown> = { frontmatter, body: "" };
+  for (const key of POST_FACTS) if ((post as unknown as Record<string, unknown>)[key] !== undefined) facts[key] = (post as unknown as Record<string, unknown>)[key];
+  return facts as unknown as ThreadPost;
 }
 function stateOf(thread: LocalThread): ThreadState {
   const { posts: _posts, allPosts: _all, currentMap: _map, readme: _readme, ...state } = thread;
@@ -312,6 +317,7 @@ export class ThreadIndex {
       let db: Database | undefined;
       try {
         db = new module.DatabaseSync(path, { allowExtension: false, enableForeignKeyConstraints: false });
+        if (before === undefined) { try { chmodSync(path, 0o600); } catch { /* the folder is 0700 either way */ } }
         db.enableDefensive?.(true);
         db.exec("PRAGMA trusted_schema = OFF");
         db.exec(`PRAGMA busy_timeout = ${busy}`);
