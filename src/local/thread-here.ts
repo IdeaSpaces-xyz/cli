@@ -364,10 +364,8 @@ export function renderHere(files: HereFiles, facts: HereFacts = {}, options: Her
   const lastAt = (r: Row) => Math.max(Date.parse(r.conv?.at ?? "") || 0, Date.parse(r.wrote?.date ?? "") || 0, r.working ? Number.MAX_SAFE_INTEGER : 0);
   const ordered = [...rows.values()].filter((r) => r.you || r.holds || r.listens || r.asked.length || r.wrote || r.conv)
     .sort((a, b) => (Number(b.person) - Number(a.person)) || (Number(b.you) - Number(a.you)) || (Number(b.holds) - Number(a.holds)) || lastAt(b) - lastAt(a) || a.name.localeCompare(b.name));
-  // The holder is right after you and never cut: whom to ask first (AX msg_3edd23d5).
-  const shown = ordered.slice(0, caps.who);
-  const holder = ordered.find((r) => r.holds);
-  if (holder && !shown.includes(holder)) shown[shown.length - 1] = holder;
+  // The holder is right after you, so at most third, and the smallest list holds 4: it is never cut (AX msg_3edd23d5).
+  const shown = ordered.slice(0, Math.max(caps.who, 3));
   const doing = (r: Row): string => {
     const parts: string[] = [];
     if (r.you) parts.push("you");
@@ -395,7 +393,7 @@ export function renderHere(files: HereFiles, facts: HereFacts = {}, options: Her
   lines.push(`Who is here (${ordered.length}), the last ${files.window.days} days${files.window.to < files.as_of ? ` before ${when(files.window.to)}` : ""}. A name is what \`to\` takes; who wrote a post is a claim:`);
   // "The person" is the name human or the repo's Git name: both are claims until the app can witness it (Security msg_c48da077, Low 3).
   for (const r of shown) lines.push(`- ${plain(r.name, 80)}${r.person ? " (the person, claimed)" : ""}: ${doing(r)}`);
-  if (ordered.length > caps.who) lines.push(`- and ${ordered.length - caps.who} more: look at this folder lists every post with its author.`);
+  if (ordered.length > shown.length) lines.push(`- and ${ordered.length - shown.length} more: look at this folder lists every post with its author.`);
   // A long Thread loads from a cursor (the human, 2026-11-29): the oldest post the window reaches, by its id, which look's since takes.
   if (files.window.older && files.window.cursor) lines.push(`Older posts (${files.window.older}), before ${files.window.cursor}: look at this folder with since that id, order newer (newest first).`);
   lines.push(`Subthreads (${files.subthreads.length})${files.subthreads.length ? ":" : "."}`);

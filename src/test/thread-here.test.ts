@@ -169,6 +169,9 @@ describe("the Here block's fixes of 2026-11-29 (Security msg_c48da077, AX msg_3e
     expect(who[0]).toBe("- AX: you");
     expect(who[1]).toBe("- d-pm: holds it");
     expect(who.filter((line) => /^- Writer/.test(line))).toHaveLength(2);
+    // Even a list of one keeps you, the person and the holder: at most the first three, by that order.
+    const tight = renderHere(files, { you: "AX", person: ["Writer8"] }, { zone: ZONE, caps: { who: 1, subthreads: 1, conversations: 1 } });
+    expect(tight.filter((line) => /^- (Writer8 \(the person, claimed\)|AX: you|d-pm: holds it)/.test(line))).toHaveLength(3);
     // The line form a README also uses.
     writeFileSync(join(dir, "README.md"), "---\nname: Held\nsummary: A held Thread\n---\n\n**Holder:** d-pm, from 2026-11-20, drafting.\n");
     expect(threadOwner(loadThread(dir))).toEqual({ owner: "d-pm", owner_source: "readme" });
