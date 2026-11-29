@@ -74,6 +74,8 @@ function allotment() {
   posts[17] = { ...posts[17]!, author: "Explorer", body: "North bed drainage: decided with the person." };
   posts[26] = { ...posts[26]!, author: "Explorer", to: ["Scout"], body: "Card for Scout: the seed order for spring." };
   posts[39] = { ...posts[39]!, author: "Explorer", to: ["Wren"], date: "2026-11-29T09:05:00.000Z", body: "Card for Wren." };
+  posts[32] = { ...posts[32]!, author: "Explorer", to: ["Integrator"], body: "Integrator: the shed roof?" };
+  posts[33] = { ...posts[33]!, author: "Integrator", reply: 33, body: "Done: felt is on." };
   // Someone who wrote only long ago, and an ask long ago that is still open.
   posts.unshift({ n: 100, author: "Old-timer", date: "2026-09-01T10:00:00.000Z", to: ["Auditor"] });
   const own = thread(space, "2026-11-20-allotment-plan", posts, { summary: "The beds, seeds and shed for spring are planned and ordered." });
@@ -106,6 +108,8 @@ describe("the Here block's files half", () => {
     expect(text).toContain(`- human (the person): last wrote ${id(39)}, 11-27`);
     expect(text).toContain(`- Wren: asked, open: ${id(40)} from Explorer`);
     expect(text).toContain(`- Scout: asked, open: ${id(27)} from Explorer`);
+    // An ask the asked one answered is no longer open: Integrator replied to the ask it was given.
+    expect(text).not.toContain(`asked, open: ${id(33)}`);
     // An open ask stays though it is old; someone who only wrote before the window is not here.
     expect(text).toContain(`- Auditor: asked, open: ${id(100)} from Old-timer`);
     expect(text).not.toContain("- Old-timer");
