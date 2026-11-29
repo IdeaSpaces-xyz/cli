@@ -31,6 +31,9 @@ function space(options: { agreement?: string } = {}) {
   process.env.HOME = dir;
   mkdirSync(join(dir, "_agent"));
   writeFileSync(join(dir, "_agent", "agreement.md"), `---\nname: Home\nsummary: Test\nroot_node_id: ${ROOT_ID}\n---\n`);
+  // AX is asked below; who-is-writing refuses an ask to a name nobody in the Space goes by.
+  mkdirSync(join(dir, "agents", "ax", "_agent"), { recursive: true });
+  writeFileSync(join(dir, "agents", "ax", "_agent", "agreement.md"), "---\nname: Agreement — AX\nsummary: AX.\nagreement: agent:repo:n_0935a5df1f883eeb60bcdfbb\n---\n");
   git(dir, "init", "-q", "-b", "main"); git(dir, "config", "user.name", "Test"); git(dir, "config", "user.email", "test@example.test");
   const other = createThread("ui-snapshot", "UI/UX's Thread", dir).path;
   const snapshot = appendPost(other, { body: "OTHER-SNAPSHOT: UI/UX's 11-10 snapshot.", author: "UI/UX" });
