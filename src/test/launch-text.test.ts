@@ -235,7 +235,7 @@ describe("threads launch-text", () => {
     expect(lines).toHaveLength(2);
     expect(lines[0]).toContain(`${decided.post.id} (claimed by UI/UX, post) — "Tick before Backend" — "The human agreed"  ← launched from here`);
     expect(lines[1]).toContain(`${later.post.id} (claimed by Integrator, delivery) — "Slice built"`);
-    expect(result.text).not.toContain(middle.post.id);
+    expect(lines.join("\n")).not.toContain(middle.post.id);
     // A post carrying a Map (the legacy `--kind snapshot` writes one) is named without a kind, as any post.
     expect(result.text).toContain(`the newest post that carries one, ${snap.post.id} (2`);
   });
@@ -458,10 +458,11 @@ describe("threads launch-text", () => {
     expect((failure as LaunchSizeError).sizes.total).toBeGreaterThan(MAX_ORIENTATION_BYTES);
   });
 
-  it("falls back to the Map's first post in a Thread when nothing ties the Map to a member, and says so", async () => {
+  it("loads the post launched from as the Note when nothing ties the Map to a member, not the Map's first post (the human, 2026-11-29)", async () => {
     const f = fixture({ attach: false });
     const result = await assembleLaunchText({ thread: f.launch.dir, post: f.launch.id, cwd: f.root });
-    expect(result.note).toMatchObject({ post: f.note.id, member: 0, by: "first-member" });
+    expect(result.note).toMatchObject({ post: f.launch.id, member: null, by: "started-from" });
+    expect(result.text).toContain("[Note — the post this launch started from, loaded whole;");
     const asked = await assembleLaunchText({ thread: f.launch.dir, post: f.launch.id, member: "0", cwd: f.root });
     expect(asked.note).toMatchObject({ post: f.note.id, by: "asked" });
     await expect(assembleLaunchText({ thread: f.launch.dir, post: f.launch.id, member: "9", cwd: f.root })).rejects.toThrow(/zero-based ordinal of the Thread's Map \(0 to 3\)/);
@@ -470,10 +471,11 @@ describe("threads launch-text", () => {
     expect((await assembleLaunchText({ thread: attached.launch.dir, post: attached.launch.id, cwd: attached.root })).note.by).toBe("attached");
   });
 
-  it("asks for --member only when nothing says which member is the Note, and takes a Note that is no post", async () => {
+  it("launches from a Map of Notes with the post as the Note, and takes a Note that is no post with --member", async () => {
     const f = fixture({ attach: false });
     const docsOnly = appendPost(f.launch.dir, { body: "Docs only.", kind: "snapshot", map: { roots: [{ root_node_id: ROOT_ID, sha: f.pin }], members: [{ root: 0, position: "docs/n0.md", depth: "summary" }, { root: 0, position: "docs/n1.md", depth: "summary" }] } });
-    await expect(assembleLaunchText({ thread: f.launch.dir, post: docsOnly.post.id, cwd: f.root })).rejects.toThrow(/names no post in a Thread[\s\S]*--member <ordinal>[\s\S]*\[0\] docs\/n0\.md/);
+    const started = await assembleLaunchText({ thread: f.launch.dir, post: docsOnly.post.id, cwd: f.root });
+    expect(started.note).toMatchObject({ post: docsOnly.post.id, member: null, by: "started-from" });
     // Desktop Bugs msg_1d2f1a7d: the way out the refusal names works on a Note that is no post.
     const asked = await assembleLaunchText({ thread: f.launch.dir, post: docsOnly.post.id, member: "0", cwd: f.root });
     expect(asked.note).toMatchObject({ kind: "note", member: 0, by: "asked", position: "docs/n0.md" });

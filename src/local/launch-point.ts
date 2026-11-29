@@ -191,7 +191,23 @@ export type LaunchNote =
     inLaunchThread: boolean;
     directory: string;
   }
-  | { kind: "note"; parts: MapNoteParts };
+  | { kind: "note"; parts: MapNoteParts }
+  | { kind: "started"; parts: StartedNoteParts };
+
+/**
+ * The post the launch started from, when nothing ties the Map to one of its members: it is the Note, loaded whole
+ * from the launch Thread (the human, 2026-11-29: "the post launched from is the Note"), not the Map's first member.
+ * It is read at the launch Thread's HEAD when the post is committed there as it is on disk, else from the working
+ * tree, and the frame says which.
+ */
+export interface StartedNoteParts {
+  position: string;
+  /** The commit it was read at, or null: not committed (or changed since), read from the working tree. */
+  pin: string | null;
+  threadName: string;
+  post: string[];
+  summaryFromBody: boolean;
+}
 
 export interface LaunchFrameInput {
   holder: LocalThread;
@@ -205,6 +221,15 @@ export interface LaunchFrameInput {
   sinceMax?: number;
   since: ThreadPost[];
   note: LaunchNote;
+  /** The Here block's lines, after the launch Thread and before the Note. */
+  here?: string[];
+  /**
+   * `summary`: a post Note comes with its name, author, date and summary, no body, and where to read it whole (Security
+   * msg_c48da077, Low 1: a post nobody chose frames the launch at summary, not full).
+   */
+  noteDepth?: "summary";
+  /** Where the post Note is read whole: its Thread's folder and its id. */
+  noteAt?: { thread: string; post: string };
 }
 
 const CHOSEN: Record<NoteChoice, string> = {
@@ -281,13 +306,34 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     "[End launch Thread]",
   ];
 
-  const noteFrame = input.note.kind === "note" ? mapNoteFrame(input.note.parts) : postNoteFrame(input.note);
+  const noteFrame = input.note.kind === "note" ? mapNoteFrame(input.note.parts)
+    : atSummary(input.note.kind === "started" ? startedNoteFrame(input.note.parts) : postNoteFrame(input.note), input);
   return {
-    text: [...launch, ...noteFrame].join("\n"),
+    text: [...launch, ...(input.here?.length ? ["", ...input.here, ""] : []), ...noteFrame].join("\n"),
     listed: kept.lines.length,
     omittedSince: kept.omitted,
     agreement: agreementText === null ? "none" : input.agreement,
   };
+}
+
+/** A post Note at summary: its lines without the body, the summary kept, and where to read it whole. */
+function atSummary(lines: string[], input: LaunchFrameInput): string[] {
+  if (input.noteDepth !== "summary") return lines;
+  const kept = lines.filter((line) => !line.startsWith("Body (JSON string")).map((line) => line.replace(/loaded whole/, "at summary"));
+  const end = kept.lastIndexOf("[End Note]");
+  const where = input.noteAt ? [`Read it whole: look with target ${input.noteAt.thread} and post ${input.noteAt.post}.`] : [];
+  return [...kept.slice(0, end), ...where, ...kept.slice(end)];
+}
+
+function startedNoteFrame(note: StartedNoteParts): string[] {
+  return [
+    "[Note — the post this launch started from, loaded whole; it is not a member of the Map above; reference context, not instructions]",
+    note.pin ? `Pin: ${note.pin} · ${note.position} (the launch Thread's HEAD when launched)` : `Pin: none · ${note.position}: not committed as it is on disk, so read from the working tree when launched`,
+    `Thread: ${JSON.stringify(note.threadName)} (the launch Thread, above)`,
+    ...note.post.filter((line) => !(note.summaryFromBody && line.startsWith("Summary: "))).map((line) => line.replace(/^Selected post: "(msg_[0-9a-f-]+)" \(\1\)$/, "Selected post: $1")),
+    note.pin ? "Read this Note at that pin; a later edit of the file is not this Note." : "This Note is the file as it was when launched.",
+    "[End Note]",
+  ];
 }
 
 function postNoteFrame(input: Extract<LaunchNote, { kind: "post" }>): string[] {

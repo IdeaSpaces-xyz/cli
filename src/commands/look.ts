@@ -37,7 +37,8 @@ import { lookAtAddress, looksLikeMapAddress, parseReadAt, selectReadMap, threadP
 import { lookAtCommit } from "../local/map-look.js";
 import { readCheckoutAt } from "../local/map-resolve.js";
 import { entriesAsOf, folderKeeping, folderState, renderFolderState, sinceCursorFile, type FolderState } from "../local/folder-state.js";
-import { parseTimeCursor } from "../local/threads.js";
+import { loadThread, parseTimeCursor } from "../local/threads.js";
+import { hereFiles, renderHere, threadOwner, type HereFiles } from "../local/thread-here.js";
 import type { CommandDef } from "../types.js";
 import { allowedFlags } from "../agent-tools/flags.js";
 
@@ -329,7 +330,21 @@ export const lookCommand: CommandDef = {
         issue: `Could not verify a portable Map root: ${error instanceof Error ? error.message : String(error)}`,
       };
     }
-    const text = state ? `${renderFolderState(state)}\n\n${renderContentLook(looked)}`
+    // A Thread read at summary or children also says who is here (the Here block's files half), as the same lines
+    // an agent launched in it was given, so a look refreshes what the block said. A post, a past moment, or a deeper
+    // read of the posts themselves, or a later page, carries none.
+    let here: (HereFiles & { text: string }) | undefined;
+    // A paged look (since given) leaves it out: the first page carried it (AX msg_3edd23d5: 1,564 B of a 7,822 B page).
+    if (state && keeping === "placement" && !asOf && !since && (depth === "summary" || depth === "children")) {
+      try {
+        const thread = loadThread(path);
+        const owner = threadOwner(thread);
+        const files = hereFiles(thread, { holder: owner.owner_source === "readme" ? owner.owner : null });
+        here = { ...files, text: renderHere(files).join("\n") };
+      } catch { /* the look stands on its own; the block is a pointer, never a reason to refuse it */ }
+    }
+    const stateText = state ? `${renderFolderState(state)}${here ? `\n\n${here.text}` : ""}` : undefined;
+    const text = stateText ? `${stateText}\n\n${renderContentLook(looked)}`
       : stateProblem ? `State of ${raw}: not derived (${stateProblem})\n\n${renderContentLook(looked)}` : renderContentLook(looked);
     const data = {
       text,
@@ -337,6 +352,7 @@ export const lookCommand: CommandDef = {
       source: "local-working-tree",
       depth,
       ...(state ? { state } : {}),
+      ...(here ? { here } : {}),
       ...(stateProblem ? { state_problem: stateProblem } : {}),
       ...(asOfRaw ? { as_of: asOfRaw } : {}),
       portable: projection.portable,

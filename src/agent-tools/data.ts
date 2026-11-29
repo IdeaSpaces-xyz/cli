@@ -7340,6 +7340,15 @@ export const entries: Entry[] = [
           "type": "integer",
           "description": "Character budget for bounded Map/orientation rendering.",
           "minimum": 0
+        },
+        "facts": {
+          "type": "string",
+          "description": "An app's own facts for the Here block, as a JSON object: its conversations here, who works or listens, who you are."
+        },
+        "note_depth": {
+          "type": "string",
+          "description": "summary: a post Note without its body, and where to read it whole.",
+          "enum": ["summary"]
         }
       },
       "required": [
@@ -7368,13 +7377,21 @@ export const entries: Entry[] = [
         },
         "budget": {
           "flag": "--budget"
+        },
+        "facts": {
+          "flag": "--facts"
+        },
+        "note_depth": {
+          "flag": "--note-depth"
         }
       },
       "local_flags": [
         "post",
         "member",
         "pov",
-        "budget"
+        "budget",
+        "facts",
+        "note-depth"
       ]
     },
     "output": {
@@ -7382,6 +7399,90 @@ export const entries: Entry[] = [
         "text",
         "cut",
         "merged"
+      ]
+    }
+  },
+  {
+    "id": "threads.here",
+    "owner": "cli",
+    "status": "active",
+    "job": "J11",
+    "effect": "read",
+    "reach": "local",
+    "confirm": "none",
+    "requires": {
+      "cli": ">=0.9.0"
+    },
+    "text": {
+      "does": "The Here block of one local Thread: what it is about, where it sits, who wrote or is asked in the last 30 days, its subthreads.",
+      "use_when": "Know who works in a Thread and whom to ask before reading its posts.",
+      "check": "Names are authors' claims; an open ask is the inbox's rule; --before reads an earlier 30 days.",
+      "bound": "At most 8 people, 5 subthreads and 5 conversations, then counts."
+    },
+    "bound": "n/a",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "thread": {
+          "type": "string",
+          "description": "Local Thread slug or path."
+        },
+        "you": {
+          "type": "string",
+          "description": "The name of the agent reading it, as to takes it."
+        },
+        "before": {
+          "type": "string",
+          "description": "A post id or a moment: who was here in the 30 days before it."
+        },
+        "facts": {
+          "type": "string",
+          "description": "An app's own facts, as a JSON object: its conversations here, who works or listens."
+        },
+        "agreement_above": {
+          "type": "boolean",
+          "description": "The reader has the Thread's Agreement whole above the block."
+        }
+      },
+      "required": [
+        "thread"
+      ],
+      "additionalProperties": false
+    },
+    "cli": {
+      "argv": [
+        "threads",
+        "here"
+      ],
+      "positional": [
+        "thread"
+      ],
+      "flags": {
+        "you": {
+          "flag": "--you"
+        },
+        "before": {
+          "flag": "--before"
+        },
+        "facts": {
+          "flag": "--facts"
+        },
+        "agreement_above": {
+          "flag": "--agreement-above"
+        }
+      },
+      "local_flags": [
+        "you",
+        "before",
+        "facts",
+        "agreement-above"
+      ]
+    },
+    "output": {
+      "json": [
+        "text",
+        "who",
+        "subthreads"
       ]
     }
   },
