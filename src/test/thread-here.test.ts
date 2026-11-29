@@ -220,6 +220,10 @@ describe("threads here and look", () => {
     expect(data.subthreads).toHaveLength(1);
     expect(data.text).toContain('"Seed order for spring"');
     expect(data.text).toContain("- Wren: you;");
+    expect(data.text).not.toContain("(above, whole)");
+    out = [];
+    expect(await threadsCommand.run(["here", own], { "agreement-above": true }, JSON_GLOBAL)).toBe(0);
+    expect(JSON.parse(out.join("")).text).toContain(`Its Agreement: ${own}/_agent/agreement.md (above, whole).`);
   });
 
   it("refuses facts that aren't an object, and a cursor that names nothing", async () => {

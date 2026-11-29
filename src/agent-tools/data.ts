@@ -7429,6 +7429,10 @@ export const entries: Entry[] = [
         "facts": {
           "type": "string",
           "description": "An app's own facts, as a JSON object: its conversations here, who works or listens."
+        },
+        "agreement_above": {
+          "type": "boolean",
+          "description": "The reader has the Thread's Agreement whole above the block."
         }
       },
       "required": [
@@ -7453,12 +7457,16 @@ export const entries: Entry[] = [
         },
         "facts": {
           "flag": "--facts"
+        },
+        "agreement_above": {
+          "flag": "--agreement-above"
         }
       },
       "local_flags": [
         "you",
         "before",
-        "facts"
+        "facts",
+        "agreement-above"
       ]
     },
     "output": {

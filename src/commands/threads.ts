@@ -361,7 +361,7 @@ export const threadsCommand: CommandDef = {
     rename: "ideaspaces threads rename x_<id> --name <title> --summary <text> --message <text> [--post-id <id>]",
     locate: "ideaspaces threads locate <opening-id> <space-root> [<space-root> ...]",
     "launch-text": "ideaspaces threads launch-text <slug|path> --post <id> [--member <n>] [--pov <agent-folder>] [--budget <chars>] [--facts <json>] [--json]",
-    here: "ideaspaces threads here <slug|path> [--you <name>] [--before <id|moment>] [--facts <json>] [--json]",
+    here: "ideaspaces threads here <slug|path> [--you <name>] [--before <id|moment>] [--facts <json>] [--agreement-above] [--json]",
     attach: "ideaspaces threads attach <slug|path> <post> --message <text> [--author <name>]",
     render: "ideaspaces threads render <slug|path>",
     check: "ideaspaces threads check [<slug|path>] [--strict]",
@@ -490,7 +490,7 @@ export const threadsCommand: CommandDef = {
         const holder = loadThread(resolveLocalThread(rest[0], isAbsolute(rest[0]) ? dirname(dirname(rest[0])) : process.cwd()));
         const owner = threadOwner(holder);
         const files = hereFiles(holder, { ...(str(flags, "before") ? { before: str(flags, "before") } : {}), holder: owner.owner_source === "readme" ? owner.owner : null });
-        const text = renderHere(files, { ...facts, ...(you ? { you } : {}) }).join("\n");
+        const text = renderHere(files, { ...facts, ...(you ? { you } : {}) }, { agreementAbove: flags["agreement-above"] === true }).join("\n");
         output.result({ ...files, text }, text);
         return 0;
       }
