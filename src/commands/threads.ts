@@ -21,7 +21,8 @@ import {
   isHostedThreadTarget, commitPost, NOT_IN_GIT_REPOSITORY, type PostCommit, type LocalThread, type BranchInfo, type ChildThreadInfo, type ThreadParentInfo,
 } from "../local/threads.js";
 import { LINE_LIMIT, commitBlocker, placeLine } from "../local/first-thread.js";
-import { readInbox } from "../local/inbox.js";
+import { readInbox, readInboxReaders } from "../local/inbox.js";
+import { listIndexed, type IndexInfo } from "../local/thread-index.js";
 import { claimedWriter, markText, singleLine } from "../local/claims.js";
 import { agentIn, agentWriter, whoIsReading, whoIsWriting } from "../local/who-is-writing.js";
 import { witnessedPerson } from "../local/person-witness.js";
@@ -327,7 +328,7 @@ export const threadsCommand: CommandDef = {
     capabilities: "ideaspaces threads capabilities --json",
     list: "ideaspaces threads list [<directory>] [--depth name|summary|full] [--new|--unread] [--hosted] [--limit <n>] [--cursor <cursor>] [--reader <name>]",
     recent: "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit <n>]",
-    inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted]",
+    inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted] | --readers <name>,<name>…",
     ...Object.fromEntries(["open", "read"].map((verb) => [verb,
       `ideaspaces threads ${verb} <slug|path> [--depth name|summary|children|surface|full] [--post <id>] [--since <date|activity-id>] [--limit <n>] [--order older|newer] [--new] [--ack | --ack-unread] [--reader <name>] [--agreement summary|full] [--map <file> --member <n> [--checkout <root>]] [--pin <sha> --position <path>]\n       ideaspaces threads ${verb} x_<id> [--limit <n>] [--cursor <cursor>]`])),
     new: "ideaspaces threads new <slug> --about <title> [--summary <line>] [--attached-to <post>] [--map <file>]\n       ideaspaces threads new <slug> --from-note <note.md> [--about <title>] [--attached-to <post>]\n       ideaspaces threads new --hosted --name <title> --summary <text> --message <text> [--home map:<id>] [--recipients <handles-or-emails>] [--map <file>] [--tags <labels>] [--post-id <id>]",
@@ -362,6 +363,7 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads ack <slug|path> --through <post-id|latest> [--reader <name>]  # a local read position; other readers keep theirs",
     "ideaspaces threads open <slug|path> --depth full --limit 30 --order newer --ack-unread [--reader <name>]  # a page, and every post new since that reader looked marked seen, named in unseen; what an app does on open",
     "ideaspaces threads inbox [--as <names>] [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, until you answer them, then the Threads that moved since your position (as threads recent); --hosted adds the service's unread. Who you are is worked out: this Space's person is asked as human, and an agent in its own folder by its name; a post an agent wrote is that agent's, never its person's. --as types other names, compared exactly",
+    "ideaspaces threads inbox --readers AX,Integrator  # what asks each of several readers, one name each, in one read: each reader's asks listed apart; no moved Threads",
     "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit 50]  # which local Threads moved, ids and counts only; --cursor writes nothing; a reader's first look stores a baseline; the host may name the reader with IDEASPACES_READER",
     "ideaspaces threads ack --recent <cursor> [--reader <name>]  # move a reader's recent position; a look never does",
     "ideaspaces threads close x_<id> --message 'Why' [--post-id msg_id]  # preview; --yes appends a closure Note",
@@ -387,6 +389,11 @@ export const threadsCommand: CommandDef = {
   ],
   async run(args, flags, global) {
     const output = createOutput(global);
+    // A refused index folder turns the index off for the read; said on stderr under --json only, so the text an agent
+    // reads never changes (AX, v24 msg_409f891d; d-pm on Security's msg_1608d844).
+    const indexOff = (index: IndexInfo | undefined) => {
+      if (global.json && index?.source === "files" && index.reason === "refused") output.log(`Thread index off: ${index.detail ?? "its folder was refused"}. This read came from the files.`);
+    };
     const [sub, ...rest] = args;
     try {
       if (sub === "capabilities") {
@@ -512,8 +519,26 @@ export const threadsCommand: CommandDef = {
         return 0;
       }
       if (sub === "inbox") {
-        if (rest.length) throw new Error("Usage: threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted]");
-        for (const flag of ["as", "reader", "limit"]) if (flags[flag] === true) throw new Error(`--${flag} requires a value.`);
+        if (rest.length) throw new Error("Usage: threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted], or threads inbox --readers <name>,<name>…");
+        for (const flag of ["as", "reader", "limit", "readers"]) if (flags[flag] === true) throw new Error(`--${flag} requires a value.`);
+        if (flags.readers !== undefined) {
+          // Several readers, one name each, in one read: each list kept apart (AX, v24 msg_409f891d). For an app that
+          // asks for each of its agents; one reader's many names stay --as.
+          for (const flag of ["as", "reader", "limit", "hosted"]) if (flags[flag] !== undefined) throw new Error(`--readers reads only asks, one name per reader; it takes no --${flag}. For one reader's names, moved Threads or the service, use --as.`);
+          const readers = [...new Set(str(flags, "readers")!.split(",").map((name) => name.trim()).filter(Boolean))];
+          if (!readers.length || readers.length > 50) throw new Error("--readers takes 1 to 50 names, one per reader, comma-separated; names are compared exactly.");
+          const result = readInboxReaders(threadBase(), threadsDirectory(), readers);
+          indexOff(result.index);
+          for (const warning of result.warnings) output.log(warning);
+          const lines = result.readers.flatMap((row) => [
+            row.asks.length ? `${row.reader}: asks you (${row.asks.length}):` : `${row.reader}: nothing asks you.`,
+            ...row.asks.map((ask) => `  ${ask.slug}  ${ask.post.id} · ${ask.post.author ?? "unknown"} · to ${ask.matched.join(", ")}\n    ${ask.post.name ?? ask.post.excerpt}`),
+          ]);
+          if (result.readers.some((row) => row.asks.length)) lines.push("Answer with threads post <thread> --reply-to <post-id>: an ask stays until it is answered.");
+          output.result({ schema: "ideaspaces.threads.inbox-readers.v1", readers: result.readers,
+            sides: { local: { complete: result.warnings.length === 0, ...(result.warnings.length ? { warnings: result.warnings } : {}) } }, index: result.index }, lines.join("\n"));
+          return 0;
+        }
         // Who is reading is worked out unless it is typed: an agent in its folder, else the Space's person,
         // human. Never the name the person set, which entries they did not write also carry (who-is-writing.ts).
         const typed = str(flags, "as")?.split(",").map((name) => name.trim()).filter(Boolean) ?? [];
@@ -523,6 +548,7 @@ export const threadsCommand: CommandDef = {
         if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error("--limit must be a whole number from 1 to 500.");
         const reader = readerName(str(flags, "reader"));
         const result = readInbox(threadBase(), threadsDirectory(), names, reader, limit);
+        indexOff(result.index);
         for (const warning of result.warnings) output.log(warning);
         // Hosted: what's new on the service's read positions. Its posts don't carry to yet, so no hosted asks.
         type HostedRow = { source: "hosted"; id: string; name: string; unread_count: number; last_post_at?: string | null };
@@ -560,7 +586,7 @@ export const threadsCommand: CommandDef = {
           ...(result.asks.length ? ["Answer with threads post <thread> --reply-to <post-id>: an ask stays until it is answered."] : []),
         ];
         output.result({ schema: "ideaspaces.threads.inbox.v1", reader, as: names, asks: result.asks, moved: result.moved,
-          hosted: hostedState.state === "ok" ? hosted : [], sides: { local: { complete: result.warnings.length === 0, ...(result.warnings.length ? { warnings: result.warnings } : {}) }, hosted: hostedState } },
+          hosted: hostedState.state === "ok" ? hosted : [], sides: { local: { complete: result.warnings.length === 0, ...(result.warnings.length ? { warnings: result.warnings } : {}) }, hosted: hostedState }, index: result.index },
           lines.join("\n"));
         return 0;
       }
@@ -599,10 +625,21 @@ export const threadsCommand: CommandDef = {
         let local: ReturnType<typeof localRows> = [];
         let localThreads: LocalThread[] = [];
         let localWarnings = 0;
+        let index: IndexInfo | undefined;
         const warn = (message: string) => { output.log(message); localWarnings++; };
         if (!space) {
           try {
-            localThreads = listLocal(cwd, warn);
+            // Bodies come only from the files; every other rung can be answered by the index (v24 4.8).
+            if (rung === "full") localThreads = listLocal(cwd, warn);
+            else {
+              const base = threadsDirectory(cwd);
+              if (existsSync(base)) {
+                const listed = listIndexed(base, threadBase(cwd), warn);
+                localThreads = listed.threads;
+                index = listed.index;
+                indexOff(index);
+              }
+            }
             for (const thread of localThreads) {
               reportThreadWarnings(thread, output);
               localWarnings += thread.unreadablePosts.length;
@@ -661,7 +698,7 @@ export const threadsCommand: CommandDef = {
         const hint = !config && !rest.length ? isHostAuth()
           ? "\nHosted Threads not checked: remote work is coming through the IdeaSpaces tools."
           : "\nHosted Threads not checked (not logged in; run `ideaspaces login`)." : "";
-        output.result({ schema: "ideaspaces.threads.list.v2", threads: rows, hosted_checked: hostedChecked, ...(hostedError ? { hosted_error: hostedError } : {}), local_complete: localWarnings === 0 }, (text || "No local Threads here.") + (hostedError ? `\nHosted Threads unavailable: ${hostedError}` : "") + (localWarnings ? `\nLocal Thread listing incomplete: ${localWarnings} unreadable item(s).` : "") + hint);
+        output.result({ schema: "ideaspaces.threads.list.v2", threads: rows, hosted_checked: hostedChecked, ...(hostedError ? { hosted_error: hostedError } : {}), local_complete: localWarnings === 0, ...(index ? { index } : {}) }, (text || "No local Threads here.") + (hostedError ? `\nHosted Threads unavailable: ${hostedError}` : "") + (localWarnings ? `\nLocal Thread listing incomplete: ${localWarnings} unreadable item(s).` : "") + hint);
         return newOnly && hostedError ? 1 : 0;
       }
       if (sub === "new") {
