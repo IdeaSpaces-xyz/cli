@@ -16,18 +16,19 @@ const AGENT_MARKS = ["IDEASPACES_READER", "IDEASPACES_AGENT", "IDEASPACES_RUN_ID
 const line = (value: unknown, max = 1000): value is string => typeof value === "string" && !!value.trim() && value.length <= max && !/[\r\n]/.test(value);
 
 /**
- * Honour `--person-fd <n>` before the command runs: `threads post` only. The app's witness comes on a pipe; any other
- * descriptor (a file, a terminal, one of Node's own) is refused and neither read nor closed (Security's Low A). A pipe on
- * another verb is closed unread.
+ * Honour `--person-fd <n>` before the command runs: `threads post` only. The app's witness comes on a socket; any other
+ * descriptor (a file, a FIFO, a terminal, Node's own kqueue and pipes) is refused and neither read nor closed (Security's
+ * Low A and HR1-C). A socket on another verb is closed unread.
  */
 export function takePersonFd(raw: string | undefined, command: string | undefined, verb: string | undefined): void {
   if (raw === undefined) return;
   if (!/^\d+$/.test(raw) || Number(raw) < 3) throw new HostTokenError("--person-fd needs an inherited descriptor number of 3 or more.");
   const fd = Number(raw);
   let pipe = false;
-  // Node's `stdio: "pipe"`, as the app spawns the CLI, is a socket pair on Unix; a shell's `|` is a FIFO.
-  try { const kind = fstatSync(fd); pipe = kind.isFIFO() || kind.isSocket(); } catch { /* not open: refused below */ }
-  if (!pipe) throw new HostTokenError(`--person-fd ${fd} is not a pipe, so it isn't the app's witness. Nothing was read or written.`);
+  // Only a socket: Node's `stdio: "pipe"`, as the app spawns the CLI, is a socket pair on Unix, and a fresh Node holds none of
+  // its own. Its kqueue and libuv's pipes report as FIFOs on macOS; read, they abort the CLI or hang it (Security's HR1-C).
+  try { pipe = fstatSync(fd).isSocket(); } catch { /* not open: refused below */ }
+  if (!pipe) throw new HostTokenError(`--person-fd ${fd} is not the app's pipe, so it isn't the person's witness. Nothing was read or written.`);
   if (command !== "threads" || verb !== "post") {
     try { closeSync(fd); } catch { /* not open */ }
     throw new HostTokenError("--person-fd is read only by `ideaspaces threads post`, where the app passes the person's press for one post.");
