@@ -124,7 +124,9 @@ function privateFolder(path: string, tighten: boolean): boolean {
   let st;
   try { st = lstatSync(path); } catch (error) {
     if (code(error) !== "ENOENT") return false;
-    try { mkdirSync(path, { mode: 0o700 }); st = lstatSync(path); } catch { return false; }
+    // Several CLIs start at once on a new index: another may make the folder first, and that one is checked as any.
+    try { mkdirSync(path, { mode: 0o700 }); } catch (made) { if (code(made) !== "EEXIST") return false; }
+    try { st = lstatSync(path); } catch { return false; }
   }
   if (st.isSymbolicLink() || !st.isDirectory()) return false;
   if (uid() !== undefined && st.uid !== uid()) return false;
@@ -326,6 +328,7 @@ export class ThreadIndex {
       rebuilt = reason;
       return true;
     };
+    let waits = 0;
     for (let attempt = 0; attempt < 3; attempt++) {
       // Security I3: never through a symlink, and only this user's regular files.
       let refused: string | undefined;
@@ -368,7 +371,13 @@ export class ThreadIndex {
         try { db?.close(); } catch { /* closed */ }
         const errcode = (error as { errcode?: number }).errcode;
         const text = message(error);
-        if (errcode === 5 || errcode === 6 || /locked|busy/i.test(text)) return files("busy");
+        if (errcode === 5 || errcode === 6 || /locked|busy/i.test(text)) {
+          // Opening a new index while another CLI makes it: SQLite answers a journal-mode change with busy at once, not
+          // after the busy timeout. Wait a little and open again, so a reader waits for the build already running
+          // (Scout's trap 4) instead of reading every file itself; after about the busy timeout, the files answer.
+          if (waits * 50 < busy) { waits++; attempt--; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25 + Math.floor(Math.random() * 50)); continue; }
+          return files("busy");
+        }
         if (errcode === 11 || errcode === 26 || /malformed|not a database|corrupt/i.test(text)) {
           logEvent(dir, { event: "corrupt", error: text });
           if (!reset("corrupt", true)) return files("rebuild_cap");
@@ -420,10 +429,13 @@ export class ThreadIndex {
     if (!force && this.fresh(scan)) {
       const state = this.readState(scan.slug);
       if (state && !("error" in state)) return { slug: scan.slug, state, stored: true };
-      // An error's words are never served from a row (IX1-A): the files say it again, and nothing is written.
+      // An error's words are never served from a row (IX1-A): the files say it again, and nothing is written. A row
+      // whose error isn't the one the files give, or whose Thread loads, is a disagreement (I2, IX1-D).
       if (state) {
-        this.info.parsed++;
-        try { loadThread(scan.dir); } catch (error) { return { slug: scan.slug, state: { error: message(error) }, stored: false }; }
+        let error: string | undefined;
+        try { loadThread(scan.dir); } catch (thrown) { error = message(thrown); }
+        if (error !== undefined && error === state.error) { this.info.parsed++; return { slug: scan.slug, state: { error }, stored: false }; }
+        return this.disagreed(scan, startNs, { detail: "error state" });
       }
     }
     return this.derive(scan, startNs, force);
