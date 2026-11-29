@@ -100,7 +100,7 @@ export interface HereFiles {
   under: { post: string; thread: string | null } | null;
   started_from: string[];
   holder: string | null;
-  /** The window "Who is here" reads: posts dated from `from` up to `to`. */
+  /** The window "Who is here" reads: posts dated from `from` up to `to`; `cursor` is the oldest post in it, from which `look` pages the `older`. */
   window: { days: number; from: string; to: string; older: number; cursor: string | null };
   who: HereWho[];
   subthreads: HereSubthread[];
@@ -240,7 +240,7 @@ export function hereFiles(thread: LocalThread, options: { now?: Date; before?: s
     under,
     started_from: thread.about.map((link) => plain(link.raw ?? `${link.kind}:${link.value}`, 300)).filter(Boolean),
     holder,
-    window: { days: HERE_DAYS, from: new Date(from).toISOString(), to: new Date(end).toISOString(), older: older.length, cursor: oldestIn ? oldestIn.path : null },
+    window: { days: HERE_DAYS, from: new Date(from).toISOString(), to: new Date(end).toISOString(), older: older.length, cursor: oldestIn ? oldestIn.id : null },
     who: [...who.values()],
     subthreads: children,
   };
@@ -359,7 +359,8 @@ export function renderHere(files: HereFiles, facts: HereFacts = {}, options: Her
   lines.push(`Who is here (${ordered.length}), the last ${files.window.days} days${files.window.to < files.as_of ? ` before ${when(files.window.to)}` : ""}. A name is what \`to\` takes; who wrote a post is a claim:`);
   for (const r of ordered.slice(0, caps.who)) lines.push(`- ${plain(r.name, 80)}${r.person ? " (the person)" : ""}: ${doing(r)}`);
   if (ordered.length > caps.who) lines.push(`- and ${ordered.length - caps.who} more: look at this folder lists every post with its author.`);
-  if (files.window.older && files.window.cursor) lines.push(`Before those days: ${files.window.older} post${files.window.older === 1 ? "" : "s"}; look at this folder with order newer and since ${files.window.cursor} reads them.`);
+  // A long Thread loads from a cursor (the human, 2026-11-29): the oldest post the window reaches, by its id, which look's since takes.
+  if (files.window.older && files.window.cursor) lines.push(`Older posts (${files.window.older}): look at this folder, order newer, since ${files.window.cursor}.`);
   lines.push(`Subthreads (${files.subthreads.length})${files.subthreads.length ? ":" : "."}`);
   for (const s of files.subthreads.slice(0, caps.subthreads)) lines.push(`- ${s.path}: ${s.name} (${s.closed ? "closed" : "open"}, ${s.count} post${s.count === 1 ? "" : "s"}${s.newest ? `, ${when(s.newest)}` : ""})`);
   if (files.subthreads.length > caps.subthreads) lines.push(`- and ${files.subthreads.length - caps.subthreads} more: \`ideaspaces threads list\` shows each Thread's parent.`);

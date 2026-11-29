@@ -114,7 +114,7 @@ describe("the Here block's files half", () => {
     // An open ask stays though it is old; someone who only wrote before the window is not here.
     expect(text).toContain(`- Auditor: asked, open: ${id(100)} from Old-timer`);
     expect(text).not.toContain("- Old-timer");
-    expect(text).toContain(`Before those days: 1 post; look at this folder with order newer and since `);
+    expect(text).toMatch(/Older posts \(1\): look at this folder, order newer, since msg_[0-9a-f-]{36}\./);
     expect(text).toContain(`Subthreads (1):\n- ${seed}: 2026-11-27-seed-order name (open, 1 post, 11:02)`);
     expect(text).not.toContain("unrelated");
     // No app facts: no conversation lines at all, rather than a false "none".
