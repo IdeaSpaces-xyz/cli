@@ -12,6 +12,7 @@ import { threadsCommand } from "../commands/threads.js";
 import { commitCommand } from "../commands/commit.js";
 import { postCommand } from "../commands/post.js";
 import { buildCatalog } from "../agent-tools/catalog.js";
+import { whoCanBeAsked } from "../local/who-can-be-asked.js";
 import { appendPost } from "../local/threads.js";
 import { whoIsWriting } from "../local/who-is-writing.js";
 import { catalogFlagError } from "../agent-tools/flags.js";
@@ -289,4 +290,49 @@ describe("an agent cannot stand in for the person", () => {
   expect((await runSave(pilot)).err).not.toContain("--author-name");
   process.env.CLAUDECODE = "1";
   expect((await runSave(dir)).err).not.toContain("--author-name");
+});
+
+
+describe("one badly named agent does not stop everyone asking", () => {
+  const reason = "Agents named with a role or the person's name are left out; give them a name of their own.";
+  async function fixture() {
+    const fixture = await space();
+    const assistant = agent(fixture.dir, "assistant", "Assistant", "n_cccccccccccccccccccccccc");
+    return { ...fixture, assistant };
+  }
+  it("the well-named agent can ask despite Assistant", async () => {
+    const { dir, pilot, lane } = await fixture();
+    const result = await run(postCommand, pilot, [lane], { message: "Which colour?", to: "human" });
+    expect(result.code, result.err).toBe(0);
+    expect(header(result.json.path).written_by).toEqual({ agent: `agent:${PILOT}`, name: "Pilot" });
+    expect(whoCanBeAsked(lane).map(row => row.name)).not.toContain("Assistant");
+    // A person's name is excluded too, without removing the person's own addressee.
+    agent(dir, "assistant", "Ann Lee", "n_cccccccccccccccccccccccc");
+    expect(whoCanBeAsked(lane).map(row => row.name)).toEqual(["human", "d-pm", "Pilot"]);
+  });
+  it("the person at a terminal can ask despite Assistant", async () => {
+    const { dir, lane } = await fixture(); atTerminal(true);
+    const result = await run(threadsCommand, dir, ["post", lane], { message: "Which colour?", to: "Pilot" });
+    expect(result.code, result.err).toBe(0);
+    expect(header(result.json.path).author).toBe("Ann Lee");
+    expect(result.json.to).toEqual(["Pilot"]);
+  });
+  it("Assistant's own post stays refused", async () => {
+    const { assistant, lane } = await fixture();
+    const before = git(assistant, "status", "--porcelain");
+    const result = await run(postCommand, assistant, [lane], { message: "I am the writer." });
+    expect(result.code).toBe(1);
+    expect(result.err).toContain("An agent needs its own name, not a role or the person's name. Nothing was written.");
+    expect(git(assistant, "status", "--porcelain")).toBe(before);
+  });
+  it("asking Assistant is an unmatched name with an explanation", async () => {
+    const { dir, lane } = await fixture(); atTerminal(true);
+    const before = git(dir, "status", "--porcelain");
+    const result = await run(threadsCommand, dir, ["post", lane], { message: "Which colour?", to: "Assistant" });
+    expect(result.code).toBe(1);
+    expect(result.err).toContain('Nobody here goes by "Assistant", so nothing was written.');
+    expect(result.err).toContain(reason);
+    expect(result.err).not.toMatch(GIT_WORDS);
+    expect(git(dir, "status", "--porcelain")).toBe(before);
+  });
 });

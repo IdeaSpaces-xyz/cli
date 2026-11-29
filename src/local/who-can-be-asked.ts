@@ -35,7 +35,11 @@ export function agentOf(folder: string): { name: string; address?: string } | un
   const agreement = join(folder, "_agent", "agreement.md");
   if (!existsSync(agreement)) return undefined;
   const agent = agentIn(readFileSync(agreement, "utf8"));
-  if (agent) checkAgentName(agent.name, nameTheySet(folder));
+  // Discovery omits invalid candidates; writer validation still refuses their own posts.
+  if (agent) {
+    try { checkAgentName(agent.name, nameTheySet(folder)); }
+    catch { return undefined; }
+  }
   return agent;
 }
 
@@ -111,7 +115,8 @@ export function matchAsked(typed: readonly string[], dir: string, writers: reado
     const names = list.map((row) => row.name);
     const shown = names.length > LISTED ? `${names.slice(0, LISTED).join(", ")}, and ${names.length - LISTED} more` : names.join(", ");
     throw new Error(`Nobody here goes by ${nobody.map((name) => `"${name}"`).join(" or ")}, so nothing was written. You can ask: ${shown}. ` +
-      "To ask someone from outside this Space, write their @handle.");
+      "To ask someone from outside this Space, write their @handle. " +
+      "Agents named with a role or the person's name are left out; give them a name of their own.");
   }
   return [...new Set(written)];
 }
