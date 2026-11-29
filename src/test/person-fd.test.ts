@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseThreadPost } from "@ideaspaces/protocol";
@@ -20,6 +20,15 @@ const temp: string[] = [];
 afterEach(() => { for (const dir of temp.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 const sha = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
+/** A named pipe holding `text` and closed by its writer: the read end's descriptor, as an app's pipe arrives. */
+function pipeWith(dir: string, text: string, name = "witness.fifo"): { fd: number; path: string } {
+  const path = join(dir, name);
+  execFileSync("mkfifo", [path]);
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  const writer = openSync(path, "w");
+  writeSync(writer, text); closeSync(writer);
+  return { fd, path };
+}
 const git = (dir: string, ...args: string[]) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } }).trim();
 
 function agentFolder(dir: string, folder: string, name: string, id?: string): string {
@@ -142,6 +151,19 @@ describe.skipIf(!existsSync(BUNDLE))("--person-fd: the person, witnessed by the 
     expect(open.err + open.out).toMatch(/--person-fd is read only by `ideaspaces threads post`/);
   });
 
+  it("person_fd_not_a_pipe_refused_unread, through the bundle: a file on the descriptor writes nothing", async () => {
+    const s = await space();
+    const file = join(s.dir, "witness.json");
+    writeFileSync(file, witness("Ann Lee", { thread: s.lane, reply_to: s.opening, body: "From a file." }));
+    const fd = openSync(file, "r");
+    try {
+      const ran = await cli(s.dir, post(s, "From a file.", ["--person-fd", "3"]), appEnv(s.dir), { file: fd });
+      expect(ran.code).not.toBe(0);
+      expect(ran.err + ran.out).toMatch(/--person-fd 3 is not a pipe/);
+    } finally { closeSync(fd); }
+    expect(posts(s.lane).map((name) => header(join(s.lane, name)).author)).not.toContain("Ann Lee");
+  });
+
   it("witness_in_env_or_argv_ignored: a witness anywhere but an inherited descriptor names nobody", async () => {
     const s = await space();
     const text = witness("Ann Lee", { thread: s.lane, reply_to: s.opening, body: "From env." });
@@ -168,18 +190,16 @@ describe.skipIf(!existsSync(BUNDLE))("--person-fd: the person, witnessed by the 
 
   it("person_fd_not_inherited_by_git_or_hooks: the commit's hook finds the descriptor closed", async () => {
     const s = await space();
-    const file = join(s.dir, "witness.json");
-    writeFileSync(file, witness("Ann Lee", { thread: s.lane, reply_to: s.opening, body: "Hooked." }));
+    const { fd, path: file } = pipeWith(s.dir, witness("Ann Lee", { thread: s.lane, reply_to: s.opening, body: "Hooked." }));
     const inode = String(statSync(file).ino);
     const seen = join(s.dir, "hook-saw");
     const hook = join(s.dir, ".git", "hooks", "pre-commit");
     // fd 7, so no descriptor Git opens for itself is mistaken for it; the hook compares the file's inode.
     writeFileSync(hook, `#!/bin/sh\nif [ -e /dev/fd/7 ] && [ "$(stat -L -f %i /dev/fd/7 2>/dev/null || stat -L -c %i /dev/fd/7 2>/dev/null)" = "${inode}" ]; then echo open > "${seen}"; else echo closed > "${seen}"; fi\n`);
     chmodSync(hook, 0o755);
-    // Control: the same hook, started with fd 7 on the file, says open.
-    execFileSync("/bin/sh", ["-c", `"${hook}" 7<"${file}"`]);
+    // Control: the same hook, started with fd 7 on the pipe, says open.
+    execFileSync("/bin/sh", ["-c", `"${hook}" 7<>"${file}"`]);
     expect(readFileSync(seen, "utf8").trim()).toBe("open");
-    const fd = openSync(file, "r");
     try {
       const ran = await cli(s.dir, post(s, "Hooked.", ["--person-fd", "7"]), appEnv(s.dir), { file: fd, fd: 7 });
       expect(ran.code, ran.err).toBe(0);
@@ -192,18 +212,51 @@ describe.skipIf(!existsSync(BUNDLE))("--person-fd: the person, witnessed by the 
 // In this process: on macOS a Node child inherits no descriptor it wasn't given, so the hook above can't see a CLI
 // that forgot to close; Linux gives them. This holds the close itself, wherever it runs.
 describe("--person-fd in process: the descriptor is closed once read, taken or refused", () => {
+  const line = () => JSON.stringify({ person: "Ann Lee", act: { thread: "/x/_threads/a", reply_to: "msg_1", kind: "post", body_sha256: sha("b") }, expires: Date.now() + 60_000 });
   it("closes the descriptor after reading it, and when the verb refuses it", () => {
     const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "is-person-fd-"))); temp.push(dir);
-    const file = join(dir, "w.json");
-    writeFileSync(file, JSON.stringify({ person: "Ann Lee", act: { thread: "/x/_threads/a", reply_to: "msg_1", kind: "post", body_sha256: sha("b") }, expires: Date.now() + 60_000 }));
-    const read = openSync(file, "r");
+    const read = pipeWith(dir, line()).fd;
     takePersonFd(String(read), "threads", "post");
     expect(() => fstatSync(read)).toThrow(/EBADF/);
     expect(witnessedPerson({ thread: "/x/_threads/a", replyTo: "msg_1", kind: "post", body: "b" }, {})).toBe("Ann Lee");
     expect(witnessedPerson({ thread: "/x/_threads/a", replyTo: "msg_1", kind: "post", body: "b" }, {})).toBeUndefined(); // once
-    const refused = openSync(file, "r");
+    const refused = pipeWith(dir, line(), "second.fifo").fd;
     expect(() => takePersonFd(String(refused), "threads", "open")).toThrow(/only by `ideaspaces threads post`/);
     expect(() => fstatSync(refused)).toThrow(/EBADF/);
+  });
+
+  // Security's Low A (v24 msg_10881929): `--person-fd=3` as a model's value made the CLI read and close one of Node's own
+  // descriptors. Only a pipe is the app's; anything else is refused, and is neither read nor closed.
+  it("person_fd_not_a_pipe_refused_unread: a file, a terminal's or Node's own descriptor is left as it was", () => {
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "is-person-fd-"))); temp.push(dir);
+    const file = join(dir, "w.json");
+    writeFileSync(file, line());
+    for (const verb of ["post", "open"]) {
+      const fd = openSync(file, "r");
+      try {
+        expect(() => takePersonFd(String(fd), "threads", verb)).toThrow(/--person-fd \d+ is not a pipe/);
+        expect(fstatSync(fd).isFile()).toBe(true); // not closed
+        const back = Buffer.alloc(4096);
+        expect(back.subarray(0, readSync(fd, back, 0, back.length, null)).toString()).toBe(readFileSync(file, "utf8")); // not read
+      } finally { closeSync(fd); }
+    }
+    expect(witnessedPerson({ thread: "/x/_threads/a", replyTo: "msg_1", kind: "post", body: "b" }, {})).toBeUndefined();
+  });
+
+  // Security's Low B: the CLI's own suite holds that the witness comes from the descriptor alone, as the engine's holds
+  // where a press is minted. A witness read from the environment turns this red here, not only in the app's suite.
+  it("person_witness_reads_no_environment: the module takes the witness from the descriptor alone", () => {
+    const text = readFileSync(resolve("src/local/person-witness.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+    // process.env only as the marks check's default, and env read only by that check.
+    expect(text.match(/process\.env/g)).toEqual(["process.env"]);
+    expect(text).toMatch(/env: NodeJS\.ProcessEnv = process\.env/);
+    expect(text.match(/\benv\b(?!:)/g)?.length).toBe(2); // the marks check: AGENT_MARKS.some((key) => (env[key] ?? "")…)
+    expect(text).toMatch(/AGENT_MARKS\.some\(\(key\) => \(env\[key\] \?\? ""\)\.trim\(\)\)/);
+    // The witness is held only from what the descriptor sent.
+    expect(text.match(/\bheld = /g)).toEqual(["held = ", "held = "]);
+    expect(text).toMatch(/held = parsed as Witness;/);
+    expect(text).toMatch(/held = null;/);
+    expect(text).not.toMatch(/readFileSync|getenv|IDEASPACES_PERSON|WITNESS/);
   });
 });
 
