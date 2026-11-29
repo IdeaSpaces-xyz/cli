@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.11.0",
-    "commit": "2af1832259b4e1630d901a295d0f3c9e7aafd57a"
+    "commit": "9294a6b44445f9813a6989dde3cb154c3111adde"
   },
   "protocol": {
     "version": "0.34.0",
     "commit": "50e37831f488ddd0ba13b9bcfbf60a88047c767d"
   },
-  "digest": "sha256:4b16e68fb11944c2857357a0f4e48ec54420551e0ec64defcacd86e09348383a",
+  "digest": "sha256:0d43d4ef5f4dc84d9b6ad421763f818520e25a13eda33d123c5483f3baab30ae",
   "groups": [
     {
       "id": "read",
@@ -3034,7 +3034,8 @@
           "hosted_checked",
           "local_complete",
           "hosted_error",
-          "cursor"
+          "cursor",
+          "index"
         ]
       }
     },
@@ -3132,7 +3133,7 @@
       "text": {
         "does": "Read what waits for a reader: posts whose to names them until they answer, then the Threads that moved since their position.",
         "use_when": "Find what is asked of you, and what moved, before reading Threads one by one.",
-        "check": "The reader is the agent in its own folder, or human. An unnamed writer is nobody; an agent's post is not its person's reply. Reading marks nothing read. A reader's first look sets a baseline.",
+        "check": "The reader is the agent in its own folder, or human; --readers reads several, one name each. An unnamed writer is nobody; an agent's post is not its person's reply. Reading marks nothing read. A reader's first look sets a baseline.",
         "bound": "Every ask in this Space's Threads; moved Threads default 50, max 500, as threads recent; --hosted drains the service's unread list."
       },
       "bound": {
@@ -3158,6 +3159,13 @@
           "hosted": {
             "type": "boolean",
             "description": "Also read the service's unread Threads under your login."
+          },
+          "readers": {
+            "type": "array",
+            "description": "Instead of as: several readers, one name each, read at once; each reader's asks are listed apart, with no moved Threads. Not with as, reader, limit or hosted.",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [],
@@ -3179,12 +3187,17 @@
           "hosted": {
             "flag": "--hosted",
             "boolean": "bare"
+          },
+          "readers": {
+            "flag": "--readers",
+            "list": "csv"
           }
         },
         "local_flags": [
           "reader",
           "limit",
-          "hosted"
+          "hosted",
+          "readers"
         ]
       },
       "output": {
@@ -3195,7 +3208,8 @@
           "asks",
           "moved",
           "hosted",
-          "sides"
+          "sides",
+          "index"
         ]
       }
     },

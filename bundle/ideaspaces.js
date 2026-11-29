@@ -40,7 +40,7 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 var define_IDEASPACES_AGENT_CATALOG_default;
 var init_define_IDEASPACES_AGENT_CATALOG = __esm({
   "<define:__IDEASPACES_AGENT_CATALOG__>"() {
-    define_IDEASPACES_AGENT_CATALOG_default = { schema: "ideaspaces.agent-tools", version: 1, cli: { version: "0.11.0", commit: "2af1832259b4e1630d901a295d0f3c9e7aafd57a" }, protocol: { version: "0.34.0", commit: "50e37831f488ddd0ba13b9bcfbf60a88047c767d" }, digest: "sha256:4b16e68fb11944c2857357a0f4e48ec54420551e0ec64defcacd86e09348383a", groups: [{ id: "read", job: "J1", name: "Read content", use_when: "Read one target progressively, inspect Markdown, or locate content." }, { id: "notes", job: "J2", name: "Write Notes", use_when: "Create or update a Note, locally or by hosted identity." }, { id: "commits", job: "J3", name: "Save captures", use_when: "Save explicitly selected staged files to Git." }, { id: "threads", job: "J4", name: "Local Threads", use_when: "Create, post to, close, attach or maintain a local Thread." }, { id: "hosted-threads", job: "J5", name: "Hosted Threads", use_when: "Send or reply remotely, acknowledge, rename, or check transport support." }, { id: "thread-status", job: "J6", name: "Thread activity", use_when: "List Threads, see what moved, or check immutable posts." }, { id: "maps", job: "J7", name: "Local Maps", use_when: "Create or edit references in a local Map; list Spaces." }, { id: "spaces", job: "J8", name: "Hosted Spaces", use_when: "Read, create, edit or copy a hosted Map, or choose a Vault." }, { id: "repositories", job: "J9", name: "Repositories", use_when: "Bring repos home, inspect sync state, integrate, push or publish." }, { id: "share", job: "J10", name: "Access", use_when: "Inspect access or explicitly grant, revoke or request it." }, { id: "agent-tools", job: "J11", name: "Agents and runtimes", use_when: "Discover and run agents, inspect conversations, or configure a runtime provider." }, { id: "changes", job: "J12", name: "Changes", use_when: "Mint or manage a session Change spanning commits and repos." }, { id: "account", job: "J13", name: "Account and setup", use_when: "Sign in or out, diagnose installation, upgrade the CLI or scaffold a repo." }, { id: "searching", job: "J14", name: "Search", use_when: "Find Markdown by query or open a saved result Map." }], entries: [{ id: "look", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read one local Note, Content directory, Thread or pinned Map address. A folder that keeps time (a Thread, or keeps_time: true) starts with its state from its entries: name, parent, about, closed, current Map; as_of reads it as it stood at a moment.", use_when: "Deepen one identified target; use navigate for orientation.", check: "Check target.page.nextCursor and continue with since. A Thread's children show each post's id, kind and author; cite the id shown, never a guessed or padded one. Open the post for body evidence; a summary alone is not proof. Read state before the children: it is the folder's current truth.", bound: "Rungs bound detail; directory target.page reports total, shown and nextCursor. Continue with since. With as_of, the page shows the entries at or before the cursor and state.as_of says how many were left out." }, bound: { unit: "entries", says: true, continue: "since" }, parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, depth: { type: "string", description: "Progressive-disclosure rung or numeric tree depth as documented. Default summary; children when limit, since or order pages a folder; full when post selects one post.", enum: ["name", "summary", "surface", "children", "full"], default: "summary" }, contract: { type: "string", description: "Reference frame: foundation or agreement, never caller authority.", enum: ["foundation", "agreement"] }, agreement: { type: "string", description: "Reference Agreement representation, never caller authority.", enum: ["summary", "full"] }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 0 }, since: { type: "string", description: "Continuation position from the prior page (a child filename); in a folder that keeps time, also an entry id or an ISO date, resolved to the newest entry at or before it." }, order: { type: "string", description: "Page direction: older or newer; since advances forward with older.", enum: ["older", "newer"] }, post: { type: "string", description: "Post id to select and read in full: the full msg_ id, or its unique eight-hex short form." }, as_of: { type: "string", description: "Read a folder that keeps time as it stood at this cursor: an ISO date or instant (a day is its end), an entry id, or an entry's filename. Entries after it set nothing and are not listed." }, pin: { type: "string", description: "Exact authored Git commit for reading a local path." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, at: { type: "string", description: "Read a Map address at its authored pin or checkout head.", enum: ["pin", "head"] } }, required: [], additionalProperties: false }, cli: { argv: ["look"], positional: ["path"], flags: { depth: { flag: "--depth" }, contract: { flag: "--contract" }, agreement: { flag: "--agreement" }, limit: { flag: "--limit" }, since: { flag: "--since" }, order: { flag: "--order" }, post: { flag: "--post" }, as_of: { flag: "--as-of" }, pin: { flag: "--pin" }, map: { flag: "--map" }, at: { flag: "--at" } } }, output: { json: ["text", "kind", "depth", "state", "as_of", "reference", "target", "target.page.shown", "target.page.total", "target.page.nextCursor", "map", "portable", "dirty"] } }, { id: "navigate", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Orient here or read another position as reference without changing authority.", use_when: "Change reference focus, not your working directory or operating contract.", check: "A target Agreement is reference only. Check selected contract and tree depth.", bound: "Depth 1 by default, up to 4; focus is a bounded depth-one reference view." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, focus: { type: "boolean", description: "Read the target as bounded reference focus without changing caller authority." }, agreement: { type: "string", description: "Reference Agreement representation, never caller authority." }, contract: { type: "string", description: "Reference frame: foundation or agreement, never caller authority." }, depth: { type: "integer", description: "Progressive-disclosure rung or numeric tree depth as documented.", minimum: 1, maximum: 4, default: 1 }, mark_seen: { type: "boolean", description: "Record the orientation checkpoint explicitly." }, workspace: { type: "string", description: "Workspace directory used for orientation/state." }, mount: { type: "array", description: "Additional content roots for workspace orientation.", items: { type: "string" } }, pullable: { type: "string", description: "Additional pullable source declarations for workspace state." }, no_git: { type: "boolean", description: "Omit Git-derived orientation state." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, at: { type: "string", description: "Read a Map address at its authored pin or checkout head." } }, required: [], additionalProperties: false }, cli: { argv: ["navigate"], positional: ["path"], flags: { focus: { flag: "--focus", boolean: "bare" }, agreement: { flag: "--agreement" }, contract: { flag: "--contract" }, depth: { flag: "--depth" }, mark_seen: { flag: "--mark-seen", boolean: "bare" }, workspace: { flag: "--workspace" }, mount: { flag: "--mount", list: "csv" }, pullable: { flag: "--pullable" }, no_git: { flag: "--no-git", boolean: "bare" }, map: { flag: "--map" }, at: { flag: "--at" } } }, output: { json: ["text", "position", "root", "repoRoot", "manifest", "space"] } }, { id: "inspect", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Inspect one Markdown file by summary, outline or exact section.", use_when: "Start at summary, then outline, then one heading; no full-document mode.", check: "Check truncation and section status; disambiguate duplicate headings with occurrence.", bound: "Defaults to 51200 inspection bytes, max 1048576; raise max_bytes or read the exact file if truncated." }, bound: { unit: "bytes", default: 51200, max: 1048576, says: true }, parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, mode: { type: "string", description: "Markdown inspection mode: summary, outline or section.", enum: ["summary", "outline", "section"], default: "summary" }, heading: { type: "string", description: "Exact case-sensitive Markdown heading for section mode." }, occurrence: { type: "integer", description: "One-based duplicate heading occurrence in section mode.", minimum: 1 }, max_bytes: { type: "integer", description: "Maximum UTF-8 inspection payload bytes, 128..1048576.", minimum: 128, maximum: 1048576, default: 51200 } }, required: ["path"], additionalProperties: false }, cli: { argv: ["inspect"], positional: ["path"], flags: { mode: { flag: "--mode" }, heading: { flag: "--heading" }, occurrence: { flag: "--occurrence" }, max_bytes: { flag: "--max-bytes" } } }, output: { json: ["path", "mode", "status", "truncation"] } }, { id: "map.read", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read a curated Map, derive a Content Map, render orientation, or map the Thread tree (kind threads): every _threads/ in the start and its repositories, each Thread by the protocol's state rule, parents resolved across them, at a rung, to a level, as of or since a moment, problems named.", use_when: "Inspect references before editing a Map or launching from it; or see where every Thread sits and what is wrong in one call (kind threads with problems).", check: "References grant no access. Check file_sha before guarded removal; roots carry image or image_problem. With kind threads: read counts and problems with their one-line definitions; map is null (projection_pending) when a root has no identity or HEAD; uncommitted names the files Git does not have.", bound: "Depth defaults to 1, max 4 or full; orientation uses a character budget. kind threads: about 70 bytes per Thread at the name rung; levels and where bound the members; surface and full show five newest posts as lines, never bodies." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target; with kind threads, the start (the Space root)." }, depth: { type: "string", description: "Numeric tree depth for a content Map (default 1), or with kind threads the rung per member (default name).", enum: ["1", "2", "3", "4", "full", "name", "summary", "children", "surface"] }, orientation: { type: "boolean", description: "Render a bounded orientation from the Map instead of a derived Content tree." }, budget: { type: "integer", description: "Character budget for bounded Map/orientation rendering.", minimum: 0 }, kind: { type: "string", description: "What to map by kind: threads, the Thread tree under the start.", enum: ["threads"] }, levels: { type: "string", description: "kind threads: how many tree levels below the roots, a positive whole number or all (default all)." }, where: { type: "string", description: "kind threads: list only matching Threads, flat with their parents: open, closed, holder:<name>, no-holder, or stale:<date> (open with no post since)." }, problems: { type: "boolean", description: "kind threads: name what is wrong over the whole tree, each code defined in one line: open-under-closed, extra-root, parent-unresolved, no-holder, moved-title, uncommitted." }, since: { type: "string", description: "kind threads: only the Threads with a post after this cursor (ISO date or instant, entry id, or entry filename), with the count." }, as_of: { type: "string", description: "kind threads: read every Thread as it stood at this cursor (ISO date or instant, entry id, or entry filename)." } }, required: [], additionalProperties: false }, cli: { argv: ["map"], positional: ["path"], flags: { depth: { flag: "--depth" }, orientation: { flag: "--orientation", boolean: "bare" }, budget: { flag: "--budget" }, kind: { flag: "--kind" }, levels: { flag: "--levels" }, where: { flag: "--where" }, problems: { flag: "--problems", boolean: "bare" }, since: { flag: "--since" }, as_of: { flag: "--as-of" } } }, aliases: ["map"], output: { json: ["kind", "path", "file_sha", "roots", "members", "omitted_entries", "lowered", "dropped", "text", "problems", "definitions", "uncommitted", "counts", "map", "map_status", "warnings", "trimmed", "complete"] } }, { id: "ls", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List typed files and folders for a path and optional query.", use_when: "Find a filename rather than search Markdown bodies.", check: "Check truncation before treating the list as complete.", bound: "Default limit 25; scan caps at 5000 entries and depth 10. Check truncated and narrow the path/query." }, bound: { unit: "entries", default: 25, max: 5e3, says: true }, parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, query: { type: "string", description: "Filename filtering text for ls." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1, default: 25 } }, required: [], additionalProperties: false }, cli: { argv: ["ls"], positional: ["path"], flags: { query: { flag: "--query" }, limit: { flag: "--limit" } } }, output: { json: ["root", "query", "scanned", "truncated", "total", "entries"] } }, { id: "times", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read first and last Git commit times per Note in this checkout.", use_when: "Need clone-local Git timestamps, not authored dates.", check: "Uncommitted Notes have no committed timestamp; shallow history may be incomplete.", bound: "Unbounded per-note output for this checkout; no continuation." }, bound: "unbounded", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["times"], positional: [], flags: {} }, output: { json: ["files"] } }, { id: "threads.open", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read one local or hosted Thread at a selected rung.", use_when: "Read a Thread or one exact post; use list for discovery.", check: "Compare shown with matching. A snapshot plus tail can omit intervening posts; page since the snapshot. For folded marks, continue since last_activity_id.", bound: "Local surface defaults to 5 including the head; other pages default to 10. Hosted defaults to 50, max 200. Continue since locally or cursor remotely." }, bound: { unit: "posts", default: 5, says: true, continue: "since" }, parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, depth: { type: "string", description: "Progressive-disclosure rung or numeric tree depth as documented." }, new: { type: "boolean", description: "Select activity after a local reader position; hosted list uses service unread counts." }, ack: { type: "boolean", description: "Explicitly acknowledge the selected local read; reading alone never acknowledges." }, ack_unread: { type: "boolean", description: "Local: beside any page, mark every post new since this reader looked as seen and name them in unseen. Not with ack, new, since, post or pin." }, since: { type: "string", description: "Continuation position from the prior page or ISO filter where supported." }, post: { type: "string", description: "Exact post id to select." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, member: { type: "integer", description: "Zero-based authored Map member ordinal.", minimum: 0 }, checkout: { type: "string", description: "Absolute checkout root for an explicitly selected Map member." }, pin: { type: "string", description: "Exact authored Git commit for reading a local path." }, position: { type: "string", description: "Repository-relative position of a Map member." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1 }, order: { type: "string", description: "Page direction: older or newer; since advances forward with older." }, agreement: { type: "string", description: "Reference Agreement representation, never caller authority." }, reader: { type: "string", description: "Local reader identity; defaults to IDEASPACES_READER or person." }, cursor: { type: "string", description: "Opaque continuation/read position returned by this operation." }, kind: { type: "string", description: "Compatibility filter accepted only by the read alias." } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "open"], positional: ["thread"], flags: { depth: { flag: "--depth" }, new: { flag: "--new", boolean: "bare" }, ack: { flag: "--ack", boolean: "bare" }, ack_unread: { flag: "--ack-unread", boolean: "bare" }, since: { flag: "--since" }, post: { flag: "--post" }, map: { flag: "--map" }, member: { flag: "--member" }, checkout: { flag: "--checkout" }, pin: { flag: "--pin" }, position: { flag: "--position" }, limit: { flag: "--limit" }, order: { flag: "--order" }, agreement: { flag: "--agreement" }, reader: { flag: "--reader" }, cursor: { flag: "--cursor" } }, local_flags: ["depth", "new", "ack", "ack-unread", "since", "post", "map", "member", "checkout", "pin", "position", "limit", "order", "agreement", "reader"], hosted_flags: ["limit", "cursor"], alias_flags: { "threads read": ["kind"] } }, aliases: ["threads read"], output: { json: ["shown", "matching", "has_more", "posts", "thread.current_map", "thread.snapshot", "child_threads", "cursor", "older_cursor", "last_activity_id", "unseen"] } }, { id: "threads.render", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Render one local Thread as Markdown.", use_when: "Need a full local export rather than bounded discovery.", check: "Full output can be large; local authors are unverified claims.", bound: "Unbounded complete local Thread rendering; prefer open for bounded reads." }, bound: "unbounded", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." } }, required: ["thread"], additionalProperties: false }, cli: { argv: ["threads", "render"], positional: ["thread"], flags: {}, local_flags: [] }, output: { json: ["path", "readme", "timeline"] } }, { id: "threads.locate", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Locate an opening post id in explicit local Space roots.", use_when: "Know the Thread identity but not its folder.", check: "Check found, ambiguous or not_found; never pick an ambiguous location silently.", bound: "Only supplied Space roots are searched; returns every matching Thread." }, bound: "n/a", parameters: { type: "object", properties: { opening_id: { type: "string", description: "Positional opening id for threads.locate." }, roots: { type: "array", description: "Positional roots for threads.locate.", items: { type: "string" }, minItems: 1 } }, required: ["opening_id", "roots"], additionalProperties: false }, cli: { argv: ["threads", "locate"], positional: ["opening_id", "roots"], flags: {}, local_flags: [] }, output: { json: ["status", "thread_id", "matches"] } }, { id: "skills.read", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List the skill catalog or read one skill.", use_when: "Find instructions before executing a workflow.", check: "Read the selected skill in full before relying on it.", bound: "One skill body or the complete local skill catalog; no paging." }, bound: "n/a", parameters: { type: "object", properties: { name: { type: "string", description: "Human-readable name/title." } }, required: [], additionalProperties: false }, cli: { argv: ["skills"], positional: ["name"], flags: {} }, aliases: ["skills"], output: { json: ["name", "description", "content"] } }, { id: "skills.sync", owner: "cli", status: "active", job: "J1", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Sync Space skills into the Claude skills directory.", use_when: "Need local harness skill files, or check generated drift.", check: "Use check to inspect drift without writing; inspect the selected Space root.", bound: "All discovered skills; check reports drift without copying." }, bound: "n/a", parameters: { type: "object", properties: { check: { type: "boolean", description: "Report drift/update state without applying changes." } }, required: [], additionalProperties: false }, cli: { argv: ["skills", "sync"], positional: [], flags: { check: { flag: "--check", boolean: "bare" } } }, output: { json: ["created", "updated", "removed", "unchanged", "skipped", "privateAgentLevels"] } }, { id: "node.get", owner: "cli", status: "active", job: "J1", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Resolve one hosted Note by repo and node identity.", use_when: "Know the exact hosted identity to read.", check: "Check returned identity and content; access remains independently checked.", bound: "One Note per call; no continuation." }, bound: "n/a", parameters: { type: "object", properties: { repo_id: { type: "string", description: "Hosted repository id." }, node_id: { type: "string", description: "Hosted node identity." } }, required: ["repo_id", "node_id"], additionalProperties: false }, cli: { argv: ["node", "get"], positional: ["repo_id", "node_id"], flags: {} }, output: { json: ["node_id", "content"] } }, { id: "node.history", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read local path or hosted Note version history.", use_when: "Need committed versions, not filesystem modification times.", check: "Check whether the path is local or hosted; shallow Git history may be incomplete.", bound: "Local limit defaults to 20; hosted returns its service result without client paging." }, bound: { unit: "entries", default: 20, says: true }, parameters: { type: "object", properties: { path_or_repo_id: { type: "string", description: "Positional path or repo id for node.history." }, node_id: { type: "string", description: "Hosted node identity." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1, default: 20 }, cwd: { type: "string", description: "Directory in which local path history is resolved." } }, required: [], additionalProperties: false }, cli: { argv: ["node", "history"], positional: ["path_or_repo_id", "node_id"], flags: { limit: { flag: "--limit" }, cwd: { flag: "--cwd" } } }, output: { json: ["path", "created", "total", "history"] } }, { id: "write", owner: "cli", status: "active", job: "J2", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Create or update a local Note with frontmatter and optional staging.", use_when: "Capture durable knowledge; use if_match when updating a prior revision.", check: "Check frontmatter validation and returned sha; force bypasses revision checking.", bound: "One Note per call; content is supplied explicitly or on stdin." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, tags: { type: "array", description: "Retrieval labels.", items: { type: "string" } }, attached_to: { type: "string", description: "Parent entity/post reference for the Note or local Thread." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, content: { type: "string", description: "Exact Note content; otherwise reads stdin." }, if_match: { type: "string", description: "Expected revision: local hash, or hosted version_id for spaces edits." }, force: { type: "boolean", description: "Bypass existing revision/overwrite protection explicitly." }, stage: { type: "boolean", description: "Stage the written Note in Git (default true).", default: true } }, required: ["path"], additionalProperties: false }, cli: { argv: ["write"], positional: ["path"], flags: { name: { flag: "--name" }, summary: { flag: "--summary" }, tags: { flag: "--tags", list: "csv" }, attached_to: { flag: "--attached-to" }, map: { flag: "--map" }, content: { flag: "--content" }, if_match: { flag: "--if-match" }, force: { flag: "--force", boolean: "bare" }, stage: { flag: "--stage", boolean: "bare" } } }, output: { json: ["path", "sha", "staged"] } }, { id: "node.put", owner: "cli", status: "active", job: "J2", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Write hosted Note content by repo identity and path.", use_when: "Update a hosted Note, not a local capture.", check: "Check returned save report; do not equate an HTTP response with a local Git commit.", bound: "One Note per call; content argument or stdin." }, bound: "n/a", parameters: { type: "object", properties: { repo_id: { type: "string", description: "Hosted repository id." }, path: { type: "string", description: "Local path to the target." }, content: { type: "string", description: "Exact Note content; otherwise reads stdin." } }, required: ["repo_id", "path"], additionalProperties: false }, cli: { argv: ["node", "put"], positional: ["repo_id", "path"], flags: { content: { flag: "--content" } } }, output: { json: ["path", "commit_sha", "node_id"] } }, { id: "commit", owner: "cli", status: "active", job: "J3", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Commit only named staged paths, or all staged files when all is explicit.", use_when: "Save agreed captures to Git; this CLI has no session-owned capture set.", check: "Inspect selected paths. all means every staged file, not this session; check returned commit SHA.", bound: "One commit; explicit paths or all, never both." }, bound: "n/a", parameters: { type: "object", properties: { paths: { type: "array", description: "Positional paths for commit.", items: { type: "string" }, minItems: 1 }, all: { type: "boolean", description: "Commit all staged files, NOT this session captures." }, op: { type: "string", description: "Commit operation trailer." }, change_id: { type: "string", description: "Change-Id trailer for the commit." }, conversation: { type: "string", description: "Existing local runtime conversation id." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." } }, required: ["message"], additionalProperties: false }, cli: { argv: ["commit"], positional: ["paths"], flags: { all: { flag: "--all", boolean: "bare" }, op: { flag: "--op" }, change_id: { flag: "--change-id" }, conversation: { flag: "--conversation" }, message: { flag: "--message", aliases: ["-m"] } } }, output: { json: ["commit_sha", "committed_paths"] } }, { id: "post", owner: "cli", status: "active", job: "J4", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.12.0" }, text: { does: "Append one entry to anything that keeps time: a local Thread, a folder whose Agreement says keeps_time: true, or a hosted Thread. The entry may set state: parent moves, about links, closed closes or reopens, map is the current Map. new opens a Thread.", use_when: "Say something in a Thread, move or rename or close it, record a lesson in a time-keeping folder, or open a Thread; the one writer over threads post, new, close and attach.", check: "Verify the returned id and path, and committed (false carries a reason: the entry is written, not committed). A reframe with name or summary renames; with only parent it moves and the name stays. Author is a claim. Keep post_id for exact hosted retries.", bound: "One entry; a local one is committed on its own, never pushed. Hosted takes the hosted subset of flags; its kind and state are the service's." }, bound: "n/a", parameters: { type: "object", properties: { target: { type: "string", description: "Local Thread slug or path, a folder that keeps time, or a hosted x_ id. Omitted with new." }, new: { type: "string", description: "Open a Thread with this slug; name is its title and the opening post carries parent, about and the Map." }, message: { type: "string", description: "The entry's body; stdin is accepted." }, reply_to: { type: "array", items: { type: "string" }, description: "Parent entry id(s); in a Thread, latest is explicit, and the opening is the default. A full msg_ id or its unique eight-hex short form. In a declared folder there is no default." }, kind: { type: "string", description: "post, reframe, correction or mark. snapshot and closure are legacy spellings, written as a post carrying a Map and as closed: true." }, parent: { type: "string", description: "The Thread's new parent, a post reference (post:msg_\u2026, msg_\u2026, or _threads/<thread>/<post>.md); on a reframe it moves the Thread." }, about: { type: "array", items: { type: "string" }, description: "What the folder is about: typed links (<type>:<id>); an empty value clears." }, closed: { type: "boolean", description: "true closes the folder (beside kind closure for older readers, when the kind is post), false reopens it." }, name: { type: "string", description: "The entry's title; on a reframe, the Thread's own name. With new, the Thread's name." }, summary: { type: "string", description: "The entry's summary; on a reframe, the Thread's own summary." }, map: { type: "string", description: "Authored Map note or inline Map; a pinned moment. The entry's Map becomes the current Map." }, mark: { type: "string", description: "Value of a mark replying to exactly one entry." }, supersedes: { type: "string", description: "Entry id a correction supersedes." }, tags: { type: "array", items: { type: "string" }, description: "Retrieval labels on the entry." }, to: { type: "array", description: "Local: who it asks, matched without case against this Space or Thread. Unknown names are refused with the list. An outside handle carries @. Grants no access and notifies no one.", items: { type: "string" } }, no_check_links: { type: "boolean", description: "Thread only: write the body without checking its file-relative links." }, no_commit: { type: "boolean", description: "Local only: write the entry without committing it, for tests and dry runs." }, post_id: { type: "string", description: "Hosted only: stable msg_ id for an exact resend after an uncertain outcome." } }, required: [], additionalProperties: false }, cli: { argv: ["post"], positional: ["target"], flags: { new: { flag: "--new" }, message: { flag: "--message" }, reply_to: { flag: "--reply-to", list: "csv" }, kind: { flag: "--kind" }, parent: { flag: "--parent" }, about: { flag: "--about", list: "csv" }, closed: { flag: "--closed" }, name: { flag: "--name" }, summary: { flag: "--summary" }, map: { flag: "--map" }, mark: { flag: "--mark" }, supersedes: { flag: "--supersedes" }, tags: { flag: "--tags", list: "csv" }, to: { flag: "--to", list: "csv" }, no_check_links: { flag: "--no-check-links", boolean: "bare" }, no_commit: { flag: "--no-commit", boolean: "bare" }, post_id: { flag: "--post-id" } }, local_flags: ["new", "message", "reply-to", "kind", "parent", "about", "closed", "name", "summary", "map", "mark", "supersedes", "tags", "to", "no-check-links", "no-commit"], hosted_flags: ["reply-to", "message", "name", "summary", "map", "tags", "post-id"] }, output: { json: ["id", "path", "kind", "in_reply_to", "folder", "parent", "about", "closed", "committed", "commit", "reason", "slug", "thread_id", "opening_post_id"] } }, { id: "threads.post", owner: "cli", status: "active", job: "J4", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Append an immutable local or hosted Thread post. A local post is committed on its own (only its file, never pushed) unless no_commit; a hosted post is sent.", use_when: "Reply to a specific post or branch from the post your topic serves.", check: "Supply name, summary and reply_to; verify returned id/path and, for a local post, committed (false carries a reason: the post is written, not committed). Local author is a claim. Keep post_id for exact hosted retries.", bound: "One post; local kind/mark and host metadata have distinct validation." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, member: { type: "integer", description: "Zero-based authored Map member ordinal.", minimum: 0 }, checkout: { type: "string", description: "Absolute checkout root for an explicitly selected Map member." }, reply_to: { type: "array", description: "Parent post id(s); latest is explicit, never implicit. Locally a full msg_ id, or its eight-hex short form (msg_1b7f2056) when only one post in the Thread starts with it; an ambiguous one is refused with the matches.", items: { type: "string" } }, kind: { type: "string", description: "Local immutable post kind: post, reframe, correction or mark. snapshot and closure are legacy spellings, written as a post carrying a Map and as closed: true. Hosted kind is chosen by its verb." }, mark: { type: "string", description: "Value of a local mark replying to exactly one post." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, supersedes: { type: "string", description: "Prior post id superseded by a correction." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, tags: { type: "array", description: "Retrieval labels.", items: { type: "string" } }, to: { type: "array", description: "Local: who it asks, matched without case against this Space or Thread. Unknown names are refused with the list. An outside handle carries @. Grants no access and notifies no one.", items: { type: "string" } }, no_check_links: { type: "boolean", description: "Skip local post link validation only when deliberately required." }, no_commit: { type: "boolean", description: "Local only: write the post without committing it, for tests and dry runs." }, post_id: { type: "string", description: "Stable id for exact hosted resend after uncertain delivery." } }, required: ["thread"], additionalProperties: false }, cli: { argv: ["threads", "post"], positional: ["thread"], flags: { map: { flag: "--map" }, member: { flag: "--member" }, checkout: { flag: "--checkout" }, reply_to: { flag: "--reply-to", list: "csv" }, kind: { flag: "--kind" }, mark: { flag: "--mark" }, name: { flag: "--name" }, summary: { flag: "--summary" }, supersedes: { flag: "--supersedes" }, message: { flag: "--message" }, tags: { flag: "--tags", list: "csv" }, to: { flag: "--to", list: "csv" }, no_check_links: { flag: "--no-check-links", boolean: "bare" }, no_commit: { flag: "--no-commit", boolean: "bare" }, post_id: { flag: "--post-id" } }, local_flags: ["map", "member", "checkout", "reply-to", "kind", "mark", "name", "summary", "supersedes", "message", "tags", "to", "no-check-links", "no-commit"], hosted_flags: ["reply-to", "message", "name", "summary", "post-id", "map", "tags"] }, output: { json: ["id", "path", "kind", "in_reply_to", "state", "committed", "commit", "reason", "warnings"] } }, { id: "threads.close", owner: "cli", status: "active", job: "J4", effect: "write-local", reach: "local+hosted", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Close a local or hosted Thread. A local close writes a post with closed: true (beside the legacy kind closure, for older readers), committed on its own (only its file, never pushed) unless no_commit.", use_when: "Done-when holds and closure has been agreed.", check: "Verify target and rationale; hosted close requires yes.", bound: "One closure post; no content or history is removed." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, reply_to: { type: "array", description: "Parent post id(s); latest is explicit, never implicit. Locally a full msg_ id, or its eight-hex short form (msg_1b7f2056) when only one post in the Thread starts with it; an ambiguous one is refused with the matches.", items: { type: "string" } }, kind: { type: "string", description: "Local immutable post kind: post, reframe, correction or mark. snapshot and closure are legacy spellings, written as a post carrying a Map and as closed: true. Hosted kind is chosen by its verb." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, supersedes: { type: "string", description: "Prior post id superseded by a correction." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, post_id: { type: "string", description: "Stable id for exact hosted resend after uncertain delivery." }, no_commit: { type: "boolean", description: "Local only: write the closure without committing it, for tests and dry runs." }, yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: ["thread"], additionalProperties: false }, cli: { argv: ["threads", "close"], positional: ["thread"], flags: { map: { flag: "--map" }, reply_to: { flag: "--reply-to", list: "csv" }, kind: { flag: "--kind" }, name: { flag: "--name" }, summary: { flag: "--summary" }, supersedes: { flag: "--supersedes" }, message: { flag: "--message" }, post_id: { flag: "--post-id" }, no_commit: { flag: "--no-commit", boolean: "bare" }, yes: { flag: "--yes", boolean: "bare" } }, local_flags: ["map", "reply-to", "kind", "name", "summary", "supersedes", "message", "no-commit"], hosted_flags: ["message", "post-id"] }, output: { json: ["id", "path", "kind", "in_reply_to", "committed", "commit", "reason"] } }, { id: "threads.new", owner: "cli", status: "active", job: "J4", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Start a local or hosted Thread.", use_when: "New direction needs a Thread, not another reply.", check: "Local needs about; hosted needs name, summary and message. Check attachment, recipients and returned id.", bound: "One Thread; local/hosted creation are independent." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, about: { type: "string", description: "Local Thread title, or a portable contextual entity where supported." }, attached_to: { type: "string", description: "Parent entity/post reference for the Note or local Thread." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, from_note: { type: "string", description: "Local: open the Thread about this Note. Commits the Note, pins its Map with the Note first in full; replaces --map; --about defaults to its name." }, hosted: { type: "boolean", description: "Use hosted routing rather than the local/legacy path." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Hosted: the Thread's summary. Local: one line about what the Thread is for; the opening post, the README and the Thread's Agreement say it. A place's first Thread without it opens with its Agreement's line, or else its first firefly's." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, post_id: { type: "string", description: "Stable id for exact hosted resend after uncertain delivery." }, recipients: { type: "array", description: "Explicit hosted recipients, handles or emails.", items: { type: "string" } }, tags: { type: "array", description: "Retrieval labels.", items: { type: "string" } }, home: { type: "string", description: "Hosted map:<id> placement, or Home scaffold destination for create." } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "new"], positional: ["thread"], flags: { about: { flag: "--about" }, attached_to: { flag: "--attached-to" }, map: { flag: "--map" }, from_note: { flag: "--from-note" }, hosted: { flag: "--hosted", boolean: "bare" }, name: { flag: "--name" }, summary: { flag: "--summary" }, message: { flag: "--message" }, post_id: { flag: "--post-id" }, recipients: { flag: "--recipients", list: "csv" }, tags: { flag: "--tags", list: "csv" }, home: { flag: "--home" } }, local_flags: ["about", "summary", "attached-to", "map", "from-note"], hosted_flags: ["hosted", "name", "summary", "message", "post-id", "recipients", "map", "tags", "home"] }, output: { json: ["path", "slug", "thread_id", "opening_post_id", "date", "note"] } }, { id: "threads.attach", owner: "cli", status: "active", job: "J4", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Move a local Thread under another post: one reframe carrying parent and no name or summary (the Thread keeps its own); the Agreement's attached_to is written too, for older readers.", use_when: "Move a Thread direction to another parent post explicitly.", check: "Check the parent post and rationale; the previous parent stays in history and the Thread's name is unchanged.", bound: "One local Thread attachment event." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, parent: { type: "string", description: "Parent run id for local records; explicit value overrides environment discovery." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." } }, required: ["thread", "parent", "message"], additionalProperties: false }, cli: { argv: ["threads", "attach"], positional: ["thread", "parent"], flags: { message: { flag: "--message" } }, local_flags: ["message"] }, output: { json: ["path", "previous_parent", "parent", "reframe", "cycle_check_skipped"] } }, { id: "threads.init", owner: "cli", status: "active", job: "J4", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Initialize the local Threads worktree.", use_when: "Set up a repository Threads branch.", check: "Check repository and worktree location before initialization.", bound: "One repository worktree." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["threads", "init"], positional: [], flags: {}, local_flags: [] }, output: { json: ["path"] } }, { id: "threads.push", owner: "cli", status: "active", job: "J4", effect: "share", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Push the local Threads branch to an explicit team remote.", use_when: "Sharing the committed Thread branch has been agreed.", check: "Verify remote; this explicitly shares committed posts, never a private conversation log.", bound: "One Threads branch to the named remote." }, bound: "n/a", parameters: { type: "object", properties: { remote: { type: "string", description: "Explicit Git remote for the Threads branch." } }, required: ["remote"], additionalProperties: false }, cli: { argv: ["threads", "push"], positional: [], flags: { remote: { flag: "--remote" } }, local_flags: ["remote"] }, output: { json: ["remote"] } }, { id: "threads.send", owner: "cli", status: "active", job: "J5", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Start a hosted Thread with an explicit recipient.", use_when: "Send a new topic remotely; use reply/post for an existing Thread.", check: "Verify recipient and content. Preserve post_id and all arguments for an exact retry after uncertain delivery.", bound: "One opening post; no automatic retry of an uncertain send." }, bound: "n/a", parameters: { type: "object", properties: { recipient: { type: "string", description: "Positional recipient for threads.send." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, post_id: { type: "string", description: "Stable id for exact hosted resend after uncertain delivery." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, tags: { type: "array", description: "Retrieval labels.", items: { type: "string" } }, home: { type: "string", description: "Hosted map:<id> placement, or Home scaffold destination for create." } }, required: ["recipient", "name", "summary", "message"], additionalProperties: false }, cli: { argv: ["threads", "send"], positional: ["recipient"], flags: { name: { flag: "--name" }, summary: { flag: "--summary" }, message: { flag: "--message" }, post_id: { flag: "--post-id" }, map: { flag: "--map" }, tags: { flag: "--tags", list: "csv" }, home: { flag: "--home" } }, hosted_flags: ["name", "summary", "message", "post-id", "map", "tags", "home"] }, output: { json: [] } }, { id: "threads.reply", owner: "cli", status: "active", job: "J5", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Reply to an exact hosted Thread post.", use_when: "Continue an existing hosted discussion.", check: "Supply reply_to; preserve post_id for exact retry. Do not resend as a new topic.", bound: "One hosted post." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, reply_to: { type: "array", description: "Parent post id(s); latest is explicit, never implicit.", items: { type: "string" } }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, post_id: { type: "string", description: "Stable id for exact hosted resend after uncertain delivery." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, tags: { type: "array", description: "Retrieval labels.", items: { type: "string" } } }, required: ["thread", "reply_to"], additionalProperties: false }, cli: { argv: ["threads", "reply"], positional: ["thread"], flags: { reply_to: { flag: "--reply-to", list: "csv" }, message: { flag: "--message" }, name: { flag: "--name" }, summary: { flag: "--summary" }, post_id: { flag: "--post-id" }, map: { flag: "--map" }, tags: { flag: "--tags", list: "csv" } }, hosted_flags: ["reply-to", "message", "name", "summary", "post-id", "map", "tags"] }, output: { json: [] } }, { id: "threads.ack", owner: "cli", status: "active", job: "J5", effect: "write-hosted", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Explicitly acknowledge local or hosted Thread activity.", use_when: "A person or reader explicitly chooses how far to mark read.", check: "Reading does not acknowledge. Supply through, recent, seq or cursor for the selected location.", bound: "One explicit read position; unseen posts remain unread." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, through: { type: "string", description: "Exact local post id or latest to acknowledge through." }, recent: { type: "string", description: "Returned local activity cursor to acknowledge explicitly." }, reader: { type: "string", description: "Local reader identity; defaults to IDEASPACES_READER or person." }, seq: { type: "integer", description: "Hosted sequence number to acknowledge explicitly.", minimum: 0 }, cursor: { type: "string", description: "Opaque continuation/read position returned by this operation." } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "ack"], positional: ["thread"], flags: { through: { flag: "--through" }, recent: { flag: "--recent" }, reader: { flag: "--reader" }, seq: { flag: "--seq" }, cursor: { flag: "--cursor" } }, local_flags: ["through", "recent", "reader"], hosted_flags: ["seq", "cursor"] }, output: { json: [] } }, { id: "threads.rename", owner: "cli", status: "active", job: "J5", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Append a hosted Thread reframe with title and summary.", use_when: "Rename a hosted Thread with a stated reason.", check: "Supply name, summary and message; preserve post_id for retries.", bound: "One hosted reframe post." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, post_id: { type: "string", description: "Stable id for exact hosted resend after uncertain delivery." } }, required: ["thread", "name", "summary", "message"], additionalProperties: false }, cli: { argv: ["threads", "rename"], positional: ["thread"], flags: { message: { flag: "--message" }, name: { flag: "--name" }, summary: { flag: "--summary" }, post_id: { flag: "--post-id" } }, hosted_flags: ["message", "name", "summary", "post-id"] }, output: { json: [] } }, { id: "threads.capabilities", owner: "cli", status: "active", job: "J5", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read the existing hosted Threads transport capability schema.", use_when: "Before a remote Thread operation.", check: "Schema must be ideaspaces.threads.capabilities.v1; no legacy exchange fallback.", bound: "One unchanged capability document." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["threads", "capabilities"], positional: [], flags: {} }, output: { json: ["schema", "transport", "legacy_exchange_fallback"] } }, { id: "threads.list", owner: "cli", status: "active", job: "J6", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List local or hosted Threads. A local list is one level of the Thread tree at the summary rung; map with kind threads gives the tree, the problems and the time filters.", use_when: "Discover Threads before reading one; for where every Thread sits, use map kind threads.", check: "Local rows may include unreadable posts. new is reader state; hosted unread counts come from the service.", bound: "Hosted pages default 50, max 200; continue cursor. Local list has no paging and returns all discovered Threads." }, bound: "n/a", parameters: { type: "object", properties: { new: { type: "boolean", description: "Select activity after a local reader position; hosted list uses service unread counts." }, unread: { type: "boolean", description: "Only hosted service-unread Threads or local reader-unread Threads." }, space: { type: "string", description: "Compatibility repository URL selector for share." }, depth: { type: "string", description: "Progressive-disclosure rung or numeric tree depth as documented." }, kind: { type: "string", description: "Local immutable post kind: post, reframe, correction or mark. snapshot and closure are legacy spellings, written as a post carrying a Map and as closed: true. Hosted kind is chosen by its verb." }, since: { type: "string", description: "Continuation position from the prior page or ISO filter where supported." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1 }, cursor: { type: "string", description: "Opaque continuation/read position returned by this operation." }, open: { type: "boolean", description: "Include open local Threads when filtering discovery." }, reader: { type: "string", description: "Local reader identity; defaults to IDEASPACES_READER or person." }, hosted: { type: "boolean", description: "Use hosted routing rather than the local/legacy path." } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "list"], positional: [], flags: { new: { flag: "--new", boolean: "bare" }, unread: { flag: "--unread", boolean: "bare" }, space: { flag: "--space" }, depth: { flag: "--depth" }, kind: { flag: "--kind" }, since: { flag: "--since" }, limit: { flag: "--limit" }, cursor: { flag: "--cursor" }, open: { flag: "--open", boolean: "bare" }, reader: { flag: "--reader" }, hosted: { flag: "--hosted", boolean: "bare" } }, local_flags: ["new", "unread", "space", "depth", "kind", "since", "limit", "cursor", "open", "reader"], hosted_flags: ["hosted", "limit", "cursor", "new", "unread"] }, output: { json: ["schema", "threads", "hosted_checked", "local_complete", "hosted_error", "cursor"] } }, { id: "threads.recent", owner: "cli", status: "active", job: "J6", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read local Thread activity since a cursor or named reader baseline.", use_when: "Find what moved, not every Thread.", check: "Compare shown with moved; baseline means nothing new yet. Reading does not advance the position.", bound: "Default 50 Threads, max 500; keep returned cursor; unshown activity stays new." }, bound: { unit: "entries", default: 50, max: 500, says: true, continue: "cursor" }, parameters: { type: "object", properties: { cursor: { type: "string", description: "Opaque continuation/read position returned by this operation." }, reader: { type: "string", description: "Local reader identity; defaults to IDEASPACES_READER or person." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1, maximum: 500, default: 50 } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "recent"], positional: [], flags: { cursor: { flag: "--cursor" }, reader: { flag: "--reader" }, limit: { flag: "--limit" } }, local_flags: ["cursor", "reader", "limit"] }, output: { json: ["schema", "baseline", "threads", "moved", "shown", "cursor"] } }, { id: "threads.inbox", owner: "cli", status: "active", job: "J6", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.12.0" }, text: { does: "Read what waits for a reader: posts whose to names them until they answer, then the Threads that moved since their position.", use_when: "Find what is asked of you, and what moved, before reading Threads one by one.", check: "The reader is the agent in its own folder, or human. An unnamed writer is nobody; an agent's post is not its person's reply. Reading marks nothing read. A reader's first look sets a baseline.", bound: "Every ask in this Space's Threads; moved Threads default 50, max 500, as threads recent; --hosted drains the service's unread list." }, bound: { unit: "entries", default: 50, max: 500, says: true }, parameters: { type: "object", properties: { reader: { type: "string", description: "Local reader identity; defaults to IDEASPACES_READER or person." }, limit: { type: "integer", description: "Maximum moved Threads in this read; asks are all listed.", minimum: 1, maximum: 500, default: 50 }, hosted: { type: "boolean", description: "Also read the service's unread Threads under your login." } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "inbox"], positional: [], flags: { reader: { flag: "--reader" }, limit: { flag: "--limit" }, hosted: { flag: "--hosted", boolean: "bare" } }, local_flags: ["reader", "limit", "hosted"] }, output: { json: ["schema", "reader", "as", "asks", "moved", "hosted", "sides"] } }, { id: "threads.check", owner: "cli", status: "active", job: "J6", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Check local posts changed or deleted since commit.", use_when: "Verify immutable Thread history before relying on it.", check: "Strict exits nonzero on findings or incomplete Git evidence.", bound: "All findings in selected Thread or local root; no paging." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, strict: { type: "boolean", description: "Fail on changed posts or incomplete Git evidence." } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "check"], positional: ["thread"], flags: { strict: { flag: "--strict", boolean: "bare" } }, local_flags: ["strict"] }, output: { json: ["schema", "path", "checked", "clean", "modified"] } }, { id: "map.create", owner: "cli", status: "active", job: "J7", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Create a local Map Note.", use_when: "Start a local view over references.", check: "Check path, name and summary; a Map never grants content access.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." } }, required: ["path", "name", "summary"], additionalProperties: false }, cli: { argv: ["map", "create"], positional: ["path"], flags: { name: { flag: "--name" }, summary: { flag: "--summary" } } }, output: { json: ["path", "sha", "status"] } }, { id: "map.add", owner: "cli", status: "active", job: "J7", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Add one reference or root/member to a local Map.", use_when: "Explicitly extend a local view.", check: "Check root identity, pin and position; adding a reference shares nothing.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, address: { type: "string", description: "Positional address for map.add." }, depth: { type: "string", description: "Progressive-disclosure rung or numeric tree depth as documented." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, position: { type: "string", description: "Repository-relative position of a Map member." }, root: { type: "integer", description: "Explicit root selector; meaning is command-specific.", minimum: 0 }, root_node_id: { type: "string", description: "Stable repository root identity, not a filesystem path." }, sha: { type: "string", description: "Exact Git commit pin for a Map root." }, checkout: { type: "string", description: "Absolute checkout root for an explicitly selected Map member." }, if_match: { type: "string", description: "Expected revision: local hash, or hosted version_id for spaces edits." } }, required: ["path"], additionalProperties: false }, cli: { argv: ["map", "add"], positional: ["path", "address"], flags: { depth: { flag: "--depth" }, name: { flag: "--name" }, summary: { flag: "--summary" }, position: { flag: "--position" }, root: { flag: "--root" }, root_node_id: { flag: "--root-node-id" }, sha: { flag: "--sha" }, checkout: { flag: "--checkout" }, if_match: { flag: "--if-match" } } }, output: { json: ["path", "sha", "member_index", "status"] } }, { id: "map.remove", owner: "cli", status: "active", job: "J7", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Remove one local Map member or empty root.", use_when: "Explicitly narrow a view, never delete referenced content.", check: "Use if_match from map.read for ordinal removal; inspect address/position.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, selector: { type: "string", description: "Positional selector for map.remove." }, if_match: { type: "string", description: "Expected revision: local hash, or hosted version_id for spaces edits." }, root_node_id: { type: "string", description: "Stable repository root identity, not a filesystem path." }, position: { type: "string", description: "Repository-relative position of a Map member." } }, required: ["path"], additionalProperties: false }, cli: { argv: ["map", "remove"], positional: ["path", "selector"], flags: { if_match: { flag: "--if-match" }, root_node_id: { flag: "--root-node-id" }, position: { flag: "--position" } } }, output: { json: ["path", "sha", "member_index", "status"] } }, { id: "map.select", owner: "cli", status: "active", job: "J7", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Select exact hosted context from a local Note, Map or directory.", use_when: "Build a pinned hosted-context selection for an existing published repo.", check: "Check binding, committed identity and remote head; references never grant access.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, hostname: { type: "string", description: "Organization hostname, or target hosting namespace as selected by the command." }, note_depth: { type: "string", description: "Portable Note disclosure rung." }, entity_depth: { type: "string", description: "Portable entity disclosure, name or summary." }, note_name: { type: "string", description: "Authored label for the Note reference." }, note_summary: { type: "string", description: "Authored context for the Note reference." }, entity_name: { type: "string", description: "Authored label for the entity reference." }, entity_summary: { type: "string", description: "Authored context for the entity reference." }, about: { type: "string", description: "Local Thread title, or a portable contextual entity where supported." } }, required: ["path"], additionalProperties: false }, cli: { argv: ["map", "select"], positional: ["path"], flags: { hostname: { flag: "--hostname" }, note_depth: { flag: "--note-depth" }, entity_depth: { flag: "--entity-depth" }, note_name: { flag: "--note-name" }, note_summary: { flag: "--note-summary" }, entity_name: { flag: "--entity-name" }, entity_summary: { flag: "--entity-summary" }, about: { flag: "--about" } } }, output: { json: ["roots", "members"] } }, { id: "spaces.list", owner: "cli", status: "active", job: "J7", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List hosted Maps or legacy coordination objects.", use_when: "Choose a hosted Space before reading or editing it.", check: "Use hosted for Maps; local Maps and legacy objects are different.", bound: "Unbounded result for the selected scope; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: { hosted: { type: "boolean", description: "Use hosted routing rather than the local/legacy path." }, attached_to: { type: "string", description: "Parent entity/post reference for the Note or local Thread." }, include_dormant: { type: "boolean", description: "Include dormant legacy coordination objects." } }, required: [], additionalProperties: false }, cli: { argv: ["spaces", "list"], positional: [], flags: { hosted: { flag: "--hosted", boolean: "bare" }, attached_to: { flag: "--attached-to" }, include_dormant: { flag: "--include-dormant", boolean: "bare" } }, hosted_flags: ["hosted"] }, output: { json: ["maps", "spaces"] } }, { id: "spaces.open", owner: "cli", status: "active", job: "J8", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read one hosted Map and its current version.", use_when: "Need members and version_id for a guarded hosted edit.", check: "Check omitted_members, independent item access and version_id.", bound: "Service may omit members; inspect omitted_members. No client continuation." }, bound: "n/a", parameters: { type: "object", properties: { map_id: { type: "string", description: "Positional map id for spaces.open." }, hosted: { type: "boolean", description: "Use hosted routing rather than the local/legacy path." } }, required: ["map_id"], additionalProperties: false }, cli: { argv: ["spaces", "open"], positional: ["map_id"], flags: { hosted: { flag: "--hosted", boolean: "bare" } }, hosted_flags: ["hosted"] }, output: { json: ["map_id", "version_id", "members", "omitted_members"] } }, { id: "spaces.new", owner: "cli", status: "active", job: "J8", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Create a hosted Space with a Core Thread in an explicit Vault.", use_when: "A person explicitly wants a new hosted Space.", check: "Check Vault ownership and subscription; keep command_id and arguments for exact retries.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { hosted: { type: "boolean", description: "Use hosted routing rather than the local/legacy path." }, vault: { type: "string", description: "Explicit personal or organization Vault identity for Space creation." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, command_id: { type: "string", description: "Stable hosted write id; retain identical arguments for exact retry." } }, required: ["hosted", "vault", "name", "summary", "message"], additionalProperties: false }, cli: { argv: ["spaces", "new"], positional: [], flags: { hosted: { flag: "--hosted", boolean: "bare" }, vault: { flag: "--vault" }, name: { flag: "--name" }, summary: { flag: "--summary" }, message: { flag: "--message" }, command_id: { flag: "--command-id" } } }, output: { json: ["map_id", "version_id", "command_id"] } }, { id: "spaces.add", owner: "cli", status: "active", job: "J8", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Add one reference to a hosted Map at an expected version.", use_when: "Extend a hosted view without granting content access.", check: "Use if_match version_id, not a file hash; preserve command_id for retries.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { map_id: { type: "string", description: "Positional map id for spaces.add." }, address: { type: "string", description: "Positional address for spaces.add." }, if_match: { type: "string", description: "Expected revision: local hash, or hosted version_id for spaces edits." }, command_id: { type: "string", description: "Stable hosted write id; retain identical arguments for exact retry." }, depth: { type: "string", description: "Progressive-disclosure rung or numeric tree depth as documented." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, position: { type: "string", description: "Repository-relative position of a Map member." }, root_node_id: { type: "string", description: "Stable repository root identity, not a filesystem path." }, sha: { type: "string", description: "Exact Git commit pin for a Map root." } }, required: ["map_id", "if_match"], additionalProperties: false }, cli: { argv: ["spaces", "add"], positional: ["map_id", "address"], flags: { if_match: { flag: "--if-match" }, command_id: { flag: "--command-id" }, depth: { flag: "--depth" }, name: { flag: "--name" }, summary: { flag: "--summary" }, position: { flag: "--position" }, root_node_id: { flag: "--root-node-id" }, sha: { flag: "--sha" } } }, output: { json: ["map_id", "version_id", "command_id"] } }, { id: "spaces.remove", owner: "cli", status: "active", job: "J8", effect: "write-hosted", reach: "hosted", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Preview or remove one hosted Map member.", use_when: "Explicitly remove a reference, never content.", check: "Read the preview then yes; Core cannot be removed. Use if_match version_id.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { map_id: { type: "string", description: "Positional map id for spaces.remove." }, ordinal: { type: "string", description: "Positional ordinal for spaces.remove." }, if_match: { type: "string", description: "Expected revision: local hash, or hosted version_id for spaces edits." }, command_id: { type: "string", description: "Stable hosted write id; retain identical arguments for exact retry." }, yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: ["map_id", "ordinal", "if_match"], additionalProperties: false }, cli: { argv: ["spaces", "remove"], positional: ["map_id", "ordinal"], flags: { if_match: { flag: "--if-match" }, command_id: { flag: "--command-id" }, yes: { flag: "--yes", boolean: "bare" } } }, output: { json: ["preview", "map_id", "member_ordinal", "version_id", "command_id"] } }, { id: "spaces.import", owner: "cli", status: "active", job: "J8", effect: "write-hosted", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Create a personal hosted copy of a local Map.", use_when: "Copy a local view to the service explicitly.", check: "Uncertain import is not retried; check list first. No new Core or content grants.", bound: "One local Map, max 1048576 UTF-8 bytes." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." } }, required: ["path"], additionalProperties: false }, cli: { argv: ["spaces", "import"], positional: ["path"], flags: {} }, output: { json: ["map_id"] } }, { id: "spaces.export", owner: "cli", status: "active", job: "J8", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Write an independent local copy of a hosted Map/version.", use_when: "Need a portable local Map copy.", check: "Use version_id for an exact copy; destination must not exist.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { map_or_version_id: { type: "string", description: "Positional map or version id for spaces.export." }, path: { type: "string", description: "Local path to the target." } }, required: ["map_or_version_id", "path"], additionalProperties: false }, cli: { argv: ["spaces", "export"], positional: ["map_or_version_id", "path"], flags: {} }, output: { json: ["path", "source", "copy"] } }, { id: "vaults", owner: "cli", status: "active", job: "J8", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List personal, organization and shared Vaults.", use_when: "Choose a Vault for hosted Space creation.", check: "Company creation needs org_node_id and current OWNER authority.", bound: "Unbounded result for the selected scope; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["vaults"], positional: [], flags: {} }, output: { json: ["vaults"] } }, { id: "get", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local+hosted", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Preview bringing a Space home; yes plus as selects clone, fork or link.", use_when: "Start from a shared URL or existing directory.", check: "Read proposed action and destination before yes.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { source: { type: "string", description: "Positional source for get." }, destination: { type: "string", description: "Positional destination for get." }, as: { type: "string", description: "Explicit get mode: clone, fork or link; used with yes." }, name: { type: "string", description: "Human-readable name/title." }, yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: ["source"], additionalProperties: false }, cli: { argv: ["get"], positional: ["source", "destination"], flags: { as: { flag: "--as" }, name: { flag: "--name" }, yes: { flag: "--yes", boolean: "bare" } } }, output: { json: ["address", "kind", "root_node_id", "modes", "logged_in", "next"] } }, { id: "clone", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Clone an authorized repo into a local folder.", use_when: "Need remote history and an ongoing Git remote.", check: "Check destination and authorization; cloning does not widen access.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { source: { type: "string", description: "Positional source for clone." }, destination: { type: "string", description: "Positional destination for clone." } }, required: ["source"], additionalProperties: false }, cli: { argv: ["clone"], positional: ["source", "destination"], flags: {} }, output: { json: ["repo_id", "root_node_id", "repo_url", "path", "identity_state"] } }, { id: "fork", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Materialize an independent local copy without source history.", use_when: "Need an independent Space rather than a remote clone.", check: "Check source lineage and destination; no implicit publish or sharing.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { source: { type: "string", description: "Positional source for fork." }, destination: { type: "string", description: "Positional destination for fork." }, name: { type: "string", description: "Human-readable name/title." } }, required: ["source"], additionalProperties: false }, cli: { argv: ["fork"], positional: ["source", "destination"], flags: { name: { flag: "--name" } } }, output: { json: ["path", "root_node_id", "source_root_node_id", "source_history_copied", "published"] } }, { id: "link", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Bind an existing local clone to a hosted repo.", use_when: "Already have a checkout to register.", check: "Check the checkout identity and selected hosted repo.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." } }, required: ["path"], additionalProperties: false }, cli: { argv: ["link"], positional: ["path", "repo"], flags: {} }, output: { json: ["repo_id", "root_node_id", "namespace", "path"] } }, { id: "forget", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Unregister a local checkout, optionally delete its folder.", use_when: "Explicitly stop tracking a clone.", check: "Delete removes the folder; never set delete without the person agreeing.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, delete: { type: "boolean", description: "Delete the local checkout folder as well as unregister it; explicit destructive intent required." } }, required: ["path"], additionalProperties: false }, cli: { argv: ["forget"], positional: ["path"], flags: { delete: { flag: "--delete", boolean: "bare" } } }, output: { json: ["forgotten", "deleted", "path"] } }, { id: "clones", owner: "cli", status: "active", job: "J9", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List registered local checkouts.", use_when: "Need local paths and identities, not hosted repo discovery.", check: "Entries can be stale; check path availability before using them.", bound: "Unbounded result for the selected scope; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["clones"], positional: [], flags: {} }, output: { json: ["clones"] } }, { id: "integrate", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local+hosted", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Preview or apply remote/source updates for this checkout.", use_when: "Bring content up to date using the checkout kind.", check: "Read preview before yes; check from and conflict results.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { from: { type: "string", description: "Integration channel: remote or fork source." }, rebase: { type: "boolean", description: "Integrate by rebase (default true) rather than merge." }, yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: [], additionalProperties: false }, cli: { argv: ["integrate"], positional: [], flags: { from: { flag: "--from" }, rebase: { flag: "--rebase", boolean: "bare" }, yes: { flag: "--yes", boolean: "bare" } } }, output: { json: [] } }, { id: "update", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local+hosted", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Preview or apply source updates to a fork.", use_when: "Need a three-way fork source update, not a CLI upgrade.", check: "Read plan before yes; resolve conflicts deliberately.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: [], additionalProperties: false }, cli: { argv: ["update"], positional: [], flags: { yes: { flag: "--yes", boolean: "bare" } } }, output: { json: [] } }, { id: "pull", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Fetch and integrate remote Git changes into this checkout.", use_when: "Explicitly update a clone, not a fork source.", check: "Use dry_run first when useful; dirty captures must be saved first.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { dry_run: { type: "boolean", description: "Preview remote sync state without pushing or integrating." }, rebase: { type: "boolean", description: "Integrate by rebase (default true) rather than merge.", default: true } }, required: [], additionalProperties: false }, cli: { argv: ["pull"], positional: [], flags: { dry_run: { flag: "--dry-run", boolean: "bare" }, rebase: { flag: "--rebase", boolean: "bare" } } }, output: { json: ["upstream", "dry_run", "integrated"] } }, { id: "push", owner: "cli", status: "active", job: "J9", effect: "share", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Push committed captures to the configured remote.", use_when: "Sharing committed repo state was explicitly requested.", check: "Check dry_run, remote and ahead/behind; pull first if behind.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { dry_run: { type: "boolean", description: "Preview remote sync state without pushing or integrating." } }, required: [], additionalProperties: false }, cli: { argv: ["push"], positional: [], flags: { dry_run: { flag: "--dry-run", boolean: "bare" } } }, output: { json: ["upstream", "dry_run", "pushed"] } }, { id: "sync", owner: "cli", status: "active", job: "J9", effect: "status", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Report local, remote and fork-source state without integrating.", use_when: "Need a sync plan rather than an update.", check: "Read conflict/drift findings; this report does not integrate content.", bound: "Unbounded result for the selected scope; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: { limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1 } }, required: [], additionalProperties: false }, cli: { argv: ["sync"], positional: [], flags: { limit: { flag: "--limit" } } }, output: { json: ["upstream", "ahead", "behind", "fetched", "incoming", "incoming_unavailable", "outgoing", "source", "integrated"] } }, { id: "catalog", owner: "cli", status: "active", job: "J9", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List local and remote repos with sync state.", use_when: "Need a combined repository overview.", check: "Fetch is explicit; unavailable remote evidence is not clean state.", bound: "Unbounded result for the selected scope; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: { fetch: { type: "boolean", description: "Explicitly fetch remote refs before reporting state." } }, required: [], additionalProperties: false }, cli: { argv: ["catalog"], positional: [], flags: { fetch: { flag: "--fetch", boolean: "bare" } } }, output: { json: ["logged_in", "username", "notes", "entries"] } }, { id: "repos", owner: "cli", status: "active", job: "J9", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List hosted repos and your available actions.", use_when: "Discover repos, not Maps or local checkout paths.", check: "Check relationship and actions; repo access is separate from Space membership.", bound: "Unbounded result for the selected scope; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["repos"], positional: [], flags: {} }, output: { json: ["username", "repos"] } }, { id: "publish", owner: "cli", status: "active", job: "J9", effect: "share", reach: "local+hosted", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Preview or publish this folder as a remote repo.", use_when: "A person explicitly wants to host this local repo.", check: "Read the plan before yes; verify slug and hostname.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { slug: { type: "string", description: "Hosted repository route slug." }, name: { type: "string", description: "Human-readable name/title." }, hostname: { type: "string", description: "Organization hostname, or target hosting namespace as selected by the command." }, yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: [], additionalProperties: false }, cli: { argv: ["publish"], positional: [], flags: { slug: { flag: "--slug" }, name: { flag: "--name" }, hostname: { flag: "--hostname" }, yes: { flag: "--yes", boolean: "bare" } } }, output: { json: ["plan", "applied", "repo_id", "root_node_id", "repo_url", "identity_state"] } }, { id: "status", owner: "cli", status: "active", job: "J9", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read Git state, staged captures, activity and drift.", use_when: "Need volatile checkout state or one file revision.", check: "No session capture ownership is inferred by this CLI; inspect staged paths.", bound: "Unbounded result for the selected scope; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, fetch: { type: "boolean", description: "Explicitly fetch remote refs before reporting state." }, workspace: { type: "string", description: "Workspace directory used for orientation/state." }, mount: { type: "array", description: "Additional content roots for workspace orientation.", items: { type: "string" } }, pullable: { type: "string", description: "Additional pullable source declarations for workspace state." }, contract: { type: "string", description: "Reference frame: foundation or agreement, never caller authority." } }, required: [], additionalProperties: false }, cli: { argv: ["status"], positional: [], flags: { path: { flag: "--path" }, fetch: { flag: "--fetch", boolean: "bare" }, workspace: { flag: "--workspace" }, mount: { flag: "--mount", list: "csv" }, pullable: { flag: "--pullable" }, contract: { flag: "--contract" } } }, output: { json: ["repoRoot", "branch", "ahead", "behind", "dirty", "tracked_captures", "path", "sha", "revision"] } }, { id: "share.status", owner: "cli", status: "active", job: "J10", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Inspect access and standing.", use_when: "Before changing access.", check: "Read standing and direct versus inherited capabilities.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { repo_url: { type: "string", description: "Positional repo url for share.status." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: [], additionalProperties: false }, cli: { argv: ["share", "status"], positional: ["repo_url"], flags: { repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: [] } }, { id: "share.log", owner: "cli", status: "active", job: "J10", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read the per-node access event log.", use_when: "When auditing access decisions.", check: "Verify the node id and event provenance.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { repo_url: { type: "string", description: "Positional repo url for share.log." }, node: { type: "string", description: "Exact node id for the per-node share log." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: [], additionalProperties: false }, cli: { argv: ["share", "log"], positional: ["repo_url"], flags: { node: { flag: "--node" }, repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: ["repo_id", "node_id", "scope", "complete_repo_log", "events"] } }, { id: "share.person", owner: "cli", status: "active", job: "J10", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Share with a person, by @handle or an existing account's email, at an explicit grade; IdeaSpaces sends no invitation emails.", use_when: "When the person explicitly requested sharing.", check: "Verify recipient and grade; history is a separate explicit grant.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { recipient: { type: "string", description: "Positional recipient for share.person." }, grade: { type: "string", description: "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work." }, history: { type: "boolean", description: "Explicitly grant hosted history access when sharing with a person." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: ["recipient"], additionalProperties: false }, cli: { argv: ["share", "person"], positional: ["recipient"], flags: { grade: { flag: "--grade" }, history: { flag: "--history", boolean: "bare" }, repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: [] } }, { id: "share.team", owner: "cli", status: "active", job: "J10", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Grant access to a team.", use_when: "When team sharing is explicitly agreed.", check: "Verify hostname, grade and inherited access.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { hostname: { type: "string", description: "Organization hostname, or target hosting namespace as selected by the command." }, grade: { type: "string", description: "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: ["hostname"], additionalProperties: false }, cli: { argv: ["share", "team"], positional: ["hostname"], flags: { grade: { flag: "--grade" }, repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: [] } }, { id: "share.list", owner: "cli", status: "active", job: "J10", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List direct people, invitations and teams.", use_when: "Before changing an existing grant.", check: "Inspect direct and inherited grants separately.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: [], additionalProperties: false }, cli: { argv: ["share", "list"], positional: [], flags: { repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: ["target_node_id", "visibility", "people", "pending_invites", "teams", "unavailable"] } }, { id: "orgs.members", owner: "cli", status: "active", job: "J10", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.12.0" }, text: { does: "List who is in an organization: each member's @handle, role and status, and their email when it is on the organization's hostname.", use_when: "Before sharing with a person in a team, to find their @handle, or to see who a team share reaches.", check: "The service answers an organization's owner only; anyone else gets a refusal that says so.", bound: "Unbounded service result for one organization; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { hostname: { type: "string", description: "The organization's hostname, like acme.com, or its address hostname:acme.com." } }, required: ["hostname"], additionalProperties: false }, cli: { argv: ["orgs", "members"], positional: ["hostname"], flags: {} }, output: { json: ["hostname", "members"] } }, { id: "share.remove", owner: "cli", status: "active", job: "J10", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Remove direct access or an invitation.", use_when: "When revocation is explicitly agreed.", check: "Inherited access may remain; inspect the result.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { recipient: { type: "string", description: "Positional recipient for share.remove." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: ["recipient"], additionalProperties: false }, cli: { argv: ["share", "remove"], positional: ["recipient"], flags: { repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: ["revoked", "target_node_id"] } }, { id: "share.resend", owner: "cli", status: "active", job: "J10", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Resend a pending invitation.", use_when: "When an invitation needs another delivery.", check: "Verify email and pending state.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { recipient: { type: "string", description: "Positional recipient for share.resend." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: ["recipient"], additionalProperties: false }, cli: { argv: ["share", "resend"], positional: ["recipient"], flags: { repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: [] } }, { id: "share.history", owner: "cli", status: "active", job: "J10", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Set history visibility for a person.", use_when: "When explicitly asked to change history access.", check: "Verify identity and on/off; this changes what history is shared.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { recipient: { type: "string", description: "Positional recipient for share.history." }, state: { type: "string", description: "Positional state for share.history." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: ["recipient", "state"], additionalProperties: false }, cli: { argv: ["share", "history"], positional: ["recipient", "state"], flags: { repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: [] } }, { id: "share.visibility", owner: "cli", status: "active", job: "J10", effect: "share", reach: "hosted", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Preview or set public/private visibility.", use_when: "When publication visibility is explicitly agreed.", check: "Read plan before yes; public visibility exposes content.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { visibility: { type: "string", description: "Positional visibility for share.visibility." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." }, yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: ["visibility"], additionalProperties: false }, cli: { argv: ["share", "visibility"], positional: ["visibility"], flags: { repo: { flag: "--repo" }, space: { flag: "--space" }, yes: { flag: "--yes", boolean: "bare" } } }, output: { json: ["plan", "applied", "visibility"] } }, { id: "request.ask", owner: "cli", status: "active", job: "J10", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Ask an owner for access.", use_when: "Need access that is not granted yet.", check: "A request is not a grant; check target, grade and returned request id.", bound: "One request per call." }, bound: "n/a", parameters: { type: "object", properties: { node_id: { type: "string", description: "Hosted node identity." }, grade: { type: "string", description: "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work." }, reason: { type: "string", description: "Reason supplied with an access request." } }, required: ["node_id"], additionalProperties: false }, cli: { argv: ["request", "ask"], positional: ["node_id"], flags: { grade: { flag: "--grade" }, reason: { flag: "--reason" } } }, output: { json: ["id", "requested_grade", "target_node_id", "state"] } }, { id: "request.list", owner: "cli", status: "active", job: "J10", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List incoming or your own access requests.", use_when: "Inspect pending decisions before approving or cancelling.", check: "Mine/own select your requests; incoming is the default.", bound: "Unbounded service request list; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: { incoming: { type: "boolean", description: "List incoming requests (the default)." }, mine: { type: "boolean", description: "List requests made by this account, not incoming requests." }, own: { type: "boolean", description: "Compatibility spelling of mine for request list." }, include_terminal: { type: "boolean", description: "Include terminal states when listing your access requests." } }, required: [], additionalProperties: false }, cli: { argv: ["request", "list"], positional: [], flags: { incoming: { flag: "--incoming", boolean: "bare" }, mine: { flag: "--mine", boolean: "bare" }, own: { flag: "--own", boolean: "bare" }, include_terminal: { flag: "--include-terminal", boolean: "bare" } } }, aliases: ["request incoming"], output: { json: ["requests"] } }, { id: "request.approve", owner: "cli", status: "active", job: "J10", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Approve one incoming access request.", use_when: "An authorized owner explicitly agrees to grant access.", check: "Verify request, recipient and approved grade.", bound: "One request per call." }, bound: "n/a", parameters: { type: "object", properties: { request_id: { type: "string", description: "Positional request id for request.approve." }, grade: { type: "string", description: "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work." } }, required: ["request_id"], additionalProperties: false }, cli: { argv: ["request", "approve"], positional: ["request_id"], flags: { grade: { flag: "--grade" } } }, output: { json: ["id", "approved_grade", "state"] } }, { id: "request.deny", owner: "cli", status: "active", job: "J10", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Decline one incoming access request.", use_when: "An authorized owner explicitly refuses the request.", check: "Check request identity and resulting state.", bound: "One request per call." }, bound: "n/a", parameters: { type: "object", properties: { request_id: { type: "string", description: "Positional request id for request.deny." } }, required: ["request_id"], additionalProperties: false }, cli: { argv: ["request", "deny"], positional: ["request_id"], flags: {} }, aliases: ["request decline"], output: { json: ["id", "state"] } }, { id: "request.cancel", owner: "cli", status: "active", job: "J10", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Cancel your own pending access request.", use_when: "Explicitly withdraw a request you made.", check: "Check ownership and request state; grants are not revoked.", bound: "One request per call." }, bound: "n/a", parameters: { type: "object", properties: { request_id: { type: "string", description: "Positional request id for request.cancel." } }, required: ["request_id"], additionalProperties: false }, cli: { argv: ["request", "cancel"], positional: ["request_id"], flags: {} }, output: { json: ["id", "state"] } }, { id: "agent.run", owner: "cli", status: "active", job: "J11", effect: "launch", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Launch a local agent POV on Pi or Claude with explicit reach.", use_when: "Need a separate agent run; inspect agent.capabilities first.", check: "Check disclosed reach, requested versus observed model and final status. Host permissions still govern.", bound: "Message capped at 8192 bytes; no implicit run ceiling. Output streams lifecycle events." }, bound: "n/a", parameters: { type: "object", properties: { pov: { type: "string", description: "Local agent POV folder." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, task: { type: "string", description: "Short task description stored on the local run." }, runtime: { type: "string", description: "Local runtime, pi or claude.", enum: ["pi", "claude"], default: "pi" }, model: { type: "string", description: "Requested runtime model, or hosted conversation model tier." }, parent: { type: "string", description: "Parent run id for local records; explicit value overrides environment discovery." }, parent_tool_use_id: { type: "string", description: "Parent tool-use coordinate recorded for run attribution." }, run_id: { type: "string", description: "Stable local run record id; agent record can also use IDEASPACES_RUN_ID." }, pi_thinking: { type: "string", description: "Pi thinking level forwarded to the runtime." }, pi_trust: { type: "string", description: "Pi resource trust: saved or explicit." }, topic: { type: "string", description: "Explicit name for a new Pi agent transcript only." }, ext: { type: "array", description: "Explicit Pi extension paths; not ambient discovery.", items: { type: "string" } }, skill: { type: "array", description: "Explicit local runtime skill directories.", items: { type: "string" } }, claude_effort: { type: "string", description: "Claude effort level; the installed runtime validates it." }, permission_mode: { type: "string", description: "Claude permission mode; bypassPermissions is refused." }, read_only: { type: "boolean", description: "Claude read-only launch, with MCP servers removed." }, reach: { type: "array", description: "Explicit extra directories for a Claude local turn.", items: { type: "string" } }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, conversation: { type: "string", description: "Existing local runtime conversation id." }, thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, thread_map: { type: "string", description: "Authored Map selecting the source Thread of a local run." }, thread_member: { type: "integer", description: "Zero-based source Thread Map member ordinal.", minimum: 0 }, pi_bin: { type: "string", description: "Explicit Pi executable path." }, claude_bin: { type: "string", description: "Explicit Claude Code executable path." }, pi_model: { type: "string", description: "Pi provider/model selector." }, claude_model: { type: "string", description: "Claude Code model selector." }, claude_auth: { type: "string", description: "Claude authentication mode: login or api-key." }, model_tier: { type: "string", description: "Local conversation model-tier metadata." }, session_dir: { type: "string", description: "Local runtime transcript directory." }, working_root: { type: "string", description: "Local launch working-set root, not permission to widen reach." }, focus: { type: "string", description: "Reference focus path for a local runtime launch." }, autocompact: { type: "string", description: "Claude auto-compaction window, auto or 100k\u20131M." } }, required: ["pov", "message"], additionalProperties: false }, cli: { argv: ["agent", "run"], positional: ["pov"], flags: { message: { flag: "--message" }, task: { flag: "--task" }, runtime: { flag: "--runtime" }, model: { flag: "--model" }, parent: { flag: "--parent" }, parent_tool_use_id: { flag: "--parent-tool-use-id" }, run_id: { flag: "--run-id" }, pi_thinking: { flag: "--pi-thinking" }, pi_trust: { flag: "--pi-trust" }, topic: { flag: "--topic" }, ext: { flag: "--ext", list: "csv" }, skill: { flag: "--skill", list: "csv" }, claude_effort: { flag: "--claude-effort" }, permission_mode: { flag: "--permission-mode" }, read_only: { flag: "--read-only", boolean: "bare" }, reach: { flag: "--reach", list: "repeat" }, map: { flag: "--map" }, conversation: { flag: "--conversation" }, thread: { flag: "--thread" }, thread_map: { flag: "--thread-map" }, thread_member: { flag: "--thread-member" }, pi_bin: { flag: "--pi-bin" }, claude_bin: { flag: "--claude-bin" }, pi_model: { flag: "--pi-model" }, claude_model: { flag: "--claude-model" }, claude_auth: { flag: "--claude-auth" }, model_tier: { flag: "--model-tier" }, session_dir: { flag: "--session-dir" }, working_root: { flag: "--working-root" }, focus: { flag: "--focus" }, autocompact: { flag: "--autocompact" } } }, output: { json: [] } }, { id: "agent.runs", owner: "cli", status: "active", job: "J11", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List persisted local agent run records.", use_when: "Inspect past or active runs, optionally by parent or POV.", check: "Check status and model provenance; recorded state is not a live process probe.", bound: "Unbounded unless limit is supplied; filter parent/agent to narrow the local run store." }, bound: "unbounded", parameters: { type: "object", properties: { parent: { type: "string", description: "Parent run id for local records; explicit value overrides environment discovery." }, agent: { type: "string", description: "Agent Actor node id or local POV filter, as selected by this command." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1 } }, required: [], additionalProperties: false }, cli: { argv: ["agent", "runs"], positional: [], flags: { parent: { flag: "--parent" }, agent: { flag: "--agent" }, limit: { flag: "--limit" } } }, output: { json: ["runs", "total"] } }, { id: "agent.record", owner: "cli", status: "active", job: "J11", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Append or merge lifecycle information for an external agent run.", use_when: "A hook or runtime has observed a run update.", check: "Record observed facts only; unavailable model or usage is unknown, not zero.", bound: "One run update, identified by run_id; existing fields merge." }, bound: "n/a", parameters: { type: "object", properties: { run_id: { type: "string", description: "Stable local run record id; agent record can also use IDEASPACES_RUN_ID." }, parent: { type: "string", description: "Parent run id for local records; explicit value overrides environment discovery." }, parent_tool_use_id: { type: "string", description: "Parent tool-use coordinate recorded for run attribution." }, agent: { type: "string", description: "Agent Actor node id or local POV filter, as selected by this command." }, task: { type: "string", description: "Short task description stored on the local run." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, harness: { type: "string", description: "Observed run harness, pi or claude." }, model: { type: "string", description: "Requested runtime model, or hosted conversation model tier." }, model_requested: { type: "string", description: "Model id requested by the launcher; not an observed model." }, model_observed: { type: "string", description: "Model id actually reported by the runtime; omit if unknown." }, conversation: { type: "string", description: "Existing local runtime conversation id." }, status: { type: "string", description: "Observed run status, not an inferred process probe." }, started: { type: "string", description: "Observed run start time, ISO timestamp." }, ended: { type: "string", description: "Observed run end time, ISO timestamp." } }, required: ["run_id"], additionalProperties: false }, cli: { argv: ["agent", "record"], positional: [], flags: { run_id: { flag: "--run-id" }, parent: { flag: "--parent" }, parent_tool_use_id: { flag: "--parent-tool-use-id" }, agent: { flag: "--agent" }, task: { flag: "--task" }, message: { flag: "--message" }, harness: { flag: "--harness" }, model: { flag: "--model" }, model_requested: { flag: "--model-requested" }, model_observed: { flag: "--model-observed" }, conversation: { flag: "--conversation" }, status: { flag: "--status" }, started: { flag: "--started" }, ended: { flag: "--ended" } } }, output: { json: ["run_id", "status", "model_requested", "model_observed"] } }, { id: "agent.list", owner: "cli", status: "active", job: "J11", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List validated local POVs from an explicit Map.", use_when: "Choose an agent POV before launching.", check: "Check validation status and resolved checkout; Map membership grants no access.", bound: "All agent members in the selected Map; no paging." }, bound: "n/a", parameters: { type: "object", properties: { map: { type: "string", description: "Authored Map input/path; references grant no access." } }, required: ["map"], additionalProperties: false }, cli: { argv: ["agent", "list"], positional: [], flags: { map: { flag: "--map" } } }, output: { json: ["agents"] } }, { id: "agent.capabilities", owner: "cli", status: "active", job: "J11", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read the existing agent-run guarantees and feature schema.", use_when: "Before building a launcher or choosing run flags.", check: "Use feature guarantees, not help text, to decide what this installed CLI supports.", bound: "One capability document; unchanged schema id." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["agent", "capabilities"], positional: [], flags: {} }, output: { json: ["schema", "features"] } }, { id: "conversation.new", owner: "cli", status: "active", job: "J11", effect: "write-hosted", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Create a private hosted conversation or mint a local runtime conversation id.", use_when: "Start a hosted conversation for a repo and optional Agent Actor.", check: "Hosted creation needs repo_id; local creation needs local and a selected runtime. Check returned conversation_id.", bound: "One conversation per call." }, bound: "n/a", parameters: { type: "object", properties: { repo_id: { type: "string", description: "Hosted repository id." }, name: { type: "string", description: "Human-readable name/title." }, agent: { type: "string", description: "Agent Actor node id or local POV filter, as selected by this command." }, local: { type: "boolean", description: "Use the local runtime rather than hosted conversation." }, runtime: { type: "string", description: "Local runtime, pi or claude." } }, required: [], additionalProperties: false }, cli: { argv: ["conversation", "new"], positional: ["repo_id"], flags: { name: { flag: "--name" }, agent: { flag: "--agent" }, local: { flag: "--local", boolean: "bare" }, runtime: { flag: "--runtime" } } }, output: { json: ["id"] } }, { id: "conversation.send", owner: "cli", status: "active", job: "J11", effect: "launch", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Send one hosted or local conversation turn.", use_when: "Continue an existing conversation, not launch a new POV.", check: "For local turns check runtime, reach and final outcome. Host permissions remain authoritative.", bound: "Streams one turn; use conversation get for persisted hosted output." }, bound: "n/a", parameters: { type: "object", properties: { repo_id: { type: "string", description: "Hosted repository id." }, conversation_id: { type: "string", description: "Positional conversation id for conversation.send." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, local: { type: "boolean", description: "Use the local runtime rather than hosted conversation." }, context: { type: "string", description: "Local runtime context directory." }, conversation: { type: "string", description: "Existing local runtime conversation id." }, runtime: { type: "string", description: "Local runtime, pi or claude.", enum: ["pi", "claude"], default: "pi" }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, ext: { type: "array", description: "Explicit Pi extension paths; not ambient discovery.", items: { type: "string" } }, skill: { type: "array", description: "Explicit local runtime skill directories.", items: { type: "string" } }, pi_bin: { type: "string", description: "Explicit Pi executable path." }, pi_model: { type: "string", description: "Pi provider/model selector." }, pi_thinking: { type: "string", description: "Pi thinking level forwarded to the runtime." }, pi_trust: { type: "string", description: "Pi resource trust: saved or explicit." }, claude_bin: { type: "string", description: "Explicit Claude Code executable path." }, claude_model: { type: "string", description: "Claude Code model selector." }, claude_effort: { type: "string", description: "Claude effort level; the installed runtime validates it." }, permission_mode: { type: "string", description: "Claude permission mode; bypassPermissions is refused." }, read_only: { type: "boolean", description: "Claude read-only launch, with MCP servers removed." }, reach: { type: "array", description: "Explicit extra directories for a Claude local turn.", items: { type: "string" } }, autocompact: { type: "string", description: "Claude auto-compaction window, auto or 100k\u20131M." }, working_root: { type: "string", description: "Local launch working-set root, not permission to widen reach." }, focus: { type: "string", description: "Reference focus path for a local runtime launch." }, session_dir: { type: "string", description: "Local runtime transcript directory." }, model: { type: "string", description: "Requested runtime model, or hosted conversation model tier." }, thinking: { type: "boolean", description: "Enable hosted model thinking explicitly." }, model_tier: { type: "string", description: "Local conversation model-tier metadata." }, claude_auth: { type: "string", description: "Claude authentication mode: login or api-key." }, thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, thread_map: { type: "string", description: "Authored Map selecting the source Thread of a local run." }, thread_member: { type: "integer", description: "Zero-based source Thread Map member ordinal.", minimum: 0 } }, required: ["message"], additionalProperties: false }, cli: { argv: ["conversation", "send"], positional: ["repo_id", "conversation_id"], flags: { message: { flag: "--message" }, local: { flag: "--local", boolean: "bare" }, context: { flag: "--context" }, conversation: { flag: "--conversation" }, runtime: { flag: "--runtime" }, map: { flag: "--map" }, ext: { flag: "--ext", list: "csv" }, skill: { flag: "--skill", list: "csv" }, pi_bin: { flag: "--pi-bin" }, pi_model: { flag: "--pi-model" }, pi_thinking: { flag: "--pi-thinking" }, pi_trust: { flag: "--pi-trust" }, claude_bin: { flag: "--claude-bin" }, claude_model: { flag: "--claude-model" }, claude_effort: { flag: "--claude-effort" }, permission_mode: { flag: "--permission-mode" }, read_only: { flag: "--read-only", boolean: "bare" }, reach: { flag: "--reach", list: "repeat" }, autocompact: { flag: "--autocompact" }, working_root: { flag: "--working-root" }, focus: { flag: "--focus" }, session_dir: { flag: "--session-dir" }, model: { flag: "--model" }, thinking: { flag: "--thinking", boolean: "bare" }, model_tier: { flag: "--model-tier" }, claude_auth: { flag: "--claude-auth" }, thread: { flag: "--thread" }, thread_map: { flag: "--thread-map" }, thread_member: { flag: "--thread-member" } } }, output: { json: [] } }, { id: "conversation.get", owner: "cli", status: "active", job: "J11", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read one hosted or local conversation and its history.", use_when: "Inspect an exact hosted conversation.", check: "Hosted reads need repo_id and conversation_id. Local reads need local and conversation, plus optional context.", bound: "Service result without client-side paging; output may be large." }, bound: "n/a", parameters: { type: "object", properties: { repo_id: { type: "string", description: "Hosted repository id." }, conversation_id: { type: "string", description: "Positional conversation id for conversation.get." }, local: { type: "boolean", description: "Use the local runtime rather than hosted conversation." }, context: { type: "string", description: "Local runtime context directory." }, runtime: { type: "string", description: "Local runtime, pi or claude." }, conversation: { type: "string", description: "Existing local runtime conversation id." } }, required: [], additionalProperties: false }, cli: { argv: ["conversation", "get"], positional: ["repo_id", "conversation_id"], flags: { local: { flag: "--local", boolean: "bare" }, context: { flag: "--context" }, runtime: { flag: "--runtime" }, conversation: { flag: "--conversation" } } }, output: { json: ["conversation", "messages"] } }, { id: "conversation.cancel", owner: "cli", status: "active", job: "J11", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Cancel a hosted conversation turn.", use_when: "Stop an active hosted turn.", check: "Check returned cancellation state; completed work is not undone.", bound: "One conversation per call." }, bound: "n/a", parameters: { type: "object", properties: { repo_id: { type: "string", description: "Hosted repository id." }, conversation_id: { type: "string", description: "Positional conversation id for conversation.cancel." } }, required: ["repo_id", "conversation_id"], additionalProperties: false }, cli: { argv: ["conversation", "cancel"], positional: ["repo_id", "conversation_id"], flags: {} }, output: { json: ["status"] } }, { id: "conversation.compact", owner: "cli", status: "active", job: "J11", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Compact a local runtime conversation.", use_when: "Runtime context needs compaction; this is not a shared-state edit.", check: "Only Claude currently supports compaction; Pi refuses. Check context and conversation; raw history remains runtime-owned.", bound: "One local conversation per call." }, bound: "n/a", parameters: { type: "object", properties: { local: { type: "boolean", description: "Use the local runtime rather than hosted conversation." }, context: { type: "string", description: "Local runtime context directory." }, conversation: { type: "string", description: "Existing local runtime conversation id." }, runtime: { type: "string", description: "Local runtime, pi or claude.", enum: ["pi", "claude"], default: "pi" }, claude_auth: { type: "string", description: "Claude authentication mode: login or api-key." }, claude_bin: { type: "string", description: "Explicit Claude Code executable path." } }, required: ["local", "context", "conversation"], additionalProperties: false }, cli: { argv: ["conversation", "compact"], positional: [], flags: { local: { flag: "--local", boolean: "bare" }, context: { flag: "--context" }, conversation: { flag: "--conversation" }, runtime: { flag: "--runtime" }, claude_auth: { flag: "--claude-auth" }, claude_bin: { flag: "--claude-bin" } } }, output: { json: [] } }, { id: "conversations", owner: "cli", status: "active", job: "J11", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List hosted or local conversations.", use_when: "Choose an existing conversation before continuing it.", check: "Check whether the result is local or hosted and the selected context/repo.", bound: "Complete runtime/service list; no client-side continuation." }, bound: "n/a", parameters: { type: "object", properties: { repo_id: { type: "string", description: "Hosted repository id." }, local: { type: "boolean", description: "Use the local runtime rather than hosted conversation." }, context: { type: "string", description: "Local runtime context directory." }, runtime: { type: "string", description: "Local runtime, pi or claude." } }, required: [], additionalProperties: false }, cli: { argv: ["conversations"], positional: ["repo_id"], flags: { local: { flag: "--local", boolean: "bare" }, context: { flag: "--context" }, runtime: { flag: "--runtime" } } }, output: { json: ["repo_id", "conversations", "total", "has_more"] } }, { id: "agents", owner: "cli", status: "active", job: "J11", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List Agent Actors available to the signed-in account.", use_when: "Choose a hosted actor, not a local POV.", check: "Check owner and actor identity; availability is not a permission grant.", bound: "Complete service list; no client-side paging." }, bound: "n/a", parameters: { type: "object", properties: { owner: { type: "string", description: "Agent Actor owner selector, person:user or hostname:domain." } }, required: [], additionalProperties: false }, cli: { argv: ["agents"], positional: [], flags: { owner: { flag: "--owner" } } }, output: { json: ["agents"] } }, { id: "threads.launch-text", owner: "cli", status: "active", job: "J11", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Assemble bounded launch context from one local Thread post and its Map.", use_when: "Start a session from an explicit post, not the latest by accident.", check: "Read cut diagnostics; pinned Map members are reference, not added authority.", bound: "Launch capped at 16384 bytes; Map character budget can lower detail or drop members." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, post: { type: "string", description: "Exact post id to select." }, member: { type: "integer", description: "Zero-based authored Map member ordinal.", minimum: 0 }, pov: { type: "string", description: "Local agent POV folder." }, budget: { type: "integer", description: "Character budget for bounded Map/orientation rendering.", minimum: 0 }, facts: { type: "string", description: "An app's own facts for the Here block, as a JSON object: its conversations here, who works or listens, who you are." }, note_depth: { type: "string", description: "summary: a post Note without its body, and where to read it whole.", enum: ["summary"] } }, required: ["thread", "post"], additionalProperties: false }, cli: { argv: ["threads", "launch-text"], positional: ["thread"], flags: { post: { flag: "--post" }, member: { flag: "--member" }, pov: { flag: "--pov" }, budget: { flag: "--budget" }, facts: { flag: "--facts" }, note_depth: { flag: "--note-depth" } }, local_flags: ["post", "member", "pov", "budget", "facts", "note-depth"] }, output: { json: ["text", "cut", "merged"] } }, { id: "threads.here", owner: "cli", status: "active", job: "J11", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "The Here block of one local Thread: what it is about, where it sits, who wrote or is asked in the last 30 days, its subthreads.", use_when: "Know who works in a Thread and whom to ask before reading its posts.", check: "Names are authors' claims; an open ask is the inbox's rule; --before reads an earlier 30 days.", bound: "At most 8 people, 5 subthreads and 5 conversations, then counts." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug or path." }, you: { type: "string", description: "The name of the agent reading it, as to takes it." }, before: { type: "string", description: "A post id or a moment: who was here in the 30 days before it." }, facts: { type: "string", description: "An app's own facts, as a JSON object: its conversations here, who works or listens." }, agreement_above: { type: "boolean", description: "The reader has the Thread's Agreement whole above the block." } }, required: ["thread"], additionalProperties: false }, cli: { argv: ["threads", "here"], positional: ["thread"], flags: { you: { flag: "--you" }, before: { flag: "--before" }, facts: { flag: "--facts" }, agreement_above: { flag: "--agreement-above" } }, local_flags: ["you", "before", "facts", "agreement-above"] }, output: { json: ["text", "who", "subthreads"] } }, { id: "pi.status", owner: "cli", status: "active", job: "J11", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Probe the local Pi binary, providers and extensions.", use_when: "Check whether Pi can run a local agent.", check: "Check binary provenance, provider availability and extension diagnostics; not a hosted account check.", bound: "One installed runtime probe; no paging." }, bound: "n/a", parameters: { type: "object", properties: { pi_bin: { type: "string", description: "Explicit Pi executable path." }, ext: { type: "array", description: "Explicit Pi extension paths; not ambient discovery.", items: { type: "string" } } }, required: [], additionalProperties: false }, cli: { argv: ["pi-status"], positional: [], flags: { pi_bin: { flag: "--pi-bin" }, ext: { flag: "--ext", list: "csv" } } }, output: { json: ["binary", "providers", "configured", "extensions", "ready"] } }, { id: "pi.models", owner: "cli", status: "active", job: "J11", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List models available through the local Pi runtime.", use_when: "Choose an authenticated Pi provider/model before launch.", check: "Availability is auth-gated; inspect provider and model id, not just labels.", bound: "One installed runtime model list; no paging." }, bound: "n/a", parameters: { type: "object", properties: { pi_bin: { type: "string", description: "Explicit Pi executable path." } }, required: [], additionalProperties: false }, cli: { argv: ["pi-models"], positional: [], flags: { pi_bin: { flag: "--pi-bin" } } }, output: { json: ["models"] } }, { id: "pi.login", owner: "cli", status: "active", job: "J11", effect: "account", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Configure one local Pi model provider credential.", use_when: "Explicitly asked to configure a model provider for Pi.", check: "Writes Pi auth.json, not IdeaSpaces login. Keep api_key out of logs and shared artifacts.", bound: "One provider credential per call." }, bound: "n/a", parameters: { type: "object", properties: { provider: { type: "string", description: "Pi model-provider id." }, api_key: { type: "string", description: "Secret model-provider key; never log or capture it." } }, required: ["provider", "api_key"], additionalProperties: false }, cli: { argv: ["pi-login"], positional: [], flags: { provider: { flag: "--provider" }, api_key: { flag: "--api-key" } } }, output: { json: ["provider", "method", "configured", "authPath"] } }, { id: "pi.logout", owner: "cli", status: "active", job: "J11", effect: "account", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Remove one provider from local Pi credentials.", use_when: "Explicitly asked to disconnect a Pi model provider.", check: "Check provider id; does not sign out of IdeaSpaces.", bound: "One provider per call." }, bound: "n/a", parameters: { type: "object", properties: { provider: { type: "string", description: "Pi model-provider id." } }, required: ["provider"], additionalProperties: false }, cli: { argv: ["pi-logout"], positional: [], flags: { provider: { flag: "--provider" } } }, output: { json: ["provider", "removed", "authPath"] } }, { id: "claude.status", owner: "cli", status: "active", job: "J11", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Probe local Claude Code binary, version and sign-in.", use_when: "Check whether Claude can run a local agent.", check: "Check binary path and auth mode; this is not IdeaSpaces account status.", bound: "One installed runtime probe; no paging." }, bound: "n/a", parameters: { type: "object", properties: { claude_bin: { type: "string", description: "Explicit Claude Code executable path." }, claude_auth: { type: "string", description: "Claude authentication mode: login or api-key." } }, required: [], additionalProperties: false }, cli: { argv: ["claude-status"], positional: [], flags: { claude_bin: { flag: "--claude-bin" }, claude_auth: { flag: "--claude-auth" } } }, output: { json: ["binary", "login", "auth", "ready", "models", "capabilities"] } }, { id: "claude.models", owner: "cli", status: "active", job: "J11", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List models and context capabilities of local Claude Code.", use_when: "Choose a model supported by the installed Claude binary.", check: "Check installed binary and model capabilities; not an online latest-version claim.", bound: "One installed runtime model list; no paging." }, bound: "n/a", parameters: { type: "object", properties: { claude_bin: { type: "string", description: "Explicit Claude Code executable path." } }, required: [], additionalProperties: false }, cli: { argv: ["claude-models"], positional: [], flags: { claude_bin: { flag: "--claude-bin" } } }, output: { json: ["binary", "models", "capabilities"] } }, { id: "change.new", owner: "cli", status: "active", job: "J12", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Mint a Change-Id for one decision spanning commits or repos.", use_when: "A decision needs one durable coordinate across several commits.", check: "Reuse an existing Change-Id when continuing the same decision.", bound: "One id per call; does not arm host session state." }, bound: "n/a", parameters: { type: "object", properties: { handle: { type: "string", description: "Positional handle for change.new." } }, required: [], additionalProperties: false }, cli: { argv: ["change", "new"], positional: ["handle"], flags: { handle: { flag: "--handle" } } }, output: { json: ["change_id"] } }, { id: "login", owner: "cli", status: "active", job: "J13", effect: "account", reach: "local+hosted", confirm: "browser", requires: { cli: ">=0.9.0" }, text: { does: "Open browser sign-in for this CLI on this machine.", use_when: "A person explicitly wants this CLI authenticated.", check: "Complete browser authorization; host-run auth must stay with the host.", bound: "One browser flow; headless callers use an existing IS_API_KEY." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["login"], positional: [], flags: {} }, output: { json: ["logged_in", "web_url", "env_override_active"] } }, { id: "logout", owner: "cli", status: "active", job: "J13", effect: "account", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Revoke this CLI session, then clear its credentials.", use_when: "Explicitly asked to sign this CLI out.", check: "Credentials are retained if revocation fails; host auth is not replaced.", bound: "One CLI session; no paging." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["logout"], positional: [], flags: {} }, aliases: ["power logout"], output: { json: ["logged_out", "env_override_active"] } }, { id: "whoami", owner: "cli", status: "active", job: "J13", effect: "status", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Show this CLI login state.", use_when: "Need account identity rather than repo status.", check: "Check account and configured endpoint; does not prove a hosted write is authorized.", bound: "One account status result." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["whoami"], positional: [], flags: {} }, aliases: ["status account"], output: { json: ["logged_in", "api_url", "username"] } }, { id: "doctor", owner: "cli", status: "active", job: "J13", effect: "status", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Diagnose Node, Git, remote auth and CLI update state.", use_when: "Investigate installation or credential problems.", check: "Read individual findings; an installed version is not a claim about the latest release.", bound: "One diagnostic report." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["doctor"], positional: [], flags: {} }, aliases: ["status doctor"], output: { json: ["schema_version", "ok", "platform", "checks"] } }, { id: "upgrade", owner: "cli", status: "active", job: "J13", effect: "account", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Check for or install a newer CLI.", use_when: "Update the CLI itself; update/integrate are for repo content.", check: "Check installation kind; check is read-only. Host-managed installs must use their host updater.", bound: "One installation; check does not install." }, bound: "n/a", parameters: { type: "object", properties: { check: { type: "boolean", description: "Report drift/update state without applying changes." } }, required: [], additionalProperties: false }, cli: { argv: ["upgrade"], positional: [], flags: { check: { flag: "--check", boolean: "bare" } } }, output: { json: ["current", "latest", "behind", "upgraded", "install", "path", "advice"] } }, { id: "version", owner: "cli", status: "active", job: "J13", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Report the installed CLI version.", use_when: "Need build identity, not online update availability.", check: "This is the built package version, not the latest published version.", bound: "One version field." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["--version"], positional: [], flags: {} }, aliases: ["--version", "-v"], output: { json: ["version"] } }, { id: "create", owner: "cli", status: "active", job: "J13", effect: "write-local", reach: "local", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Preview or scaffold a local ideaspace.", use_when: "A person wants a new local repo or Home scaffold.", check: "Read the plan before yes; check destination and scaffold kind.", bound: "One destination; defaults to preview until yes." }, bound: "n/a", parameters: { type: "object", properties: { name: { type: "string", description: "Human-readable name/title." }, shared: { type: "boolean", description: "Create shared agent instructions rather than private local defaults." }, agent: { type: "boolean", description: "Agent Actor node id or local POV filter, as selected by this command." }, foundation: { type: "boolean", description: "Choose a Foundation scaffold instead of Agreement." }, home: { type: "string", description: "Hosted map:<id> placement, or Home scaffold destination for create." }, yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: [], additionalProperties: false }, cli: { argv: ["create"], positional: ["name"], flags: { shared: { flag: "--shared", boolean: "bare" }, agent: { flag: "--agent", boolean: "bare" }, foundation: { flag: "--foundation", boolean: "bare" }, home: { flag: "--home" }, yes: { flag: "--yes", boolean: "bare" } } }, output: { json: ["target", "shape", "plan", "scaffolded", "root_node_id", "identity_state"] } }, { id: "capabilities", owner: "cli", status: "active", job: "J13", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.10.0" }, text: { does: "Discover agent contracts progressively by group and id.", use_when: "Discover groups first, then entries, then the full contract for one id.", check: "Catalogs describe contracts, not host permissions or exposure.", bound: "Fourteen group lines, group summaries, or one complete entry; no paging." }, bound: "n/a", parameters: { type: "object", properties: { selector: { type: "string", description: "Positional selector for capabilities." } }, required: [], additionalProperties: false }, cli: { argv: ["capabilities"], positional: ["selector"], flags: {} }, output: { json: ["schema", "version", "cli", "protocol", "digest", "groups", "entries", "entry"] } }, { id: "search", owner: "cli", status: "active", job: "J14", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Search local Markdown or open a saved result Map.", use_when: "Find content across explicit roots; save references only when requested.", check: "Check result roots, match count and any unresolved saved references. Saving does not share content.", bound: "Default limit 20, no result maximum; scan truncation/incomplete roots are reported. Narrow query/roots or increase limit." }, bound: { unit: "entries", default: 20, says: true }, parameters: { type: "object", properties: { query: { type: "string", description: "Filename filtering text for ls." }, root: { type: "array", description: "Explicit root selector; meaning is command-specific.", items: { type: "string" } }, threads: { type: "boolean", description: "Include Thread Notes in search." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1, default: 20 }, save: { type: "string", description: "Write a search result Map to this local Note path." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, force: { type: "boolean", description: "Bypass existing revision/overwrite protection explicitly." }, open: { type: "string", description: "Include open local Threads when filtering discovery." } }, required: [], additionalProperties: false }, cli: { argv: ["search"], positional: ["query"], flags: { root: { flag: "--root", list: "repeat" }, threads: { flag: "--threads", boolean: "bare" }, limit: { flag: "--limit" }, save: { flag: "--save" }, name: { flag: "--name" }, summary: { flag: "--summary" }, force: { flag: "--force", boolean: "bare" }, open: { flag: "--open" } } }, output: { json: ["query", "scanned", "total", "matched", "results", "map", "map_status", "complete", "saved"] } }, { id: "follow", owner: "cli", status: "retired", refusal: "Follow, unfollow and subscription cursor acknowledgement are retired. No request was sent. Use `ideaspaces threads list --unread` for unread Threads; use `ideaspaces threads ack <id> --cursor <cursor>` only to mark a Thread read explicitly.", job: "J16", effect: "status", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Refuse a retired operation; no request is sent.", use_when: "Recognize a stale wrapper or instruction; choose the replacement instead.", check: "Read the refusal and do not retry this retired id.", bound: "One refusal; no continuation." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["follow"], positional: [], flags: {} } }, { id: "unfollow", owner: "cli", status: "retired", refusal: "Follow, unfollow and subscription cursor acknowledgement are retired. No request was sent. Use `ideaspaces threads list --unread` for unread Threads; use `ideaspaces threads ack <id> --cursor <cursor>` only to mark a Thread read explicitly.", job: "J16", effect: "status", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Refuse a retired operation; no request is sent.", use_when: "Recognize a stale wrapper or instruction; choose the replacement instead.", check: "Read the refusal and do not retry this retired id.", bound: "One refusal; no continuation." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["unfollow"], positional: [], flags: {} } }, { id: "threads.posts", owner: "cli", status: "retired", refusal: "threads posts retired with the Inbox; use threads list and open, or manage membership on the web.", job: "J16", effect: "status", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Refuse a retired operation; no request is sent.", use_when: "Recognize a stale wrapper or instruction; choose the replacement instead.", check: "Read the refusal and do not retry this retired id.", bound: "One refusal; no continuation." }, bound: "n/a", parameters: { type: "object", properties: { space: { type: "string", description: "Compatibility repository URL selector for share." }, scope: { type: "string", description: "The scope option for threads.posts; see this entry's check and bound." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1 }, since: { type: "string", description: "Continuation position from the prior page or ISO filter where supported." }, depth: { type: "string", description: "Progressive-disclosure rung or numeric tree depth as documented." }, order: { type: "string", description: "Page direction: older or newer; since advances forward with older." }, cursor: { type: "string", description: "Opaque continuation/read position returned by this operation." } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "posts"], positional: [], flags: { space: { flag: "--space" }, scope: { flag: "--scope" }, limit: { flag: "--limit" }, since: { flag: "--since" }, depth: { flag: "--depth" }, order: { flag: "--order" }, cursor: { flag: "--cursor" } }, local_flags: ["space", "scope", "limit", "since", "depth", "order", "cursor"] } }, { id: "threads.expand", owner: "cli", status: "retired", refusal: "threads expand retired with the Inbox; use threads list and open, or manage membership on the web.", job: "J16", effect: "status", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Refuse a retired operation; no request is sent.", use_when: "Recognize a stale wrapper or instruction; choose the replacement instead.", check: "Read the refusal and do not retry this retired id.", bound: "One refusal; no continuation." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["threads", "expand"], positional: [], flags: {}, local_flags: [] } }, { id: "threads.members", owner: "cli", status: "active", job: "J5", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.12.0" }, text: { does: "List who is in a hosted Thread: its people with their grade, its agents, and invitations still pending.", use_when: "Before adding or removing someone, or to see who reads a Thread.", check: "Pending invitations are shown to the Thread's owner only.", bound: "One Thread; the service's answer, no continuation." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Hosted Thread id x_<id>." } }, required: ["thread"], additionalProperties: false }, cli: { argv: ["threads", "members"], positional: ["thread"], flags: {} }, output: { json: ["thread_id", "owner", "participants", "agents", "pending_invites"] } }, { id: "threads.add", owner: "cli", status: "active", job: "J5", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.12.0" }, text: { does: "Add people by @handle, and your own agents, to a hosted Thread you own, or set the level of those already in it.", use_when: "When the person asked to bring someone into a Thread that is already open.", check: "Someone new to the person can't be added straight in: they knock, from the Thread's link. A widening counts toward the day's sharing actions. IdeaSpaces sends no invitation emails.", bound: "Up to 16 people and 8 agents per call." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Hosted Thread id x_<id>." }, people: { type: "string", description: "@handles, comma-separated." }, access: { type: "string", enum: ["comment", "view"], description: "comment (read and post, the default) or view (read only)." }, agents: { type: "string", description: "Agent Actor ids n_... you manage, comma-separated." } }, required: ["thread"], additionalProperties: false }, cli: { argv: ["threads", "add"], positional: ["thread", "people"], flags: { access: { flag: "--access" }, agents: { flag: "--agents" } } }, output: { json: ["thread_id", "access", "added", "invited", "unchanged", "participants", "agents", "pending_invites"] } }, { id: "threads.remove", owner: "cli", status: "active", job: "J5", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.12.0" }, text: { does: "Remove a person, one of your agents, or a pending invitation from a hosted Thread you own.", use_when: "When the person asked to take someone out of a Thread.", check: "Taking access away always works, on a closed Thread too; it can't recall what was already read.", bound: "One member per call." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Hosted Thread id x_<id>." }, member: { type: "string", description: "@handle, agent:n_... or a pending invitation's inv_ id, as threads members lists them." } }, required: ["thread", "member"], additionalProperties: false }, cli: { argv: ["threads", "remove"], positional: ["thread", "member"], flags: {} }, output: { json: ["thread_id", "removed", "participants", "agents", "pending_invites"] } }, { id: "change.open", owner: "host", implemented_by: ["mcp", "pi"], status: "active", job: "J12", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Open a session Change, minting or continuing its id.", use_when: "Manage a multi-commit decision in the current host session.", check: "Session state belongs to the host; this entry grants no permissions or cross-session ownership.", bound: "One host session; optional file selection is exact." }, bound: "n/a", parameters: { type: "object", properties: { handle: { type: "string", description: "Handle used to mint a new Change-Id." }, id: { type: "string", description: "Existing Change-Id to continue." } }, required: [], additionalProperties: false }, calls: ["change.new"], output: { json: ["id"] } }, { id: "change.close", owner: "host", implemented_by: ["mcp", "pi"], status: "active", job: "J12", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Close the session Change; later commits no longer carry its id.", use_when: "Manage a multi-commit decision in the current host session.", check: "Session state belongs to the host; this entry grants no permissions or cross-session ownership.", bound: "One host session; optional file selection is exact." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, calls: [], output: { json: ["id"] } }, { id: "session.status", owner: "host", implemented_by: ["mcp", "pi"], status: "active", job: "J9", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read session captures, open Change and optional safe file revisions.", use_when: "Inspect session-owned captures and file revisions before saving.", check: "Session state belongs to the host; this entry grants no permissions or cross-session ownership.", bound: "One host session; optional file selection is exact." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Optional file to inspect for safe refinement." } }, required: [], additionalProperties: false }, calls: ["status"], output: { json: ["session_owned", "change", "captures", "revision"] } }], exclusions: [{ id: "agent_session", reason: "Removed from every surface; not a tool." }, { id: "is_cli", reason: "Shell alias in a plugin skill, not a tool." }, { id: "is_share", reason: "Mentioned only in no-native-tool guidance; not a tool." }, { id: "credential", reason: "Git credential helper, not an agent-facing command." }, { id: "update-check", reason: "Internal update probe, not an agent-facing command." }], capabilities: { threads: { schema: "ideaspaces.threads.capabilities.v1", transport: "/threads", legacy_exchange_fallback: false }, agent: { schema: "ideaspaces.agent-run.capabilities", version: 1, features: ["pi.explicit-extensions", "pi.retry-terminal", "pi.skill-isolation", "pi.trust", "pi.thinking", "pi.topic", "claude.read-only", "claude.effort", "claude.permission-mode", "model.requested-observed", "run.records", "run.record-command", "run.terminal-error", "run.cancelled-nonzero"] } } };
+    define_IDEASPACES_AGENT_CATALOG_default = { schema: "ideaspaces.agent-tools", version: 1, cli: { version: "0.11.0", commit: "9294a6b44445f9813a6989dde3cb154c3111adde" }, protocol: { version: "0.34.0", commit: "50e37831f488ddd0ba13b9bcfbf60a88047c767d" }, digest: "sha256:0d43d4ef5f4dc84d9b6ad421763f818520e25a13eda33d123c5483f3baab30ae", groups: [{ id: "read", job: "J1", name: "Read content", use_when: "Read one target progressively, inspect Markdown, or locate content." }, { id: "notes", job: "J2", name: "Write Notes", use_when: "Create or update a Note, locally or by hosted identity." }, { id: "commits", job: "J3", name: "Save captures", use_when: "Save explicitly selected staged files to Git." }, { id: "threads", job: "J4", name: "Local Threads", use_when: "Create, post to, close, attach or maintain a local Thread." }, { id: "hosted-threads", job: "J5", name: "Hosted Threads", use_when: "Send or reply remotely, acknowledge, rename, or check transport support." }, { id: "thread-status", job: "J6", name: "Thread activity", use_when: "List Threads, see what moved, or check immutable posts." }, { id: "maps", job: "J7", name: "Local Maps", use_when: "Create or edit references in a local Map; list Spaces." }, { id: "spaces", job: "J8", name: "Hosted Spaces", use_when: "Read, create, edit or copy a hosted Map, or choose a Vault." }, { id: "repositories", job: "J9", name: "Repositories", use_when: "Bring repos home, inspect sync state, integrate, push or publish." }, { id: "share", job: "J10", name: "Access", use_when: "Inspect access or explicitly grant, revoke or request it." }, { id: "agent-tools", job: "J11", name: "Agents and runtimes", use_when: "Discover and run agents, inspect conversations, or configure a runtime provider." }, { id: "changes", job: "J12", name: "Changes", use_when: "Mint or manage a session Change spanning commits and repos." }, { id: "account", job: "J13", name: "Account and setup", use_when: "Sign in or out, diagnose installation, upgrade the CLI or scaffold a repo." }, { id: "searching", job: "J14", name: "Search", use_when: "Find Markdown by query or open a saved result Map." }], entries: [{ id: "look", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read one local Note, Content directory, Thread or pinned Map address. A folder that keeps time (a Thread, or keeps_time: true) starts with its state from its entries: name, parent, about, closed, current Map; as_of reads it as it stood at a moment.", use_when: "Deepen one identified target; use navigate for orientation.", check: "Check target.page.nextCursor and continue with since. A Thread's children show each post's id, kind and author; cite the id shown, never a guessed or padded one. Open the post for body evidence; a summary alone is not proof. Read state before the children: it is the folder's current truth.", bound: "Rungs bound detail; directory target.page reports total, shown and nextCursor. Continue with since. With as_of, the page shows the entries at or before the cursor and state.as_of says how many were left out." }, bound: { unit: "entries", says: true, continue: "since" }, parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, depth: { type: "string", description: "Progressive-disclosure rung or numeric tree depth as documented. Default summary; children when limit, since or order pages a folder; full when post selects one post.", enum: ["name", "summary", "surface", "children", "full"], default: "summary" }, contract: { type: "string", description: "Reference frame: foundation or agreement, never caller authority.", enum: ["foundation", "agreement"] }, agreement: { type: "string", description: "Reference Agreement representation, never caller authority.", enum: ["summary", "full"] }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 0 }, since: { type: "string", description: "Continuation position from the prior page (a child filename); in a folder that keeps time, also an entry id or an ISO date, resolved to the newest entry at or before it." }, order: { type: "string", description: "Page direction: older or newer; since advances forward with older.", enum: ["older", "newer"] }, post: { type: "string", description: "Post id to select and read in full: the full msg_ id, or its unique eight-hex short form." }, as_of: { type: "string", description: "Read a folder that keeps time as it stood at this cursor: an ISO date or instant (a day is its end), an entry id, or an entry's filename. Entries after it set nothing and are not listed." }, pin: { type: "string", description: "Exact authored Git commit for reading a local path." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, at: { type: "string", description: "Read a Map address at its authored pin or checkout head.", enum: ["pin", "head"] } }, required: [], additionalProperties: false }, cli: { argv: ["look"], positional: ["path"], flags: { depth: { flag: "--depth" }, contract: { flag: "--contract" }, agreement: { flag: "--agreement" }, limit: { flag: "--limit" }, since: { flag: "--since" }, order: { flag: "--order" }, post: { flag: "--post" }, as_of: { flag: "--as-of" }, pin: { flag: "--pin" }, map: { flag: "--map" }, at: { flag: "--at" } } }, output: { json: ["text", "kind", "depth", "state", "as_of", "reference", "target", "target.page.shown", "target.page.total", "target.page.nextCursor", "map", "portable", "dirty"] } }, { id: "navigate", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Orient here or read another position as reference without changing authority.", use_when: "Change reference focus, not your working directory or operating contract.", check: "A target Agreement is reference only. Check selected contract and tree depth.", bound: "Depth 1 by default, up to 4; focus is a bounded depth-one reference view." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, focus: { type: "boolean", description: "Read the target as bounded reference focus without changing caller authority." }, agreement: { type: "string", description: "Reference Agreement representation, never caller authority." }, contract: { type: "string", description: "Reference frame: foundation or agreement, never caller authority." }, depth: { type: "integer", description: "Progressive-disclosure rung or numeric tree depth as documented.", minimum: 1, maximum: 4, default: 1 }, mark_seen: { type: "boolean", description: "Record the orientation checkpoint explicitly." }, workspace: { type: "string", description: "Workspace directory used for orientation/state." }, mount: { type: "array", description: "Additional content roots for workspace orientation.", items: { type: "string" } }, pullable: { type: "string", description: "Additional pullable source declarations for workspace state." }, no_git: { type: "boolean", description: "Omit Git-derived orientation state." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, at: { type: "string", description: "Read a Map address at its authored pin or checkout head." } }, required: [], additionalProperties: false }, cli: { argv: ["navigate"], positional: ["path"], flags: { focus: { flag: "--focus", boolean: "bare" }, agreement: { flag: "--agreement" }, contract: { flag: "--contract" }, depth: { flag: "--depth" }, mark_seen: { flag: "--mark-seen", boolean: "bare" }, workspace: { flag: "--workspace" }, mount: { flag: "--mount", list: "csv" }, pullable: { flag: "--pullable" }, no_git: { flag: "--no-git", boolean: "bare" }, map: { flag: "--map" }, at: { flag: "--at" } } }, output: { json: ["text", "position", "root", "repoRoot", "manifest", "space"] } }, { id: "inspect", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Inspect one Markdown file by summary, outline or exact section.", use_when: "Start at summary, then outline, then one heading; no full-document mode.", check: "Check truncation and section status; disambiguate duplicate headings with occurrence.", bound: "Defaults to 51200 inspection bytes, max 1048576; raise max_bytes or read the exact file if truncated." }, bound: { unit: "bytes", default: 51200, max: 1048576, says: true }, parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, mode: { type: "string", description: "Markdown inspection mode: summary, outline or section.", enum: ["summary", "outline", "section"], default: "summary" }, heading: { type: "string", description: "Exact case-sensitive Markdown heading for section mode." }, occurrence: { type: "integer", description: "One-based duplicate heading occurrence in section mode.", minimum: 1 }, max_bytes: { type: "integer", description: "Maximum UTF-8 inspection payload bytes, 128..1048576.", minimum: 128, maximum: 1048576, default: 51200 } }, required: ["path"], additionalProperties: false }, cli: { argv: ["inspect"], positional: ["path"], flags: { mode: { flag: "--mode" }, heading: { flag: "--heading" }, occurrence: { flag: "--occurrence" }, max_bytes: { flag: "--max-bytes" } } }, output: { json: ["path", "mode", "status", "truncation"] } }, { id: "map.read", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read a curated Map, derive a Content Map, render orientation, or map the Thread tree (kind threads): every _threads/ in the start and its repositories, each Thread by the protocol's state rule, parents resolved across them, at a rung, to a level, as of or since a moment, problems named.", use_when: "Inspect references before editing a Map or launching from it; or see where every Thread sits and what is wrong in one call (kind threads with problems).", check: "References grant no access. Check file_sha before guarded removal; roots carry image or image_problem. With kind threads: read counts and problems with their one-line definitions; map is null (projection_pending) when a root has no identity or HEAD; uncommitted names the files Git does not have.", bound: "Depth defaults to 1, max 4 or full; orientation uses a character budget. kind threads: about 70 bytes per Thread at the name rung; levels and where bound the members; surface and full show five newest posts as lines, never bodies." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target; with kind threads, the start (the Space root)." }, depth: { type: "string", description: "Numeric tree depth for a content Map (default 1), or with kind threads the rung per member (default name).", enum: ["1", "2", "3", "4", "full", "name", "summary", "children", "surface"] }, orientation: { type: "boolean", description: "Render a bounded orientation from the Map instead of a derived Content tree." }, budget: { type: "integer", description: "Character budget for bounded Map/orientation rendering.", minimum: 0 }, kind: { type: "string", description: "What to map by kind: threads, the Thread tree under the start.", enum: ["threads"] }, levels: { type: "string", description: "kind threads: how many tree levels below the roots, a positive whole number or all (default all)." }, where: { type: "string", description: "kind threads: list only matching Threads, flat with their parents: open, closed, holder:<name>, no-holder, or stale:<date> (open with no post since)." }, problems: { type: "boolean", description: "kind threads: name what is wrong over the whole tree, each code defined in one line: open-under-closed, extra-root, parent-unresolved, no-holder, moved-title, uncommitted." }, since: { type: "string", description: "kind threads: only the Threads with a post after this cursor (ISO date or instant, entry id, or entry filename), with the count." }, as_of: { type: "string", description: "kind threads: read every Thread as it stood at this cursor (ISO date or instant, entry id, or entry filename)." } }, required: [], additionalProperties: false }, cli: { argv: ["map"], positional: ["path"], flags: { depth: { flag: "--depth" }, orientation: { flag: "--orientation", boolean: "bare" }, budget: { flag: "--budget" }, kind: { flag: "--kind" }, levels: { flag: "--levels" }, where: { flag: "--where" }, problems: { flag: "--problems", boolean: "bare" }, since: { flag: "--since" }, as_of: { flag: "--as-of" } } }, aliases: ["map"], output: { json: ["kind", "path", "file_sha", "roots", "members", "omitted_entries", "lowered", "dropped", "text", "problems", "definitions", "uncommitted", "counts", "map", "map_status", "warnings", "trimmed", "complete"] } }, { id: "ls", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List typed files and folders for a path and optional query.", use_when: "Find a filename rather than search Markdown bodies.", check: "Check truncation before treating the list as complete.", bound: "Default limit 25; scan caps at 5000 entries and depth 10. Check truncated and narrow the path/query." }, bound: { unit: "entries", default: 25, max: 5e3, says: true }, parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, query: { type: "string", description: "Filename filtering text for ls." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1, default: 25 } }, required: [], additionalProperties: false }, cli: { argv: ["ls"], positional: ["path"], flags: { query: { flag: "--query" }, limit: { flag: "--limit" } } }, output: { json: ["root", "query", "scanned", "truncated", "total", "entries"] } }, { id: "times", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read first and last Git commit times per Note in this checkout.", use_when: "Need clone-local Git timestamps, not authored dates.", check: "Uncommitted Notes have no committed timestamp; shallow history may be incomplete.", bound: "Unbounded per-note output for this checkout; no continuation." }, bound: "unbounded", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["times"], positional: [], flags: {} }, output: { json: ["files"] } }, { id: "threads.open", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read one local or hosted Thread at a selected rung.", use_when: "Read a Thread or one exact post; use list for discovery.", check: "Compare shown with matching. A snapshot plus tail can omit intervening posts; page since the snapshot. For folded marks, continue since last_activity_id.", bound: "Local surface defaults to 5 including the head; other pages default to 10. Hosted defaults to 50, max 200. Continue since locally or cursor remotely." }, bound: { unit: "posts", default: 5, says: true, continue: "since" }, parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, depth: { type: "string", description: "Progressive-disclosure rung or numeric tree depth as documented." }, new: { type: "boolean", description: "Select activity after a local reader position; hosted list uses service unread counts." }, ack: { type: "boolean", description: "Explicitly acknowledge the selected local read; reading alone never acknowledges." }, ack_unread: { type: "boolean", description: "Local: beside any page, mark every post new since this reader looked as seen and name them in unseen. Not with ack, new, since, post or pin." }, since: { type: "string", description: "Continuation position from the prior page or ISO filter where supported." }, post: { type: "string", description: "Exact post id to select." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, member: { type: "integer", description: "Zero-based authored Map member ordinal.", minimum: 0 }, checkout: { type: "string", description: "Absolute checkout root for an explicitly selected Map member." }, pin: { type: "string", description: "Exact authored Git commit for reading a local path." }, position: { type: "string", description: "Repository-relative position of a Map member." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1 }, order: { type: "string", description: "Page direction: older or newer; since advances forward with older." }, agreement: { type: "string", description: "Reference Agreement representation, never caller authority." }, reader: { type: "string", description: "Local reader identity; defaults to IDEASPACES_READER or person." }, cursor: { type: "string", description: "Opaque continuation/read position returned by this operation." }, kind: { type: "string", description: "Compatibility filter accepted only by the read alias." } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "open"], positional: ["thread"], flags: { depth: { flag: "--depth" }, new: { flag: "--new", boolean: "bare" }, ack: { flag: "--ack", boolean: "bare" }, ack_unread: { flag: "--ack-unread", boolean: "bare" }, since: { flag: "--since" }, post: { flag: "--post" }, map: { flag: "--map" }, member: { flag: "--member" }, checkout: { flag: "--checkout" }, pin: { flag: "--pin" }, position: { flag: "--position" }, limit: { flag: "--limit" }, order: { flag: "--order" }, agreement: { flag: "--agreement" }, reader: { flag: "--reader" }, cursor: { flag: "--cursor" } }, local_flags: ["depth", "new", "ack", "ack-unread", "since", "post", "map", "member", "checkout", "pin", "position", "limit", "order", "agreement", "reader"], hosted_flags: ["limit", "cursor"], alias_flags: { "threads read": ["kind"] } }, aliases: ["threads read"], output: { json: ["shown", "matching", "has_more", "posts", "thread.current_map", "thread.snapshot", "child_threads", "cursor", "older_cursor", "last_activity_id", "unseen"] } }, { id: "threads.render", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Render one local Thread as Markdown.", use_when: "Need a full local export rather than bounded discovery.", check: "Full output can be large; local authors are unverified claims.", bound: "Unbounded complete local Thread rendering; prefer open for bounded reads." }, bound: "unbounded", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." } }, required: ["thread"], additionalProperties: false }, cli: { argv: ["threads", "render"], positional: ["thread"], flags: {}, local_flags: [] }, output: { json: ["path", "readme", "timeline"] } }, { id: "threads.locate", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Locate an opening post id in explicit local Space roots.", use_when: "Know the Thread identity but not its folder.", check: "Check found, ambiguous or not_found; never pick an ambiguous location silently.", bound: "Only supplied Space roots are searched; returns every matching Thread." }, bound: "n/a", parameters: { type: "object", properties: { opening_id: { type: "string", description: "Positional opening id for threads.locate." }, roots: { type: "array", description: "Positional roots for threads.locate.", items: { type: "string" }, minItems: 1 } }, required: ["opening_id", "roots"], additionalProperties: false }, cli: { argv: ["threads", "locate"], positional: ["opening_id", "roots"], flags: {}, local_flags: [] }, output: { json: ["status", "thread_id", "matches"] } }, { id: "skills.read", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List the skill catalog or read one skill.", use_when: "Find instructions before executing a workflow.", check: "Read the selected skill in full before relying on it.", bound: "One skill body or the complete local skill catalog; no paging." }, bound: "n/a", parameters: { type: "object", properties: { name: { type: "string", description: "Human-readable name/title." } }, required: [], additionalProperties: false }, cli: { argv: ["skills"], positional: ["name"], flags: {} }, aliases: ["skills"], output: { json: ["name", "description", "content"] } }, { id: "skills.sync", owner: "cli", status: "active", job: "J1", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Sync Space skills into the Claude skills directory.", use_when: "Need local harness skill files, or check generated drift.", check: "Use check to inspect drift without writing; inspect the selected Space root.", bound: "All discovered skills; check reports drift without copying." }, bound: "n/a", parameters: { type: "object", properties: { check: { type: "boolean", description: "Report drift/update state without applying changes." } }, required: [], additionalProperties: false }, cli: { argv: ["skills", "sync"], positional: [], flags: { check: { flag: "--check", boolean: "bare" } } }, output: { json: ["created", "updated", "removed", "unchanged", "skipped", "privateAgentLevels"] } }, { id: "node.get", owner: "cli", status: "active", job: "J1", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Resolve one hosted Note by repo and node identity.", use_when: "Know the exact hosted identity to read.", check: "Check returned identity and content; access remains independently checked.", bound: "One Note per call; no continuation." }, bound: "n/a", parameters: { type: "object", properties: { repo_id: { type: "string", description: "Hosted repository id." }, node_id: { type: "string", description: "Hosted node identity." } }, required: ["repo_id", "node_id"], additionalProperties: false }, cli: { argv: ["node", "get"], positional: ["repo_id", "node_id"], flags: {} }, output: { json: ["node_id", "content"] } }, { id: "node.history", owner: "cli", status: "active", job: "J1", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read local path or hosted Note version history.", use_when: "Need committed versions, not filesystem modification times.", check: "Check whether the path is local or hosted; shallow Git history may be incomplete.", bound: "Local limit defaults to 20; hosted returns its service result without client paging." }, bound: { unit: "entries", default: 20, says: true }, parameters: { type: "object", properties: { path_or_repo_id: { type: "string", description: "Positional path or repo id for node.history." }, node_id: { type: "string", description: "Hosted node identity." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1, default: 20 }, cwd: { type: "string", description: "Directory in which local path history is resolved." } }, required: [], additionalProperties: false }, cli: { argv: ["node", "history"], positional: ["path_or_repo_id", "node_id"], flags: { limit: { flag: "--limit" }, cwd: { flag: "--cwd" } } }, output: { json: ["path", "created", "total", "history"] } }, { id: "write", owner: "cli", status: "active", job: "J2", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Create or update a local Note with frontmatter and optional staging.", use_when: "Capture durable knowledge; use if_match when updating a prior revision.", check: "Check frontmatter validation and returned sha; force bypasses revision checking.", bound: "One Note per call; content is supplied explicitly or on stdin." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, tags: { type: "array", description: "Retrieval labels.", items: { type: "string" } }, attached_to: { type: "string", description: "Parent entity/post reference for the Note or local Thread." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, content: { type: "string", description: "Exact Note content; otherwise reads stdin." }, if_match: { type: "string", description: "Expected revision: local hash, or hosted version_id for spaces edits." }, force: { type: "boolean", description: "Bypass existing revision/overwrite protection explicitly." }, stage: { type: "boolean", description: "Stage the written Note in Git (default true).", default: true } }, required: ["path"], additionalProperties: false }, cli: { argv: ["write"], positional: ["path"], flags: { name: { flag: "--name" }, summary: { flag: "--summary" }, tags: { flag: "--tags", list: "csv" }, attached_to: { flag: "--attached-to" }, map: { flag: "--map" }, content: { flag: "--content" }, if_match: { flag: "--if-match" }, force: { flag: "--force", boolean: "bare" }, stage: { flag: "--stage", boolean: "bare" } } }, output: { json: ["path", "sha", "staged"] } }, { id: "node.put", owner: "cli", status: "active", job: "J2", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Write hosted Note content by repo identity and path.", use_when: "Update a hosted Note, not a local capture.", check: "Check returned save report; do not equate an HTTP response with a local Git commit.", bound: "One Note per call; content argument or stdin." }, bound: "n/a", parameters: { type: "object", properties: { repo_id: { type: "string", description: "Hosted repository id." }, path: { type: "string", description: "Local path to the target." }, content: { type: "string", description: "Exact Note content; otherwise reads stdin." } }, required: ["repo_id", "path"], additionalProperties: false }, cli: { argv: ["node", "put"], positional: ["repo_id", "path"], flags: { content: { flag: "--content" } } }, output: { json: ["path", "commit_sha", "node_id"] } }, { id: "commit", owner: "cli", status: "active", job: "J3", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Commit only named staged paths, or all staged files when all is explicit.", use_when: "Save agreed captures to Git; this CLI has no session-owned capture set.", check: "Inspect selected paths. all means every staged file, not this session; check returned commit SHA.", bound: "One commit; explicit paths or all, never both." }, bound: "n/a", parameters: { type: "object", properties: { paths: { type: "array", description: "Positional paths for commit.", items: { type: "string" }, minItems: 1 }, all: { type: "boolean", description: "Commit all staged files, NOT this session captures." }, op: { type: "string", description: "Commit operation trailer." }, change_id: { type: "string", description: "Change-Id trailer for the commit." }, conversation: { type: "string", description: "Existing local runtime conversation id." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." } }, required: ["message"], additionalProperties: false }, cli: { argv: ["commit"], positional: ["paths"], flags: { all: { flag: "--all", boolean: "bare" }, op: { flag: "--op" }, change_id: { flag: "--change-id" }, conversation: { flag: "--conversation" }, message: { flag: "--message", aliases: ["-m"] } } }, output: { json: ["commit_sha", "committed_paths"] } }, { id: "post", owner: "cli", status: "active", job: "J4", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.12.0" }, text: { does: "Append one entry to anything that keeps time: a local Thread, a folder whose Agreement says keeps_time: true, or a hosted Thread. The entry may set state: parent moves, about links, closed closes or reopens, map is the current Map. new opens a Thread.", use_when: "Say something in a Thread, move or rename or close it, record a lesson in a time-keeping folder, or open a Thread; the one writer over threads post, new, close and attach.", check: "Verify the returned id and path, and committed (false carries a reason: the entry is written, not committed). A reframe with name or summary renames; with only parent it moves and the name stays. Author is a claim. Keep post_id for exact hosted retries.", bound: "One entry; a local one is committed on its own, never pushed. Hosted takes the hosted subset of flags; its kind and state are the service's." }, bound: "n/a", parameters: { type: "object", properties: { target: { type: "string", description: "Local Thread slug or path, a folder that keeps time, or a hosted x_ id. Omitted with new." }, new: { type: "string", description: "Open a Thread with this slug; name is its title and the opening post carries parent, about and the Map." }, message: { type: "string", description: "The entry's body; stdin is accepted." }, reply_to: { type: "array", items: { type: "string" }, description: "Parent entry id(s); in a Thread, latest is explicit, and the opening is the default. A full msg_ id or its unique eight-hex short form. In a declared folder there is no default." }, kind: { type: "string", description: "post, reframe, correction or mark. snapshot and closure are legacy spellings, written as a post carrying a Map and as closed: true." }, parent: { type: "string", description: "The Thread's new parent, a post reference (post:msg_\u2026, msg_\u2026, or _threads/<thread>/<post>.md); on a reframe it moves the Thread." }, about: { type: "array", items: { type: "string" }, description: "What the folder is about: typed links (<type>:<id>); an empty value clears." }, closed: { type: "boolean", description: "true closes the folder (beside kind closure for older readers, when the kind is post), false reopens it." }, name: { type: "string", description: "The entry's title; on a reframe, the Thread's own name. With new, the Thread's name." }, summary: { type: "string", description: "The entry's summary; on a reframe, the Thread's own summary." }, map: { type: "string", description: "Authored Map note or inline Map; a pinned moment. The entry's Map becomes the current Map." }, mark: { type: "string", description: "Value of a mark replying to exactly one entry." }, supersedes: { type: "string", description: "Entry id a correction supersedes." }, tags: { type: "array", items: { type: "string" }, description: "Retrieval labels on the entry." }, to: { type: "array", description: "Local: who it asks, matched without case against this Space or Thread. Unknown names are refused with the list. An outside handle carries @. Grants no access and notifies no one.", items: { type: "string" } }, no_check_links: { type: "boolean", description: "Thread only: write the body without checking its file-relative links." }, no_commit: { type: "boolean", description: "Local only: write the entry without committing it, for tests and dry runs." }, post_id: { type: "string", description: "Hosted only: stable msg_ id for an exact resend after an uncertain outcome." } }, required: [], additionalProperties: false }, cli: { argv: ["post"], positional: ["target"], flags: { new: { flag: "--new" }, message: { flag: "--message" }, reply_to: { flag: "--reply-to", list: "csv" }, kind: { flag: "--kind" }, parent: { flag: "--parent" }, about: { flag: "--about", list: "csv" }, closed: { flag: "--closed" }, name: { flag: "--name" }, summary: { flag: "--summary" }, map: { flag: "--map" }, mark: { flag: "--mark" }, supersedes: { flag: "--supersedes" }, tags: { flag: "--tags", list: "csv" }, to: { flag: "--to", list: "csv" }, no_check_links: { flag: "--no-check-links", boolean: "bare" }, no_commit: { flag: "--no-commit", boolean: "bare" }, post_id: { flag: "--post-id" } }, local_flags: ["new", "message", "reply-to", "kind", "parent", "about", "closed", "name", "summary", "map", "mark", "supersedes", "tags", "to", "no-check-links", "no-commit"], hosted_flags: ["reply-to", "message", "name", "summary", "map", "tags", "post-id"] }, output: { json: ["id", "path", "kind", "in_reply_to", "folder", "parent", "about", "closed", "committed", "commit", "reason", "slug", "thread_id", "opening_post_id"] } }, { id: "threads.post", owner: "cli", status: "active", job: "J4", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Append an immutable local or hosted Thread post. A local post is committed on its own (only its file, never pushed) unless no_commit; a hosted post is sent.", use_when: "Reply to a specific post or branch from the post your topic serves.", check: "Supply name, summary and reply_to; verify returned id/path and, for a local post, committed (false carries a reason: the post is written, not committed). Local author is a claim. Keep post_id for exact hosted retries.", bound: "One post; local kind/mark and host metadata have distinct validation." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, member: { type: "integer", description: "Zero-based authored Map member ordinal.", minimum: 0 }, checkout: { type: "string", description: "Absolute checkout root for an explicitly selected Map member." }, reply_to: { type: "array", description: "Parent post id(s); latest is explicit, never implicit. Locally a full msg_ id, or its eight-hex short form (msg_1b7f2056) when only one post in the Thread starts with it; an ambiguous one is refused with the matches.", items: { type: "string" } }, kind: { type: "string", description: "Local immutable post kind: post, reframe, correction or mark. snapshot and closure are legacy spellings, written as a post carrying a Map and as closed: true. Hosted kind is chosen by its verb." }, mark: { type: "string", description: "Value of a local mark replying to exactly one post." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, supersedes: { type: "string", description: "Prior post id superseded by a correction." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, tags: { type: "array", description: "Retrieval labels.", items: { type: "string" } }, to: { type: "array", description: "Local: who it asks, matched without case against this Space or Thread. Unknown names are refused with the list. An outside handle carries @. Grants no access and notifies no one.", items: { type: "string" } }, no_check_links: { type: "boolean", description: "Skip local post link validation only when deliberately required." }, no_commit: { type: "boolean", description: "Local only: write the post without committing it, for tests and dry runs." }, post_id: { type: "string", description: "Stable id for exact hosted resend after uncertain delivery." } }, required: ["thread"], additionalProperties: false }, cli: { argv: ["threads", "post"], positional: ["thread"], flags: { map: { flag: "--map" }, member: { flag: "--member" }, checkout: { flag: "--checkout" }, reply_to: { flag: "--reply-to", list: "csv" }, kind: { flag: "--kind" }, mark: { flag: "--mark" }, name: { flag: "--name" }, summary: { flag: "--summary" }, supersedes: { flag: "--supersedes" }, message: { flag: "--message" }, tags: { flag: "--tags", list: "csv" }, to: { flag: "--to", list: "csv" }, no_check_links: { flag: "--no-check-links", boolean: "bare" }, no_commit: { flag: "--no-commit", boolean: "bare" }, post_id: { flag: "--post-id" } }, local_flags: ["map", "member", "checkout", "reply-to", "kind", "mark", "name", "summary", "supersedes", "message", "tags", "to", "no-check-links", "no-commit"], hosted_flags: ["reply-to", "message", "name", "summary", "post-id", "map", "tags"] }, output: { json: ["id", "path", "kind", "in_reply_to", "state", "committed", "commit", "reason", "warnings"] } }, { id: "threads.close", owner: "cli", status: "active", job: "J4", effect: "write-local", reach: "local+hosted", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Close a local or hosted Thread. A local close writes a post with closed: true (beside the legacy kind closure, for older readers), committed on its own (only its file, never pushed) unless no_commit.", use_when: "Done-when holds and closure has been agreed.", check: "Verify target and rationale; hosted close requires yes.", bound: "One closure post; no content or history is removed." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, reply_to: { type: "array", description: "Parent post id(s); latest is explicit, never implicit. Locally a full msg_ id, or its eight-hex short form (msg_1b7f2056) when only one post in the Thread starts with it; an ambiguous one is refused with the matches.", items: { type: "string" } }, kind: { type: "string", description: "Local immutable post kind: post, reframe, correction or mark. snapshot and closure are legacy spellings, written as a post carrying a Map and as closed: true. Hosted kind is chosen by its verb." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, supersedes: { type: "string", description: "Prior post id superseded by a correction." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, post_id: { type: "string", description: "Stable id for exact hosted resend after uncertain delivery." }, no_commit: { type: "boolean", description: "Local only: write the closure without committing it, for tests and dry runs." }, yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: ["thread"], additionalProperties: false }, cli: { argv: ["threads", "close"], positional: ["thread"], flags: { map: { flag: "--map" }, reply_to: { flag: "--reply-to", list: "csv" }, kind: { flag: "--kind" }, name: { flag: "--name" }, summary: { flag: "--summary" }, supersedes: { flag: "--supersedes" }, message: { flag: "--message" }, post_id: { flag: "--post-id" }, no_commit: { flag: "--no-commit", boolean: "bare" }, yes: { flag: "--yes", boolean: "bare" } }, local_flags: ["map", "reply-to", "kind", "name", "summary", "supersedes", "message", "no-commit"], hosted_flags: ["message", "post-id"] }, output: { json: ["id", "path", "kind", "in_reply_to", "committed", "commit", "reason"] } }, { id: "threads.new", owner: "cli", status: "active", job: "J4", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Start a local or hosted Thread.", use_when: "New direction needs a Thread, not another reply.", check: "Local needs about; hosted needs name, summary and message. Check attachment, recipients and returned id.", bound: "One Thread; local/hosted creation are independent." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, about: { type: "string", description: "Local Thread title, or a portable contextual entity where supported." }, attached_to: { type: "string", description: "Parent entity/post reference for the Note or local Thread." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, from_note: { type: "string", description: "Local: open the Thread about this Note. Commits the Note, pins its Map with the Note first in full; replaces --map; --about defaults to its name." }, hosted: { type: "boolean", description: "Use hosted routing rather than the local/legacy path." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Hosted: the Thread's summary. Local: one line about what the Thread is for; the opening post, the README and the Thread's Agreement say it. A place's first Thread without it opens with its Agreement's line, or else its first firefly's." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, post_id: { type: "string", description: "Stable id for exact hosted resend after uncertain delivery." }, recipients: { type: "array", description: "Explicit hosted recipients, handles or emails.", items: { type: "string" } }, tags: { type: "array", description: "Retrieval labels.", items: { type: "string" } }, home: { type: "string", description: "Hosted map:<id> placement, or Home scaffold destination for create." } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "new"], positional: ["thread"], flags: { about: { flag: "--about" }, attached_to: { flag: "--attached-to" }, map: { flag: "--map" }, from_note: { flag: "--from-note" }, hosted: { flag: "--hosted", boolean: "bare" }, name: { flag: "--name" }, summary: { flag: "--summary" }, message: { flag: "--message" }, post_id: { flag: "--post-id" }, recipients: { flag: "--recipients", list: "csv" }, tags: { flag: "--tags", list: "csv" }, home: { flag: "--home" } }, local_flags: ["about", "summary", "attached-to", "map", "from-note"], hosted_flags: ["hosted", "name", "summary", "message", "post-id", "recipients", "map", "tags", "home"] }, output: { json: ["path", "slug", "thread_id", "opening_post_id", "date", "note"] } }, { id: "threads.attach", owner: "cli", status: "active", job: "J4", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Move a local Thread under another post: one reframe carrying parent and no name or summary (the Thread keeps its own); the Agreement's attached_to is written too, for older readers.", use_when: "Move a Thread direction to another parent post explicitly.", check: "Check the parent post and rationale; the previous parent stays in history and the Thread's name is unchanged.", bound: "One local Thread attachment event." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, parent: { type: "string", description: "Parent run id for local records; explicit value overrides environment discovery." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." } }, required: ["thread", "parent", "message"], additionalProperties: false }, cli: { argv: ["threads", "attach"], positional: ["thread", "parent"], flags: { message: { flag: "--message" } }, local_flags: ["message"] }, output: { json: ["path", "previous_parent", "parent", "reframe", "cycle_check_skipped"] } }, { id: "threads.init", owner: "cli", status: "active", job: "J4", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Initialize the local Threads worktree.", use_when: "Set up a repository Threads branch.", check: "Check repository and worktree location before initialization.", bound: "One repository worktree." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["threads", "init"], positional: [], flags: {}, local_flags: [] }, output: { json: ["path"] } }, { id: "threads.push", owner: "cli", status: "active", job: "J4", effect: "share", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Push the local Threads branch to an explicit team remote.", use_when: "Sharing the committed Thread branch has been agreed.", check: "Verify remote; this explicitly shares committed posts, never a private conversation log.", bound: "One Threads branch to the named remote." }, bound: "n/a", parameters: { type: "object", properties: { remote: { type: "string", description: "Explicit Git remote for the Threads branch." } }, required: ["remote"], additionalProperties: false }, cli: { argv: ["threads", "push"], positional: [], flags: { remote: { flag: "--remote" } }, local_flags: ["remote"] }, output: { json: ["remote"] } }, { id: "threads.send", owner: "cli", status: "active", job: "J5", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Start a hosted Thread with an explicit recipient.", use_when: "Send a new topic remotely; use reply/post for an existing Thread.", check: "Verify recipient and content. Preserve post_id and all arguments for an exact retry after uncertain delivery.", bound: "One opening post; no automatic retry of an uncertain send." }, bound: "n/a", parameters: { type: "object", properties: { recipient: { type: "string", description: "Positional recipient for threads.send." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, post_id: { type: "string", description: "Stable id for exact hosted resend after uncertain delivery." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, tags: { type: "array", description: "Retrieval labels.", items: { type: "string" } }, home: { type: "string", description: "Hosted map:<id> placement, or Home scaffold destination for create." } }, required: ["recipient", "name", "summary", "message"], additionalProperties: false }, cli: { argv: ["threads", "send"], positional: ["recipient"], flags: { name: { flag: "--name" }, summary: { flag: "--summary" }, message: { flag: "--message" }, post_id: { flag: "--post-id" }, map: { flag: "--map" }, tags: { flag: "--tags", list: "csv" }, home: { flag: "--home" } }, hosted_flags: ["name", "summary", "message", "post-id", "map", "tags", "home"] }, output: { json: [] } }, { id: "threads.reply", owner: "cli", status: "active", job: "J5", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Reply to an exact hosted Thread post.", use_when: "Continue an existing hosted discussion.", check: "Supply reply_to; preserve post_id for exact retry. Do not resend as a new topic.", bound: "One hosted post." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, reply_to: { type: "array", description: "Parent post id(s); latest is explicit, never implicit.", items: { type: "string" } }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, post_id: { type: "string", description: "Stable id for exact hosted resend after uncertain delivery." }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, tags: { type: "array", description: "Retrieval labels.", items: { type: "string" } } }, required: ["thread", "reply_to"], additionalProperties: false }, cli: { argv: ["threads", "reply"], positional: ["thread"], flags: { reply_to: { flag: "--reply-to", list: "csv" }, message: { flag: "--message" }, name: { flag: "--name" }, summary: { flag: "--summary" }, post_id: { flag: "--post-id" }, map: { flag: "--map" }, tags: { flag: "--tags", list: "csv" } }, hosted_flags: ["reply-to", "message", "name", "summary", "post-id", "map", "tags"] }, output: { json: [] } }, { id: "threads.ack", owner: "cli", status: "active", job: "J5", effect: "write-hosted", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Explicitly acknowledge local or hosted Thread activity.", use_when: "A person or reader explicitly chooses how far to mark read.", check: "Reading does not acknowledge. Supply through, recent, seq or cursor for the selected location.", bound: "One explicit read position; unseen posts remain unread." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, through: { type: "string", description: "Exact local post id or latest to acknowledge through." }, recent: { type: "string", description: "Returned local activity cursor to acknowledge explicitly." }, reader: { type: "string", description: "Local reader identity; defaults to IDEASPACES_READER or person." }, seq: { type: "integer", description: "Hosted sequence number to acknowledge explicitly.", minimum: 0 }, cursor: { type: "string", description: "Opaque continuation/read position returned by this operation." } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "ack"], positional: ["thread"], flags: { through: { flag: "--through" }, recent: { flag: "--recent" }, reader: { flag: "--reader" }, seq: { flag: "--seq" }, cursor: { flag: "--cursor" } }, local_flags: ["through", "recent", "reader"], hosted_flags: ["seq", "cursor"] }, output: { json: [] } }, { id: "threads.rename", owner: "cli", status: "active", job: "J5", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Append a hosted Thread reframe with title and summary.", use_when: "Rename a hosted Thread with a stated reason.", check: "Supply name, summary and message; preserve post_id for retries.", bound: "One hosted reframe post." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, post_id: { type: "string", description: "Stable id for exact hosted resend after uncertain delivery." } }, required: ["thread", "name", "summary", "message"], additionalProperties: false }, cli: { argv: ["threads", "rename"], positional: ["thread"], flags: { message: { flag: "--message" }, name: { flag: "--name" }, summary: { flag: "--summary" }, post_id: { flag: "--post-id" } }, hosted_flags: ["message", "name", "summary", "post-id"] }, output: { json: [] } }, { id: "threads.capabilities", owner: "cli", status: "active", job: "J5", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read the existing hosted Threads transport capability schema.", use_when: "Before a remote Thread operation.", check: "Schema must be ideaspaces.threads.capabilities.v1; no legacy exchange fallback.", bound: "One unchanged capability document." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["threads", "capabilities"], positional: [], flags: {} }, output: { json: ["schema", "transport", "legacy_exchange_fallback"] } }, { id: "threads.list", owner: "cli", status: "active", job: "J6", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List local or hosted Threads. A local list is one level of the Thread tree at the summary rung; map with kind threads gives the tree, the problems and the time filters.", use_when: "Discover Threads before reading one; for where every Thread sits, use map kind threads.", check: "Local rows may include unreadable posts. new is reader state; hosted unread counts come from the service.", bound: "Hosted pages default 50, max 200; continue cursor. Local list has no paging and returns all discovered Threads." }, bound: "n/a", parameters: { type: "object", properties: { new: { type: "boolean", description: "Select activity after a local reader position; hosted list uses service unread counts." }, unread: { type: "boolean", description: "Only hosted service-unread Threads or local reader-unread Threads." }, space: { type: "string", description: "Compatibility repository URL selector for share." }, depth: { type: "string", description: "Progressive-disclosure rung or numeric tree depth as documented." }, kind: { type: "string", description: "Local immutable post kind: post, reframe, correction or mark. snapshot and closure are legacy spellings, written as a post carrying a Map and as closed: true. Hosted kind is chosen by its verb." }, since: { type: "string", description: "Continuation position from the prior page or ISO filter where supported." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1 }, cursor: { type: "string", description: "Opaque continuation/read position returned by this operation." }, open: { type: "boolean", description: "Include open local Threads when filtering discovery." }, reader: { type: "string", description: "Local reader identity; defaults to IDEASPACES_READER or person." }, hosted: { type: "boolean", description: "Use hosted routing rather than the local/legacy path." } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "list"], positional: [], flags: { new: { flag: "--new", boolean: "bare" }, unread: { flag: "--unread", boolean: "bare" }, space: { flag: "--space" }, depth: { flag: "--depth" }, kind: { flag: "--kind" }, since: { flag: "--since" }, limit: { flag: "--limit" }, cursor: { flag: "--cursor" }, open: { flag: "--open", boolean: "bare" }, reader: { flag: "--reader" }, hosted: { flag: "--hosted", boolean: "bare" } }, local_flags: ["new", "unread", "space", "depth", "kind", "since", "limit", "cursor", "open", "reader"], hosted_flags: ["hosted", "limit", "cursor", "new", "unread"] }, output: { json: ["schema", "threads", "hosted_checked", "local_complete", "hosted_error", "cursor", "index"] } }, { id: "threads.recent", owner: "cli", status: "active", job: "J6", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read local Thread activity since a cursor or named reader baseline.", use_when: "Find what moved, not every Thread.", check: "Compare shown with moved; baseline means nothing new yet. Reading does not advance the position.", bound: "Default 50 Threads, max 500; keep returned cursor; unshown activity stays new." }, bound: { unit: "entries", default: 50, max: 500, says: true, continue: "cursor" }, parameters: { type: "object", properties: { cursor: { type: "string", description: "Opaque continuation/read position returned by this operation." }, reader: { type: "string", description: "Local reader identity; defaults to IDEASPACES_READER or person." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1, maximum: 500, default: 50 } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "recent"], positional: [], flags: { cursor: { flag: "--cursor" }, reader: { flag: "--reader" }, limit: { flag: "--limit" } }, local_flags: ["cursor", "reader", "limit"] }, output: { json: ["schema", "baseline", "threads", "moved", "shown", "cursor"] } }, { id: "threads.inbox", owner: "cli", status: "active", job: "J6", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.12.0" }, text: { does: "Read what waits for a reader: posts whose to names them until they answer, then the Threads that moved since their position.", use_when: "Find what is asked of you, and what moved, before reading Threads one by one.", check: "The reader is the agent in its own folder, or human; --readers reads several, one name each. An unnamed writer is nobody; an agent's post is not its person's reply. Reading marks nothing read. A reader's first look sets a baseline.", bound: "Every ask in this Space's Threads; moved Threads default 50, max 500, as threads recent; --hosted drains the service's unread list." }, bound: { unit: "entries", default: 50, max: 500, says: true }, parameters: { type: "object", properties: { reader: { type: "string", description: "Local reader identity; defaults to IDEASPACES_READER or person." }, limit: { type: "integer", description: "Maximum moved Threads in this read; asks are all listed.", minimum: 1, maximum: 500, default: 50 }, hosted: { type: "boolean", description: "Also read the service's unread Threads under your login." }, readers: { type: "array", description: "Instead of as: several readers, one name each, read at once; each reader's asks are listed apart, with no moved Threads. Not with as, reader, limit or hosted.", items: { type: "string" } } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "inbox"], positional: [], flags: { reader: { flag: "--reader" }, limit: { flag: "--limit" }, hosted: { flag: "--hosted", boolean: "bare" }, readers: { flag: "--readers", list: "csv" } }, local_flags: ["reader", "limit", "hosted", "readers"] }, output: { json: ["schema", "reader", "as", "asks", "moved", "hosted", "sides", "index"] } }, { id: "threads.check", owner: "cli", status: "active", job: "J6", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Check local posts changed or deleted since commit.", use_when: "Verify immutable Thread history before relying on it.", check: "Strict exits nonzero on findings or incomplete Git evidence.", bound: "All findings in selected Thread or local root; no paging." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, strict: { type: "boolean", description: "Fail on changed posts or incomplete Git evidence." } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "check"], positional: ["thread"], flags: { strict: { flag: "--strict", boolean: "bare" } }, local_flags: ["strict"] }, output: { json: ["schema", "path", "checked", "clean", "modified"] } }, { id: "map.create", owner: "cli", status: "active", job: "J7", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Create a local Map Note.", use_when: "Start a local view over references.", check: "Check path, name and summary; a Map never grants content access.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." } }, required: ["path", "name", "summary"], additionalProperties: false }, cli: { argv: ["map", "create"], positional: ["path"], flags: { name: { flag: "--name" }, summary: { flag: "--summary" } } }, output: { json: ["path", "sha", "status"] } }, { id: "map.add", owner: "cli", status: "active", job: "J7", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Add one reference or root/member to a local Map.", use_when: "Explicitly extend a local view.", check: "Check root identity, pin and position; adding a reference shares nothing.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, address: { type: "string", description: "Positional address for map.add." }, depth: { type: "string", description: "Progressive-disclosure rung or numeric tree depth as documented." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, position: { type: "string", description: "Repository-relative position of a Map member." }, root: { type: "integer", description: "Explicit root selector; meaning is command-specific.", minimum: 0 }, root_node_id: { type: "string", description: "Stable repository root identity, not a filesystem path." }, sha: { type: "string", description: "Exact Git commit pin for a Map root." }, checkout: { type: "string", description: "Absolute checkout root for an explicitly selected Map member." }, if_match: { type: "string", description: "Expected revision: local hash, or hosted version_id for spaces edits." } }, required: ["path"], additionalProperties: false }, cli: { argv: ["map", "add"], positional: ["path", "address"], flags: { depth: { flag: "--depth" }, name: { flag: "--name" }, summary: { flag: "--summary" }, position: { flag: "--position" }, root: { flag: "--root" }, root_node_id: { flag: "--root-node-id" }, sha: { flag: "--sha" }, checkout: { flag: "--checkout" }, if_match: { flag: "--if-match" } } }, output: { json: ["path", "sha", "member_index", "status"] } }, { id: "map.remove", owner: "cli", status: "active", job: "J7", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Remove one local Map member or empty root.", use_when: "Explicitly narrow a view, never delete referenced content.", check: "Use if_match from map.read for ordinal removal; inspect address/position.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, selector: { type: "string", description: "Positional selector for map.remove." }, if_match: { type: "string", description: "Expected revision: local hash, or hosted version_id for spaces edits." }, root_node_id: { type: "string", description: "Stable repository root identity, not a filesystem path." }, position: { type: "string", description: "Repository-relative position of a Map member." } }, required: ["path"], additionalProperties: false }, cli: { argv: ["map", "remove"], positional: ["path", "selector"], flags: { if_match: { flag: "--if-match" }, root_node_id: { flag: "--root-node-id" }, position: { flag: "--position" } } }, output: { json: ["path", "sha", "member_index", "status"] } }, { id: "map.select", owner: "cli", status: "active", job: "J7", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Select exact hosted context from a local Note, Map or directory.", use_when: "Build a pinned hosted-context selection for an existing published repo.", check: "Check binding, committed identity and remote head; references never grant access.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, hostname: { type: "string", description: "Organization hostname, or target hosting namespace as selected by the command." }, note_depth: { type: "string", description: "Portable Note disclosure rung." }, entity_depth: { type: "string", description: "Portable entity disclosure, name or summary." }, note_name: { type: "string", description: "Authored label for the Note reference." }, note_summary: { type: "string", description: "Authored context for the Note reference." }, entity_name: { type: "string", description: "Authored label for the entity reference." }, entity_summary: { type: "string", description: "Authored context for the entity reference." }, about: { type: "string", description: "Local Thread title, or a portable contextual entity where supported." } }, required: ["path"], additionalProperties: false }, cli: { argv: ["map", "select"], positional: ["path"], flags: { hostname: { flag: "--hostname" }, note_depth: { flag: "--note-depth" }, entity_depth: { flag: "--entity-depth" }, note_name: { flag: "--note-name" }, note_summary: { flag: "--note-summary" }, entity_name: { flag: "--entity-name" }, entity_summary: { flag: "--entity-summary" }, about: { flag: "--about" } } }, output: { json: ["roots", "members"] } }, { id: "spaces.list", owner: "cli", status: "active", job: "J7", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List hosted Maps or legacy coordination objects.", use_when: "Choose a hosted Space before reading or editing it.", check: "Use hosted for Maps; local Maps and legacy objects are different.", bound: "Unbounded result for the selected scope; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: { hosted: { type: "boolean", description: "Use hosted routing rather than the local/legacy path." }, attached_to: { type: "string", description: "Parent entity/post reference for the Note or local Thread." }, include_dormant: { type: "boolean", description: "Include dormant legacy coordination objects." } }, required: [], additionalProperties: false }, cli: { argv: ["spaces", "list"], positional: [], flags: { hosted: { flag: "--hosted", boolean: "bare" }, attached_to: { flag: "--attached-to" }, include_dormant: { flag: "--include-dormant", boolean: "bare" } }, hosted_flags: ["hosted"] }, output: { json: ["maps", "spaces"] } }, { id: "spaces.open", owner: "cli", status: "active", job: "J8", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read one hosted Map and its current version.", use_when: "Need members and version_id for a guarded hosted edit.", check: "Check omitted_members, independent item access and version_id.", bound: "Service may omit members; inspect omitted_members. No client continuation." }, bound: "n/a", parameters: { type: "object", properties: { map_id: { type: "string", description: "Positional map id for spaces.open." }, hosted: { type: "boolean", description: "Use hosted routing rather than the local/legacy path." } }, required: ["map_id"], additionalProperties: false }, cli: { argv: ["spaces", "open"], positional: ["map_id"], flags: { hosted: { flag: "--hosted", boolean: "bare" } }, hosted_flags: ["hosted"] }, output: { json: ["map_id", "version_id", "members", "omitted_members"] } }, { id: "spaces.new", owner: "cli", status: "active", job: "J8", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Create a hosted Space with a Core Thread in an explicit Vault.", use_when: "A person explicitly wants a new hosted Space.", check: "Check Vault ownership and subscription; keep command_id and arguments for exact retries.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { hosted: { type: "boolean", description: "Use hosted routing rather than the local/legacy path." }, vault: { type: "string", description: "Explicit personal or organization Vault identity for Space creation." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, command_id: { type: "string", description: "Stable hosted write id; retain identical arguments for exact retry." } }, required: ["hosted", "vault", "name", "summary", "message"], additionalProperties: false }, cli: { argv: ["spaces", "new"], positional: [], flags: { hosted: { flag: "--hosted", boolean: "bare" }, vault: { flag: "--vault" }, name: { flag: "--name" }, summary: { flag: "--summary" }, message: { flag: "--message" }, command_id: { flag: "--command-id" } } }, output: { json: ["map_id", "version_id", "command_id"] } }, { id: "spaces.add", owner: "cli", status: "active", job: "J8", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Add one reference to a hosted Map at an expected version.", use_when: "Extend a hosted view without granting content access.", check: "Use if_match version_id, not a file hash; preserve command_id for retries.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { map_id: { type: "string", description: "Positional map id for spaces.add." }, address: { type: "string", description: "Positional address for spaces.add." }, if_match: { type: "string", description: "Expected revision: local hash, or hosted version_id for spaces edits." }, command_id: { type: "string", description: "Stable hosted write id; retain identical arguments for exact retry." }, depth: { type: "string", description: "Progressive-disclosure rung or numeric tree depth as documented." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, position: { type: "string", description: "Repository-relative position of a Map member." }, root_node_id: { type: "string", description: "Stable repository root identity, not a filesystem path." }, sha: { type: "string", description: "Exact Git commit pin for a Map root." } }, required: ["map_id", "if_match"], additionalProperties: false }, cli: { argv: ["spaces", "add"], positional: ["map_id", "address"], flags: { if_match: { flag: "--if-match" }, command_id: { flag: "--command-id" }, depth: { flag: "--depth" }, name: { flag: "--name" }, summary: { flag: "--summary" }, position: { flag: "--position" }, root_node_id: { flag: "--root-node-id" }, sha: { flag: "--sha" } } }, output: { json: ["map_id", "version_id", "command_id"] } }, { id: "spaces.remove", owner: "cli", status: "active", job: "J8", effect: "write-hosted", reach: "hosted", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Preview or remove one hosted Map member.", use_when: "Explicitly remove a reference, never content.", check: "Read the preview then yes; Core cannot be removed. Use if_match version_id.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { map_id: { type: "string", description: "Positional map id for spaces.remove." }, ordinal: { type: "string", description: "Positional ordinal for spaces.remove." }, if_match: { type: "string", description: "Expected revision: local hash, or hosted version_id for spaces edits." }, command_id: { type: "string", description: "Stable hosted write id; retain identical arguments for exact retry." }, yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: ["map_id", "ordinal", "if_match"], additionalProperties: false }, cli: { argv: ["spaces", "remove"], positional: ["map_id", "ordinal"], flags: { if_match: { flag: "--if-match" }, command_id: { flag: "--command-id" }, yes: { flag: "--yes", boolean: "bare" } } }, output: { json: ["preview", "map_id", "member_ordinal", "version_id", "command_id"] } }, { id: "spaces.import", owner: "cli", status: "active", job: "J8", effect: "write-hosted", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Create a personal hosted copy of a local Map.", use_when: "Copy a local view to the service explicitly.", check: "Uncertain import is not retried; check list first. No new Core or content grants.", bound: "One local Map, max 1048576 UTF-8 bytes." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." } }, required: ["path"], additionalProperties: false }, cli: { argv: ["spaces", "import"], positional: ["path"], flags: {} }, output: { json: ["map_id"] } }, { id: "spaces.export", owner: "cli", status: "active", job: "J8", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Write an independent local copy of a hosted Map/version.", use_when: "Need a portable local Map copy.", check: "Use version_id for an exact copy; destination must not exist.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { map_or_version_id: { type: "string", description: "Positional map or version id for spaces.export." }, path: { type: "string", description: "Local path to the target." } }, required: ["map_or_version_id", "path"], additionalProperties: false }, cli: { argv: ["spaces", "export"], positional: ["map_or_version_id", "path"], flags: {} }, output: { json: ["path", "source", "copy"] } }, { id: "vaults", owner: "cli", status: "active", job: "J8", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List personal, organization and shared Vaults.", use_when: "Choose a Vault for hosted Space creation.", check: "Company creation needs org_node_id and current OWNER authority.", bound: "Unbounded result for the selected scope; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["vaults"], positional: [], flags: {} }, output: { json: ["vaults"] } }, { id: "get", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local+hosted", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Preview bringing a Space home; yes plus as selects clone, fork or link.", use_when: "Start from a shared URL or existing directory.", check: "Read proposed action and destination before yes.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { source: { type: "string", description: "Positional source for get." }, destination: { type: "string", description: "Positional destination for get." }, as: { type: "string", description: "Explicit get mode: clone, fork or link; used with yes." }, name: { type: "string", description: "Human-readable name/title." }, yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: ["source"], additionalProperties: false }, cli: { argv: ["get"], positional: ["source", "destination"], flags: { as: { flag: "--as" }, name: { flag: "--name" }, yes: { flag: "--yes", boolean: "bare" } } }, output: { json: ["address", "kind", "root_node_id", "modes", "logged_in", "next"] } }, { id: "clone", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Clone an authorized repo into a local folder.", use_when: "Need remote history and an ongoing Git remote.", check: "Check destination and authorization; cloning does not widen access.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { source: { type: "string", description: "Positional source for clone." }, destination: { type: "string", description: "Positional destination for clone." } }, required: ["source"], additionalProperties: false }, cli: { argv: ["clone"], positional: ["source", "destination"], flags: {} }, output: { json: ["repo_id", "root_node_id", "repo_url", "path", "identity_state"] } }, { id: "fork", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Materialize an independent local copy without source history.", use_when: "Need an independent Space rather than a remote clone.", check: "Check source lineage and destination; no implicit publish or sharing.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { source: { type: "string", description: "Positional source for fork." }, destination: { type: "string", description: "Positional destination for fork." }, name: { type: "string", description: "Human-readable name/title." } }, required: ["source"], additionalProperties: false }, cli: { argv: ["fork"], positional: ["source", "destination"], flags: { name: { flag: "--name" } } }, output: { json: ["path", "root_node_id", "source_root_node_id", "source_history_copied", "published"] } }, { id: "link", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Bind an existing local clone to a hosted repo.", use_when: "Already have a checkout to register.", check: "Check the checkout identity and selected hosted repo.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." } }, required: ["path"], additionalProperties: false }, cli: { argv: ["link"], positional: ["path", "repo"], flags: {} }, output: { json: ["repo_id", "root_node_id", "namespace", "path"] } }, { id: "forget", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Unregister a local checkout, optionally delete its folder.", use_when: "Explicitly stop tracking a clone.", check: "Delete removes the folder; never set delete without the person agreeing.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, delete: { type: "boolean", description: "Delete the local checkout folder as well as unregister it; explicit destructive intent required." } }, required: ["path"], additionalProperties: false }, cli: { argv: ["forget"], positional: ["path"], flags: { delete: { flag: "--delete", boolean: "bare" } } }, output: { json: ["forgotten", "deleted", "path"] } }, { id: "clones", owner: "cli", status: "active", job: "J9", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List registered local checkouts.", use_when: "Need local paths and identities, not hosted repo discovery.", check: "Entries can be stale; check path availability before using them.", bound: "Unbounded result for the selected scope; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["clones"], positional: [], flags: {} }, output: { json: ["clones"] } }, { id: "integrate", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local+hosted", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Preview or apply remote/source updates for this checkout.", use_when: "Bring content up to date using the checkout kind.", check: "Read preview before yes; check from and conflict results.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { from: { type: "string", description: "Integration channel: remote or fork source." }, rebase: { type: "boolean", description: "Integrate by rebase (default true) rather than merge." }, yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: [], additionalProperties: false }, cli: { argv: ["integrate"], positional: [], flags: { from: { flag: "--from" }, rebase: { flag: "--rebase", boolean: "bare" }, yes: { flag: "--yes", boolean: "bare" } } }, output: { json: [] } }, { id: "update", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local+hosted", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Preview or apply source updates to a fork.", use_when: "Need a three-way fork source update, not a CLI upgrade.", check: "Read plan before yes; resolve conflicts deliberately.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: [], additionalProperties: false }, cli: { argv: ["update"], positional: [], flags: { yes: { flag: "--yes", boolean: "bare" } } }, output: { json: [] } }, { id: "pull", owner: "cli", status: "active", job: "J9", effect: "write-local", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Fetch and integrate remote Git changes into this checkout.", use_when: "Explicitly update a clone, not a fork source.", check: "Use dry_run first when useful; dirty captures must be saved first.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { dry_run: { type: "boolean", description: "Preview remote sync state without pushing or integrating." }, rebase: { type: "boolean", description: "Integrate by rebase (default true) rather than merge.", default: true } }, required: [], additionalProperties: false }, cli: { argv: ["pull"], positional: [], flags: { dry_run: { flag: "--dry-run", boolean: "bare" }, rebase: { flag: "--rebase", boolean: "bare" } } }, output: { json: ["upstream", "dry_run", "integrated"] } }, { id: "push", owner: "cli", status: "active", job: "J9", effect: "share", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Push committed captures to the configured remote.", use_when: "Sharing committed repo state was explicitly requested.", check: "Check dry_run, remote and ahead/behind; pull first if behind.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { dry_run: { type: "boolean", description: "Preview remote sync state without pushing or integrating." } }, required: [], additionalProperties: false }, cli: { argv: ["push"], positional: [], flags: { dry_run: { flag: "--dry-run", boolean: "bare" } } }, output: { json: ["upstream", "dry_run", "pushed"] } }, { id: "sync", owner: "cli", status: "active", job: "J9", effect: "status", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Report local, remote and fork-source state without integrating.", use_when: "Need a sync plan rather than an update.", check: "Read conflict/drift findings; this report does not integrate content.", bound: "Unbounded result for the selected scope; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: { limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1 } }, required: [], additionalProperties: false }, cli: { argv: ["sync"], positional: [], flags: { limit: { flag: "--limit" } } }, output: { json: ["upstream", "ahead", "behind", "fetched", "incoming", "incoming_unavailable", "outgoing", "source", "integrated"] } }, { id: "catalog", owner: "cli", status: "active", job: "J9", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List local and remote repos with sync state.", use_when: "Need a combined repository overview.", check: "Fetch is explicit; unavailable remote evidence is not clean state.", bound: "Unbounded result for the selected scope; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: { fetch: { type: "boolean", description: "Explicitly fetch remote refs before reporting state." } }, required: [], additionalProperties: false }, cli: { argv: ["catalog"], positional: [], flags: { fetch: { flag: "--fetch", boolean: "bare" } } }, output: { json: ["logged_in", "username", "notes", "entries"] } }, { id: "repos", owner: "cli", status: "active", job: "J9", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List hosted repos and your available actions.", use_when: "Discover repos, not Maps or local checkout paths.", check: "Check relationship and actions; repo access is separate from Space membership.", bound: "Unbounded result for the selected scope; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["repos"], positional: [], flags: {} }, output: { json: ["username", "repos"] } }, { id: "publish", owner: "cli", status: "active", job: "J9", effect: "share", reach: "local+hosted", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Preview or publish this folder as a remote repo.", use_when: "A person explicitly wants to host this local repo.", check: "Read the plan before yes; verify slug and hostname.", bound: "One target per call; no paging." }, bound: "n/a", parameters: { type: "object", properties: { slug: { type: "string", description: "Hosted repository route slug." }, name: { type: "string", description: "Human-readable name/title." }, hostname: { type: "string", description: "Organization hostname, or target hosting namespace as selected by the command." }, yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: [], additionalProperties: false }, cli: { argv: ["publish"], positional: [], flags: { slug: { flag: "--slug" }, name: { flag: "--name" }, hostname: { flag: "--hostname" }, yes: { flag: "--yes", boolean: "bare" } } }, output: { json: ["plan", "applied", "repo_id", "root_node_id", "repo_url", "identity_state"] } }, { id: "status", owner: "cli", status: "active", job: "J9", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read Git state, staged captures, activity and drift.", use_when: "Need volatile checkout state or one file revision.", check: "No session capture ownership is inferred by this CLI; inspect staged paths.", bound: "Unbounded result for the selected scope; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: { path: { type: "string", description: "Local path to the target." }, fetch: { type: "boolean", description: "Explicitly fetch remote refs before reporting state." }, workspace: { type: "string", description: "Workspace directory used for orientation/state." }, mount: { type: "array", description: "Additional content roots for workspace orientation.", items: { type: "string" } }, pullable: { type: "string", description: "Additional pullable source declarations for workspace state." }, contract: { type: "string", description: "Reference frame: foundation or agreement, never caller authority." } }, required: [], additionalProperties: false }, cli: { argv: ["status"], positional: [], flags: { path: { flag: "--path" }, fetch: { flag: "--fetch", boolean: "bare" }, workspace: { flag: "--workspace" }, mount: { flag: "--mount", list: "csv" }, pullable: { flag: "--pullable" }, contract: { flag: "--contract" } } }, output: { json: ["repoRoot", "branch", "ahead", "behind", "dirty", "tracked_captures", "path", "sha", "revision"] } }, { id: "share.status", owner: "cli", status: "active", job: "J10", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Inspect access and standing.", use_when: "Before changing access.", check: "Read standing and direct versus inherited capabilities.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { repo_url: { type: "string", description: "Positional repo url for share.status." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: [], additionalProperties: false }, cli: { argv: ["share", "status"], positional: ["repo_url"], flags: { repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: [] } }, { id: "share.log", owner: "cli", status: "active", job: "J10", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read the per-node access event log.", use_when: "When auditing access decisions.", check: "Verify the node id and event provenance.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { repo_url: { type: "string", description: "Positional repo url for share.log." }, node: { type: "string", description: "Exact node id for the per-node share log." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: [], additionalProperties: false }, cli: { argv: ["share", "log"], positional: ["repo_url"], flags: { node: { flag: "--node" }, repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: ["repo_id", "node_id", "scope", "complete_repo_log", "events"] } }, { id: "share.person", owner: "cli", status: "active", job: "J10", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Share with a person, by @handle or an existing account's email, at an explicit grade; IdeaSpaces sends no invitation emails.", use_when: "When the person explicitly requested sharing.", check: "Verify recipient and grade; history is a separate explicit grant.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { recipient: { type: "string", description: "Positional recipient for share.person." }, grade: { type: "string", description: "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work." }, history: { type: "boolean", description: "Explicitly grant hosted history access when sharing with a person." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: ["recipient"], additionalProperties: false }, cli: { argv: ["share", "person"], positional: ["recipient"], flags: { grade: { flag: "--grade" }, history: { flag: "--history", boolean: "bare" }, repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: [] } }, { id: "share.team", owner: "cli", status: "active", job: "J10", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Grant access to a team.", use_when: "When team sharing is explicitly agreed.", check: "Verify hostname, grade and inherited access.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { hostname: { type: "string", description: "Organization hostname, or target hosting namespace as selected by the command." }, grade: { type: "string", description: "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: ["hostname"], additionalProperties: false }, cli: { argv: ["share", "team"], positional: ["hostname"], flags: { grade: { flag: "--grade" }, repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: [] } }, { id: "share.list", owner: "cli", status: "active", job: "J10", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List direct people, invitations and teams.", use_when: "Before changing an existing grant.", check: "Inspect direct and inherited grants separately.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: [], additionalProperties: false }, cli: { argv: ["share", "list"], positional: [], flags: { repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: ["target_node_id", "visibility", "people", "pending_invites", "teams", "unavailable"] } }, { id: "orgs.members", owner: "cli", status: "active", job: "J10", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.12.0" }, text: { does: "List who is in an organization: each member's @handle, role and status, and their email when it is on the organization's hostname.", use_when: "Before sharing with a person in a team, to find their @handle, or to see who a team share reaches.", check: "The service answers an organization's owner only; anyone else gets a refusal that says so.", bound: "Unbounded service result for one organization; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { hostname: { type: "string", description: "The organization's hostname, like acme.com, or its address hostname:acme.com." } }, required: ["hostname"], additionalProperties: false }, cli: { argv: ["orgs", "members"], positional: ["hostname"], flags: {} }, output: { json: ["hostname", "members"] } }, { id: "share.remove", owner: "cli", status: "active", job: "J10", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Remove direct access or an invitation.", use_when: "When revocation is explicitly agreed.", check: "Inherited access may remain; inspect the result.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { recipient: { type: "string", description: "Positional recipient for share.remove." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: ["recipient"], additionalProperties: false }, cli: { argv: ["share", "remove"], positional: ["recipient"], flags: { repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: ["revoked", "target_node_id"] } }, { id: "share.resend", owner: "cli", status: "active", job: "J10", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Resend a pending invitation.", use_when: "When an invitation needs another delivery.", check: "Verify email and pending state.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { recipient: { type: "string", description: "Positional recipient for share.resend." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: ["recipient"], additionalProperties: false }, cli: { argv: ["share", "resend"], positional: ["recipient"], flags: { repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: [] } }, { id: "share.history", owner: "cli", status: "active", job: "J10", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Set history visibility for a person.", use_when: "When explicitly asked to change history access.", check: "Verify identity and on/off; this changes what history is shared.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { recipient: { type: "string", description: "Positional recipient for share.history." }, state: { type: "string", description: "Positional state for share.history." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." } }, required: ["recipient", "state"], additionalProperties: false }, cli: { argv: ["share", "history"], positional: ["recipient", "state"], flags: { repo: { flag: "--repo" }, space: { flag: "--space" } } }, output: { json: [] } }, { id: "share.visibility", owner: "cli", status: "active", job: "J10", effect: "share", reach: "hosted", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Preview or set public/private visibility.", use_when: "When publication visibility is explicitly agreed.", check: "Read plan before yes; public visibility exposes content.", bound: "Unbounded service result for this repo/node; no client-side continuation." }, bound: "unbounded", parameters: { type: "object", properties: { visibility: { type: "string", description: "Positional visibility for share.visibility." }, repo: { type: "string", description: "Explicit remote repository URL (global CLI flag)." }, space: { type: "string", description: "Compatibility repository URL selector for share." }, yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: ["visibility"], additionalProperties: false }, cli: { argv: ["share", "visibility"], positional: ["visibility"], flags: { repo: { flag: "--repo" }, space: { flag: "--space" }, yes: { flag: "--yes", boolean: "bare" } } }, output: { json: ["plan", "applied", "visibility"] } }, { id: "request.ask", owner: "cli", status: "active", job: "J10", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Ask an owner for access.", use_when: "Need access that is not granted yet.", check: "A request is not a grant; check target, grade and returned request id.", bound: "One request per call." }, bound: "n/a", parameters: { type: "object", properties: { node_id: { type: "string", description: "Hosted node identity." }, grade: { type: "string", description: "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work." }, reason: { type: "string", description: "Reason supplied with an access request." } }, required: ["node_id"], additionalProperties: false }, cli: { argv: ["request", "ask"], positional: ["node_id"], flags: { grade: { flag: "--grade" }, reason: { flag: "--reason" } } }, output: { json: ["id", "requested_grade", "target_node_id", "state"] } }, { id: "request.list", owner: "cli", status: "active", job: "J10", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List incoming or your own access requests.", use_when: "Inspect pending decisions before approving or cancelling.", check: "Mine/own select your requests; incoming is the default.", bound: "Unbounded service request list; no client continuation." }, bound: "unbounded", parameters: { type: "object", properties: { incoming: { type: "boolean", description: "List incoming requests (the default)." }, mine: { type: "boolean", description: "List requests made by this account, not incoming requests." }, own: { type: "boolean", description: "Compatibility spelling of mine for request list." }, include_terminal: { type: "boolean", description: "Include terminal states when listing your access requests." } }, required: [], additionalProperties: false }, cli: { argv: ["request", "list"], positional: [], flags: { incoming: { flag: "--incoming", boolean: "bare" }, mine: { flag: "--mine", boolean: "bare" }, own: { flag: "--own", boolean: "bare" }, include_terminal: { flag: "--include-terminal", boolean: "bare" } } }, aliases: ["request incoming"], output: { json: ["requests"] } }, { id: "request.approve", owner: "cli", status: "active", job: "J10", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Approve one incoming access request.", use_when: "An authorized owner explicitly agrees to grant access.", check: "Verify request, recipient and approved grade.", bound: "One request per call." }, bound: "n/a", parameters: { type: "object", properties: { request_id: { type: "string", description: "Positional request id for request.approve." }, grade: { type: "string", description: "explore, fork or collaborate (Copy on the web is fork); the older viewer, copying and editor still work." } }, required: ["request_id"], additionalProperties: false }, cli: { argv: ["request", "approve"], positional: ["request_id"], flags: { grade: { flag: "--grade" } } }, output: { json: ["id", "approved_grade", "state"] } }, { id: "request.deny", owner: "cli", status: "active", job: "J10", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Decline one incoming access request.", use_when: "An authorized owner explicitly refuses the request.", check: "Check request identity and resulting state.", bound: "One request per call." }, bound: "n/a", parameters: { type: "object", properties: { request_id: { type: "string", description: "Positional request id for request.deny." } }, required: ["request_id"], additionalProperties: false }, cli: { argv: ["request", "deny"], positional: ["request_id"], flags: {} }, aliases: ["request decline"], output: { json: ["id", "state"] } }, { id: "request.cancel", owner: "cli", status: "active", job: "J10", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Cancel your own pending access request.", use_when: "Explicitly withdraw a request you made.", check: "Check ownership and request state; grants are not revoked.", bound: "One request per call." }, bound: "n/a", parameters: { type: "object", properties: { request_id: { type: "string", description: "Positional request id for request.cancel." } }, required: ["request_id"], additionalProperties: false }, cli: { argv: ["request", "cancel"], positional: ["request_id"], flags: {} }, output: { json: ["id", "state"] } }, { id: "agent.run", owner: "cli", status: "active", job: "J11", effect: "launch", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Launch a local agent POV on Pi or Claude with explicit reach.", use_when: "Need a separate agent run; inspect agent.capabilities first.", check: "Check disclosed reach, requested versus observed model and final status. Host permissions still govern.", bound: "Message capped at 8192 bytes; no implicit run ceiling. Output streams lifecycle events." }, bound: "n/a", parameters: { type: "object", properties: { pov: { type: "string", description: "Local agent POV folder." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, task: { type: "string", description: "Short task description stored on the local run." }, runtime: { type: "string", description: "Local runtime, pi or claude.", enum: ["pi", "claude"], default: "pi" }, model: { type: "string", description: "Requested runtime model, or hosted conversation model tier." }, parent: { type: "string", description: "Parent run id for local records; explicit value overrides environment discovery." }, parent_tool_use_id: { type: "string", description: "Parent tool-use coordinate recorded for run attribution." }, run_id: { type: "string", description: "Stable local run record id; agent record can also use IDEASPACES_RUN_ID." }, pi_thinking: { type: "string", description: "Pi thinking level forwarded to the runtime." }, pi_trust: { type: "string", description: "Pi resource trust: saved or explicit." }, topic: { type: "string", description: "Explicit name for a new Pi agent transcript only." }, ext: { type: "array", description: "Explicit Pi extension paths; not ambient discovery.", items: { type: "string" } }, skill: { type: "array", description: "Explicit local runtime skill directories.", items: { type: "string" } }, claude_effort: { type: "string", description: "Claude effort level; the installed runtime validates it." }, permission_mode: { type: "string", description: "Claude permission mode; bypassPermissions is refused." }, read_only: { type: "boolean", description: "Claude read-only launch, with MCP servers removed." }, reach: { type: "array", description: "Explicit extra directories for a Claude local turn.", items: { type: "string" } }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, conversation: { type: "string", description: "Existing local runtime conversation id." }, thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, thread_map: { type: "string", description: "Authored Map selecting the source Thread of a local run." }, thread_member: { type: "integer", description: "Zero-based source Thread Map member ordinal.", minimum: 0 }, pi_bin: { type: "string", description: "Explicit Pi executable path." }, claude_bin: { type: "string", description: "Explicit Claude Code executable path." }, pi_model: { type: "string", description: "Pi provider/model selector." }, claude_model: { type: "string", description: "Claude Code model selector." }, claude_auth: { type: "string", description: "Claude authentication mode: login or api-key." }, model_tier: { type: "string", description: "Local conversation model-tier metadata." }, session_dir: { type: "string", description: "Local runtime transcript directory." }, working_root: { type: "string", description: "Local launch working-set root, not permission to widen reach." }, focus: { type: "string", description: "Reference focus path for a local runtime launch." }, autocompact: { type: "string", description: "Claude auto-compaction window, auto or 100k\u20131M." } }, required: ["pov", "message"], additionalProperties: false }, cli: { argv: ["agent", "run"], positional: ["pov"], flags: { message: { flag: "--message" }, task: { flag: "--task" }, runtime: { flag: "--runtime" }, model: { flag: "--model" }, parent: { flag: "--parent" }, parent_tool_use_id: { flag: "--parent-tool-use-id" }, run_id: { flag: "--run-id" }, pi_thinking: { flag: "--pi-thinking" }, pi_trust: { flag: "--pi-trust" }, topic: { flag: "--topic" }, ext: { flag: "--ext", list: "csv" }, skill: { flag: "--skill", list: "csv" }, claude_effort: { flag: "--claude-effort" }, permission_mode: { flag: "--permission-mode" }, read_only: { flag: "--read-only", boolean: "bare" }, reach: { flag: "--reach", list: "repeat" }, map: { flag: "--map" }, conversation: { flag: "--conversation" }, thread: { flag: "--thread" }, thread_map: { flag: "--thread-map" }, thread_member: { flag: "--thread-member" }, pi_bin: { flag: "--pi-bin" }, claude_bin: { flag: "--claude-bin" }, pi_model: { flag: "--pi-model" }, claude_model: { flag: "--claude-model" }, claude_auth: { flag: "--claude-auth" }, model_tier: { flag: "--model-tier" }, session_dir: { flag: "--session-dir" }, working_root: { flag: "--working-root" }, focus: { flag: "--focus" }, autocompact: { flag: "--autocompact" } } }, output: { json: [] } }, { id: "agent.runs", owner: "cli", status: "active", job: "J11", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List persisted local agent run records.", use_when: "Inspect past or active runs, optionally by parent or POV.", check: "Check status and model provenance; recorded state is not a live process probe.", bound: "Unbounded unless limit is supplied; filter parent/agent to narrow the local run store." }, bound: "unbounded", parameters: { type: "object", properties: { parent: { type: "string", description: "Parent run id for local records; explicit value overrides environment discovery." }, agent: { type: "string", description: "Agent Actor node id or local POV filter, as selected by this command." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1 } }, required: [], additionalProperties: false }, cli: { argv: ["agent", "runs"], positional: [], flags: { parent: { flag: "--parent" }, agent: { flag: "--agent" }, limit: { flag: "--limit" } } }, output: { json: ["runs", "total"] } }, { id: "agent.record", owner: "cli", status: "active", job: "J11", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Append or merge lifecycle information for an external agent run.", use_when: "A hook or runtime has observed a run update.", check: "Record observed facts only; unavailable model or usage is unknown, not zero.", bound: "One run update, identified by run_id; existing fields merge." }, bound: "n/a", parameters: { type: "object", properties: { run_id: { type: "string", description: "Stable local run record id; agent record can also use IDEASPACES_RUN_ID." }, parent: { type: "string", description: "Parent run id for local records; explicit value overrides environment discovery." }, parent_tool_use_id: { type: "string", description: "Parent tool-use coordinate recorded for run attribution." }, agent: { type: "string", description: "Agent Actor node id or local POV filter, as selected by this command." }, task: { type: "string", description: "Short task description stored on the local run." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, harness: { type: "string", description: "Observed run harness, pi or claude." }, model: { type: "string", description: "Requested runtime model, or hosted conversation model tier." }, model_requested: { type: "string", description: "Model id requested by the launcher; not an observed model." }, model_observed: { type: "string", description: "Model id actually reported by the runtime; omit if unknown." }, conversation: { type: "string", description: "Existing local runtime conversation id." }, status: { type: "string", description: "Observed run status, not an inferred process probe." }, started: { type: "string", description: "Observed run start time, ISO timestamp." }, ended: { type: "string", description: "Observed run end time, ISO timestamp." } }, required: ["run_id"], additionalProperties: false }, cli: { argv: ["agent", "record"], positional: [], flags: { run_id: { flag: "--run-id" }, parent: { flag: "--parent" }, parent_tool_use_id: { flag: "--parent-tool-use-id" }, agent: { flag: "--agent" }, task: { flag: "--task" }, message: { flag: "--message" }, harness: { flag: "--harness" }, model: { flag: "--model" }, model_requested: { flag: "--model-requested" }, model_observed: { flag: "--model-observed" }, conversation: { flag: "--conversation" }, status: { flag: "--status" }, started: { flag: "--started" }, ended: { flag: "--ended" } } }, output: { json: ["run_id", "status", "model_requested", "model_observed"] } }, { id: "agent.list", owner: "cli", status: "active", job: "J11", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List validated local POVs from an explicit Map.", use_when: "Choose an agent POV before launching.", check: "Check validation status and resolved checkout; Map membership grants no access.", bound: "All agent members in the selected Map; no paging." }, bound: "n/a", parameters: { type: "object", properties: { map: { type: "string", description: "Authored Map input/path; references grant no access." } }, required: ["map"], additionalProperties: false }, cli: { argv: ["agent", "list"], positional: [], flags: { map: { flag: "--map" } } }, output: { json: ["agents"] } }, { id: "agent.capabilities", owner: "cli", status: "active", job: "J11", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read the existing agent-run guarantees and feature schema.", use_when: "Before building a launcher or choosing run flags.", check: "Use feature guarantees, not help text, to decide what this installed CLI supports.", bound: "One capability document; unchanged schema id." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["agent", "capabilities"], positional: [], flags: {} }, output: { json: ["schema", "features"] } }, { id: "conversation.new", owner: "cli", status: "active", job: "J11", effect: "write-hosted", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Create a private hosted conversation or mint a local runtime conversation id.", use_when: "Start a hosted conversation for a repo and optional Agent Actor.", check: "Hosted creation needs repo_id; local creation needs local and a selected runtime. Check returned conversation_id.", bound: "One conversation per call." }, bound: "n/a", parameters: { type: "object", properties: { repo_id: { type: "string", description: "Hosted repository id." }, name: { type: "string", description: "Human-readable name/title." }, agent: { type: "string", description: "Agent Actor node id or local POV filter, as selected by this command." }, local: { type: "boolean", description: "Use the local runtime rather than hosted conversation." }, runtime: { type: "string", description: "Local runtime, pi or claude." } }, required: [], additionalProperties: false }, cli: { argv: ["conversation", "new"], positional: ["repo_id"], flags: { name: { flag: "--name" }, agent: { flag: "--agent" }, local: { flag: "--local", boolean: "bare" }, runtime: { flag: "--runtime" } } }, output: { json: ["id"] } }, { id: "conversation.send", owner: "cli", status: "active", job: "J11", effect: "launch", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Send one hosted or local conversation turn.", use_when: "Continue an existing conversation, not launch a new POV.", check: "For local turns check runtime, reach and final outcome. Host permissions remain authoritative.", bound: "Streams one turn; use conversation get for persisted hosted output." }, bound: "n/a", parameters: { type: "object", properties: { repo_id: { type: "string", description: "Hosted repository id." }, conversation_id: { type: "string", description: "Positional conversation id for conversation.send." }, message: { type: "string", description: "Exact message/content; stdin is accepted where documented." }, local: { type: "boolean", description: "Use the local runtime rather than hosted conversation." }, context: { type: "string", description: "Local runtime context directory." }, conversation: { type: "string", description: "Existing local runtime conversation id." }, runtime: { type: "string", description: "Local runtime, pi or claude.", enum: ["pi", "claude"], default: "pi" }, map: { type: "string", description: "Authored Map input/path; references grant no access." }, ext: { type: "array", description: "Explicit Pi extension paths; not ambient discovery.", items: { type: "string" } }, skill: { type: "array", description: "Explicit local runtime skill directories.", items: { type: "string" } }, pi_bin: { type: "string", description: "Explicit Pi executable path." }, pi_model: { type: "string", description: "Pi provider/model selector." }, pi_thinking: { type: "string", description: "Pi thinking level forwarded to the runtime." }, pi_trust: { type: "string", description: "Pi resource trust: saved or explicit." }, claude_bin: { type: "string", description: "Explicit Claude Code executable path." }, claude_model: { type: "string", description: "Claude Code model selector." }, claude_effort: { type: "string", description: "Claude effort level; the installed runtime validates it." }, permission_mode: { type: "string", description: "Claude permission mode; bypassPermissions is refused." }, read_only: { type: "boolean", description: "Claude read-only launch, with MCP servers removed." }, reach: { type: "array", description: "Explicit extra directories for a Claude local turn.", items: { type: "string" } }, autocompact: { type: "string", description: "Claude auto-compaction window, auto or 100k\u20131M." }, working_root: { type: "string", description: "Local launch working-set root, not permission to widen reach." }, focus: { type: "string", description: "Reference focus path for a local runtime launch." }, session_dir: { type: "string", description: "Local runtime transcript directory." }, model: { type: "string", description: "Requested runtime model, or hosted conversation model tier." }, thinking: { type: "boolean", description: "Enable hosted model thinking explicitly." }, model_tier: { type: "string", description: "Local conversation model-tier metadata." }, claude_auth: { type: "string", description: "Claude authentication mode: login or api-key." }, thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, thread_map: { type: "string", description: "Authored Map selecting the source Thread of a local run." }, thread_member: { type: "integer", description: "Zero-based source Thread Map member ordinal.", minimum: 0 } }, required: ["message"], additionalProperties: false }, cli: { argv: ["conversation", "send"], positional: ["repo_id", "conversation_id"], flags: { message: { flag: "--message" }, local: { flag: "--local", boolean: "bare" }, context: { flag: "--context" }, conversation: { flag: "--conversation" }, runtime: { flag: "--runtime" }, map: { flag: "--map" }, ext: { flag: "--ext", list: "csv" }, skill: { flag: "--skill", list: "csv" }, pi_bin: { flag: "--pi-bin" }, pi_model: { flag: "--pi-model" }, pi_thinking: { flag: "--pi-thinking" }, pi_trust: { flag: "--pi-trust" }, claude_bin: { flag: "--claude-bin" }, claude_model: { flag: "--claude-model" }, claude_effort: { flag: "--claude-effort" }, permission_mode: { flag: "--permission-mode" }, read_only: { flag: "--read-only", boolean: "bare" }, reach: { flag: "--reach", list: "repeat" }, autocompact: { flag: "--autocompact" }, working_root: { flag: "--working-root" }, focus: { flag: "--focus" }, session_dir: { flag: "--session-dir" }, model: { flag: "--model" }, thinking: { flag: "--thinking", boolean: "bare" }, model_tier: { flag: "--model-tier" }, claude_auth: { flag: "--claude-auth" }, thread: { flag: "--thread" }, thread_map: { flag: "--thread-map" }, thread_member: { flag: "--thread-member" } } }, output: { json: [] } }, { id: "conversation.get", owner: "cli", status: "active", job: "J11", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read one hosted or local conversation and its history.", use_when: "Inspect an exact hosted conversation.", check: "Hosted reads need repo_id and conversation_id. Local reads need local and conversation, plus optional context.", bound: "Service result without client-side paging; output may be large." }, bound: "n/a", parameters: { type: "object", properties: { repo_id: { type: "string", description: "Hosted repository id." }, conversation_id: { type: "string", description: "Positional conversation id for conversation.get." }, local: { type: "boolean", description: "Use the local runtime rather than hosted conversation." }, context: { type: "string", description: "Local runtime context directory." }, runtime: { type: "string", description: "Local runtime, pi or claude." }, conversation: { type: "string", description: "Existing local runtime conversation id." } }, required: [], additionalProperties: false }, cli: { argv: ["conversation", "get"], positional: ["repo_id", "conversation_id"], flags: { local: { flag: "--local", boolean: "bare" }, context: { flag: "--context" }, runtime: { flag: "--runtime" }, conversation: { flag: "--conversation" } } }, output: { json: ["conversation", "messages"] } }, { id: "conversation.cancel", owner: "cli", status: "active", job: "J11", effect: "write-hosted", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Cancel a hosted conversation turn.", use_when: "Stop an active hosted turn.", check: "Check returned cancellation state; completed work is not undone.", bound: "One conversation per call." }, bound: "n/a", parameters: { type: "object", properties: { repo_id: { type: "string", description: "Hosted repository id." }, conversation_id: { type: "string", description: "Positional conversation id for conversation.cancel." } }, required: ["repo_id", "conversation_id"], additionalProperties: false }, cli: { argv: ["conversation", "cancel"], positional: ["repo_id", "conversation_id"], flags: {} }, output: { json: ["status"] } }, { id: "conversation.compact", owner: "cli", status: "active", job: "J11", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Compact a local runtime conversation.", use_when: "Runtime context needs compaction; this is not a shared-state edit.", check: "Only Claude currently supports compaction; Pi refuses. Check context and conversation; raw history remains runtime-owned.", bound: "One local conversation per call." }, bound: "n/a", parameters: { type: "object", properties: { local: { type: "boolean", description: "Use the local runtime rather than hosted conversation." }, context: { type: "string", description: "Local runtime context directory." }, conversation: { type: "string", description: "Existing local runtime conversation id." }, runtime: { type: "string", description: "Local runtime, pi or claude.", enum: ["pi", "claude"], default: "pi" }, claude_auth: { type: "string", description: "Claude authentication mode: login or api-key." }, claude_bin: { type: "string", description: "Explicit Claude Code executable path." } }, required: ["local", "context", "conversation"], additionalProperties: false }, cli: { argv: ["conversation", "compact"], positional: [], flags: { local: { flag: "--local", boolean: "bare" }, context: { flag: "--context" }, conversation: { flag: "--conversation" }, runtime: { flag: "--runtime" }, claude_auth: { flag: "--claude-auth" }, claude_bin: { flag: "--claude-bin" } } }, output: { json: [] } }, { id: "conversations", owner: "cli", status: "active", job: "J11", effect: "read", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List hosted or local conversations.", use_when: "Choose an existing conversation before continuing it.", check: "Check whether the result is local or hosted and the selected context/repo.", bound: "Complete runtime/service list; no client-side continuation." }, bound: "n/a", parameters: { type: "object", properties: { repo_id: { type: "string", description: "Hosted repository id." }, local: { type: "boolean", description: "Use the local runtime rather than hosted conversation." }, context: { type: "string", description: "Local runtime context directory." }, runtime: { type: "string", description: "Local runtime, pi or claude." } }, required: [], additionalProperties: false }, cli: { argv: ["conversations"], positional: ["repo_id"], flags: { local: { flag: "--local", boolean: "bare" }, context: { flag: "--context" }, runtime: { flag: "--runtime" } } }, output: { json: ["repo_id", "conversations", "total", "has_more"] } }, { id: "agents", owner: "cli", status: "active", job: "J11", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List Agent Actors available to the signed-in account.", use_when: "Choose a hosted actor, not a local POV.", check: "Check owner and actor identity; availability is not a permission grant.", bound: "Complete service list; no client-side paging." }, bound: "n/a", parameters: { type: "object", properties: { owner: { type: "string", description: "Agent Actor owner selector, person:user or hostname:domain." } }, required: [], additionalProperties: false }, cli: { argv: ["agents"], positional: [], flags: { owner: { flag: "--owner" } } }, output: { json: ["agents"] } }, { id: "threads.launch-text", owner: "cli", status: "active", job: "J11", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Assemble bounded launch context from one local Thread post and its Map.", use_when: "Start a session from an explicit post, not the latest by accident.", check: "Read cut diagnostics; pinned Map members are reference, not added authority.", bound: "Launch capped at 16384 bytes; Map character budget can lower detail or drop members." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug/path or hosted x_ id." }, post: { type: "string", description: "Exact post id to select." }, member: { type: "integer", description: "Zero-based authored Map member ordinal.", minimum: 0 }, pov: { type: "string", description: "Local agent POV folder." }, budget: { type: "integer", description: "Character budget for bounded Map/orientation rendering.", minimum: 0 }, facts: { type: "string", description: "An app's own facts for the Here block, as a JSON object: its conversations here, who works or listens, who you are." }, note_depth: { type: "string", description: "summary: a post Note without its body, and where to read it whole.", enum: ["summary"] } }, required: ["thread", "post"], additionalProperties: false }, cli: { argv: ["threads", "launch-text"], positional: ["thread"], flags: { post: { flag: "--post" }, member: { flag: "--member" }, pov: { flag: "--pov" }, budget: { flag: "--budget" }, facts: { flag: "--facts" }, note_depth: { flag: "--note-depth" } }, local_flags: ["post", "member", "pov", "budget", "facts", "note-depth"] }, output: { json: ["text", "cut", "merged"] } }, { id: "threads.here", owner: "cli", status: "active", job: "J11", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "The Here block of one local Thread: what it is about, where it sits, who wrote or is asked in the last 30 days, its subthreads.", use_when: "Know who works in a Thread and whom to ask before reading its posts.", check: "Names are authors' claims; an open ask is the inbox's rule; --before reads an earlier 30 days.", bound: "At most 8 people, 5 subthreads and 5 conversations, then counts." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Local Thread slug or path." }, you: { type: "string", description: "The name of the agent reading it, as to takes it." }, before: { type: "string", description: "A post id or a moment: who was here in the 30 days before it." }, facts: { type: "string", description: "An app's own facts, as a JSON object: its conversations here, who works or listens." }, agreement_above: { type: "boolean", description: "The reader has the Thread's Agreement whole above the block." } }, required: ["thread"], additionalProperties: false }, cli: { argv: ["threads", "here"], positional: ["thread"], flags: { you: { flag: "--you" }, before: { flag: "--before" }, facts: { flag: "--facts" }, agreement_above: { flag: "--agreement-above" } }, local_flags: ["you", "before", "facts", "agreement-above"] }, output: { json: ["text", "who", "subthreads"] } }, { id: "pi.status", owner: "cli", status: "active", job: "J11", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Probe the local Pi binary, providers and extensions.", use_when: "Check whether Pi can run a local agent.", check: "Check binary provenance, provider availability and extension diagnostics; not a hosted account check.", bound: "One installed runtime probe; no paging." }, bound: "n/a", parameters: { type: "object", properties: { pi_bin: { type: "string", description: "Explicit Pi executable path." }, ext: { type: "array", description: "Explicit Pi extension paths; not ambient discovery.", items: { type: "string" } } }, required: [], additionalProperties: false }, cli: { argv: ["pi-status"], positional: [], flags: { pi_bin: { flag: "--pi-bin" }, ext: { flag: "--ext", list: "csv" } } }, output: { json: ["binary", "providers", "configured", "extensions", "ready"] } }, { id: "pi.models", owner: "cli", status: "active", job: "J11", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List models available through the local Pi runtime.", use_when: "Choose an authenticated Pi provider/model before launch.", check: "Availability is auth-gated; inspect provider and model id, not just labels.", bound: "One installed runtime model list; no paging." }, bound: "n/a", parameters: { type: "object", properties: { pi_bin: { type: "string", description: "Explicit Pi executable path." } }, required: [], additionalProperties: false }, cli: { argv: ["pi-models"], positional: [], flags: { pi_bin: { flag: "--pi-bin" } } }, output: { json: ["models"] } }, { id: "pi.login", owner: "cli", status: "active", job: "J11", effect: "account", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Configure one local Pi model provider credential.", use_when: "Explicitly asked to configure a model provider for Pi.", check: "Writes Pi auth.json, not IdeaSpaces login. Keep api_key out of logs and shared artifacts.", bound: "One provider credential per call." }, bound: "n/a", parameters: { type: "object", properties: { provider: { type: "string", description: "Pi model-provider id." }, api_key: { type: "string", description: "Secret model-provider key; never log or capture it." } }, required: ["provider", "api_key"], additionalProperties: false }, cli: { argv: ["pi-login"], positional: [], flags: { provider: { flag: "--provider" }, api_key: { flag: "--api-key" } } }, output: { json: ["provider", "method", "configured", "authPath"] } }, { id: "pi.logout", owner: "cli", status: "active", job: "J11", effect: "account", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Remove one provider from local Pi credentials.", use_when: "Explicitly asked to disconnect a Pi model provider.", check: "Check provider id; does not sign out of IdeaSpaces.", bound: "One provider per call." }, bound: "n/a", parameters: { type: "object", properties: { provider: { type: "string", description: "Pi model-provider id." } }, required: ["provider"], additionalProperties: false }, cli: { argv: ["pi-logout"], positional: [], flags: { provider: { flag: "--provider" } } }, output: { json: ["provider", "removed", "authPath"] } }, { id: "claude.status", owner: "cli", status: "active", job: "J11", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Probe local Claude Code binary, version and sign-in.", use_when: "Check whether Claude can run a local agent.", check: "Check binary path and auth mode; this is not IdeaSpaces account status.", bound: "One installed runtime probe; no paging." }, bound: "n/a", parameters: { type: "object", properties: { claude_bin: { type: "string", description: "Explicit Claude Code executable path." }, claude_auth: { type: "string", description: "Claude authentication mode: login or api-key." } }, required: [], additionalProperties: false }, cli: { argv: ["claude-status"], positional: [], flags: { claude_bin: { flag: "--claude-bin" }, claude_auth: { flag: "--claude-auth" } } }, output: { json: ["binary", "login", "auth", "ready", "models", "capabilities"] } }, { id: "claude.models", owner: "cli", status: "active", job: "J11", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "List models and context capabilities of local Claude Code.", use_when: "Choose a model supported by the installed Claude binary.", check: "Check installed binary and model capabilities; not an online latest-version claim.", bound: "One installed runtime model list; no paging." }, bound: "n/a", parameters: { type: "object", properties: { claude_bin: { type: "string", description: "Explicit Claude Code executable path." } }, required: [], additionalProperties: false }, cli: { argv: ["claude-models"], positional: [], flags: { claude_bin: { flag: "--claude-bin" } } }, output: { json: ["binary", "models", "capabilities"] } }, { id: "change.new", owner: "cli", status: "active", job: "J12", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Mint a Change-Id for one decision spanning commits or repos.", use_when: "A decision needs one durable coordinate across several commits.", check: "Reuse an existing Change-Id when continuing the same decision.", bound: "One id per call; does not arm host session state." }, bound: "n/a", parameters: { type: "object", properties: { handle: { type: "string", description: "Positional handle for change.new." } }, required: [], additionalProperties: false }, cli: { argv: ["change", "new"], positional: ["handle"], flags: { handle: { flag: "--handle" } } }, output: { json: ["change_id"] } }, { id: "login", owner: "cli", status: "active", job: "J13", effect: "account", reach: "local+hosted", confirm: "browser", requires: { cli: ">=0.9.0" }, text: { does: "Open browser sign-in for this CLI on this machine.", use_when: "A person explicitly wants this CLI authenticated.", check: "Complete browser authorization; host-run auth must stay with the host.", bound: "One browser flow; headless callers use an existing IS_API_KEY." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["login"], positional: [], flags: {} }, output: { json: ["logged_in", "web_url", "env_override_active"] } }, { id: "logout", owner: "cli", status: "active", job: "J13", effect: "account", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Revoke this CLI session, then clear its credentials.", use_when: "Explicitly asked to sign this CLI out.", check: "Credentials are retained if revocation fails; host auth is not replaced.", bound: "One CLI session; no paging." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["logout"], positional: [], flags: {} }, aliases: ["power logout"], output: { json: ["logged_out", "env_override_active"] } }, { id: "whoami", owner: "cli", status: "active", job: "J13", effect: "status", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Show this CLI login state.", use_when: "Need account identity rather than repo status.", check: "Check account and configured endpoint; does not prove a hosted write is authorized.", bound: "One account status result." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["whoami"], positional: [], flags: {} }, aliases: ["status account"], output: { json: ["logged_in", "api_url", "username"] } }, { id: "doctor", owner: "cli", status: "active", job: "J13", effect: "status", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Diagnose Node, Git, remote auth and CLI update state.", use_when: "Investigate installation or credential problems.", check: "Read individual findings; an installed version is not a claim about the latest release.", bound: "One diagnostic report." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["doctor"], positional: [], flags: {} }, aliases: ["status doctor"], output: { json: ["schema_version", "ok", "platform", "checks"] } }, { id: "upgrade", owner: "cli", status: "active", job: "J13", effect: "account", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Check for or install a newer CLI.", use_when: "Update the CLI itself; update/integrate are for repo content.", check: "Check installation kind; check is read-only. Host-managed installs must use their host updater.", bound: "One installation; check does not install." }, bound: "n/a", parameters: { type: "object", properties: { check: { type: "boolean", description: "Report drift/update state without applying changes." } }, required: [], additionalProperties: false }, cli: { argv: ["upgrade"], positional: [], flags: { check: { flag: "--check", boolean: "bare" } } }, output: { json: ["current", "latest", "behind", "upgraded", "install", "path", "advice"] } }, { id: "version", owner: "cli", status: "active", job: "J13", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Report the installed CLI version.", use_when: "Need build identity, not online update availability.", check: "This is the built package version, not the latest published version.", bound: "One version field." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["--version"], positional: [], flags: {} }, aliases: ["--version", "-v"], output: { json: ["version"] } }, { id: "create", owner: "cli", status: "active", job: "J13", effect: "write-local", reach: "local", confirm: "plan-then-yes", requires: { cli: ">=0.9.0" }, text: { does: "Preview or scaffold a local ideaspace.", use_when: "A person wants a new local repo or Home scaffold.", check: "Read the plan before yes; check destination and scaffold kind.", bound: "One destination; defaults to preview until yes." }, bound: "n/a", parameters: { type: "object", properties: { name: { type: "string", description: "Human-readable name/title." }, shared: { type: "boolean", description: "Create shared agent instructions rather than private local defaults." }, agent: { type: "boolean", description: "Agent Actor node id or local POV filter, as selected by this command." }, foundation: { type: "boolean", description: "Choose a Foundation scaffold instead of Agreement." }, home: { type: "string", description: "Hosted map:<id> placement, or Home scaffold destination for create." }, yes: { type: "boolean", description: "Explicit application of the previously read plan." } }, required: [], additionalProperties: false }, cli: { argv: ["create"], positional: ["name"], flags: { shared: { flag: "--shared", boolean: "bare" }, agent: { flag: "--agent", boolean: "bare" }, foundation: { flag: "--foundation", boolean: "bare" }, home: { flag: "--home" }, yes: { flag: "--yes", boolean: "bare" } } }, output: { json: ["target", "shape", "plan", "scaffolded", "root_node_id", "identity_state"] } }, { id: "capabilities", owner: "cli", status: "active", job: "J13", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.10.0" }, text: { does: "Discover agent contracts progressively by group and id.", use_when: "Discover groups first, then entries, then the full contract for one id.", check: "Catalogs describe contracts, not host permissions or exposure.", bound: "Fourteen group lines, group summaries, or one complete entry; no paging." }, bound: "n/a", parameters: { type: "object", properties: { selector: { type: "string", description: "Positional selector for capabilities." } }, required: [], additionalProperties: false }, cli: { argv: ["capabilities"], positional: ["selector"], flags: {} }, output: { json: ["schema", "version", "cli", "protocol", "digest", "groups", "entries", "entry"] } }, { id: "search", owner: "cli", status: "active", job: "J14", effect: "read", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Search local Markdown or open a saved result Map.", use_when: "Find content across explicit roots; save references only when requested.", check: "Check result roots, match count and any unresolved saved references. Saving does not share content.", bound: "Default limit 20, no result maximum; scan truncation/incomplete roots are reported. Narrow query/roots or increase limit." }, bound: { unit: "entries", default: 20, says: true }, parameters: { type: "object", properties: { query: { type: "string", description: "Filename filtering text for ls." }, root: { type: "array", description: "Explicit root selector; meaning is command-specific.", items: { type: "string" } }, threads: { type: "boolean", description: "Include Thread Notes in search." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1, default: 20 }, save: { type: "string", description: "Write a search result Map to this local Note path." }, name: { type: "string", description: "Human-readable name/title." }, summary: { type: "string", description: "Dense summary for progressive discovery." }, force: { type: "boolean", description: "Bypass existing revision/overwrite protection explicitly." }, open: { type: "string", description: "Include open local Threads when filtering discovery." } }, required: [], additionalProperties: false }, cli: { argv: ["search"], positional: ["query"], flags: { root: { flag: "--root", list: "repeat" }, threads: { flag: "--threads", boolean: "bare" }, limit: { flag: "--limit" }, save: { flag: "--save" }, name: { flag: "--name" }, summary: { flag: "--summary" }, force: { flag: "--force", boolean: "bare" }, open: { flag: "--open" } } }, output: { json: ["query", "scanned", "total", "matched", "results", "map", "map_status", "complete", "saved"] } }, { id: "follow", owner: "cli", status: "retired", refusal: "Follow, unfollow and subscription cursor acknowledgement are retired. No request was sent. Use `ideaspaces threads list --unread` for unread Threads; use `ideaspaces threads ack <id> --cursor <cursor>` only to mark a Thread read explicitly.", job: "J16", effect: "status", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Refuse a retired operation; no request is sent.", use_when: "Recognize a stale wrapper or instruction; choose the replacement instead.", check: "Read the refusal and do not retry this retired id.", bound: "One refusal; no continuation." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["follow"], positional: [], flags: {} } }, { id: "unfollow", owner: "cli", status: "retired", refusal: "Follow, unfollow and subscription cursor acknowledgement are retired. No request was sent. Use `ideaspaces threads list --unread` for unread Threads; use `ideaspaces threads ack <id> --cursor <cursor>` only to mark a Thread read explicitly.", job: "J16", effect: "status", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Refuse a retired operation; no request is sent.", use_when: "Recognize a stale wrapper or instruction; choose the replacement instead.", check: "Read the refusal and do not retry this retired id.", bound: "One refusal; no continuation." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["unfollow"], positional: [], flags: {} } }, { id: "threads.posts", owner: "cli", status: "retired", refusal: "threads posts retired with the Inbox; use threads list and open, or manage membership on the web.", job: "J16", effect: "status", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Refuse a retired operation; no request is sent.", use_when: "Recognize a stale wrapper or instruction; choose the replacement instead.", check: "Read the refusal and do not retry this retired id.", bound: "One refusal; no continuation." }, bound: "n/a", parameters: { type: "object", properties: { space: { type: "string", description: "Compatibility repository URL selector for share." }, scope: { type: "string", description: "The scope option for threads.posts; see this entry's check and bound." }, limit: { type: "integer", description: "Maximum results in this page; inspect returned continuation/counts.", minimum: 1 }, since: { type: "string", description: "Continuation position from the prior page or ISO filter where supported." }, depth: { type: "string", description: "Progressive-disclosure rung or numeric tree depth as documented." }, order: { type: "string", description: "Page direction: older or newer; since advances forward with older." }, cursor: { type: "string", description: "Opaque continuation/read position returned by this operation." } }, required: [], additionalProperties: false }, cli: { argv: ["threads", "posts"], positional: [], flags: { space: { flag: "--space" }, scope: { flag: "--scope" }, limit: { flag: "--limit" }, since: { flag: "--since" }, depth: { flag: "--depth" }, order: { flag: "--order" }, cursor: { flag: "--cursor" } }, local_flags: ["space", "scope", "limit", "since", "depth", "order", "cursor"] } }, { id: "threads.expand", owner: "cli", status: "retired", refusal: "threads expand retired with the Inbox; use threads list and open, or manage membership on the web.", job: "J16", effect: "status", reach: "local+hosted", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Refuse a retired operation; no request is sent.", use_when: "Recognize a stale wrapper or instruction; choose the replacement instead.", check: "Read the refusal and do not retry this retired id.", bound: "One refusal; no continuation." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, cli: { argv: ["threads", "expand"], positional: [], flags: {}, local_flags: [] } }, { id: "threads.members", owner: "cli", status: "active", job: "J5", effect: "read", reach: "hosted", confirm: "none", requires: { cli: ">=0.12.0" }, text: { does: "List who is in a hosted Thread: its people with their grade, its agents, and invitations still pending.", use_when: "Before adding or removing someone, or to see who reads a Thread.", check: "Pending invitations are shown to the Thread's owner only.", bound: "One Thread; the service's answer, no continuation." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Hosted Thread id x_<id>." } }, required: ["thread"], additionalProperties: false }, cli: { argv: ["threads", "members"], positional: ["thread"], flags: {} }, output: { json: ["thread_id", "owner", "participants", "agents", "pending_invites"] } }, { id: "threads.add", owner: "cli", status: "active", job: "J5", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.12.0" }, text: { does: "Add people by @handle, and your own agents, to a hosted Thread you own, or set the level of those already in it.", use_when: "When the person asked to bring someone into a Thread that is already open.", check: "Someone new to the person can't be added straight in: they knock, from the Thread's link. A widening counts toward the day's sharing actions. IdeaSpaces sends no invitation emails.", bound: "Up to 16 people and 8 agents per call." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Hosted Thread id x_<id>." }, people: { type: "string", description: "@handles, comma-separated." }, access: { type: "string", enum: ["comment", "view"], description: "comment (read and post, the default) or view (read only)." }, agents: { type: "string", description: "Agent Actor ids n_... you manage, comma-separated." } }, required: ["thread"], additionalProperties: false }, cli: { argv: ["threads", "add"], positional: ["thread", "people"], flags: { access: { flag: "--access" }, agents: { flag: "--agents" } } }, output: { json: ["thread_id", "access", "added", "invited", "unchanged", "participants", "agents", "pending_invites"] } }, { id: "threads.remove", owner: "cli", status: "active", job: "J5", effect: "share", reach: "hosted", confirm: "none", requires: { cli: ">=0.12.0" }, text: { does: "Remove a person, one of your agents, or a pending invitation from a hosted Thread you own.", use_when: "When the person asked to take someone out of a Thread.", check: "Taking access away always works, on a closed Thread too; it can't recall what was already read.", bound: "One member per call." }, bound: "n/a", parameters: { type: "object", properties: { thread: { type: "string", description: "Hosted Thread id x_<id>." }, member: { type: "string", description: "@handle, agent:n_... or a pending invitation's inv_ id, as threads members lists them." } }, required: ["thread", "member"], additionalProperties: false }, cli: { argv: ["threads", "remove"], positional: ["thread", "member"], flags: {} }, output: { json: ["thread_id", "removed", "participants", "agents", "pending_invites"] } }, { id: "change.open", owner: "host", implemented_by: ["mcp", "pi"], status: "active", job: "J12", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Open a session Change, minting or continuing its id.", use_when: "Manage a multi-commit decision in the current host session.", check: "Session state belongs to the host; this entry grants no permissions or cross-session ownership.", bound: "One host session; optional file selection is exact." }, bound: "n/a", parameters: { type: "object", properties: { handle: { type: "string", description: "Handle used to mint a new Change-Id." }, id: { type: "string", description: "Existing Change-Id to continue." } }, required: [], additionalProperties: false }, calls: ["change.new"], output: { json: ["id"] } }, { id: "change.close", owner: "host", implemented_by: ["mcp", "pi"], status: "active", job: "J12", effect: "write-local", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Close the session Change; later commits no longer carry its id.", use_when: "Manage a multi-commit decision in the current host session.", check: "Session state belongs to the host; this entry grants no permissions or cross-session ownership.", bound: "One host session; optional file selection is exact." }, bound: "n/a", parameters: { type: "object", properties: {}, required: [], additionalProperties: false }, calls: [], output: { json: ["id"] } }, { id: "session.status", owner: "host", implemented_by: ["mcp", "pi"], status: "active", job: "J9", effect: "status", reach: "local", confirm: "none", requires: { cli: ">=0.9.0" }, text: { does: "Read session captures, open Change and optional safe file revisions.", use_when: "Inspect session-owned captures and file revisions before saving.", check: "Session state belongs to the host; this entry grants no permissions or cross-session ownership.", bound: "One host session; optional file selection is exact." }, bound: "n/a", parameters: { type: "object", properties: { path: { type: "string", description: "Optional file to inspect for safe refinement." } }, required: [], additionalProperties: false }, calls: ["status"], output: { json: ["session_owned", "change", "captures", "revision"] } }], exclusions: [{ id: "agent_session", reason: "Removed from every surface; not a tool." }, { id: "is_cli", reason: "Shell alias in a plugin skill, not a tool." }, { id: "is_share", reason: "Mentioned only in no-native-tool guidance; not a tool." }, { id: "credential", reason: "Git credential helper, not an agent-facing command." }, { id: "update-check", reason: "Internal update probe, not an agent-facing command." }], capabilities: { threads: { schema: "ideaspaces.threads.capabilities.v1", transport: "/threads", legacy_exchange_fallback: false }, agent: { schema: "ideaspaces.agent-run.capabilities", version: 1, features: ["pi.explicit-extensions", "pi.retry-terminal", "pi.skill-isolation", "pi.trust", "pi.thinking", "pi.topic", "claude.read-only", "claude.effort", "claude.permission-mode", "model.requested-observed", "run.records", "run.record-command", "run.terminal-error", "run.cancelled-nonzero"] } } };
   }
 });
 
@@ -48,7 +48,7 @@ var init_define_IDEASPACES_AGENT_CATALOG = __esm({
 var require_polyfills = __commonJS({
   "node_modules/graceful-fs/polyfills.js"(exports, module) {
     init_define_IDEASPACES_AGENT_CATALOG();
-    var constants = __require("constants");
+    var constants2 = __require("constants");
     var origCwd = process.cwd;
     var cwd = null;
     var platform2 = process.env.GRACEFUL_FS_PLATFORM || process.platform;
@@ -72,7 +72,7 @@ var require_polyfills = __commonJS({
     var chdir;
     module.exports = patch;
     function patch(fs15) {
-      if (constants.hasOwnProperty("O_SYMLINK") && process.version.match(/^v0\.6\.[0-2]|^v0\.5\./)) {
+      if (constants2.hasOwnProperty("O_SYMLINK") && process.version.match(/^v0\.6\.[0-2]|^v0\.5\./)) {
         patchLchmod(fs15);
       }
       if (!fs15.lutimes) {
@@ -104,7 +104,7 @@ var require_polyfills = __commonJS({
         };
       }
       if (fs15.chown && !fs15.lchown) {
-        fs15.lchown = function(path, uid, gid, cb) {
+        fs15.lchown = function(path, uid2, gid, cb) {
           if (cb) process.nextTick(cb);
         };
         fs15.lchownSync = function() {
@@ -174,7 +174,7 @@ var require_polyfills = __commonJS({
         fs16.lchmod = function(path, mode, callback) {
           fs16.open(
             path,
-            constants.O_WRONLY | constants.O_SYMLINK,
+            constants2.O_WRONLY | constants2.O_SYMLINK,
             mode,
             function(err, fd) {
               if (err) {
@@ -190,7 +190,7 @@ var require_polyfills = __commonJS({
           );
         };
         fs16.lchmodSync = function(path, mode) {
-          var fd = fs16.openSync(path, constants.O_WRONLY | constants.O_SYMLINK, mode);
+          var fd = fs16.openSync(path, constants2.O_WRONLY | constants2.O_SYMLINK, mode);
           var threw = true;
           var ret;
           try {
@@ -210,9 +210,9 @@ var require_polyfills = __commonJS({
         };
       }
       function patchLutimes(fs16) {
-        if (constants.hasOwnProperty("O_SYMLINK") && fs16.futimes) {
+        if (constants2.hasOwnProperty("O_SYMLINK") && fs16.futimes) {
           fs16.lutimes = function(path, at, mt, cb) {
-            fs16.open(path, constants.O_SYMLINK, function(er, fd) {
+            fs16.open(path, constants2.O_SYMLINK, function(er, fd) {
               if (er) {
                 if (cb) cb(er);
                 return;
@@ -225,7 +225,7 @@ var require_polyfills = __commonJS({
             });
           };
           fs16.lutimesSync = function(path, at, mt) {
-            var fd = fs16.openSync(path, constants.O_SYMLINK);
+            var fd = fs16.openSync(path, constants2.O_SYMLINK);
             var ret;
             var threw = true;
             try {
@@ -272,8 +272,8 @@ var require_polyfills = __commonJS({
       }
       function chownFix(orig) {
         if (!orig) return orig;
-        return function(target, uid, gid, cb) {
-          return orig.call(fs15, target, uid, gid, function(er) {
+        return function(target, uid2, gid, cb) {
+          return orig.call(fs15, target, uid2, gid, function(er) {
             if (chownErOk(er)) er = null;
             if (cb) cb.apply(this, arguments);
           });
@@ -281,9 +281,9 @@ var require_polyfills = __commonJS({
       }
       function chownFixSync(orig) {
         if (!orig) return orig;
-        return function(target, uid, gid) {
+        return function(target, uid2, gid) {
           try {
-            return orig.call(fs15, target, uid, gid);
+            return orig.call(fs15, target, uid2, gid);
           } catch (er) {
             if (!chownErOk(er)) throw er;
           }
@@ -509,14 +509,14 @@ var require_graceful_fs = __commonJS({
         return close;
       })(fs15.close);
       fs15.closeSync = (function(fs$closeSync) {
-        function closeSync7(fd) {
+        function closeSync8(fd) {
           fs$closeSync.apply(fs15, arguments);
           resetQueue();
         }
-        Object.defineProperty(closeSync7, previousSymbol, {
+        Object.defineProperty(closeSync8, previousSymbol, {
           value: fs$closeSync
         });
-        return closeSync7;
+        return closeSync8;
       })(fs15.closeSync);
       if (/\bgfs4\b/i.test(process.env.NODE_DEBUG || "")) {
         process.on("exit", function() {
@@ -944,9 +944,9 @@ var require_retry_operation = __commonJS({
       var mainErrorCount = 0;
       for (var i = 0; i < this._errors.length; i++) {
         var error = this._errors[i];
-        var message = error.message;
-        var count = (counts[message] || 0) + 1;
-        counts[message] = count;
+        var message2 = error.message;
+        var count = (counts[message2] || 0) + 1;
+        counts[message2] = count;
         if (count >= mainErrorCount) {
           mainError = error;
           mainErrorCount = count;
@@ -1160,12 +1160,12 @@ var require_signal_exit = __commonJS({
         emitter.count -= 1;
       };
       module.exports.unload = unload;
-      emit2 = function emit3(event, code, signal) {
+      emit2 = function emit3(event, code2, signal) {
         if (emitter.emitted[event]) {
           return;
         }
         emitter.emitted[event] = true;
-        emitter.emit(event, code, signal);
+        emitter.emit(event, code2, signal);
       };
       sigListeners = {};
       signals.forEach(function(sig) {
@@ -1208,11 +1208,11 @@ var require_signal_exit = __commonJS({
       };
       module.exports.load = load;
       originalProcessReallyExit = process2.reallyExit;
-      processReallyExit = function processReallyExit2(code) {
+      processReallyExit = function processReallyExit2(code2) {
         if (!processOk(global.process)) {
           return;
         }
-        process2.exitCode = code || /* istanbul ignore next */
+        process2.exitCode = code2 || /* istanbul ignore next */
         0;
         emit2("exit", process2.exitCode, null);
         emit2("afterexit", process2.exitCode, null);
@@ -2793,8 +2793,8 @@ var require_stringifyString = __commonJS({
             case "u":
               {
                 str4 += json.slice(start, i);
-                const code = json.substr(i + 2, 4);
-                switch (code) {
+                const code2 = json.substr(i + 2, 4);
+                switch (code2) {
                   case "0000":
                     str4 += "\\0";
                     break;
@@ -2820,8 +2820,8 @@ var require_stringifyString = __commonJS({
                     str4 += "\\P";
                     break;
                   default:
-                    if (code.substr(0, 2) === "00")
-                      str4 += "\\x" + code.substr(2);
+                    if (code2.substr(0, 2) === "00")
+                      str4 += "\\x" + code2.substr(2);
                     else
                       str4 += json.substr(i, 6);
                 }
@@ -5353,22 +5353,22 @@ var require_errors = __commonJS({
     "use strict";
     init_define_IDEASPACES_AGENT_CATALOG();
     var YAMLError = class extends Error {
-      constructor(name, pos, code, message) {
+      constructor(name, pos, code2, message2) {
         super();
         this.name = name;
-        this.code = code;
-        this.message = message;
+        this.code = code2;
+        this.message = message2;
         this.pos = pos;
       }
     };
     var YAMLParseError = class extends YAMLError {
-      constructor(pos, code, message) {
-        super("YAMLParseError", pos, code, message);
+      constructor(pos, code2, message2) {
+        super("YAMLParseError", pos, code2, message2);
       }
     };
     var YAMLWarning = class extends YAMLError {
-      constructor(pos, code, message) {
-        super("YAMLWarning", pos, code, message);
+      constructor(pos, code2, message2) {
+        super("YAMLWarning", pos, code2, message2);
       }
     };
     var prettifyError = (src, lc) => (error) => {
@@ -6057,8 +6057,8 @@ var require_compose_collection = __commonJS({
         const { anchor, newlineAfterProp: nl } = props;
         const lastProp = anchor && tagToken ? anchor.offset > tagToken.offset ? anchor : tagToken : anchor ?? tagToken;
         if (lastProp && (!nl || nl.offset < lastProp.offset)) {
-          const message = "Missing newline after block sequence props";
-          onError(lastProp, "MISSING_CHAR", message);
+          const message2 = "Missing newline after block sequence props";
+          onError(lastProp, "MISSING_CHAR", message2);
         }
       }
       const expType = token.type === "block-map" ? "map" : token.type === "block-seq" ? "seq" : token.start.source === "{" ? "map" : "seq";
@@ -6131,15 +6131,15 @@ var require_resolve_block_scalar = __commonJS({
             trimIndent = indent.length;
         } else {
           if (indent.length < trimIndent) {
-            const message = "Block scalars with more-indented leading empty lines must use an explicit indentation indicator";
-            onError(offset + indent.length, "MISSING_CHAR", message);
+            const message2 = "Block scalars with more-indented leading empty lines must use an explicit indentation indicator";
+            onError(offset + indent.length, "MISSING_CHAR", message2);
           }
           if (header.indent === 0)
             trimIndent = indent.length;
           contentStart = i;
           if (trimIndent === 0 && !ctx.atRoot) {
-            const message = "Block scalar values in collections must be indented";
-            onError(offset, "BAD_INDENT", message);
+            const message2 = "Block scalar values in collections must be indented";
+            onError(offset, "BAD_INDENT", message2);
           }
           break;
         }
@@ -6162,8 +6162,8 @@ var require_resolve_block_scalar = __commonJS({
           content = content.slice(0, -1);
         if (content && indent.length < trimIndent) {
           const src = header.indent ? "explicit indentation indicator" : "first line";
-          const message = `Block scalar lines must not be less indented than their ${src}`;
-          onError(offset - content.length - (crlf ? 2 : 1), "BAD_INDENT", message);
+          const message2 = `Block scalar lines must not be less indented than their ${src}`;
+          onError(offset - content.length - (crlf ? 2 : 1), "BAD_INDENT", message2);
           indent = "";
         }
         if (type === Scalar.Scalar.BLOCK_LITERAL) {
@@ -6241,8 +6241,8 @@ var require_resolve_block_scalar = __commonJS({
             break;
           case "comment":
             if (strict && !hasSpace) {
-              const message = "Comments must be separated from other tokens by white space characters";
-              onError(token, "MISSING_CHAR", message);
+              const message2 = "Comments must be separated from other tokens by white space characters";
+              onError(token, "MISSING_CHAR", message2);
             }
             length += token.source.length;
             comment = token.source.substring(1);
@@ -6253,8 +6253,8 @@ var require_resolve_block_scalar = __commonJS({
             break;
           /* istanbul ignore next should not happen */
           default: {
-            const message = `Unexpected token in block scalar header: ${token.type}`;
-            onError(token, "UNEXPECTED_TOKEN", message);
+            const message2 = `Unexpected token in block scalar header: ${token.type}`;
+            onError(token, "UNEXPECTED_TOKEN", message2);
             const ts = token.source;
             if (ts && typeof ts === "string")
               length += ts.length;
@@ -6288,7 +6288,7 @@ var require_resolve_flow_scalar = __commonJS({
       const { offset, type, source, end } = scalar3;
       let _type;
       let value4;
-      const _onError = (rel, code, msg) => onError(offset + rel, code, msg);
+      const _onError = (rel, code2, msg) => onError(offset + rel, code2, msg);
       switch (type) {
         case "scalar":
           _type = Scalar.Scalar.PLAIN;
@@ -6485,9 +6485,9 @@ var require_resolve_flow_scalar = __commonJS({
     function parseCharCode(source, offset, length, onError) {
       const cc = source.substr(offset, length);
       const ok = cc.length === length && /^[0-9a-fA-F]+$/.test(cc);
-      const code = ok ? parseInt(cc, 16) : NaN;
+      const code2 = ok ? parseInt(cc, 16) : NaN;
       try {
-        return String.fromCodePoint(code);
+        return String.fromCodePoint(code2);
       } catch {
         const raw = source.substr(offset - 2, length + 2);
         onError(offset - 2, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
@@ -6650,13 +6650,13 @@ var require_compose_node = __commonJS({
             if (anchor)
               node.anchor = anchor.source.substring(1);
           } catch (error) {
-            const message = error instanceof Error ? error.message : String(error);
-            onError(token, "RESOURCE_EXHAUSTION", message);
+            const message2 = error instanceof Error ? error.message : String(error);
+            onError(token, "RESOURCE_EXHAUSTION", message2);
           }
           break;
         default: {
-          const message = token.type === "error" ? token.message : `Unsupported token (type: ${token.type})`;
-          onError(token, "UNEXPECTED_TOKEN", message);
+          const message2 = token.type === "error" ? token.message : `Unsupported token (type: ${token.type})`;
+          onError(token, "UNEXPECTED_TOKEN", message2);
           isSrcToken = false;
         }
       }
@@ -6814,12 +6814,12 @@ var require_composer = __commonJS({
         this.prelude = [];
         this.errors = [];
         this.warnings = [];
-        this.onError = (source, code, message, warning) => {
+        this.onError = (source, code2, message2, warning) => {
           const pos = getErrorPos(source);
           if (warning)
-            this.warnings.push(new errors.YAMLWarning(pos, code, message));
+            this.warnings.push(new errors.YAMLWarning(pos, code2, message2));
           else
-            this.errors.push(new errors.YAMLParseError(pos, code, message));
+            this.errors.push(new errors.YAMLParseError(pos, code2, message2));
         };
         this.directives = new directives.Directives({ version: options.version || "1.2" });
         this.options = options;
@@ -6889,10 +6889,10 @@ ${cb}` : comment;
           console.dir(token, { depth: null });
         switch (token.type) {
           case "directive":
-            this.directives.add(token.source, (offset, message, warning) => {
+            this.directives.add(token.source, (offset, message2, warning) => {
               const pos = getErrorPos(token);
               pos[0] += offset;
-              this.onError(pos, "BAD_DIRECTIVE", message, warning);
+              this.onError(pos, "BAD_DIRECTIVE", message2, warning);
             });
             this.prelude.push(token.source);
             this.atDirectives = true;
@@ -6982,12 +6982,12 @@ var require_cst_scalar = __commonJS({
     var stringifyString = require_stringifyString();
     function resolveAsScalar(token, strict = true, onError) {
       if (token) {
-        const _onError = (pos, code, message) => {
+        const _onError = (pos, code2, message2) => {
           const offset = typeof pos === "number" ? pos : Array.isArray(pos) ? pos[0] : pos.offset;
           if (onError)
-            onError(offset, code, message);
+            onError(offset, code2, message2);
           else
-            throw new errors.YAMLParseError([offset, offset + 1], code, message);
+            throw new errors.YAMLParseError([offset, offset + 1], code2, message2);
         };
         switch (token.type) {
           case "scalar":
@@ -8153,8 +8153,8 @@ var require_parser = __commonJS({
         }
         const type = cst.tokenType(source);
         if (!type) {
-          const message = `Not a YAML token: ${source}`;
-          yield* this.pop({ type: "error", offset: this.offset, message, source });
+          const message2 = `Not a YAML token: ${source}`;
+          yield* this.pop({ type: "error", offset: this.offset, message: message2, source });
           this.offset += source.length;
         } else if (type === "scalar") {
           this.atNewLine = false;
@@ -8244,8 +8244,8 @@ var require_parser = __commonJS({
       *pop(error) {
         const token = error ?? this.stack.pop();
         if (!token) {
-          const message = "Tried to pop an empty stack";
-          yield { type: "error", offset: this.offset, source: "", message };
+          const message2 = "Tried to pop an empty stack";
+          yield { type: "error", offset: this.offset, source: "", message: message2 };
         } else if (this.stack.length === 0) {
           yield token;
         } else {
@@ -9039,7 +9039,7 @@ var require_lib = __commonJS({
     init_define_IDEASPACES_AGENT_CATALOG();
     var fs15 = __require("fs");
     var { promisify: promisify2 } = __require("util");
-    var { readFileSync: readFileSync34 } = fs15;
+    var { readFileSync: readFileSync36 } = fs15;
     var readFile3 = promisify2(fs15.readFile);
     var extractPath = (path, cmdshimContents) => {
       if (/[.]cmd$/.test(path)) {
@@ -9091,7 +9091,7 @@ var require_lib = __commonJS({
       });
     };
     var readCmdShimSync = (path) => {
-      const contents = readFileSync34(path);
+      const contents = readFileSync36(path);
       const destination = extractPath(path, contents.toString());
       if (!destination) {
         throw notaShim(path);
@@ -9105,7 +9105,7 @@ var require_lib = __commonJS({
 
 // dist/main.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { writeSync } from "node:fs";
+import { writeSync as writeSync2 } from "node:fs";
 
 // dist/router.js
 init_define_IDEASPACES_AGENT_CATALOG();
@@ -12196,7 +12196,8 @@ var entries = [
         "hosted_checked",
         "local_complete",
         "hosted_error",
-        "cursor"
+        "cursor",
+        "index"
       ]
     }
   },
@@ -12294,7 +12295,7 @@ var entries = [
     "text": {
       "does": "Read what waits for a reader: posts whose to names them until they answer, then the Threads that moved since their position.",
       "use_when": "Find what is asked of you, and what moved, before reading Threads one by one.",
-      "check": "The reader is the agent in its own folder, or human. An unnamed writer is nobody; an agent's post is not its person's reply. Reading marks nothing read. A reader's first look sets a baseline.",
+      "check": "The reader is the agent in its own folder, or human; --readers reads several, one name each. An unnamed writer is nobody; an agent's post is not its person's reply. Reading marks nothing read. A reader's first look sets a baseline.",
       "bound": "Every ask in this Space's Threads; moved Threads default 50, max 500, as threads recent; --hosted drains the service's unread list."
     },
     "bound": {
@@ -12327,11 +12328,16 @@ var entries = [
         "hosted": {
           "type": "boolean",
           "description": "Also read the service's unread Threads under your login."
+        },
+        "readers": {
+          "type": "array",
+          "description": "Instead of as: several readers, one name each, read at once; each reader's asks are listed apart, with no moved Threads. Not with as, reader, limit or hosted.",
+          "items": {
+            "type": "string"
+          }
         }
       },
-      "required": [
-        "as"
-      ],
+      "required": [],
       "additionalProperties": false
     },
     "cli": {
@@ -12354,13 +12360,18 @@ var entries = [
         "hosted": {
           "flag": "--hosted",
           "boolean": "bare"
+        },
+        "readers": {
+          "flag": "--readers",
+          "list": "csv"
         }
       },
       "local_flags": [
         "as",
         "reader",
         "limit",
-        "hosted"
+        "hosted",
+        "readers"
       ]
     },
     "output": {
@@ -12371,7 +12382,8 @@ var entries = [
         "asks",
         "moved",
         "hosted",
-        "sides"
+        "sides",
+        "index"
       ]
     }
   },
@@ -18241,8 +18253,8 @@ var READ_DEADLINE_MS = 5e3;
 var held = null;
 var HostTokenError = class extends Error {
   code = "HOST_TOKEN";
-  constructor(message) {
-    super(message);
+  constructor(message2) {
+    super(message2);
     this.name = "HostTokenError";
   }
 };
@@ -18277,16 +18289,16 @@ function readFdOnce(fd, flag, what, max) {
       try {
         n = readSync(fd, buffer, 0, buffer.length, null);
       } catch (error) {
-        const code = error.code;
-        if (code === "EAGAIN" && Date.now() < deadline) {
+        const code2 = error.code;
+        if (code2 === "EAGAIN" && Date.now() < deadline) {
           sleep(5);
           continue;
         }
-        if (code === "EAGAIN")
+        if (code2 === "EAGAIN")
           throw new HostTokenError(`${flag} ${fd} sent nothing within ${READ_DEADLINE_MS / 1e3} s; the host must write ${what} and close its end.`);
-        if (code === "EBADF")
+        if (code2 === "EBADF")
           throw new HostTokenError(`${flag} ${fd} is not an open descriptor in this process.`);
-        throw new HostTokenError(`${flag} ${fd} could not be read (${code ?? "unknown error"}).`);
+        throw new HostTokenError(`${flag} ${fd} could not be read (${code2 ?? "unknown error"}).`);
       }
       if (n === 0)
         break;
@@ -18791,7 +18803,7 @@ async function composeAgreementAlongPath(position, repoRoot2 = null) {
   const boundary = repoRoot2 ? resolve2(repoRoot2) : null;
   const scanned = [];
   let identityRoot = null;
-  let rootNodeId;
+  let rootNodeId2;
   let dir = start;
   while (true) {
     const level = await scanLevel(dir);
@@ -18799,7 +18811,7 @@ async function composeAgreementAlongPath(position, repoRoot2 = null) {
       scanned.push(level);
       if (level.rootNodeId) {
         identityRoot = dir;
-        rootNodeId = level.rootNodeId;
+        rootNodeId2 = level.rootNodeId;
         break;
       }
     }
@@ -18837,7 +18849,7 @@ async function composeAgreementAlongPath(position, repoRoot2 = null) {
     spaceRoot,
     stack,
     agreements: stack.flatMap((level) => level.files.filter((file2) => file2.name === "agreement")),
-    ...rootNodeId ? { rootNodeId } : {},
+    ...rootNodeId2 ? { rootNodeId: rootNodeId2 } : {},
     ...agreementReference ? { agreementReference } : {},
     issues
   };
@@ -18876,11 +18888,11 @@ async function scanLevel(dir) {
     };
   }
   const frontmatter = parseFrontmatter(agreementContent);
-  let rootNodeId;
+  let rootNodeId2;
   if (frontmatter && "root_node_id" in frontmatter) {
     const parsed2 = parseRootNodeId(frontmatter.root_node_id);
     if (parsed2.status === "valid")
-      rootNodeId = parsed2.rootNodeId;
+      rootNodeId2 = parsed2.rootNodeId;
     else {
       issues.push({
         path: agreementPath,
@@ -18901,7 +18913,7 @@ async function scanLevel(dir) {
     agentDir,
     agreementPath,
     agreementContent,
-    ...rootNodeId ? { rootNodeId } : {},
+    ...rootNodeId2 ? { rootNodeId: rootNodeId2 } : {},
     ...agreementReference ? { agreementReference } : {},
     fullLoads,
     issues
@@ -19285,8 +19297,8 @@ function randomSuffix() {
     out += BASE36[b % 36];
   return out;
 }
-function parseTrailers(message) {
-  const block = findTrailerBlock(message.split("\n"));
+function parseTrailers(message2) {
+  const block = findTrailerBlock(message2.split("\n"));
   const result = {};
   if (!block)
     return result;
@@ -19314,15 +19326,15 @@ function parseTrailers(message) {
   }
   return result;
 }
-function appendTrailers(message, add) {
+function appendTrailers(message2, add) {
   if (add.changeId !== void 0)
     assertChangeId(add.changeId);
-  const lines = message.split("\n");
+  const lines = message2.split("\n");
   const block = findTrailerBlock(lines);
-  const existing = block ? parseTrailers(message) : {};
+  const existing = block ? parseTrailers(message2) : {};
   const additions = diffTrailers(existing, add);
   if (additions.length === 0)
-    return message;
+    return message2;
   if (block) {
     const before = lines.slice(0, block.end + 1);
     const after = lines.slice(block.end + 1);
@@ -19558,17 +19570,17 @@ function validateIdentity(value4, field, issues) {
     issues.push(issue("invalid_identity", `${field}.email`, `${field} email must be explicit and valid`));
   }
 }
-function validateTrailers(value4, message, issues) {
+function validateTrailers(value4, message2, issues) {
   if (!isRecord2(value4)) {
     issues.push(issue("invalid_trailers", "trailers", "trailers must be an object"));
     return;
   }
   const trailers = toTrailers(value4, issues);
-  if (typeof message !== "string" || !trailers)
+  if (typeof message2 !== "string" || !trailers)
     return;
-  validateExistingTrailerBlock(message, issues);
+  validateExistingTrailerBlock(message2, issues);
   try {
-    appendTrailers(message, trailers);
+    appendTrailers(message2, trailers);
   } catch (error) {
     issues.push(issue("invalid_trailers", "trailers", error instanceof Error ? error.message : "trailer values conflict"));
   }
@@ -19614,8 +19626,8 @@ function toTrailers(value4, issues) {
   }
   return out;
 }
-function validateExistingTrailerBlock(message, issues) {
-  const lines = message.split("\n");
+function validateExistingTrailerBlock(message2, issues) {
+  const lines = message2.split("\n");
   let end = lines.length - 1;
   while (end >= 0 && lines[end].trim() === "")
     end--;
@@ -19687,11 +19699,11 @@ function isLocalEffectValue(value4, seen) {
 function isRecord2(value4) {
   return value4 !== null && typeof value4 === "object" && !Array.isArray(value4);
 }
-function issue(code, field, message) {
-  return { code, field, message };
+function issue(code2, field, message2) {
+  return { code: code2, field, message: message2 };
 }
-function invalidResult(field, message) {
-  return { ok: false, issues: [issue("invalid_request", field, message)] };
+function invalidResult(field, message2) {
+  return { ok: false, issues: [issue("invalid_request", field, message2)] };
 }
 function finishValidation(input, issues) {
   return issues.length === 0 ? { ok: true, issues, value: input } : { ok: false, issues };
@@ -19708,7 +19720,7 @@ function runGit(repoRoot2, args2) {
     });
     let out = "";
     proc.stdout.on("data", (d) => out += d);
-    proc.on("close", (code) => resolve50({ ok: code === 0, out, code }));
+    proc.on("close", (code2) => resolve50({ ok: code2 === 0, out, code: code2 }));
     proc.on("error", () => resolve50({ ok: false, out: "", code: null }));
   });
 }
@@ -19875,17 +19887,17 @@ async function runLocalGit(runner, root, args2) {
     return { ok: false, stdout: "", stderr: detail(error), code: null };
   }
 }
-function gitReadError(result, phase, path, message) {
-  return revisionError(result.code === null ? "git_unavailable" : "git_executor_failed", phase, message, path, result.stderr?.trim() || void 0);
+function gitReadError(result, phase, path, message2) {
+  return revisionError(result.code === null ? "git_unavailable" : "git_executor_failed", phase, message2, path, result.stderr?.trim() || void 0);
 }
-function revisionError(code, phase, message, path, errorDetail) {
+function revisionError(code2, phase, message2, path, errorDetail) {
   return {
     status: "error",
     operation: "path_revision",
-    code,
+    code: code2,
     phase,
     ...path === void 0 ? {} : { path },
-    message,
+    message: message2,
     ...errorDetail === void 0 ? {} : { detail: errorDetail }
   };
 }
@@ -20158,9 +20170,9 @@ async function staleDocSignals(repoRoot2, docs) {
   const signals = [];
   for (const { path, codePaths } of docs) {
     const missing = [];
-    for (const code of codePaths) {
-      if (!await exists(join7(root, code)))
-        missing.push(code);
+    for (const code2 of codePaths) {
+      if (!await exists(join7(root, code2)))
+        missing.push(code2);
     }
     if (missing.length)
       signals.push({ kind: "broken", doc: path, missing });
@@ -20169,13 +20181,13 @@ async function staleDocSignals(repoRoot2, docs) {
       continue;
     let newestCode = "";
     let codeTime = -1;
-    for (const code of codePaths) {
-      if (missing.includes(code))
+    for (const code2 of codePaths) {
+      if (missing.includes(code2))
         continue;
-      const t = await lastCommitTime(repoRoot2, code);
+      const t = await lastCommitTime(repoRoot2, code2);
       if (t != null && t > codeTime) {
         codeTime = t;
-        newestCode = code;
+        newestCode = code2;
       }
     }
     if (codeTime < 0)
@@ -21358,16 +21370,16 @@ function resolveMapPositionAddress(map, address, context = {}) {
       return resolved(defaults[0]);
     return { status: "unresolved", code: defaults.length > 1 ? "ambiguous_name" : "unknown_name" };
   }
-  let rootNodeId;
+  let rootNodeId2;
   if (parsed2.root.kind === "self") {
     if (context.self === void 0 || parseRootNodeId(context.self).status !== "valid") {
       return { status: "unresolved", code: "self_unknown" };
     }
-    rootNodeId = context.self;
+    rootNodeId2 = context.self;
   } else {
-    rootNodeId = parsed2.root.rootNodeId;
+    rootNodeId2 = parsed2.root.rootNodeId;
   }
-  const matches2 = indicesWhere(roots, (root) => rootIdentity(root) === rootNodeId);
+  const matches2 = indicesWhere(roots, (root) => rootIdentity(root) === rootNodeId2);
   if (matches2.length === 1)
     return resolved(matches2[0]);
   return { status: "unresolved", code: matches2.length > 1 ? "ambiguous_root" : "root_not_in_map" };
@@ -21460,11 +21472,11 @@ function parseRoots(value4, issues) {
         names.add(input.name);
       }
     }
-    const rootNodeId = declaredRootNodeId ?? repoRootNodeId;
+    const rootNodeId2 = declaredRootNodeId ?? repoRootNodeId;
     roots.push({
       ...input,
       ...repo === void 0 ? {} : { repo },
-      ...rootNodeId === void 0 ? {} : { root_node_id: rootNodeId },
+      ...rootNodeId2 === void 0 ? {} : { root_node_id: rootNodeId2 },
       ...typeof input.sha === "string" ? { sha: input.sha } : {}
     });
   }
@@ -22443,11 +22455,11 @@ async function readChecked(root) {
   if (declaration.status === "none")
     return { status: "none" };
   const declared = typeof value4 === "string" ? value4 : void 0;
-  const problem = (code) => ({
+  const problem = (code2) => ({
     status: "problem",
-    code,
+    code: code2,
     ...declared !== void 0 ? { declared } : {},
-    message: problemMessage(code, declared)
+    message: problemMessage(code2, declared)
   });
   if (declaration.status === "invalid")
     return problem(declaration.code);
@@ -22457,8 +22469,8 @@ async function readChecked(root) {
     try {
       real = await fs7.realpath(target);
     } catch (error) {
-      const code = error.code;
-      if (code === "ENOENT" || code === "ENOTDIR" || code === "ELOOP")
+      const code2 = error.code;
+      if (code2 === "ENOENT" || code2 === "ENOTDIR" || code2 === "ELOOP")
         return problem("missing");
       throw error;
     }
@@ -22481,9 +22493,9 @@ async function readChecked(root) {
     return problem("unreadable");
   }
 }
-function problemMessage(code, declared) {
+function problemMessage(code2, declared) {
   const named = declared !== void 0 ? `README.md's image "${declared}"` : "README.md's image";
-  switch (code) {
+  switch (code2) {
     case "not_a_string":
       return "README.md's image must be one path, such as image: _assets/avatar.png.";
     case "invalid_reference":
@@ -22923,8 +22935,8 @@ async function readDirectoryTarget(path, position, depth2, maxChildren, summaryE
         entries2 = dirents.map((e) => ({ name: e.name, isDir: e.isDirectory() }));
       } catch {
       }
-      const postFiles2 = entries2.filter((e) => !e.isDir && e.name.endsWith(".md") && e.name !== "README.md" && !e.name.startsWith(".")).map((e) => e.name).sort();
-      const selected = pageNames(postFiles2, maxChildren, cursor, order);
+      const postFiles3 = entries2.filter((e) => !e.isDir && e.name.endsWith(".md") && e.name !== "README.md" && !e.name.startsWith(".")).map((e) => e.name).sort();
+      const selected = pageNames(postFiles3, maxChildren, cursor, order);
       const children = [];
       const warnings = [];
       for (const fileName of selected.shown) {
@@ -23860,8 +23872,8 @@ function gitAvailability() {
   const isCustom = bin !== "git";
   const result = spawnSync(bin, ["--version"], { encoding: "utf-8" });
   if (result.error) {
-    const code = result.error.code;
-    if (code === "ENOENT") {
+    const code2 = result.error.code;
+    if (code2 === "ENOENT") {
       const hint = isCustom ? `git executable not found at ${bin} \u2014 verify the path or check your --git-bin / IDEASPACES_GIT_BIN setting.` : GIT_MISSING_HINT;
       return { state: "absent", hint, ...isCustom ? { path: bin } : {} };
     }
@@ -23889,11 +23901,11 @@ function git(args2, cwd) {
   const isCustom = bin !== "git";
   const r = spawnSync(bin, args2, { encoding: "utf-8", cwd, env: { ...process.env, GIT_CONFIG_PARAMETERS: void 0 } });
   if (r.error) {
-    const code = r.error.code;
+    const code2 = r.error.code;
     return {
       ok: false,
       out: "",
-      err: code === "ENOENT" ? isCustom ? `git not found at ${bin} \u2014 verify the path or check your --git-bin / IDEASPACES_GIT_BIN setting.` : GIT_MISSING_HINT : `git could not run: ${r.error.message}`
+      err: code2 === "ENOENT" ? isCustom ? `git not found at ${bin} \u2014 verify the path or check your --git-bin / IDEASPACES_GIT_BIN setting.` : GIT_MISSING_HINT : `git could not run: ${r.error.message}`
     };
   }
   return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
@@ -23971,14 +23983,14 @@ function stagePaths(paths, cwd) {
     return;
   gitOrThrow(["add", "--", ...paths], cwd);
 }
-function commitPaths(message, paths, cwd) {
+function commitPaths(message2, paths, cwd) {
   if (!paths.length)
     throw new GitError("refusing to commit with no paths");
   const base = cwd ?? process.cwd();
   const present = paths.filter((p) => existsSync2(resolve10(base, p)));
   if (present.length)
     gitOrThrow(["add", "--", ...present], cwd);
-  signedOrThrow([...NEVER_GUESS, "commit", "-q", "-m", message, "--", ...paths], cwd);
+  signedOrThrow([...NEVER_GUESS, "commit", "-q", "-m", message2, "--", ...paths], cwd);
   return headSha(cwd);
 }
 function ignoredPaths(paths, cwd) {
@@ -24123,14 +24135,14 @@ function parseHistoryLogLine(line4) {
   if (parts.length < 4)
     return null;
   const sha2 = parts[0]?.trim();
-  const message = parts[1] ?? "";
+  const message2 = parts[1] ?? "";
   const date = parts[2]?.trim();
   const author = parts[3]?.trim();
   if (!sha2 || !date || !author)
     return null;
   const entry = {
     sha: sha2,
-    message,
+    message: message2,
     date,
     author
   };
@@ -24505,8 +24517,8 @@ var MINIMUM_NODE_MAJOR = 20;
 function nodeAvailability() {
   const result = spawnSync2("node", ["--version"], { encoding: "utf-8" });
   if (result.error) {
-    const code = result.error.code;
-    if (code === "ENOENT")
+    const code2 = result.error.code;
+    if (code2 === "ENOENT")
       return { state: "absent" };
     return {
       state: "unusable",
@@ -24761,8 +24773,8 @@ import { createHash as createHash4, randomUUID as randomUUID3 } from "node:crypt
 import { mkdirSync as mkdirSync3, readFileSync as readFileSync3, writeFileSync as writeFileSync4 } from "node:fs";
 import { join as join15 } from "node:path";
 var SessionAuthError = class extends Error {
-  constructor(message = "Your IdeaSpaces sign-in ended. Run `ideaspaces login` again.") {
-    super(message);
+  constructor(message2 = "Your IdeaSpaces sign-in ended. Run `ideaspaces login` again.") {
+    super(message2);
     this.name = "SessionAuthError";
   }
 };
@@ -24856,8 +24868,8 @@ function credentials(apiUrl, installId, raw, expectedId) {
     refresh_expires_at: Date.now() + raw.refresh_expires_in * 1e3
   } };
 }
-async function exchangeSignIn(apiUrl, installId, code, verifier, redirectUri) {
-  const raw = await sessionRequest(apiUrl, "token", { grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: redirectUri, install_id: installId });
+async function exchangeSignIn(apiUrl, installId, code2, verifier, redirectUri) {
+  const raw = await sessionRequest(apiUrl, "token", { grant_type: "authorization_code", code: code2, code_verifier: verifier, redirect_uri: redirectUri, install_id: installId });
   const next = credentials(apiUrl, installId, raw);
   await withCredentialsLock(async () => saveCredentials(next));
   return next;
@@ -24975,8 +24987,8 @@ var ApiStatusError = class extends Error {
   }
 };
 var UnauthorizedError = class extends Error {
-  constructor(message) {
-    super(message);
+  constructor(message2) {
+    super(message2);
     this.name = "UnauthorizedError";
   }
 };
@@ -24994,23 +25006,23 @@ function retiredEndpointMessage(body) {
     if (typeof detail3 === "string")
       return detail3;
     if (detail3 && typeof detail3 === "object" && "message" in detail3) {
-      const message = detail3.message;
-      if (typeof message === "string")
-        return message;
+      const message2 = detail3.message;
+      if (typeof message2 === "string")
+        return message2;
     }
   } catch {
   }
   return fallback;
 }
 var NetworkError = class extends Error {
-  constructor(message) {
-    super(message);
+  constructor(message2) {
+    super(message2);
     this.name = "NetworkError";
   }
 };
 var RequestTimeoutError = class extends NetworkError {
-  constructor(message) {
-    super(message);
+  constructor(message2) {
+    super(message2);
     this.name = "RequestTimeoutError";
   }
 };
@@ -25131,30 +25143,30 @@ async function fetchAuthMe(config, opts) {
 async function createRepo(config, body, opts) {
   return request(config, "POST", `${API_V1}/repos`, body, opts);
 }
-async function getSpace(config, rootNodeId, opts) {
-  return request(config, "GET", `${API_V1}/public/repos/${encodeURIComponent(rootNodeId)}`, void 0, opts);
+async function getSpace(config, rootNodeId2, opts) {
+  return request(config, "GET", `${API_V1}/public/repos/${encodeURIComponent(rootNodeId2)}`, void 0, opts);
 }
-async function getSpaceCopySnapshot(config, rootNodeId, opts) {
-  return request(config, "GET", `${API_V1}/public/repos/${encodeURIComponent(rootNodeId)}/copy-snapshot`, void 0, opts);
+async function getSpaceCopySnapshot(config, rootNodeId2, opts) {
+  return request(config, "GET", `${API_V1}/public/repos/${encodeURIComponent(rootNodeId2)}/copy-snapshot`, void 0, opts);
 }
 function describeTrailRefusal(err, context = "clone") {
-  const message = err instanceof Error ? err.message : String(err);
-  if (!message.includes("\u2192 404"))
+  const message2 = err instanceof Error ? err.message : String(err);
+  if (!message2.includes("\u2192 404"))
     return null;
   const subject = context === "source" ? "source Space" : "Space";
-  if (message.includes("no_history_relation")) {
+  if (message2.includes("no_history_relation")) {
     return `The ${subject}'s trail has not been shared with you \u2014 reading its content and reading how it got here are separate permissions. Ask whoever owns it to share history, then try again.`;
   }
-  if (message.includes("no_read_relation")) {
+  if (message2.includes("no_read_relation")) {
     return `You no longer have read access to the ${subject}, so its trail is out of reach too. Your local clone is unaffected \u2014 ask whoever owns it to share it again.`;
   }
   return context === "source" ? "The recorded source Space could not be found. It may have been deleted or its recorded coordinate may be stale." : "The Space this clone points at could not be found. It may have been deleted, or this clone's record may be stale \u2014 `ideaspaces link .` re-binds it.";
 }
-async function fetchTrailLog(config, rootNodeId, limit, opts) {
-  return request(config, "GET", `${API_V1}/public/repos/${encodeURIComponent(rootNodeId)}/git?op=log&limit=${encodeURIComponent(String(limit))}`, void 0, opts);
+async function fetchTrailLog(config, rootNodeId2, limit, opts) {
+  return request(config, "GET", `${API_V1}/public/repos/${encodeURIComponent(rootNodeId2)}/git?op=log&limit=${encodeURIComponent(String(limit))}`, void 0, opts);
 }
-async function fetchTrailChanges(config, rootNodeId, since, opts) {
-  return request(config, "GET", `${API_V1}/public/repos/${encodeURIComponent(rootNodeId)}/git?op=changes&since=${encodeURIComponent(since)}`, void 0, opts);
+async function fetchTrailChanges(config, rootNodeId2, since, opts) {
+  return request(config, "GET", `${API_V1}/public/repos/${encodeURIComponent(rootNodeId2)}/git?op=changes&since=${encodeURIComponent(since)}`, void 0, opts);
 }
 async function fetchConversations(config, repoId, opts) {
   return request(config, "GET", `${API_V1}/repos/${encodeURIComponent(repoId)}/conversations?limit=50&offset=0`, void 0, opts);
@@ -25307,17 +25319,17 @@ async function listPersonShares(config, targetNodeId, opts) {
   return request(config, "GET", `${nodeBase(targetNodeId)}/person-shares`, void 0, opts);
 }
 function describeShareRefusal(err) {
-  const message = err instanceof Error ? err.message : String(err);
-  if (message.includes("root_governance_unestablished")) {
+  const message2 = err instanceof Error ? err.message : String(err);
+  if (message2.includes("root_governance_unestablished")) {
     return "This Space cannot use current sharing because its ownership record was never established. Ask the server administrator to migrate it, or use CLI 0.1.22 while that server is upgraded.";
   }
-  if (message.includes("invitation_grade_conflict") || message.includes("invitation_history_conflict")) {
+  if (message2.includes("invitation_grade_conflict") || message2.includes("invitation_history_conflict")) {
     return "A pending invitation already exists with different access or history. Remove it with `ideaspaces share remove <email>`, then share again.";
   }
-  if (message.includes("\u2192 409") && message.includes("Person Share is unavailable")) {
+  if (message2.includes("\u2192 409") && message2.includes("Person Share is unavailable")) {
     return "Direct person sharing is unavailable for this Space.";
   }
-  if (message.includes("\u2192 409") && /invitation emails are disabled/i.test(message)) {
+  if (message2.includes("\u2192 409") && /invitation emails are disabled/i.test(message2)) {
     return "IdeaSpaces sends no invitation emails, so nothing was sent. Share with their @handle, or with the email of an account they already have, or send them the Space's link and they can ask for access.";
   }
   return null;
@@ -25340,14 +25352,14 @@ async function listPersonShareInvites(config, targetNodeId, opts) {
 async function listEligibleTeamAudiences(config, opts) {
   return request(config, "GET", `${API_V1}/nodes/grant-audiences`, void 0, opts);
 }
-async function listTeamShares(config, rootNodeId, opts) {
-  return request(config, "GET", `${nodeBase(rootNodeId)}/team-shares`, void 0, opts);
+async function listTeamShares(config, rootNodeId2, opts) {
+  return request(config, "GET", `${nodeBase(rootNodeId2)}/team-shares`, void 0, opts);
 }
-async function setTeamShare(config, rootNodeId, orgNodeId, grade, opts) {
-  return request(config, "PUT", `${nodeBase(rootNodeId)}/team-shares/${encodeURIComponent(orgNodeId)}`, { grade }, opts);
+async function setTeamShare(config, rootNodeId2, orgNodeId, grade, opts) {
+  return request(config, "PUT", `${nodeBase(rootNodeId2)}/team-shares/${encodeURIComponent(orgNodeId)}`, { grade }, opts);
 }
-async function removeTeamShare(config, rootNodeId, orgNodeId, opts) {
-  return request(config, "DELETE", `${nodeBase(rootNodeId)}/team-shares/${encodeURIComponent(orgNodeId)}`, void 0, opts);
+async function removeTeamShare(config, rootNodeId2, orgNodeId, opts) {
+  return request(config, "DELETE", `${nodeBase(rootNodeId2)}/team-shares/${encodeURIComponent(orgNodeId)}`, void 0, opts);
 }
 async function createAccessRequest(config, targetNodeId, body, opts) {
   return request(config, "POST", `${API_V1}/nodes/${encodeURIComponent(targetNodeId)}/access-requests`, body, opts);
@@ -25685,14 +25697,14 @@ var LEGACY_SEGMENT = "spaces";
 function withoutTrailingSlash(value4) {
   return value4.replace(/\/+$/, "");
 }
-function canonicalRepoUrl(apiUrl, rootNodeId) {
-  return `${withoutTrailingSlash(deriveWebBase(apiUrl))}/${CANONICAL_SEGMENT}/${encodeURIComponent(rootNodeId)}`;
+function canonicalRepoUrl(apiUrl, rootNodeId2) {
+  return `${withoutTrailingSlash(deriveWebBase(apiUrl))}/${CANONICAL_SEGMENT}/${encodeURIComponent(rootNodeId2)}`;
 }
-function canonicalGitUrl(apiUrl, rootNodeId) {
-  return `${withoutTrailingSlash(deriveGitBase(apiUrl))}/${CANONICAL_SEGMENT}/${encodeURIComponent(rootNodeId)}.git`;
+function canonicalGitUrl(apiUrl, rootNodeId2) {
+  return `${withoutTrailingSlash(deriveGitBase(apiUrl))}/${CANONICAL_SEGMENT}/${encodeURIComponent(rootNodeId2)}.git`;
 }
-function legacyGitUrl(apiUrl, rootNodeId) {
-  return `${withoutTrailingSlash(deriveGitBase(apiUrl))}/${LEGACY_SEGMENT}/${encodeURIComponent(rootNodeId)}.git`;
+function legacyGitUrl(apiUrl, rootNodeId2) {
+  return `${withoutTrailingSlash(deriveGitBase(apiUrl))}/${LEGACY_SEGMENT}/${encodeURIComponent(rootNodeId2)}.git`;
 }
 function parseRepoLocator(value4, apiUrl) {
   let supplied;
@@ -25711,13 +25723,13 @@ function parseRepoLocator(value4, apiUrl) {
   if (!segment) {
     throw new Error("Expected a canonical repository URL: /repos/{root_node_id}");
   }
-  const rootNodeId = supplied.pathname.slice(`${basePath}/${segment}/`.length);
-  if (!NODE_ID_RE.test(rootNodeId)) {
+  const rootNodeId2 = supplied.pathname.slice(`${basePath}/${segment}/`.length);
+  if (!NODE_ID_RE.test(rootNodeId2)) {
     throw new Error("Repository URL must contain one valid root_node_id and no trailing path");
   }
   return {
-    rootNodeId,
-    canonicalUrl: canonicalRepoUrl(apiUrl, rootNodeId)
+    rootNodeId: rootNodeId2,
+    canonicalUrl: canonicalRepoUrl(apiUrl, rootNodeId2)
   };
 }
 function repoRouteNamespace(repo, username) {
@@ -25826,8 +25838,8 @@ function sameDeclaration(left, right) {
     return left === right;
   return Object.is(left, right);
 }
-function declareRootIdentity(content, rootNodeId) {
-  if (!isValidRootNodeId(rootNodeId))
+function declareRootIdentity(content, rootNodeId2) {
+  if (!isValidRootNodeId(rootNodeId2))
     throw new Error("Refusing to write an invalid root_node_id");
   const syntax = inspectFrontmatterSyntax(content);
   if (syntax.status !== "valid")
@@ -25842,11 +25854,11 @@ function declareRootIdentity(content, rootNodeId) {
   const closing = content.indexOf(`${newline}---`, 3);
   if (closing < 0)
     throw new Error("Contract entrypoint frontmatter has no closing delimiter");
-  return `${content.slice(0, closing)}${newline}root_node_id: ${rootNodeId}${content.slice(closing)}`;
+  return `${content.slice(0, closing)}${newline}root_node_id: ${rootNodeId2}${content.slice(closing)}`;
 }
 function mintDeclaredRootIdentity(content) {
-  const rootNodeId = mintRootNodeId();
-  return { content: declareRootIdentity(content, rootNodeId), rootNodeId };
+  const rootNodeId2 = mintRootNodeId();
+  return { content: declareRootIdentity(content, rootNodeId2), rootNodeId: rootNodeId2 };
 }
 function inspectLocalRootIdentity(cwd, apiUrl) {
   const agreementWorktree = worktreeContract(cwd, AGREEMENT_PATH);
@@ -26637,9 +26649,9 @@ var createCommand = {
     let gitNote;
     let unsigned;
     let committablePaths;
-    let rootNodeId;
+    let rootNodeId2;
     try {
-      ({ versioned, gitNote, unsigned, commitPaths: committablePaths, rootNodeId } = await applyPlan({
+      ({ versioned, gitNote, unsigned, commitPaths: committablePaths, rootNodeId: rootNodeId2 } = await applyPlan({
         targetDir,
         inspection,
         privateAgent,
@@ -26662,8 +26674,8 @@ var createCommand = {
     }
     if (foundationNote)
       lines.push(foundationNote);
-    if (rootNodeId)
-      lines.push(`Space identity: ${rootNodeId}`);
+    if (rootNodeId2)
+      lines.push(`Space identity: ${rootNodeId2}`);
     if (!versioned && unsigned) {
       lines.push(`Working locally: the Space is made. ${gitNote}`);
     } else if (!versioned) {
@@ -26689,8 +26701,8 @@ var createCommand = {
       agreement_reference: contractShape === "agreement" ? KIND_REFERENCES[kind] : null,
       scaffolded: true,
       versioned,
-      root_node_id: rootNodeId,
-      identity_state: rootNodeId ? "local_only" : "unstamped_private"
+      root_node_id: rootNodeId2,
+      identity_state: rootNodeId2 ? "local_only" : "unstamped_private"
     }, lines.join("\n"));
     return 0;
   }
@@ -26831,11 +26843,11 @@ function renderPlanText(opts) {
 }
 async function applyPlan(opts) {
   const { targetDir, inspection, privateAgent, contract, contractShape, claudeMd, homeMapMd, homeSkillMd } = opts;
-  let rootNodeId = null;
+  let rootNodeId2 = null;
   let materializedContract = contract;
   if (!privateAgent) {
     const declared = mintDeclaredRootIdentity(contract[contractShape]);
-    rootNodeId = declared.rootNodeId;
+    rootNodeId2 = declared.rootNodeId;
     materializedContract = { ...contract, [contractShape]: declared.content };
   }
   const commitPaths3 = [];
@@ -26893,7 +26905,7 @@ async function applyPlan(opts) {
   }
   const availability = gitAvailability();
   if (availability.state !== "usable") {
-    return { versioned: false, gitNote: availability.hint, commitPaths: commitPaths3, rootNodeId };
+    return { versioned: false, gitNote: availability.hint, commitPaths: commitPaths3, rootNodeId: rootNodeId2 };
   }
   let signing = false;
   try {
@@ -26906,7 +26918,7 @@ async function applyPlan(opts) {
       signing = true;
       runGit3(targetDir, [...NEVER_GUESS, "commit", "-q", "-m", "Initial ideaspace scaffold", "--", ...commitPaths3]);
     }
-    return { versioned: true, commitPaths: commitPaths3, rootNodeId };
+    return { versioned: true, commitPaths: commitPaths3, rootNodeId: rootNodeId2 };
   } catch (err) {
     const said = err instanceof Error ? err.message : String(err);
     const unsigned = signing && signingIdentityMissing(targetDir);
@@ -26915,7 +26927,7 @@ async function applyPlan(opts) {
       gitNote: unsigned ? notSigned("the new Space wasn't saved to history") : said,
       ...unsigned ? { unsigned } : {},
       commitPaths: commitPaths3,
-      rootNodeId
+      rootNodeId: rootNodeId2
     };
   }
 }
@@ -26946,8 +26958,8 @@ function runGit3(cwd, args2) {
     throw new Error(`git ${args2.join(" ")}: ${r.error.message}`);
   }
   if (r.status !== 0) {
-    const message = (r.stderr ?? "").trim() || (r.stdout ?? "").trim() || `exit ${r.status}`;
-    throw new Error(`git ${args2.join(" ")}: ${message}`);
+    const message2 = (r.stderr ?? "").trim() || (r.stdout ?? "").trim() || `exit ${r.status}`;
+    throw new Error(`git ${args2.join(" ")}: ${message2}`);
   }
 }
 function effectiveRealPath(target) {
@@ -27001,10 +27013,10 @@ init_define_IDEASPACES_AGENT_CATALOG();
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 var HTML = '<!doctype html><meta charset="utf-8"><title>IdeaSpaces sign-in</title><h2>Sign-in code received</h2><p>Return to your terminal to finish signing in. You can close this tab.</p>';
-function matches(actual, expected) {
+function matches(actual, expected2) {
   if (!actual || actual.length > 1024)
     return false;
-  const a = Buffer.from(actual), b = Buffer.from(expected);
+  const a = Buffer.from(actual), b = Buffer.from(expected2);
   return a.length === b.length && timingSafeEqual(a, b);
 }
 function startCallbackServer(expectedState) {
@@ -27018,11 +27030,11 @@ function startCallbackServer(expectedState) {
       refuse = rej;
     });
     void result.catch(() => void 0);
-    const fail = (message) => {
+    const fail = (message2) => {
       if (!settled) {
         settled = true;
         clearTimeout(timer);
-        refuse(new Error(message));
+        refuse(new Error(message2));
       }
     };
     const server = createServer((req, res) => {
@@ -27049,15 +27061,15 @@ function startCallbackServer(expectedState) {
         fail("Sign-in was not approved. Run `ideaspaces login` to try again.");
         return;
       }
-      const code = url.searchParams.get("code");
-      if (!code || code.length > 2048 || url.searchParams.getAll("code").length !== 1 || url.searchParams.has("token")) {
+      const code2 = url.searchParams.get("code");
+      if (!code2 || code2.length > 2048 || url.searchParams.getAll("code").length !== 1 || url.searchParams.has("token")) {
         res.writeHead(400).end("No valid authorization code received.");
         return;
       }
       settled = true;
       clearTimeout(timer);
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(HTML);
-      accept(code);
+      accept(code2);
     });
     server.on("error", (error) => {
       fail("The local sign-in callback failed. Run `ideaspaces login` again.");
@@ -27151,9 +27163,9 @@ async function cliSignIn(apiUrl, deviceName, browser, timeoutMs = 12e4) {
   const challenge = createHash5("sha256").update(verifier).digest("base64url");
   const callback = await startCallbackServer(state);
   try {
-    const code = callback.waitForCallback(timeoutMs);
-    const opened = browser(buildCliLoginUrl(apiUrl, { port: callback.port, state, challenge, installId, deviceName })).then(() => code);
-    const authCode = await Promise.race([code, opened]);
+    const code2 = callback.waitForCallback(timeoutMs);
+    const opened = browser(buildCliLoginUrl(apiUrl, { port: callback.port, state, challenge, installId, deviceName })).then(() => code2);
+    const authCode = await Promise.race([code2, opened]);
     return await exchangeSignIn(apiUrl, installId, authCode, verifier, `http://127.0.0.1:${callback.port}/callback`);
   } finally {
     callback.close();
@@ -27256,10 +27268,10 @@ async function publishInHost(cwd, flags2, checks) {
 `);
     return 0;
   };
-  const fail = (code, state, message) => {
-    process.stdout.write(`${JSON.stringify({ schema: "ideaspaces.hosted.error.v1", error: { state, code, message } }, null, 2)}
+  const fail = (code2, state, message2) => {
+    process.stdout.write(`${JSON.stringify({ schema: "ideaspaces.hosted.error.v1", error: { state, code: code2, message: message2 } }, null, 2)}
 `);
-    process.stderr.write(`${message}
+    process.stderr.write(`${message2}
 `);
     return 1;
   };
@@ -28079,9 +28091,9 @@ async function commitPaths2(request2, capabilities) {
   if (initial.every(({ revision }) => revision.worktree === revision.head)) {
     return effectError("commit_paths", "nothing_to_commit", "commit", "The selected paths produce no tree change.");
   }
-  let message;
+  let message2;
   try {
-    message = appendTrailers(request2.message, toTrailers2(request2));
+    message2 = appendTrailers(request2.message, toTrailers2(request2));
   } catch (error) {
     return effectError("commit_paths", "invalid_trailers", "preflight", "The structured trailers conflict with the commit message.", void 0, detail2(error));
   }
@@ -28120,12 +28132,12 @@ async function commitPaths2(request2, capabilities) {
   }
   for (const [index, current2] of stagedRevisions.entries()) {
     const before = initial[index].revision;
-    const expected = {
+    const expected2 = {
       worktree: before.worktree,
       index: before.worktree,
       head: before.head
     };
-    if (!sameRevision(current2.revision, expected)) {
+    if (!sameRevision(current2.revision, expected2)) {
       return effectPartial("commit_paths", ["revision_check", "stage"], "revision_mismatch", "revision_check", current2.path, "A selected path changed at the commit boundary.", stagedRevisions, "Review every selected path revision before retrying.");
     }
   }
@@ -28141,7 +28153,7 @@ async function commitPaths2(request2, capabilities) {
     "--cleanup=verbatim",
     `--author=${request2.author.name} <${request2.author.email}>`,
     "-m",
-    message,
+    message2,
     "--",
     ...request2.paths.map(({ path }) => literalPathspec2(path))
   ]);
@@ -28302,29 +28314,29 @@ function samePathSet(left, right) {
   const sortedRight = [...right].sort();
   return sortedLeft.every((path, index) => path === sortedRight[index]);
 }
-function effectError(operation, code, phase, message, path, errorDetail) {
+function effectError(operation, code2, phase, message2, path, errorDetail) {
   return {
     status: "error",
     operation,
     affected_paths: [],
-    code,
+    code: code2,
     phase,
     ...path === void 0 ? {} : { path },
-    message,
+    message: message2,
     ...errorDetail === void 0 || errorDetail.length === 0 ? {} : { detail: errorDetail }
   };
 }
-function effectPartial(operation, completedPhases, code, phase, path, message, revisions, recoveryHint, errorDetail) {
+function effectPartial(operation, completedPhases, code2, phase, path, message2, revisions, recoveryHint, errorDetail) {
   return {
     status: "partial",
     operation,
     affected_paths: revisions.map(({ path: selectedPath }) => selectedPath),
     completed_phases: completedPhases,
     path_revisions: revisions,
-    code,
+    code: code2,
     phase,
     ...path === void 0 ? {} : { path },
-    message,
+    message: message2,
     ...errorDetail === void 0 || errorDetail.length === 0 ? {} : { detail: errorDetail },
     recovery_hint: recoveryHint
   };
@@ -28355,13 +28367,13 @@ var localEffectGitRunner = async (root, args2) => {
     env: localEffectGitEnvironment()
   });
   if (result.error) {
-    const code = result.error.code;
+    const code2 = result.error.code;
     const isCustom = gitBinary() !== "git";
     const hint = isCustom ? `git executable not found at ${gitBinary()} \u2014 verify the path or check your --git-bin / IDEASPACES_GIT_BIN setting.` : GIT_MISSING_HINT;
     return {
       ok: false,
       stdout: "",
-      stderr: code === "ENOENT" ? hint : `git could not run: ${result.error.message}`,
+      stderr: code2 === "ENOENT" ? hint : `git could not run: ${result.error.message}`,
       code: null
     };
   }
@@ -28400,10 +28412,10 @@ function canonicalRepoRoot(cwd = process.cwd()) {
     env: localEffectGitEnvironment()
   });
   if (result.error) {
-    const code = result.error.code;
+    const code2 = result.error.code;
     const isCustom = gitBinary() !== "git";
     const hint = isCustom ? `git executable not found at ${gitBinary()} \u2014 verify the path or check your --git-bin / IDEASPACES_GIT_BIN setting.` : GIT_MISSING_HINT;
-    throw new Error(code === "ENOENT" ? hint : result.error.message);
+    throw new Error(code2 === "ENOENT" ? hint : result.error.message);
   }
   if (result.status !== 0 || !result.stdout?.trim()) {
     throw new Error(result.stderr?.trim() || "not inside a git repository");
@@ -28434,15 +28446,15 @@ function emitEffectFailure(output, global3, failure2) {
     lines.push(`Recovery: ${failure2.recovery_hint}`);
   output.error(lines.join("\n"));
 }
-function localEffectError(operation, code, phase, message, path, detail3) {
+function localEffectError(operation, code2, phase, message2, path, detail3) {
   return {
     status: "error",
     operation,
     affected_paths: [],
-    code,
+    code: code2,
     phase,
     ...path === void 0 ? {} : { path },
-    message,
+    message: message2,
     ...detail3 === void 0 ? {} : { detail: detail3 }
   };
 }
@@ -28763,7 +28775,7 @@ function parseMapInput(raw, root) {
   }
   const result = parseMap(parsed2);
   if (result.status === "invalid") {
-    const issues = result.issues.map(({ path, code }) => `${path} (${code})`).join(", ");
+    const issues = result.issues.map(({ path, code: code2 }) => `${path} (${code2})`).join(", ");
     return { error: issues };
   }
   if (result.status === "absent") {
@@ -29176,8 +29188,8 @@ var commitCommand = {
   ],
   async run(args2, flags2, global3) {
     const output = createOutput(global3);
-    const message = String(flags2.m ?? flags2.message ?? "").trim();
-    if (!message) {
+    const message2 = String(flags2.m ?? flags2.message ?? "").trim();
+    if (!message2) {
       const failure2 = localEffectError("commit_paths", "invalid_message", "preflight", 'A commit message is required: ideaspaces commit -m "<message>" <path>...');
       emitEffectFailure(output, global3, failure2);
       return 1;
@@ -29270,7 +29282,7 @@ var commitCommand = {
       operation: "commit_paths",
       root,
       paths: selected,
-      message,
+      message: message2,
       trailers,
       author: identity,
       committer: identity
@@ -29366,8 +29378,8 @@ import { createHash as createHash6 } from "node:crypto";
 import { readFileSync as readFileSync9, promises as fs12 } from "node:fs";
 import { basename as basename9, isAbsolute as isAbsolute6, relative as relative11, resolve as resolve16, sep as sep8 } from "node:path";
 var NoMapBlockError = class extends Error {
-  constructor(message) {
-    super(message);
+  constructor(message2) {
+    super(message2);
     this.name = "NoMapBlockError";
   }
 };
@@ -29408,7 +29420,7 @@ function loadMapNote(reference, contextRoot) {
     throw new NoMapBlockError(`Map note ${quoted(reference)} has no map block.`);
   }
   if (parsed2.status === "invalid") {
-    const issues = parsed2.issues.map(({ path, code }) => `${path} (${code})`).join(", ");
+    const issues = parsed2.issues.map(({ path, code: code2 }) => `${path} (${code2})`).join(", ");
     throw new Error(`Map note ${quoted(reference)} has an invalid map block: ${issues}`);
   }
   const name = scalar(frontmatter.name);
@@ -29454,11 +29466,11 @@ async function writeNewMapNote(reference, content) {
         });
       }
     }
-    const code = error.code;
-    if (code === "EEXIST")
-      throw Object.assign(new Error(`Local Map already exists: ${path}. Choose a new path; existing files are never replaced.`), { code });
-    if (code === "ENOENT")
-      throw Object.assign(new Error(`The destination folder does not exist: ${path}. Create the folder first; nothing was written.`), { code });
+    const code2 = error.code;
+    if (code2 === "EEXIST")
+      throw Object.assign(new Error(`Local Map already exists: ${path}. Choose a new path; existing files are never replaced.`), { code: code2 });
+    if (code2 === "ENOENT")
+      throw Object.assign(new Error(`The destination folder does not exist: ${path}. Create the folder first; nothing was written.`), { code: code2 });
     throw error;
   }
   return { path, sha: createHash6("sha256").update(content).digest("hex") };
@@ -29807,7 +29819,7 @@ function inspectSpaceMapRoots(roots, context) {
     }
     return knownSpaces;
   };
-  const findChild = (rootNodeId) => {
+  const findChild = (rootNodeId2) => {
     if (!childPaths) {
       const found = /* @__PURE__ */ new Map();
       let visited = 0;
@@ -29844,28 +29856,28 @@ function inspectSpaceMapRoots(roots, context) {
       }
       childPaths = found;
     }
-    return childPaths.get(rootNodeId) ?? null;
+    return childPaths.get(rootNodeId2) ?? null;
   };
   return roots.map((root, rootIndex) => {
     const repo = root.repo ?? null;
     const repoId = rootNodeIdFromRepoUrl(root.repo, apiUrl);
     const routeInfo = parseNamespaceAndSlugFromRepoUrl(root.repo, apiUrl);
-    const rootNodeId = repo && !repoId && !routeInfo ? null : root.root_node_id ?? repoId;
+    const rootNodeId2 = repo && !repoId && !routeInfo ? null : root.root_node_id ?? repoId;
     const pinnedSha = root.sha;
     let checkoutPath = null;
-    if (rootNodeId) {
+    if (rootNodeId2) {
       if (selfId === void 0)
         selfId = getRepoRootNodeId(contextDir, apiUrl, spaces);
-      if (selfId === rootNodeId)
+      if (selfId === rootNodeId2)
         checkoutPath = contextDir;
     }
-    if (!checkoutPath && rootNodeId)
-      checkoutPath = findChild(rootNodeId);
+    if (!checkoutPath && rootNodeId2)
+      checkoutPath = findChild(rootNodeId2);
     if (!checkoutPath) {
       for (const [registeredPath, record2] of Object.entries(spaces())) {
         if (!record2 || typeof record2 !== "object")
           continue;
-        const matchesId = rootNodeId && (record2.root_node_id === rootNodeId || record2.canonical_path === `/repos/${rootNodeId}` || record2.canonical_path === `/spaces/${rootNodeId}`);
+        const matchesId = rootNodeId2 && (record2.root_node_id === rootNodeId2 || record2.canonical_path === `/repos/${rootNodeId2}` || record2.canonical_path === `/spaces/${rootNodeId2}`);
         const matchesRoute = routeInfo && isHostedSpaceRecord(record2) && (record2.route_namespace === routeInfo.namespace && record2.route_slug === routeInfo.slug || record2.namespace === routeInfo.namespace && record2.slug === routeInfo.slug);
         if (matchesId || matchesRoute) {
           if (existsSync13(registeredPath)) {
@@ -29875,9 +29887,9 @@ function inspectSpaceMapRoots(roots, context) {
         }
       }
     }
-    if (!checkoutPath && rootNodeId) {
+    if (!checkoutPath && rootNodeId2) {
       for (const [path, id] of Object.entries(hints())) {
-        if (id === rootNodeId && existsSync13(path) && getRepoRootNodeId(path, apiUrl, spaces) === id) {
+        if (id === rootNodeId2 && existsSync13(path) && getRepoRootNodeId(path, apiUrl, spaces) === id) {
           checkoutPath = path;
           break;
         }
@@ -29905,7 +29917,7 @@ function inspectSpaceMapRoots(roots, context) {
     return {
       root,
       rootIndex,
-      rootNodeId,
+      rootNodeId: rootNodeId2,
       repo,
       pinnedSha,
       status,
@@ -30004,10 +30016,10 @@ function resolveMapAddress(input, address, options = {}) {
   return { ...result, address };
 }
 function readMapRoot(located, position, at, maxBytes = MAP_READ_MAX_BYTES) {
-  const { root, rootIndex, rootNodeId, checkoutPath, headSha: headSha2, drift } = located;
+  const { root, rootIndex, rootNodeId: rootNodeId2, checkoutPath, headSha: headSha2, drift } = located;
   const base = {
     status: "unreachable",
-    ...rootNodeId ? { canonical: formatMapPositionAddress({ root: { kind: "identity", rootNodeId }, position }) } : {},
+    ...rootNodeId2 ? { canonical: formatMapPositionAddress({ root: { kind: "identity", rootNodeId: rootNodeId2 }, position }) } : {},
     rootIndex,
     root,
     position,
@@ -30024,7 +30036,7 @@ function readMapRoot(located, position, at, maxBytes = MAP_READ_MAX_BYTES) {
   if (!checkoutPath) {
     return {
       ...base,
-      reason: rootNodeId ? located.searchCapped ? `No local checkout of ${rootNodeId} in the local registry, and the search below the Map's repository stopped after ${CHECKOUT_SEARCH_LIMIT} folders; read the Map from a narrower folder or register the checkout.` : `No local checkout of ${rootNodeId} below the Map's repository or in the local registry.` : root.repo ? `The root's repo URL (${root.repo}) is not on this CLI's configured host; it is not trusted as a local binding.` : "The root carries no identity this reader can match to a checkout."
+      reason: rootNodeId2 ? located.searchCapped ? `No local checkout of ${rootNodeId2} in the local registry, and the search below the Map's repository stopped after ${CHECKOUT_SEARCH_LIMIT} folders; read the Map from a narrower folder or register the checkout.` : `No local checkout of ${rootNodeId2} below the Map's repository or in the local registry.` : root.repo ? `The root's repo URL (${root.repo}) is not on this CLI's configured host; it is not trusted as a local binding.` : "The root carries no identity this reader can match to a checkout."
     };
   }
   if (!commit)
@@ -30138,8 +30150,8 @@ function nameToken(name) {
   const token = name.replace(/^\s*Agreement\s*[—–-]\s*/i, "").toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^[-._]+|[-._]+$/g, "");
   return isMapRootName(token) ? token : void 0;
 }
-function addressReason(code, address) {
-  switch (code) {
+function addressReason(code2, address) {
+  switch (code2) {
     case "invalid_address_form":
       return `${JSON.stringify(address)} is not a Map address; use @<root_node_id>//<position>, @<name>//<position>, or //<position>.`;
     case "invalid_root_reference":
@@ -30157,7 +30169,7 @@ function addressReason(code, address) {
     case "self_unknown":
       return `${JSON.stringify(address)} names this reader's own root, but the working directory's checkout has no known identity.`;
     default:
-      return `${JSON.stringify(address)} could not be resolved (${code}).`;
+      return `${JSON.stringify(address)} could not be resolved (${code2}).`;
   }
 }
 
@@ -30573,6 +30585,9 @@ function safeDirectory(path) {
     throw new Error(`Thread directory not found: ${abs}`);
   return realpathSync10(abs);
 }
+function threadsFolder(path) {
+  return safeDirectory(path);
+}
 function safeFile(path) {
   if (lstatSync2(path).isSymbolicLink() || !lstatSync2(path).isFile())
     throw new Error(`Refusing non-regular thread file: ${path}`);
@@ -30672,6 +30687,8 @@ function loadThread(dir, options = {}) {
       continue;
     if (!entry.isFile() || !entry.name.endsWith(".md"))
       throw new Error(`Unexpected thread entry: ${entry.name}`);
+    if (options.only && !options.only.has(entry.name))
+      continue;
     sources2.push({ path: `_threads/${slug}/${entry.name}`, content: safeFile(join30(path, entry.name)) });
   }
   if (options.asOf) {
@@ -31218,7 +31235,7 @@ ${options.body.trim()}
   return { post: parsed2.post, path, warnings };
 }
 var NOT_IN_GIT_REPOSITORY = "this folder is not in a Git repository";
-function commitPost(postPath2, message) {
+function commitPost(postPath2, message2) {
   const cwd = dirname11(postPath2);
   const file2 = basename11(postPath2);
   const availability = gitAvailability();
@@ -31244,7 +31261,7 @@ function commitPost(postPath2, message) {
   const added = retrying(["add", "--", file2]);
   if (added.status !== 0)
     return { committed: false, reason: failure2(added) };
-  const committed = retrying([...NEVER_GUESS, "commit", "-q", "-m", message, "--", file2]);
+  const committed = retrying([...NEVER_GUESS, "commit", "-q", "-m", message2, "--", file2]);
   if (committed.status !== 0) {
     run2(["rm", "--cached", "-q", "--", file2]);
     return signingIdentityMissing(cwd) ? { committed: false, unsigned: true, reason: notSigned() } : { committed: false, reason: failure2(committed) };
@@ -32309,8 +32326,8 @@ var lookCommand = {
         }
       }
     } catch (error) {
-      const code = error.code;
-      output.error(code === "ENOENT" ? `No such path: ${path}` : `Cannot read ${path}: ${error instanceof Error ? error.message : String(error)}`);
+      const code2 = error.code;
+      output.error(code2 === "ENOENT" ? `No such path: ${path}` : `Cannot read ${path}: ${error instanceof Error ? error.message : String(error)}`);
       return 1;
     }
     if (!looked) {
@@ -32936,7 +32953,7 @@ var navigateCommand = {
 
 // dist/commands/map.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync31, realpathSync as realpathSync19, statSync as statSync9 } from "node:fs";
+import { existsSync as existsSync31, realpathSync as realpathSync19, statSync as statSync10 } from "node:fs";
 import { basename as basename23, dirname as dirname21, resolve as resolve29 } from "node:path";
 
 // dist/local/map-orientation.js
@@ -33067,8 +33084,8 @@ var MAP_ORIENTATION_BUDGET = 12e3;
 var LADDER = ["full", "children", "surface", "summary", "name"];
 var STUB_REASON = "no member fits the room this launch leaves";
 var MapBudgetError = class extends Error {
-  constructor(message) {
-    super(message);
+  constructor(message2) {
+    super(message2);
     this.name = "MapBudgetError";
   }
 };
@@ -33399,15 +33416,15 @@ function quoted2(value4) {
 
 // dist/local/thread-tree.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync30, lstatSync as lstatSync10, readdirSync as readdirSync10, realpathSync as realpathSync16 } from "node:fs";
-import { basename as basename20, join as join44, relative as relative19 } from "node:path";
+import { existsSync as existsSync30, lstatSync as lstatSync11, readdirSync as readdirSync11, realpathSync as realpathSync16 } from "node:fs";
+import { basename as basename20, join as join45, relative as relative19 } from "node:path";
 import { spawnSync as spawnSync20 } from "node:child_process";
 
 // dist/commands/threads.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync29, lstatSync as lstatSync9, readFileSync as readFileSync22, readdirSync as readdirSync9, realpathSync as realpathSync15 } from "node:fs";
+import { existsSync as existsSync29, lstatSync as lstatSync10, readFileSync as readFileSync24, readdirSync as readdirSync10, realpathSync as realpathSync15 } from "node:fs";
 import { spawnSync as spawnSync19 } from "node:child_process";
-import { basename as basename19, dirname as dirname18, isAbsolute as isAbsolute15, join as join43, relative as relative18, resolve as resolve26, sep as sep12 } from "node:path";
+import { basename as basename19, dirname as dirname18, isAbsolute as isAbsolute15, join as join44, relative as relative18, resolve as resolve26, sep as sep12 } from "node:path";
 
 // dist/local/thread-map-member.js
 init_define_IDEASPACES_AGENT_CATALOG();
@@ -34049,8 +34066,8 @@ function launchSizes(parts) {
 }
 var LaunchSizeError = class extends Error {
   sizes;
-  constructor(message, sizes) {
-    super(message);
+  constructor(message2, sizes) {
+    super(message2);
     this.sizes = sizes;
     this.name = "LaunchSizeError";
   }
@@ -34276,7 +34293,7 @@ function noteRefusal(position) {
   }
   return null;
 }
-function commitNote(top, position, message) {
+function commitNote(top, position, message2) {
   const status = git5(top, ["status", "--porcelain", "--untracked-files=all", "--", position]);
   if (status.status !== 0)
     throw new Error(`Git couldn't read the Note's state: ${failure(status)}. Nothing created.`);
@@ -34298,7 +34315,7 @@ function commitNote(top, position, message) {
   const added = retrying(["add", "--", position]);
   if (added.status !== 0)
     throw new Error(`The Note couldn't be added to Git: ${failure(added)}. Nothing created.`);
-  const made = retrying([...NEVER_GUESS, "commit", "-q", "-m", message, "--", position]);
+  const made = retrying([...NEVER_GUESS, "commit", "-q", "-m", message2, "--", position]);
   if (made.status !== 0) {
     git5(top, tracked ? ["reset", "-q", "--", position] : ["rm", "--cached", "-q", "--", position]);
     if (signingIdentityMissing(top))
@@ -34367,8 +34384,8 @@ function prepareNoteForThread(input, cwd = process.cwd(), title) {
   const rawSummary = typeof frontmatter.summary === "string" ? frontmatter.summary.trim() : "";
   const summary = /[\r\n]/.test(rawSummary) || rawSummary.length > 1e3 ? "" : rawSummary;
   const identity = inspectLocalRootIdentity(top);
-  const rootNodeId = identity.root_node_id;
-  if (!rootNodeId)
+  const rootNodeId2 = identity.root_node_id;
+  if (!rootNodeId2)
     throw new Error(`The Note's repository (${top}) declares no root identity in its Agreement, so a Map can't name it. Nothing created.`);
   let carried = { roots: [], members: [] };
   if (frontmatter.map !== void 0) {
@@ -34382,7 +34399,7 @@ function prepareNoteForThread(input, cwd = process.cwd(), title) {
     carried.members ??= [];
   }
   const roots = carried.roots.map((root) => ({ ...root }));
-  let own = roots.findIndex((root) => rootId(root) === rootNodeId);
+  let own = roots.findIndex((root) => rootId(root) === rootNodeId2);
   if (own >= 0 && typeof roots[own].sha === "string" && roots[own].sha) {
     throw new Error(`The Note's Map pins its own repository at ${String(roots[own].sha).slice(0, 12)}. Take that root's sha out, so the Thread pins it together with the Note. Nothing created.`);
   }
@@ -34397,7 +34414,7 @@ function prepareNoteForThread(input, cwd = process.cwd(), title) {
     pins.set(index, sha2);
   }
   if (own < 0) {
-    roots.push({ root_node_id: rootNodeId });
+    roots.push({ root_node_id: rootNodeId2 });
     own = roots.length - 1;
   }
   for (const [index, sha2] of pins)
@@ -34417,7 +34434,7 @@ function prepareNoteForThread(input, cwd = process.cwd(), title) {
   } else if (self > 0) {
     members2.unshift(...members2.splice(self, 1));
   }
-  const about = `note:@${rootNodeId}//${position}`;
+  const about = `note:@${rootNodeId2}//${position}`;
   if (!parseThreadAttachment(about))
     throw new Error(`The Note's address (${about}) isn't a link a Thread can be about. Nothing created.`);
   roots[own] = { ...roots[own], sha: PIN_TO_BE };
@@ -34425,7 +34442,7 @@ function prepareNoteForThread(input, cwd = process.cwd(), title) {
   const { commit, committed } = commitNote(top, position, `Note for a Thread: ${name}`.slice(0, 200));
   roots[own] = { ...roots[own], sha: commit };
   const map = { roots, members: members2 };
-  return { path, position, rootNodeId, commit, committed, name, summary, about, map, defaultedDepths };
+  return { path, position, rootNodeId: rootNodeId2, commit, committed, name, summary, about, map, defaultedDepths };
 }
 
 // dist/local/cross-thread-target.js
@@ -34451,7 +34468,7 @@ function rootId2(root) {
     throw new Error("Selected Map root needs a portable root identity.");
   return id;
 }
-function validatedCheckout(path, expected) {
+function validatedCheckout(path, expected2) {
   const checkout = physical(path);
   const result = spawnSync15(gitBinary(), ["rev-parse", "--show-toplevel"], {
     cwd: checkout,
@@ -34462,8 +34479,8 @@ function validatedCheckout(path, expected) {
     throw new Error("Selected checkout must be the repository root, not a nested directory or worktree.");
   }
   const report = inspectLocalRootIdentity(checkout);
-  if (report.declaration.dirty || !report.root_node_id || report.root_node_id !== expected) {
-    throw new Error(`Selected checkout root identity is missing, mismatched or drifted from Map root ${expected}.`);
+  if (report.declaration.dirty || !report.root_node_id || report.root_node_id !== expected2) {
+    throw new Error(`Selected checkout root identity is missing, mismatched or drifted from Map root ${expected2}.`);
   }
   return checkout;
 }
@@ -34625,19 +34642,907 @@ function commitBlocker(dir) {
 
 // dist/local/inbox.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { closeSync as closeSync3, existsSync as existsSync28, openSync as openSync2, readSync as readSync3, readdirSync as readdirSync8 } from "node:fs";
+import { closeSync as closeSync4, existsSync as existsSync28, openSync as openSync3, readFileSync as readFileSync23, readSync as readSync4, readdirSync as readdirSync9 } from "node:fs";
+import { join as join43 } from "node:path";
+
+// dist/local/thread-index.js
+init_define_IDEASPACES_AGENT_CATALOG();
+import { createHash as createHash9 } from "node:crypto";
+import { chmodSync, closeSync as closeSync3, constants, fstatSync, lstatSync as lstatSync9, mkdirSync as mkdirSync9, openSync as openSync2, readFileSync as readFileSync22, readSync as readSync3, readdirSync as readdirSync8, renameSync as renameSync7, rmSync as rmSync5, statSync as statSync8, unlinkSync as unlinkSync3, writeSync } from "node:fs";
+import { homedir as homedir4 } from "node:os";
 import { join as join42 } from "node:path";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
+var INDEX_SCHEMA = 1;
 var HEAD_BYTES2 = 8192;
+var REBUILD_CAP = 10;
+var BUSY_MS_DEFAULT = 5e3;
+var DDL = [
+  "CREATE TABLE meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL) STRICT",
+  "CREATE TABLE threads (slug TEXT PRIMARY KEY NOT NULL, state TEXT NOT NULL) STRICT",
+  "CREATE TABLE files (slug TEXT NOT NULL, name TEXT NOT NULL, stat TEXT NOT NULL, trusted INTEGER NOT NULL, PRIMARY KEY (slug, name)) STRICT",
+  "CREATE TABLE posts (slug TEXT NOT NULL, file TEXT NOT NULL, seq INTEGER NOT NULL, ord INTEGER NOT NULL, id TEXT NOT NULL, author TEXT, post TEXT NOT NULL, PRIMARY KEY (slug, file)) STRICT",
+  "CREATE TABLE post_to (slug TEXT NOT NULL, file TEXT NOT NULL, addressee TEXT NOT NULL) STRICT",
+  "CREATE TABLE replies (slug TEXT NOT NULL, file TEXT NOT NULL, reply_to TEXT NOT NULL) STRICT",
+  "CREATE INDEX posts_id ON posts (id)",
+  "CREATE INDEX post_to_addressee ON post_to (addressee)",
+  "CREATE INDEX replies_reply_to ON replies (reply_to)"
+];
+var sqliteModule;
+function sqlite() {
+  if (sqliteModule !== void 0)
+    return sqliteModule;
+  const get3 = process.getBuiltinModule;
+  if (typeof get3 !== "function")
+    return sqliteModule = null;
+  const emit2 = process.emitWarning;
+  process.emitWarning = function(warning, ...rest) {
+    const text = typeof warning === "string" ? warning : warning?.message;
+    if (/SQLite/i.test(String(text)))
+      return;
+    return emit2.call(process, warning, ...rest);
+  };
+  try {
+    const found = get3("node:sqlite");
+    return sqliteModule = found && typeof found.DatabaseSync === "function" ? found : null;
+  } catch {
+    return sqliteModule = null;
+  } finally {
+    process.emitWarning = emit2;
+  }
+}
+var expected;
+function expectedMaster(module) {
+  if (expected)
+    return expected;
+  const db = new module.DatabaseSync(":memory:");
+  try {
+    for (const statement of DDL)
+      db.exec(statement);
+    return expected = JSON.stringify(master(db));
+  } finally {
+    db.close();
+  }
+}
+function master(db) {
+  return db.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name").all().map((row) => ({ ...row }));
+}
+var buildKey;
+function build() {
+  if (buildKey)
+    return buildKey;
+  let own = "unknown";
+  try {
+    const st = statSync8(fileURLToPath2(import.meta.url), { bigint: true });
+    own = `${st.ino}:${st.size}:${st.mtimeNs}`;
+  } catch {
+  }
+  return buildKey = createHash9("sha256").update(`${INDEX_SCHEMA}\0${own}`).digest("hex").slice(0, 16);
+}
+var uid = () => typeof process.getuid === "function" ? process.getuid() : void 0;
+var code = (error) => error?.code;
+var message = (error) => error instanceof Error ? error.message : String(error);
+function privateFolder(path, tighten) {
+  let st;
+  try {
+    st = lstatSync9(path);
+  } catch (error) {
+    if (code(error) !== "ENOENT")
+      return false;
+    try {
+      mkdirSync9(path, { mode: 448 });
+    } catch (made) {
+      if (code(made) !== "EEXIST")
+        return false;
+    }
+    try {
+      st = lstatSync9(path);
+    } catch {
+      return false;
+    }
+  }
+  if (st.isSymbolicLink() || !st.isDirectory())
+    return false;
+  if (uid() !== void 0 && st.uid !== uid())
+    return false;
+  if (tighten && (st.mode & 63) !== 0) {
+    try {
+      chmodSync(path, 448);
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+function logEvent(dir, record2) {
+  const path = join42(dir, "events.jsonl");
+  try {
+    try {
+      if (lstatSync9(path).size > 256 * 1024)
+        renameSync7(path, `${path}.1`);
+    } catch {
+    }
+    const fd = openSync2(path, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 384);
+    try {
+      writeSync(fd, `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), ...record2 })}
+`);
+    } finally {
+      closeSync3(fd);
+    }
+  } catch {
+  }
+}
+function allowRebuild(dir) {
+  const path = join42(dir, "rebuilds.json");
+  const now = Date.now();
+  let times = [];
+  try {
+    const fd = openSync2(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+    try {
+      const parsed2 = JSON.parse(readFileSync22(fd, "utf8"));
+      if (Array.isArray(parsed2))
+        times = parsed2.filter((t) => typeof t === "number");
+    } finally {
+      closeSync3(fd);
+    }
+  } catch {
+  }
+  times = times.filter((t) => now - t < 36e5);
+  if (times.length >= REBUILD_CAP)
+    return false;
+  times.push(now);
+  try {
+    const tmp = `${path}.${process.pid}.tmp`;
+    const fd = openSync2(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 384);
+    try {
+      writeSync(fd, JSON.stringify(times));
+    } finally {
+      closeSync3(fd);
+    }
+    renameSync7(tmp, path);
+  } catch {
+  }
+  return true;
+}
+function fileState(path) {
+  let st;
+  try {
+    st = lstatSync9(path);
+  } catch (error) {
+    return code(error) === "ENOENT" ? "absent" : "other";
+  }
+  if (st.isSymbolicLink())
+    return "symlink";
+  if (!st.isFile() || uid() !== void 0 && st.uid !== uid())
+    return "other";
+  return "file";
+}
+function rootNodeId(root) {
+  try {
+    const fm = parseFrontmatter(readFileSync22(join42(root, "_agent", "agreement.md"), "utf8"));
+    return typeof fm?.root_node_id === "string" ? fm.root_node_id : "";
+  } catch {
+    return "";
+  }
+}
+function statText(kind, st) {
+  return `${kind}:${st.ino}:${st.size}:${st.mtimeNs}:${st.ctimeNs}`;
+}
+function scanThread(dir, slug, startNs, heads) {
+  const entries2 = [];
+  const trusted = (st) => st.mtimeNs < startNs && st.ctimeNs < startNs;
+  let listing;
+  try {
+    listing = readdirSync8(dir, { withFileTypes: true });
+  } catch (error) {
+    return { slug, dir, entries: entries2, error: message(error) };
+  }
+  for (const entry of listing) {
+    const path = join42(dir, entry.name);
+    if (entry.name === THREAD_NOTES_FOLDER && entry.isDirectory())
+      continue;
+    if (entry.name === "_agent" && entry.isDirectory()) {
+      entries2.push({ name: "_agent", stat: "d", trusted: true });
+      try {
+        const st = lstatSync9(join42(path, "agreement.md"), { bigint: true });
+        entries2.push({ name: "_agent/agreement.md", stat: statText(st.isSymbolicLink() ? "l" : st.isFile() ? "f" : "o", st), trusted: st.isFile() && trusted(st) });
+      } catch (error) {
+        entries2.push({ name: "_agent/agreement.md", stat: code(error) === "ENOENT" ? "absent" : "error", trusted: code(error) === "ENOENT" });
+      }
+      continue;
+    }
+    if (!entry.isFile()) {
+      entries2.push({ name: entry.name, stat: entry.isDirectory() ? "d" : entry.isSymbolicLink() ? "l" : "o", trusted: false });
+      continue;
+    }
+    const post = entry.name.endsWith(".md") && entry.name !== "README.md";
+    if (heads && post) {
+      let fd;
+      try {
+        fd = openSync2(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+        const st = fstatSync(fd, { bigint: true });
+        const buffer = Buffer.alloc(HEAD_BYTES2);
+        const read = readSync3(fd, buffer, 0, HEAD_BYTES2, 0);
+        entries2.push({ name: entry.name, stat: statText("f", st), trusted: trusted(st), head: buffer.toString("utf8", 0, read) });
+      } catch {
+        entries2.push({ name: entry.name, stat: "error", trusted: false, head: null });
+      } finally {
+        if (fd !== void 0)
+          closeSync3(fd);
+      }
+      continue;
+    }
+    try {
+      const st = lstatSync9(path, { bigint: true });
+      entries2.push({ name: entry.name, stat: statText(st.isFile() ? "f" : "o", st), trusted: trusted(st) });
+    } catch {
+      entries2.push({ name: entry.name, stat: "error", trusted: false });
+    }
+  }
+  entries2.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  return { slug, dir, entries: entries2 };
+}
+function postFiles2(scan2) {
+  return scan2.entries.filter((entry) => entry.stat.startsWith("f:") && entry.name.endsWith(".md") && entry.name !== "README.md").map((entry) => entry.name);
+}
+function setsState(head3) {
+  if (head3 === null || head3 === void 0)
+    return true;
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(head3)?.[1];
+  if (fm === void 0 || /^\s*[{[]/.test(fm) || fm.includes("<<"))
+    return true;
+  return /^["']?(?:parent|attached_to|about|closed)["']?[ \t]*:/m.test(fm) || /^["']?kind["']?[ \t]*:[ \t]*["']?(?:reframe|closure)\b/m.test(fm);
+}
+var sameStats = (a, b) => a.entries.length === b.entries.length && a.entries.every((entry, n) => entry.name === b.entries[n].name && entry.stat === b.entries[n].stat);
+var POST_FACTS = ["id", "path", "date", "fileDate", "dateWarning", "kind", "mark", "to", "inReplyTo"];
+function factsOf(post) {
+  const fm = post.frontmatter;
+  const frontmatter = {};
+  for (const key2 of ["author", "name", "summary", "mark", "written_by"])
+    if (fm[key2] !== void 0)
+      frontmatter[key2] = fm[key2];
+  const facts = { frontmatter, body: "" };
+  for (const key2 of POST_FACTS)
+    if (post[key2] !== void 0)
+      facts[key2] = post[key2];
+  return facts;
+}
+function stateOf(thread) {
+  const { posts: _posts, allPosts: _all, currentMap: _map, readme: _readme, ...state } = thread;
+  return state;
+}
+function sameFacts(row, fresh) {
+  const list4 = (value4) => JSON.stringify(Array.isArray(value4) ? value4 : []);
+  const field = (post, key2) => post.frontmatter[key2] ?? null;
+  return row.id === fresh.id && row.kind === fresh.kind && list4(row.to) === list4(fresh.to) && list4(row.inReplyTo) === list4(fresh.inReplyTo) && field(row, "author") === field(fresh, "author") && field(row, "name") === field(fresh, "name") && field(row, "summary") === field(fresh, "summary") && // Who wrote a post decides whose ask it answers (who-is-writing): a row's written_by must be its file's.
+  JSON.stringify(field(row, "written_by")) === JSON.stringify(field(fresh, "written_by")) && (row.date ?? null) === (fresh.date ?? null);
+}
+function halfWritten(path) {
+  try {
+    const head3 = readFileSync22(path, "utf8").slice(0, HEAD_BYTES2 * 8);
+    return head3.startsWith("---") && !/\r?\n---/.test(head3.slice(3));
+  } catch {
+    return true;
+  }
+}
+var ThreadIndex = class _ThreadIndex {
+  db;
+  root;
+  threadsDir;
+  dir;
+  info;
+  constructor(db, root, threadsDir, dir, info) {
+    this.db = db;
+    this.root = root;
+    this.threadsDir = threadsDir;
+    this.dir = dir;
+    this.info = info;
+  }
+  /**
+   * The Space's index, opened as untrusted (Security I3), or why the files answer instead. Never throws for a broken
+   * index: the read goes on from the files.
+   */
+  static open(root, threadsDir) {
+    const files = (reason, detail3) => ({ source: "files", reason, parsed: 0, disagreed: 0, ...detail3 ? { detail: detail3 } : {} });
+    if (process.env.IDEASPACES_THREAD_INDEX === "off")
+      return files("off");
+    const module = sqlite();
+    if (!module)
+      return files("no_sqlite");
+    const home = join42(homedir4(), ".ideaspaces");
+    const base = join42(home, "index");
+    const dir = join42(base, createHash9("sha256").update(root).digest("hex").slice(0, 32));
+    for (const [folder, tighten] of [[home, false], [base, true], [dir, true]]) {
+      if (!privateFolder(folder, tighten))
+        return files("refused", `${folder} is a symlink, not a folder, or not this user's`);
+    }
+    const path = join42(dir, `v${INDEX_SCHEMA}-${build()}.sqlite`);
+    const busy = Number(process.env.IDEASPACES_THREAD_INDEX_BUSY_MS) || BUSY_MS_DEFAULT;
+    let rebuilt;
+    const reset = (reason, aside = false) => {
+      if (!allowRebuild(dir)) {
+        logEvent(dir, { event: "rebuild_cap", reason });
+        return false;
+      }
+      if (aside) {
+        try {
+          if (fileState(path) === "file")
+            renameSync7(path, `${path}.corrupt`);
+        } catch {
+        }
+      }
+      for (const suffix of ["", "-wal", "-shm"])
+        rmSync5(`${path}${suffix}`, { force: true });
+      logEvent(dir, { event: "rebuilt", reason, file: path });
+      rebuilt = reason;
+      return true;
+    };
+    let waits = 0;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let refused;
+      for (const suffix of ["", "-wal", "-shm"]) {
+        const state = fileState(`${path}${suffix}`);
+        if (state === "symlink") {
+          try {
+            unlinkSync3(`${path}${suffix}`);
+          } catch {
+          }
+          logEvent(dir, { event: "symlink_removed", file: `${path}${suffix}` });
+          refused = "symlink";
+        } else if (state === "other")
+          return files("refused", `${path}${suffix} is not a regular file of this user's`);
+      }
+      if (refused) {
+        if (!reset(refused))
+          return files("rebuild_cap");
+        continue;
+      }
+      let before;
+      try {
+        before = Number(lstatSync9(path).ino);
+      } catch {
+        before = void 0;
+      }
+      let db;
+      try {
+        db = new module.DatabaseSync(path, { allowExtension: false, enableForeignKeyConstraints: false });
+        if (before === void 0) {
+          try {
+            chmodSync(path, 384);
+          } catch {
+          }
+        }
+        db.enableDefensive?.(true);
+        db.exec("PRAGMA trusted_schema = OFF");
+        db.exec(`PRAGMA busy_timeout = ${busy}`);
+        const after = lstatSync9(path);
+        if (after.isSymbolicLink() || before !== void 0 && Number(after.ino) !== before) {
+          db.close();
+          db = void 0;
+          if (!reset("swapped"))
+            return files("rebuild_cap");
+          continue;
+        }
+        db.exec("PRAGMA journal_mode = WAL");
+        db.exec("PRAGMA synchronous = NORMAL");
+        let problem = _ThreadIndex.check(db, module, root);
+        if (problem === "empty") {
+          db.exec("BEGIN IMMEDIATE");
+          try {
+            if (!master(db).length) {
+              for (const statement of DDL)
+                db.exec(statement);
+              const meta = db.prepare("INSERT INTO meta (key, value) VALUES (?, ?)");
+              meta.run("schema", String(INDEX_SCHEMA));
+              meta.run("space", root);
+              meta.run("root_node_id", rootNodeId(root));
+              meta.run("build", build());
+              db.exec(`PRAGMA user_version = ${INDEX_SCHEMA}`);
+            }
+            db.exec("COMMIT");
+          } catch (error) {
+            try {
+              db.exec("ROLLBACK");
+            } catch {
+            }
+            throw error;
+          }
+          problem = _ThreadIndex.check(db, module, root);
+        }
+        if (problem) {
+          db.close();
+          db = void 0;
+          if (!reset(problem))
+            return files("rebuild_cap");
+          continue;
+        }
+        return new _ThreadIndex(db, root, threadsDir, dir, { source: "index", parsed: 0, disagreed: 0, ...rebuilt ? { rebuilt } : {} });
+      } catch (error) {
+        try {
+          db?.close();
+        } catch {
+        }
+        const errcode = error.errcode;
+        const text = message(error);
+        if (errcode === 5 || errcode === 6 || /locked|busy/i.test(text)) {
+          if (waits * 50 < busy) {
+            waits++;
+            attempt--;
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25 + Math.floor(Math.random() * 50));
+            continue;
+          }
+          return files("busy");
+        }
+        if (errcode === 11 || errcode === 26 || /malformed|not a database|corrupt/i.test(text)) {
+          logEvent(dir, { event: "corrupt", error: text });
+          if (!reset("corrupt", true))
+            return files("rebuild_cap");
+          continue;
+        }
+        logEvent(dir, { event: "error", error: text });
+        return files("error");
+      }
+    }
+    return files("error");
+  }
+  /** null when this file is this build's index of this Space; else why not. */
+  static check(db, module, root) {
+    const rows = master(db);
+    if (!rows.length)
+      return "empty";
+    if (JSON.stringify(rows) !== expectedMaster(module))
+      return "schema";
+    if (db.prepare("PRAGMA user_version").get()?.user_version !== INDEX_SCHEMA)
+      return "version";
+    const meta = new Map(db.prepare("SELECT key, value FROM meta").all().map((row) => [row.key, row.value]));
+    if (meta.size !== 4 || meta.get("schema") !== String(INDEX_SCHEMA) || meta.get("build") !== build())
+      return "version";
+    if (meta.get("space") !== root || meta.get("root_node_id") !== rootNodeId(root))
+      return "space";
+    return null;
+  }
+  close() {
+    try {
+      this.db.close();
+    } catch {
+    }
+  }
+  /** The sweep's start, as a wall-clock nanosecond floor: a file stamped at or after it isn't trusted yet. */
+  static now() {
+    return BigInt(Date.now()) * 1000000n;
+  }
+  storedFiles(slug) {
+    return new Map(this.db.prepare("SELECT name, stat, trusted FROM files WHERE slug = ?").all(slug).map((row) => [row.name, { stat: row.stat, trusted: row.trusted === 1 }]));
+  }
+  fresh(scan2) {
+    const stored = this.storedFiles(scan2.slug);
+    if (stored.size !== scan2.entries.length)
+      return false;
+    for (const entry of scan2.entries) {
+      const row = stored.get(entry.name);
+      if (!row || row.stat !== entry.stat || !row.trusted)
+        return false;
+    }
+    return this.db.prepare("SELECT 1 AS ok FROM threads WHERE slug = ?").get(scan2.slug) !== void 0;
+  }
+  readState(slug) {
+    const row = this.db.prepare("SELECT state FROM threads WHERE slug = ?").get(slug);
+    return row ? JSON.parse(row.state) : void 0;
+  }
+  /** The Thread's facts, fresh: from its row when every fingerprint is equal, else derived from its files. */
+  ensure(scan2, startNs, force = false) {
+    if (!force && this.fresh(scan2)) {
+      const state = this.readState(scan2.slug);
+      if (state && !("error" in state))
+        return { slug: scan2.slug, state, stored: true };
+      if (state) {
+        let error;
+        try {
+          loadThread(scan2.dir);
+        } catch (thrown) {
+          error = message(thrown);
+        }
+        if (error !== void 0 && error === state.error) {
+          this.info.parsed++;
+          return { slug: scan2.slug, state: { error }, stored: false };
+        }
+        return this.disagreed(scan2, startNs, { detail: "error state" });
+      }
+    }
+    return this.derive(scan2, startNs, force);
+  }
+  /** Every slug in the Space that has rows and is no longer a folder: removed, one write. */
+  prune(slugs) {
+    const present = new Set(slugs);
+    const gone = this.db.prepare("SELECT slug FROM threads").all().map((row) => row.slug).filter((slug) => !present.has(slug));
+    if (!gone.length)
+      return;
+    try {
+      this.db.exec("BEGIN IMMEDIATE");
+      for (const slug of gone)
+        for (const table of ["threads", "files", "posts", "post_to", "replies"])
+          this.db.prepare(`DELETE FROM ${table} WHERE slug = ?`).run(slug);
+      this.db.exec("COMMIT");
+    } catch {
+      try {
+        this.db.exec("ROLLBACK");
+      } catch {
+      }
+    }
+  }
+  /**
+   * Derive one Thread from its files and store it, under the write lock: a reader waits here for the writer already
+   * deriving it, then finds it fresh and parses nothing (Scout's trap 4). Stat, read, stat again (trap 3): a Thread
+   * that moved while it was read is answered as read and not stored.
+   */
+  derive(scan2, startNs, force) {
+    let locked2 = false;
+    try {
+      this.db.exec("BEGIN IMMEDIATE");
+      locked2 = true;
+    } catch {
+    }
+    try {
+      if (locked2 && !force && this.fresh(scan2)) {
+        const state2 = this.readState(scan2.slug);
+        if (state2 && !("error" in state2)) {
+          this.db.exec("COMMIT");
+          locked2 = false;
+          return { slug: scan2.slug, state: state2, stored: true };
+        }
+      }
+      this.info.parsed++;
+      let thread;
+      let state;
+      try {
+        thread = loadThread(scan2.dir);
+        state = stateOf(thread);
+      } catch (error) {
+        state = { error: message(error) };
+      }
+      if (!locked2)
+        return { slug: scan2.slug, state, stored: false, ...thread ? { thread } : {} };
+      const again = scanThread(scan2.dir, scan2.slug, startNs, false);
+      if (scan2.error || again.error || !sameStats(scan2, again)) {
+        this.db.exec("ROLLBACK");
+        locked2 = false;
+        return { slug: scan2.slug, state, stored: false, ...thread ? { thread } : {} };
+      }
+      const unreadable = new Set(thread?.unreadablePosts.map((path) => path.split("/").pop()) ?? []);
+      if (thread && !("error" in state)) {
+        const posts2 = new Set(thread.allPosts.map((post) => post.path));
+        state.indexNotes = postFiles2(again).filter((name) => !posts2.has(name) && !unreadable.has(name));
+      }
+      for (const table of ["threads", "files", "posts", "post_to", "replies"])
+        this.db.prepare(`DELETE FROM ${table} WHERE slug = ?`).run(scan2.slug);
+      const file2 = this.db.prepare("INSERT INTO files (slug, name, stat, trusted) VALUES (?, ?, ?, ?)");
+      for (const entry of again.entries) {
+        const trusted = entry.trusted && !(unreadable.has(entry.name) && halfWritten(join42(scan2.dir, entry.name)));
+        file2.run(scan2.slug, entry.name, entry.stat, trusted ? 1 : 0);
+      }
+      if (thread) {
+        const ord = new Map(thread.posts.map((post2, n) => [post2.id, n]));
+        const post = this.db.prepare("INSERT INTO posts (slug, file, seq, ord, id, author, post) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        const to = this.db.prepare("INSERT INTO post_to (slug, file, addressee) VALUES (?, ?, ?)");
+        const reply = this.db.prepare("INSERT INTO replies (slug, file, reply_to) VALUES (?, ?, ?)");
+        thread.allPosts.forEach((entry, seq2) => {
+          const facts = factsOf(entry);
+          const author = typeof entry.frontmatter.author === "string" ? entry.frontmatter.author : null;
+          post.run(scan2.slug, entry.path, seq2, ord.get(entry.id) ?? -1, entry.id, author, JSON.stringify(facts));
+          for (const name of entry.to ?? [])
+            to.run(scan2.slug, entry.path, name);
+          for (const id of entry.inReplyTo ?? [])
+            reply.run(scan2.slug, entry.path, id);
+        });
+      }
+      this.db.prepare("INSERT INTO threads (slug, state) VALUES (?, ?)").run(scan2.slug, JSON.stringify(state));
+      this.db.exec("COMMIT");
+      locked2 = false;
+      return { slug: scan2.slug, state, stored: true, ...thread ? { thread } : {} };
+    } catch (error) {
+      if (locked2) {
+        try {
+          this.db.exec("ROLLBACK");
+        } catch {
+        }
+      }
+      throw error;
+    }
+  }
+  /** The Thread's posts, by their place among all posts (`allPosts`). */
+  posts(slug) {
+    return this.db.prepare("SELECT file, seq, ord, post FROM posts WHERE slug = ? ORDER BY seq").all(slug).map((row) => ({ file: row.file, seq: row.seq, ord: row.ord, post: JSON.parse(row.post) }));
+  }
+  post(slug, file2) {
+    const row = this.db.prepare("SELECT file, seq, ord, post FROM posts WHERE slug = ? AND file = ?").get(slug, file2);
+    return row ? { file: row.file, seq: row.seq, ord: row.ord, post: JSON.parse(row.post) } : void 0;
+  }
+  /** Files of this Thread whose `to` names one of these, by the rows. */
+  addressed(slug, names) {
+    if (!names.length)
+      return [];
+    return this.db.prepare(`SELECT DISTINCT file FROM post_to WHERE slug = ? AND addressee IN (${names.map(() => "?").join(", ")})`).all(slug, ...names).map((row) => row.file);
+  }
+  /** Files of this Thread whose `in_reply_to` names one of these ids, by the rows. */
+  repliesTo(slug, ids) {
+    if (!ids.length)
+      return [];
+    return this.db.prepare(`SELECT DISTINCT file FROM replies WHERE slug = ? AND reply_to IN (${ids.map(() => "?").join(", ")})`).all(slug, ...ids).map((row) => row.file);
+  }
+  /** A mismatch is a control failure, never a clean result (Security I2): counted, logged, and the Thread re-derived. */
+  disagreed(scan2, startNs, detail3) {
+    this.info.disagreed++;
+    logEvent(this.dir, { event: "disagreed", message: "index disagreed with files", thread: scan2.slug, ...detail3 });
+    return this.derive(scan2, startNs, true);
+  }
+  /**
+   * A Thread as a read prints it, with nothing a row says put into its words (Security IX1-A). Its posts' places and
+   * dates come from the rows. Its name, summary, `closed`, parent, about, warnings and unreadable posts come from the
+   * files that set them: the opening post, every post whose own bytes may set Thread state, every post a stored
+   * warning or the unreadable list names, and the targets of marks among them, all read now with `loadThread`. Every
+   * post file must be exactly one of a row, an unreadable post or a Note, and each one read must agree with its row;
+   * else the Thread is re-derived from all its files (I2).
+   */
+  checked(scan2, start) {
+    const record2 = this.ensure(scan2, start);
+    if ("error" in record2.state)
+      return { record: record2 };
+    if (record2.thread)
+      return { record: record2, thread: record2.thread };
+    const thread = this.fromFiles(scan2, record2);
+    if (typeof thread === "string") {
+      const again = this.disagreed(scan2, start, { detail: thread });
+      return { record: again, ...again.thread ? { thread: again.thread } : {} };
+    }
+    return { record: record2, thread };
+  }
+  fromFiles(scan2, record2) {
+    const state = record2.state;
+    const rows = this.posts(scan2.slug);
+    const byFile = new Map(rows.map((row) => [row.file, row]));
+    const files = postFiles2(scan2);
+    const base = (path) => path.split("/").pop();
+    const unreadable = new Set(state.unreadablePosts.map(base));
+    const notes = new Set(state.indexNotes ?? []);
+    if (byFile.size !== rows.length || byFile.size + unreadable.size + notes.size !== files.length)
+      return "post files and rows differ";
+    for (const file2 of files)
+      if ([byFile.has(file2), unreadable.has(file2), notes.has(file2)].filter(Boolean).length !== 1)
+        return "post files and rows differ";
+    const heads = new Map(scan2.entries.map((entry) => [entry.name, entry.head]));
+    const only = /* @__PURE__ */ new Set();
+    for (const file2 of files) {
+      only.add(file2);
+      if (!notes.has(file2))
+        break;
+    }
+    for (const file2 of files) {
+      let head3 = heads.get(file2);
+      if (head3 === void 0) {
+        try {
+          const fd = openSync2(join42(scan2.dir, file2), constants.O_RDONLY | constants.O_NOFOLLOW);
+          try {
+            const buffer = Buffer.alloc(HEAD_BYTES2);
+            head3 = buffer.toString("utf8", 0, readSync3(fd, buffer, 0, HEAD_BYTES2, 0));
+          } finally {
+            closeSync3(fd);
+          }
+        } catch {
+          head3 = null;
+        }
+      }
+      if (setsState(head3))
+        only.add(file2);
+    }
+    for (const file2 of [...unreadable, ...notes])
+      only.add(file2);
+    for (const warning of state.warnings) {
+      const named = /^_threads\/[^/]+\/([^/:]+\.md): /.exec(warning)?.[1];
+      if (named && byFile.has(named))
+        only.add(named);
+    }
+    let sub;
+    for (let pass = 0; pass < 3; pass++) {
+      try {
+        sub = loadThread(scan2.dir, { only });
+      } catch {
+        return "a file read again doesn't load";
+      }
+      const ids = new Set(sub.allPosts.map((post) => post.id));
+      let more = false;
+      for (const post of sub.allPosts) {
+        if (post.kind !== "mark" || post.inReplyTo.length !== 1 || ids.has(post.inReplyTo[0]))
+          continue;
+        const target = rows.find((row) => row.post.id === post.inReplyTo[0]);
+        if (target && !only.has(target.file)) {
+          only.add(target.file);
+          more = true;
+        }
+      }
+      if (!more)
+        break;
+    }
+    const read = new Map(sub.allPosts.map((post) => [post.path, post]));
+    const readUnreadable = new Set(sub.unreadablePosts.map(base));
+    for (const file2 of only) {
+      if (unreadable.has(file2) !== readUnreadable.has(file2))
+        return "unreadable posts differ";
+      if (byFile.has(file2) !== read.has(file2))
+        return "a row for a post that isn't one";
+      const post = read.get(file2);
+      if (post && !sameFacts(byFile.get(file2).post, post))
+        return "facts";
+    }
+    const pick = (row) => read.has(row.file) ? factsOf(read.get(row.file)) : row.post;
+    let readme;
+    try {
+      readme = readFileSync22(join42(this.threadsDir, scan2.slug, "README.md"), "utf8");
+    } catch {
+      return "README unreadable";
+    }
+    const { indexNotes: _notes, writeRefusal: _refusal, ...kept } = state;
+    const display = { ...sub };
+    for (const key2 of ["posts", "allPosts", "currentMap", "readme"])
+      delete display[key2];
+    const shown = (thread) => JSON.stringify([
+      "thread_id",
+      "name",
+      "summary",
+      "nameSource",
+      "summarySource",
+      "closed",
+      "writeRefusal",
+      "attachment",
+      "parentSource",
+      "origin",
+      "about",
+      "warnings",
+      "unreadablePosts"
+    ].map((key2) => thread[key2] ?? null));
+    if (shown(state) !== shown(display))
+      return "display state";
+    return {
+      ...kept,
+      ...display,
+      posts: rows.filter((row) => row.ord >= 0).sort((a, b) => a.ord - b.ord).map(pick),
+      allPosts: rows.map(pick),
+      currentMap: void 0,
+      readme
+    };
+  }
+  /** The post files of this Space whose row has this id: (slug, file) pairs. */
+  filesWithId(id) {
+    return this.db.prepare("SELECT slug, file FROM posts WHERE id = ?").all(id).map((row) => [row.slug, row.file]);
+  }
+  /** A post's facts as its file holds them now, or why not: the row must agree (I2). */
+  readPost(slug, file2) {
+    let content;
+    try {
+      content = readFileSync22(join42(this.threadsDir, slug, file2), "utf8");
+    } catch {
+      return "missing";
+    }
+    const parsed2 = parseThreadPost(content, `_threads/${slug}/${file2}`);
+    return parsed2.status === "valid" ? parsed2.post : "invalid";
+  }
+  /** A Thread as `loadThread` gives it, without bodies, from its row; the README is read from its file now. */
+  liteThread(record2) {
+    if ("error" in record2.state)
+      return void 0;
+    if (record2.thread)
+      return record2.thread;
+    const rows = this.posts(record2.slug);
+    let readme;
+    try {
+      readme = readFileSync22(join42(this.threadsDir, record2.slug, "README.md"), "utf8");
+    } catch {
+      return void 0;
+    }
+    const allPosts = rows.map((row) => row.post);
+    const posts2 = rows.filter((row) => row.ord >= 0).sort((a, b) => a.ord - b.ord).map((row) => row.post);
+    return { ...record2.state, posts: posts2, allPosts, currentMap: void 0, readme };
+  }
+};
+function listIndexed(base, root, onError) {
+  threadsFolder(base);
+  const opened = ThreadIndex.open(root, base);
+  const fromFiles = (info) => {
+    const rows = [];
+    for (const entry of readdirSync8(base, { withFileTypes: true }).filter((e) => e.isDirectory())) {
+      try {
+        rows.push(loadThread(join42(base, entry.name)));
+        info.parsed++;
+      } catch (error) {
+        if (!onError)
+          throw error;
+        onError(`Thread ${entry.name} cannot be read: ${message(error)}`);
+      }
+    }
+    return { threads: rows.sort((a, b) => a.slug.localeCompare(b.slug)), index: info };
+  };
+  if (!(opened instanceof ThreadIndex))
+    return fromFiles(opened);
+  const index = opened;
+  try {
+    const start = ThreadIndex.now();
+    const slugs = readdirSync8(base, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+    index.prune(slugs);
+    const rows = [];
+    const scans = /* @__PURE__ */ new Map();
+    for (const slug of slugs) {
+      const scan2 = scanThread(join42(base, slug), slug, start, true);
+      scans.set(slug, scan2);
+      const { record: record2, thread } = index.checked(scan2, start);
+      if ("error" in record2.state) {
+        if (!onError)
+          throw new Error(record2.state.error);
+        onError(`Thread ${slug} cannot be read: ${record2.state.error}`);
+        continue;
+      }
+      if (thread)
+        rows.push(thread);
+    }
+    const bySlug = new Map(rows.map((thread, n) => [thread.slug, n]));
+    const named = /* @__PURE__ */ new Map();
+    for (const thread of rows) {
+      const attachment = thread.attachment;
+      if (!attachment || attachment === "unknown" || !["post", "id", "path"].includes(attachment.kind))
+        continue;
+      const target = attachment.value;
+      const path = /^_threads\/([^/.][^/]*)\/([^/]+\.md)$/.exec(target);
+      for (const [slug, file2] of path ? [[path[1], path[2]]] : index.filesWithId(target)) {
+        if (!named.has(slug))
+          named.set(slug, /* @__PURE__ */ new Set());
+        named.get(slug).add(file2);
+      }
+    }
+    for (const [slug, files] of named) {
+      const at = bySlug.get(slug);
+      if (at === void 0)
+        continue;
+      const thread = rows[at];
+      let disagree;
+      const fresh = /* @__PURE__ */ new Map();
+      for (const file2 of files) {
+        const row = thread.allPosts.find((post2) => post2.path === file2);
+        if (!row)
+          continue;
+        const post = index.readPost(slug, file2);
+        if (typeof post === "string") {
+          disagree = `parent post ${post}`;
+          break;
+        }
+        if (!sameFacts(row, post)) {
+          disagree = "parent post facts";
+          break;
+        }
+        fresh.set(file2, factsOf({ ...post, path: file2 }));
+      }
+      if (disagree) {
+        const again = index.disagreed(scans.get(slug), start, { detail: disagree });
+        if (again.thread)
+          rows[at] = again.thread;
+        continue;
+      }
+      const swap = (post) => fresh.get(post.path) ?? post;
+      rows[at] = { ...thread, posts: thread.posts.map(swap), allPosts: thread.allPosts.map(swap) };
+    }
+    return { threads: rows.sort((a, b) => a.slug.localeCompare(b.slug)), index: index.info };
+  } finally {
+    index.close();
+  }
+}
+
+// dist/local/inbox.js
 var EXCERPT_CHARS = 280;
 function mayAsk(dir) {
   const buffer = Buffer.alloc(HEAD_BYTES2);
-  for (const entry of readdirSync8(dir, { withFileTypes: true })) {
+  for (const entry of readdirSync9(dir, { withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith(".md") || entry.name === "README.md")
       continue;
     let fd;
     try {
-      fd = openSync2(join42(dir, entry.name), "r");
-      const read = readSync3(fd, buffer, 0, HEAD_BYTES2, 0);
+      fd = openSync3(join43(dir, entry.name), "r");
+      const read = readSync4(fd, buffer, 0, HEAD_BYTES2, 0);
       const head3 = /^---\r?\n([\s\S]*?)\r?\n---/.exec(buffer.toString("utf8", 0, read))?.[1];
       if (head3 === void 0 || /^to:/m.test(head3))
         return true;
@@ -34645,7 +35550,7 @@ function mayAsk(dir) {
       return true;
     } finally {
       if (fd !== void 0)
-        closeSync3(fd);
+        closeSync4(fd);
     }
   }
   return false;
@@ -34654,8 +35559,7 @@ var plain2 = (body) => {
   const text = body.replace(/\s+/g, " ").trim();
   return [...text].length > EXCERPT_CHARS ? `${[...text].slice(0, EXCERPT_CHARS - 1).join("").trimEnd()}\u2026` : text;
 };
-function threadAsks(thread, names) {
-  const person = nameTheySet(spaceOf(thread.path));
+function threadAsks(thread, names, person = nameTheySet(spaceOf(thread.path))) {
   const mine = (post) => writerNames(post.frontmatter, person).some((name) => names.has(name));
   const answered = new Set(thread.posts.filter(mine).flatMap((post) => post.inReplyTo));
   return thread.posts.flatMap((post) => {
@@ -34680,49 +35584,217 @@ function threadAsks(thread, names) {
     }];
   });
 }
-function readInbox(root, threadsDir, names, reader, limit = 50) {
-  const wanted = new Set(names);
+function headMayAsk(head3) {
+  if (head3 === null || head3 === void 0)
+    return true;
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(head3)?.[1];
+  return fm === void 0 || /^to:/m.test(fm);
+}
+function headMayName(head3, names) {
+  if (head3 === null || head3 === void 0)
+    return true;
+  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(head3)?.[1];
+  if (fm === void 0)
+    return true;
+  const block = /^(?:to|"to"|'to')[ \t]*:(.*(?:\r?\n(?:[ \t]|-).*)*)/m.exec(fm)?.[1];
+  if (block === void 0)
+    return false;
+  if (/[\\&*!]|''/.test(block) || block.includes("[") && !block.includes("]"))
+    return true;
+  return names.some((name) => block.includes(name));
+}
+var unreadableWarning = (slug, count) => `Thread ${slug} has ${count} post${count === 1 ? "" : "s"} that can't be read; an ask there may be missing or shown as unanswered.`;
+function asksFromFiles(threadsDir, slugs, readers, index, person) {
   const warnings = [];
-  const asks = [];
-  const slugs = existsSync28(threadsDir) ? readdirSync8(threadsDir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")).map((entry) => entry.name) : [];
+  const asks = readers.map(() => []);
   for (const slug of slugs) {
-    const dir = join42(threadsDir, slug);
+    const dir = join43(threadsDir, slug);
     try {
       if (!mayAsk(dir))
         continue;
       const thread = loadThread(dir);
+      index.parsed++;
       if (thread.unreadablePosts.length)
-        warnings.push(`Thread ${slug} has ${thread.unreadablePosts.length} post${thread.unreadablePosts.length === 1 ? "" : "s"} that can't be read; an ask there may be missing or shown as unanswered.`);
-      asks.push(...threadAsks(thread, wanted));
+        warnings.push(unreadableWarning(slug, thread.unreadablePosts.length));
+      readers.forEach((names, n) => asks[n].push(...threadAsks(thread, names, person)));
     } catch (error) {
       warnings.push(`Thread ${slug} cannot be read: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  asks.sort((a, b) => (a.post.date ?? "").localeCompare(b.post.date ?? "") || a.post.id.localeCompare(b.post.id));
+  return { asks, warnings, index };
+}
+function asksFromIndex(index, scan2, start, readers, union, person) {
+  const checked = index.checked(scan2, start);
+  const answer = (rec) => "error" in rec.state ? { warning: `Thread ${scan2.slug} cannot be read: ${rec.state.error}` } : { thread: rec.thread };
+  if ("error" in checked.record.state)
+    return answer(checked.record);
+  if (checked.record.thread || !checked.thread)
+    return answer(checked.record.thread ? checked.record : index.ensure(scan2, start, true));
+  const state = checked.thread;
+  const disagree = (detail3, file2) => answer(index.disagreed(scan2, start, { detail: detail3, file: file2 }));
+  const full = () => answer(index.ensure(scan2, start, true));
+  const fresh = (file2) => {
+    let content;
+    try {
+      content = readFileSync23(join43(scan2.dir, file2), "utf8");
+    } catch {
+      return "missing";
+    }
+    const parsed2 = parseThreadPost(content, `_threads/${scan2.slug}/${file2}`);
+    return parsed2.status === "valid" ? parsed2.post : "invalid";
+  };
+  const wanted = new Set(union);
+  const candidates = new Set(index.addressed(scan2.slug, union));
+  for (const entry of scan2.entries)
+    if (entry.head !== void 0 && headMayName(entry.head, union))
+      candidates.add(entry.name);
+  const kept = /* @__PURE__ */ new Map();
+  for (const file2 of [...candidates].sort()) {
+    const row = index.post(scan2.slug, file2);
+    const post = fresh(file2);
+    if (post === "missing") {
+      if (row)
+        return disagree("row without a file", file2);
+      continue;
+    }
+    if (post === "invalid") {
+      if (row)
+        return disagree("row for a file that doesn't parse", file2);
+      continue;
+    }
+    const asks = (post.to ?? []).some((name) => wanted.has(name));
+    if (!row) {
+      if (asks)
+        return disagree("ask without a row", file2);
+      continue;
+    }
+    if (!sameFacts(row.post, post))
+      return disagree("facts", file2);
+    if (post.kind === "mark")
+      return full();
+    if (row.ord < 0)
+      return disagree("ask out of the timeline", file2);
+    kept.set(file2, { ord: row.ord, post: { ...row.post, body: post.body } });
+  }
+  const askIds = [...kept.values()].filter(({ post }) => (post.to ?? []).some((name) => wanted.has(name))).map(({ post }) => post.id);
+  for (const file2 of index.repliesTo(scan2.slug, askIds)) {
+    if (kept.has(file2))
+      continue;
+    const row = index.post(scan2.slug, file2);
+    if (!row)
+      return disagree("reply row without a post", file2);
+    if (row.ord < 0 || !writerNames(row.post.frontmatter, person).some((name) => wanted.has(name)))
+      continue;
+    const post = fresh(file2);
+    if (post === "missing")
+      return disagree("reply without a file", file2);
+    if (post === "invalid")
+      return disagree("reply that doesn't parse", file2);
+    if (!sameFacts(row.post, post))
+      return disagree("reply facts", file2);
+    if (post.kind === "mark")
+      return full();
+    kept.set(file2, { ord: row.ord, post: row.post });
+  }
+  const lite = { ...state, posts: [...kept.values()].sort((a, b) => a.ord - b.ord).map(({ post }) => post) };
+  return { asks: readers.map((names) => threadAsks(lite, names, person)), unreadable: state.unreadablePosts.length };
+}
+function readAsks(threadsDir, root, readers, keep = false) {
+  const slugs = existsSync28(threadsDir) ? readdirSync9(threadsDir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")).map((entry) => entry.name) : [];
+  const opened = ThreadIndex.open(root, threadsDir);
+  const person = slugs.length ? nameTheySet(spaceOf(join43(threadsDir, slugs[0]))) : void 0;
+  if (!(opened instanceof ThreadIndex))
+    return asksFromFiles(threadsDir, slugs, readers, opened, person);
+  const index = opened;
+  const union = [...new Set(readers.flatMap((names) => [...names]))];
+  const warnings = [];
+  const asks = readers.map(() => []);
+  const scans = /* @__PURE__ */ new Map();
+  const start = ThreadIndex.now();
+  try {
+    for (const slug of slugs) {
+      const scan2 = scanThread(join43(threadsDir, slug), slug, start, true);
+      scans.set(slug, scan2);
+      if (scan2.error) {
+        warnings.push(`Thread ${slug} cannot be read: ${scan2.error}`);
+        continue;
+      }
+      if (!scan2.entries.some((entry) => entry.head !== void 0 && headMayAsk(entry.head)))
+        continue;
+      const found = asksFromIndex(index, scan2, start, readers, union, person);
+      if ("warning" in found) {
+        warnings.push(found.warning);
+        continue;
+      }
+      const unreadable = "thread" in found ? found.thread.unreadablePosts.length : found.unreadable;
+      if (unreadable)
+        warnings.push(unreadableWarning(slug, unreadable));
+      readers.forEach((names, n) => asks[n].push(..."thread" in found ? threadAsks(found.thread, names, person) : found.asks[n]));
+    }
+  } catch (error) {
+    index.close();
+    throw error;
+  }
+  if (!keep)
+    index.close();
+  return { asks, warnings, index: index.info, scans, start, ...keep ? { handle: index } : {} };
+}
+var byDate = (a, b) => (a.post.date ?? "").localeCompare(b.post.date ?? "") || a.post.id.localeCompare(b.post.id);
+function readInbox(root, threadsDir, names, reader, limit = 50) {
+  const read = readAsks(threadsDir, root, [new Set(names)], true);
+  const asks = read.asks[0].sort(byDate);
+  const warnings = read.warnings;
   const recent = recentForReader(root, threadsDir, reader, limit);
   const threads = recent.threads.map((row) => {
-    const path = join42(threadsDir, row.slug);
+    const path = join43(threadsDir, row.slug);
     try {
-      const thread = loadThread(path);
-      const newest = thread.posts.at(-1);
-      return {
-        ...row,
-        path: thread.path,
-        name: thread.name,
-        ...newest ? { newest: { id: newest.id, date: newest.date ?? null, author: newest.frontmatter.author ?? null, ...newest.frontmatter.name ? { name: newest.frontmatter.name } : {} } } : {}
-      };
+      let thread;
+      let newest;
+      if (read.handle) {
+        const handle = read.handle;
+        const scan2 = read.scans?.get(row.slug) ?? scanThread(path, row.slug, read.start, true);
+        let { record: record2, thread: checked } = handle.checked(scan2, read.start);
+        if ("error" in record2.state)
+          throw new Error(record2.state.error);
+        thread = checked;
+        newest = thread?.posts.at(-1);
+        if (thread && newest && !record2.thread) {
+          const fresh = handle.readPost(row.slug, newest.path);
+          if (typeof fresh === "string" || !sameFacts(newest, fresh)) {
+            record2 = handle.disagreed(scan2, read.start, { detail: "newest post", file: newest.path });
+            if ("error" in record2.state)
+              throw new Error(record2.state.error);
+            thread = record2.thread;
+            newest = thread?.posts.at(-1);
+          }
+        }
+        if (!thread)
+          throw new Error("cannot be derived");
+      } else {
+        thread = loadThread(path);
+        newest = thread.posts.at(-1);
+      }
+      return { ...row, path: thread.path, name: thread.name, ...newest ? { newest: newestOf(newest) } : {} };
     } catch (error) {
       warnings.push(`Thread ${row.slug} cannot be read: ${error instanceof Error ? error.message : String(error)}`);
       return { ...row, path, name: row.slug };
     }
   });
-  return { asks, moved: { baseline: recent.baseline, threads, moved: recent.moved, cursor: recent.cursor }, warnings };
+  read.handle?.close();
+  return { asks, moved: { baseline: recent.baseline, threads, moved: recent.moved, cursor: recent.cursor }, warnings, index: read.index };
+}
+function newestOf(post) {
+  return { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null, ...post.frontmatter.name ? { name: post.frontmatter.name } : {} };
+}
+function readInboxReaders(root, threadsDir, readers) {
+  const read = readAsks(threadsDir, root, readers.map((name) => /* @__PURE__ */ new Set([name])));
+  return { readers: readers.map((reader, n) => ({ reader, as: [reader], asks: read.asks[n].sort(byDate) })), warnings: read.warnings, index: read.index };
 }
 
 // dist/local/person-witness.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { createHash as createHash9 } from "node:crypto";
-import { closeSync as closeSync4, fstatSync } from "node:fs";
+import { createHash as createHash10 } from "node:crypto";
+import { closeSync as closeSync5, fstatSync as fstatSync2 } from "node:fs";
 var held2 = null;
 var AGENT_MARKS = ["IDEASPACES_READER", "IDEASPACES_AGENT", "IDEASPACES_RUN_ID", "IDEASPACES_PARENT_ID", "IDEASPACES_PARENT_RUN_ID", "PI_SESSION_ID", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"];
 var line2 = (value4, max = 1e3) => typeof value4 === "string" && !!value4.trim() && value4.length <= max && !/[\r\n]/.test(value4);
@@ -34734,14 +35806,14 @@ function takePersonFd(raw, command2, verb) {
   const fd = Number(raw);
   let pipe = false;
   try {
-    pipe = fstatSync(fd).isSocket();
+    pipe = fstatSync2(fd).isSocket();
   } catch {
   }
   if (!pipe)
     throw new HostTokenError(`--person-fd ${fd} is not the app's pipe, so it isn't the person's witness. Nothing was read or written.`);
   if (command2 !== "threads" || verb !== "post") {
     try {
-      closeSync4(fd);
+      closeSync5(fd);
     } catch {
     }
     throw new HostTokenError("--person-fd is read only by `ideaspaces threads post`, where the app passes the person's press for one post.");
@@ -34768,7 +35840,7 @@ function witnessedPerson(act, env = process.env) {
     throw new Error("--person-fd is the app's alone, and this is an agent's shell. Nothing was written.");
   if (Date.now() > witness.expires)
     throw new Error("The app's witness for this post has expired. Press again. Nothing was written.");
-  const body = createHash9("sha256").update(act.body, "utf8").digest("hex");
+  const body = createHash10("sha256").update(act.body, "utf8").digest("hex");
   if (witness.act.thread !== act.thread || witness.act.reply_to !== act.replyTo || witness.act.kind !== act.kind || witness.act.body_sha256 !== body || witness.act.supersedes !== act.supersedes) {
     throw new Error("The app's witness is for another post. Nothing was written.");
   }
@@ -34881,19 +35953,19 @@ function scan(threadsDir, only) {
     return { checked: false, note: singleLine2(`Git could not report the working tree${status.err ? `: ${status.err.split("\n").pop()}` : ""}`, NO_CUT2), modified: [] };
   const entries2 = status.out.split("\0").filter(Boolean);
   for (let i = 0; i < entries2.length; i++) {
-    const code = entries2[i].slice(0, 2), path = fromHere(entries2[i].slice(3));
-    if (code[0] === "R" || code[0] === "C") {
+    const code2 = entries2[i].slice(0, 2), path = fromHere(entries2[i].slice(3));
+    if (code2[0] === "R" || code2[0] === "C") {
       const origin = fromHere(entries2[++i] ?? "");
-      if (code[0] === "R" && origin)
+      if (code2[0] === "R" && origin)
         add(origin, { kind: "uncommitted-delete" });
       add(path, { kind: "uncommitted-edit" });
       continue;
     }
-    if (code[0] === "A" || code[0] === "?")
+    if (code2[0] === "A" || code2[0] === "?")
       continue;
-    if (code.includes("D"))
+    if (code2.includes("D"))
       add(path, { kind: "uncommitted-delete" });
-    else if (code.includes("M") || code.includes("T"))
+    else if (code2.includes("M") || code2.includes("T"))
       add(path, { kind: "uncommitted-edit" });
   }
   const shallow = git6(threadsDir, ["rev-parse", "--is-shallow-repository"]);
@@ -34910,11 +35982,11 @@ function scan(threadsDir, only) {
     const [header, ...lines] = block.split("\n");
     const [commit, author, date, subject] = header.split("");
     for (const line4 of lines) {
-      const [code, quoted4] = line4.split("	");
+      const [code2, quoted4] = line4.split("	");
       if (!quoted4)
         continue;
       const path = unquotePath(quoted4);
-      add(path, { kind: code === "D" ? "deleted" : "edited", commit, author, date, subject });
+      add(path, { kind: code2 === "D" ? "deleted" : "edited", commit, author, date, subject });
     }
   }
   return { checked: true, modified: [...found.values()].sort((a, b) => `${a.thread}/${a.file}`.localeCompare(`${b.thread}/${b.file}`)) };
@@ -34987,19 +36059,19 @@ function readThreadShare(threadDir, files, waitMs = GIT_WAIT_MS) {
   const entries2 = status.out.split("\0").filter(Boolean);
   for (let i = 0; i < entries2.length; i++) {
     const entry = entries2[i];
-    const code = entry.slice(0, 2), name = direct(entry.slice(3));
-    if (code[0] === "R" || code[0] === "C")
+    const code2 = entry.slice(0, 2), name = direct(entry.slice(3));
+    if (code2[0] === "R" || code2[0] === "C")
       i++;
     if (name === void 0)
       continue;
-    if (code[0] === "U" || code[1] === "U" || code === "AA" || code === "DD") {
+    if (code2[0] === "U" || code2[1] === "U" || code2 === "AA" || code2 === "DD") {
       unmerged.add(name);
       local.add(name);
       continue;
     }
-    if (code === "??" || code[0] === "A")
+    if (code2 === "??" || code2[0] === "A")
       local.add(name);
-    else if (code.includes("M") || code.includes("T") || code[0] === "R")
+    else if (code2.includes("M") || code2.includes("T") || code2[0] === "R")
       modified.add(name);
   }
   const haveHead = git8(threadDir, ["rev-parse", "--verify", "--quiet", "HEAD"]);
@@ -35110,8 +36182,8 @@ var HostedError = class extends Error {
   retryAfterMs;
   settled;
   /** `settled`: the service refused and stored nothing, so there is no post to resend. */
-  constructor(state, message, retryAfterMs, settled = false) {
-    super(message ?? state);
+  constructor(state, message2, retryAfterMs, settled = false) {
+    super(message2 ?? state);
     this.state = state;
     this.retryAfterMs = retryAfterMs;
     this.settled = settled;
@@ -35676,10 +36748,10 @@ async function removeVerb(output, json, id, member2) {
 function reportHostedRefusal(error, output, json) {
   if (!(error instanceof HostedError))
     return void 0;
-  const message = error.message === error.state ? messages(error.state, "thread") : error.message;
+  const message2 = error.message === error.state ? messages(error.state, "thread") : error.message;
   if (json)
-    process.stdout.write(JSON.stringify({ schema: "ideaspaces.hosted.error.v1", error: { state: error.state, message } }, null, 2) + "\n");
-  output.error(`Error (${error.state}): ${message}`);
+    process.stdout.write(JSON.stringify({ schema: "ideaspaces.hosted.error.v1", error: { state: error.state, message: message2 } }, null, 2) + "\n");
+  output.error(`Error (${error.state}): ${message2}`);
   return 1;
 }
 
@@ -35790,7 +36862,7 @@ function threadSection(markdown, heading) {
 function threadFrame(thread) {
   let agreement = "";
   try {
-    agreement = readFileSync22(join43(thread.path, "_agent", "agreement.md"), "utf8");
+    agreement = readFileSync24(join44(thread.path, "_agent", "agreement.md"), "utf8");
   } catch (error) {
     if (error.code !== "ENOENT")
       throw error;
@@ -35867,7 +36939,7 @@ ${thread.closed === "unknown" ? "closed: unknown" : thread.closed ? "closed" : "
 ${shared}` : ""}
 ${clip(currentMapLine(thread), 600)}${thread.allPosts.length ? `
 ${AUTHOR_CLAIM_NOTE}` : ""}`;
-  const stateOf = (p) => {
+  const stateOf2 = (p) => {
     const state = options?.share?.states.get(p.path);
     return state ? ` \xB7 ${STATE_WORDS[state]}` : "";
   };
@@ -35889,7 +36961,7 @@ ${AUTHOR_CLAIM_NOTE}` : ""}`;
   ${clip(singleLine2(p.frontmatter.summary ?? "(no summary)", 400), 400)}`);
     }
     if (options?.filtered && posts2.length) {
-      parts.push(posts2.map((p) => `${p.id} \xB7 ${p.kind} \xB7 ${p.date ?? "undated"} \xB7 ${clip(p.frontmatter.name ?? p.id, 200)} \xB7 in_reply_to ${p.inReplyTo.join(", ") || "\u2014"} \xB7 ${claimedWriter(p.frontmatter)}${stateOf(p)}${p.marks?.length ? ` \xB7 marks: ${p.marks.map((m) => `${markText(m)}`).join(", ")}` : ""}
+      parts.push(posts2.map((p) => `${p.id} \xB7 ${p.kind} \xB7 ${p.date ?? "undated"} \xB7 ${clip(p.frontmatter.name ?? p.id, 200)} \xB7 in_reply_to ${p.inReplyTo.join(", ") || "\u2014"} \xB7 ${claimedWriter(p.frontmatter)}${stateOf2(p)}${p.marks?.length ? ` \xB7 marks: ${p.marks.map((m) => `${markText(m)}`).join(", ")}` : ""}
   ${clip(p.frontmatter.summary ?? "(no summary)", 400)}`).join("\n\n"));
     }
     return parts.join("\n\n");
@@ -35921,7 +36993,7 @@ ${childLines.join("\n")}`);
   return [
     context,
     ...posts2.map((p) => `
-${p.id} \xB7 ${claimedWriter(p.frontmatter)} \xB7 ${p.kind}${stateOf(p)}${p.inReplyTo.length ? ` \u21B3 ${p.inReplyTo.join(", ")}` : ""}${p.frontmatter.tags?.length ? ` \xB7 tags: ${p.frontmatter.tags.join(", ")}` : ""}${p.to?.length ? ` \xB7 asks: ${p.to.join(", ")}` : ""}
+${p.id} \xB7 ${claimedWriter(p.frontmatter)} \xB7 ${p.kind}${stateOf2(p)}${p.inReplyTo.length ? ` \u21B3 ${p.inReplyTo.join(", ")}` : ""}${p.frontmatter.tags?.length ? ` \xB7 tags: ${p.frontmatter.tags.join(", ")}` : ""}${p.to?.length ? ` \xB7 asks: ${p.to.join(", ")}` : ""}
 ${p.frontmatter.name ?? ""}
 ${p.body}${p.marks?.length ? `
 Marks: ${p.marks.map((m) => `${markText(m)}`).join(", ")}` : ""}`)
@@ -35937,13 +37009,13 @@ function selectedWriter() {
     const outsideRoot = pathFromRoot === ".." || pathFromRoot.startsWith(`..${sep12}`) || isAbsolute15(pathFromRoot);
     if (outsideRoot)
       break;
-    const agentDir = join43(at, "_agent");
-    const agreement = join43(agentDir, "agreement.md");
+    const agentDir = join44(at, "_agent");
+    const agreement = join44(agentDir, "agreement.md");
     if (existsSync29(agentDir) || existsSync29(agreement)) {
-      if (!existsSync29(agentDir) || lstatSync9(agentDir).isSymbolicLink() || !lstatSync9(agentDir).isDirectory() || !existsSync29(agreement) || lstatSync9(agreement).isSymbolicLink() || !lstatSync9(agreement).isFile()) {
+      if (!existsSync29(agentDir) || lstatSync10(agentDir).isSymbolicLink() || !lstatSync10(agentDir).isDirectory() || !existsSync29(agreement) || lstatSync10(agreement).isSymbolicLink() || !lstatSync10(agreement).isFile()) {
         throw new Error("Caller POV needs a regular _agent/agreement.md with a name to author a selected Thread post.");
       }
-      const agent = agentIn(readFileSync22(agreement, "utf8"), true);
+      const agent = agentIn(readFileSync24(agreement, "utf8"), true);
       if (!agent)
         throw new Error("The caller's Agreement needs an agent name. Nothing was written.");
       return agent;
@@ -35963,7 +37035,7 @@ var threadsCommand = {
     capabilities: "ideaspaces threads capabilities --json",
     list: "ideaspaces threads list [<directory>] [--depth name|summary|full] [--new|--unread] [--hosted] [--limit <n>] [--cursor <cursor>] [--reader <name>]",
     recent: "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit <n>]",
-    inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted]",
+    inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted] | --readers <name>,<name>\u2026",
     ...Object.fromEntries(["open", "read"].map((verb) => [
       verb,
       `ideaspaces threads ${verb} <slug|path> [--depth name|summary|children|surface|full] [--post <id>] [--since <date|activity-id>] [--limit <n>] [--order older|newer] [--new] [--ack | --ack-unread] [--reader <name>] [--agreement summary|full] [--map <file> --member <n> [--checkout <root>]] [--pin <sha> --position <path>]
@@ -36001,6 +37073,7 @@ var threadsCommand = {
     "ideaspaces threads ack <slug|path> --through <post-id|latest> [--reader <name>]  # a local read position; other readers keep theirs",
     "ideaspaces threads open <slug|path> --depth full --limit 30 --order newer --ack-unread [--reader <name>]  # a page, and every post new since that reader looked marked seen, named in unseen; what an app does on open",
     "ideaspaces threads inbox [--as <names>] [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, until you answer them, then the Threads that moved since your position (as threads recent); --hosted adds the service's unread. Who you are is worked out: this Space's person is asked as human, and an agent in its own folder by its name; a post an agent wrote is that agent's, never its person's. --as types other names, compared exactly",
+    "ideaspaces threads inbox --readers AX,Integrator  # what asks each of several readers, one name each, in one read: each reader's asks listed apart; no moved Threads",
     "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit 50]  # which local Threads moved, ids and counts only; --cursor writes nothing; a reader's first look stores a baseline; the host may name the reader with IDEASPACES_READER",
     "ideaspaces threads ack --recent <cursor> [--reader <name>]  # move a reader's recent position; a look never does",
     "ideaspaces threads close x_<id> --message 'Why' [--post-id msg_id]  # preview; --yes appends a closure Note",
@@ -36026,6 +37099,10 @@ var threadsCommand = {
   ],
   async run(args2, flags2, global3) {
     const output = createOutput(global3);
+    const indexOff = (index) => {
+      if (global3.json && index?.source === "files" && index.reason === "refused")
+        output.log(`Thread index off: ${index.detail ?? "its folder was refused"}. This read came from the files.`);
+    };
     const [sub, ...rest] = args2;
     try {
       if (sub === "capabilities") {
@@ -36137,7 +37214,7 @@ var threadsCommand = {
         const matches2 = [...new Map(rest.slice(1).flatMap((root) => {
           if (!existsSync29(resolve26(root)))
             throw new Error(`Space root not found: ${root}. Supply an existing folder with _agent/agreement.md.`);
-          if (lstatSync9(resolve26(root)).isSymbolicLink())
+          if (lstatSync10(resolve26(root)).isSymbolicLink())
             throw new Error(`Refusing symlink Space root: ${root}`);
           const requested = realpathSync15(resolve26(root));
           if (threadBase(requested) !== requested)
@@ -36184,10 +37261,36 @@ ${matches2.map((t) => `- ${t.path}`).join("\n")}` : "Thread not found in the sup
       }
       if (sub === "inbox") {
         if (rest.length)
-          throw new Error("Usage: threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted]");
-        for (const flag of ["as", "reader", "limit"])
+          throw new Error("Usage: threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted], or threads inbox --readers <name>,<name>\u2026");
+        for (const flag of ["as", "reader", "limit", "readers"])
           if (flags2[flag] === true)
             throw new Error(`--${flag} requires a value.`);
+        if (flags2.readers !== void 0) {
+          for (const flag of ["as", "reader", "limit", "hosted"])
+            if (flags2[flag] !== void 0)
+              throw new Error(`--readers reads only asks, one name per reader; it takes no --${flag}. For one reader's names, moved Threads or the service, use --as.`);
+          const readers = [...new Set(str2(flags2, "readers").split(",").map((name) => name.trim()).filter(Boolean))];
+          if (!readers.length || readers.length > 50)
+            throw new Error("--readers takes 1 to 50 names, one per reader, comma-separated; names are compared exactly.");
+          const result2 = readInboxReaders(threadBase(), threadsDirectory(), readers);
+          indexOff(result2.index);
+          for (const warning of result2.warnings)
+            output.log(warning);
+          const lines2 = result2.readers.flatMap((row) => [
+            row.asks.length ? `${row.reader}: asks you (${row.asks.length}):` : `${row.reader}: nothing asks you.`,
+            ...row.asks.map((ask2) => `  ${ask2.slug}  ${ask2.post.id} \xB7 ${ask2.post.author ?? "unknown"} \xB7 to ${ask2.matched.join(", ")}
+    ${ask2.post.name ?? ask2.post.excerpt}`)
+          ]);
+          if (result2.readers.some((row) => row.asks.length))
+            lines2.push("Answer with threads post <thread> --reply-to <post-id>: an ask stays until it is answered.");
+          output.result({
+            schema: "ideaspaces.threads.inbox-readers.v1",
+            readers: result2.readers,
+            sides: { local: { complete: result2.warnings.length === 0, ...result2.warnings.length ? { warnings: result2.warnings } : {} } },
+            index: result2.index
+          }, lines2.join("\n"));
+          return 0;
+        }
         const typed = str2(flags2, "as")?.split(",").map((name) => name.trim()).filter(Boolean) ?? [];
         if (flags2.as !== void 0 && !typed.length)
           throw new Error("--as names who you are in a post's to: <name>[,<name>\u2026], every name you go by. Leave it out to read as this Space's person, or as the agent whose folder you are in.");
@@ -36197,6 +37300,7 @@ ${matches2.map((t) => `- ${t.path}`).join("\n")}` : "Thread not found in the sup
           throw new Error("--limit must be a whole number from 1 to 500.");
         const reader = readerName(str2(flags2, "reader"));
         const result = readInbox(threadBase(), threadsDirectory(), names, reader, limit);
+        indexOff(result.index);
         for (const warning of result.warnings)
           output.log(warning);
         let hosted = [];
@@ -36248,7 +37352,8 @@ ${matches2.map((t) => `- ${t.path}`).join("\n")}` : "Thread not found in the sup
           asks: result.asks,
           moved: result.moved,
           hosted: hostedState.state === "ok" ? hosted : [],
-          sides: { local: { complete: result.warnings.length === 0, ...result.warnings.length ? { warnings: result.warnings } : {} }, hosted: hostedState }
+          sides: { local: { complete: result.warnings.length === 0, ...result.warnings.length ? { warnings: result.warnings } : {} }, hosted: hostedState },
+          index: result.index
         }, lines.join("\n"));
         return 0;
       }
@@ -36297,13 +37402,24 @@ ${matches2.map((t) => `- ${t.path}`).join("\n")}` : "Thread not found in the sup
         let local = [];
         let localThreads = [];
         let localWarnings = 0;
-        const warn = (message) => {
-          output.log(message);
+        let index;
+        const warn = (message2) => {
+          output.log(message2);
           localWarnings++;
         };
         if (!space) {
           try {
-            localThreads = listLocal(cwd, warn);
+            if (rung === "full")
+              localThreads = listLocal(cwd, warn);
+            else {
+              const base = threadsDirectory(cwd);
+              if (existsSync29(base)) {
+                const listed = listIndexed(base, threadBase(cwd), warn);
+                localThreads = listed.threads;
+                index = listed.index;
+                indexOff(index);
+              }
+            }
             for (const thread of localThreads) {
               reportThreadWarnings(thread, output);
               localWarnings += thread.unreadablePosts.length;
@@ -36368,7 +37484,7 @@ ${matches2.map((t) => `- ${t.path}`).join("\n")}` : "Thread not found in the sup
   ${"summary" in row ? row.summary : ""} \xB7 ${row.source}`;
         }).join("\n\n");
         const hint = !config && !rest.length ? isHostAuth() ? "\nHosted Threads not checked: remote work is coming through the IdeaSpaces tools." : "\nHosted Threads not checked (not logged in; run `ideaspaces login`)." : "";
-        output.result({ schema: "ideaspaces.threads.list.v2", threads: rows, hosted_checked: hostedChecked, ...hostedError ? { hosted_error: hostedError } : {}, local_complete: localWarnings === 0 }, (text || "No local Threads here.") + (hostedError ? `
+        output.result({ schema: "ideaspaces.threads.list.v2", threads: rows, hosted_checked: hostedChecked, ...hostedError ? { hosted_error: hostedError } : {}, local_complete: localWarnings === 0, ...index ? { index } : {} }, (text || "No local Threads here.") + (hostedError ? `
 Hosted Threads unavailable: ${hostedError}` : "") + (localWarnings ? `
 Local Thread listing incomplete: ${localWarnings} unreadable item(s).` : "") + hint);
         return newOnly && hostedError ? 1 : 0;
@@ -36399,7 +37515,7 @@ Local Thread listing incomplete: ${localWarnings} unreadable item(s).` : "") + h
         const title = str2(flags2, "about") ?? note.name;
         const openingMap = note ? note.map : str2(flags2, "map") ? loadLocalThreadMap(str2(flags2, "map")) : void 0;
         const threadsHere = threadsDirectory();
-        const first = !existsSync29(threadsHere) || !readdirSync9(threadsHere, { withFileTypes: true }).some((entry) => entry.isDirectory());
+        const first = !existsSync29(threadsHere) || !readdirSync10(threadsHere, { withFileTypes: true }).some((entry) => entry.isDirectory());
         const derived = summaryFlag || note || !first ? void 0 : placeLine(threadBase());
         const line4 = summaryFlag ?? derived?.line;
         if (openingMap !== void 0)
@@ -36632,8 +37748,8 @@ ${post.id} \xB7 ${post.kind} \xB7 ${post.date ?? "undated"} \xB7 ${postName} \xB
           output.log(parentWarning);
         }
         let childWarnings = 0;
-        const warnChild = (message) => {
-          output.log(message);
+        const warnChild = (message2) => {
+          output.log(message2);
           childWarnings++;
         };
         let allChildThreads = [];
@@ -36674,7 +37790,7 @@ ${post.id} \xB7 ${post.kind} \xB7 ${post.date ?? "undated"} \xB7 ${postName} \xB
           ...p.to?.length ? { to: p.to } : {}
         } : { ...p, ...stateField(p) });
         const frame = effectiveRung === "name" ? threadFrame(thread) : void 0;
-        const rawPost = postId3 && posts2.length ? readFileSync22(join43(thread.path, posts2[0].path), "utf8") : void 0;
+        const rawPost = postId3 && posts2.length ? readFileSync24(join44(thread.path, posts2[0].path), "utf8") : void 0;
         let humanText;
         if (pinned && effectiveRung === "full") {
           humanText = pinned;
@@ -36778,14 +37894,14 @@ Last activity: ${nextActivity} (folded mark; use this id with --since).`;
         for (const flag of ["message", "author"])
           if (flags2[flag] === true)
             throw new Error(`--${flag} requires a value.`);
-        const message = str2(flags2, "message") ?? "";
-        if (!message.trim())
+        const message2 = str2(flags2, "message") ?? "";
+        if (!message2.trim())
           throw new Error(`--message is required: say why the Thread moves. ${usage}`);
         const moved2 = resolveLocalThread(rest[0]);
         const mover = whoIsWriting(str2(flags2, "author"), moved2);
         if (mover.note)
           output.log(mover.note);
-        const result = attachThread(moved2, rest[1], { message, ...mover.author ? { author: mover.author } : {}, ...mover.writtenBy ? { writtenBy: mover.writtenBy } : {} });
+        const result = attachThread(moved2, rest[1], { message: message2, ...mover.author ? { author: mover.author } : {}, ...mover.writtenBy ? { writtenBy: mover.writtenBy } : {} });
         if (result.cycleCheckSkipped.length) {
           output.log(`Cycle check skipped ${result.cycleCheckSkipped.length} Thread(s) whose parent cannot be read: ${result.cycleCheckSkipped.join(", ")}. A cycle through them is not ruled out; once they read again, \`threads open <slug> --depth summary\` shows each parent.`);
         }
@@ -36988,7 +38104,7 @@ function parseWhere(value4) {
 function findThreadRoots(start) {
   const found = [];
   const canonical = realpathSync16(start);
-  if (existsSync30(join44(canonical, "_threads")))
+  if (existsSync30(join45(canonical, "_threads")))
     found.push(canonical);
   let visited = 0;
   const walk = (dir, level) => {
@@ -36996,25 +38112,25 @@ function findThreadRoots(start) {
       return;
     let entries2;
     try {
-      entries2 = readdirSync10(dir);
+      entries2 = readdirSync11(dir);
     } catch {
       return;
     }
     for (const name of entries2.sort()) {
       if (name.startsWith(".") || SKIPPED.has(name))
         continue;
-      const child = join44(dir, name);
+      const child = join45(dir, name);
       visited++;
       let isDirectory4 = false;
       try {
-        isDirectory4 = lstatSync10(child).isDirectory();
+        isDirectory4 = lstatSync11(child).isDirectory();
       } catch {
         continue;
       }
       if (!isDirectory4)
         continue;
-      const repository = existsSync30(join44(child, ".git"));
-      if (repository && existsSync30(join44(child, "_threads")))
+      const repository = existsSync30(join45(child, ".git"));
+      if (repository && existsSync30(join45(child, "_threads")))
         found.push(child);
       if (!repository)
         walk(child, level + 1);
@@ -37035,11 +38151,11 @@ function uncommittedUnder(root) {
   const entries2 = out.split("\0").filter(Boolean);
   for (let i = 0; i < entries2.length; i++) {
     const entry = entries2[i];
-    const code = entry.slice(0, 2);
+    const code2 = entry.slice(0, 2);
     const path = entry.slice(3);
-    if (code[0] === "R" || code[0] === "C")
+    if (code2[0] === "R" || code2[0] === "C")
       i++;
-    map.set(path, code.trim() || code);
+    map.set(path, code2.trim() || code2);
   }
   return map;
 }
@@ -37088,7 +38204,7 @@ function assembleThreadTree(start, options) {
     const root = { root: index, path, label, root_node_id: checkoutRootNodeId(path), sha: git7(path, ["rev-parse", "--verify", "--quiet", "HEAD"])?.trim() ?? null, threads: 0, uncommitted: uncommitted2.size };
     let threads = [];
     try {
-      threads = listLocal(path, (message) => warnings.push(`${label}: ${message}`), asOf2 ? { asOf: asOf2 } : {});
+      threads = listLocal(path, (message2) => warnings.push(`${label}: ${message2}`), asOf2 ? { asOf: asOf2 } : {});
       if (asOf2)
         threads = threads.filter((thread) => thread.allPosts.length > 0);
     } catch (error) {
@@ -37319,18 +38435,18 @@ function renderThreadTree(tree) {
   }
   if (tree.problems.length) {
     lines.push("", `Problems (${tree.problems.length}):`);
-    for (const code of PROBLEM_CODES) {
-      const of = tree.problems.filter((problem) => problem.code === code);
+    for (const code2 of PROBLEM_CODES) {
+      const of = tree.problems.filter((problem) => problem.code === code2);
       if (!of.length)
         continue;
-      lines.push(`  ${code} (${of.length}): ${PROBLEM_DEFINITIONS[code]}`);
+      lines.push(`  ${code2} (${of.length}): ${PROBLEM_DEFINITIONS[code2]}`);
       const entries2 = of.map((problem) => {
         const slug = `${problem.slug}${where(problem.root)}`;
-        if (code === "open-under-closed")
+        if (code2 === "open-under-closed")
           return `${slug} \u2190 ${problem.detail.replace(/^open under (\S+), which is closed$/, "$1")}`;
-        if (code === "uncommitted")
+        if (code2 === "uncommitted")
           return `${slug} (${problem.detail.replace(/^(\d+) file.*$/, "$1")})`;
-        if (code === "parent-unresolved")
+        if (code2 === "parent-unresolved")
           return `${slug}: ${problem.detail}`;
         return slug;
       });
@@ -37348,14 +38464,14 @@ function renderThreadTree(tree) {
 // dist/commands/map-selection.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { spawnSync as spawnSync21 } from "node:child_process";
-import { realpathSync as realpathSync17, statSync as statSync8 } from "node:fs";
+import { realpathSync as realpathSync17, statSync as statSync9 } from "node:fs";
 import { basename as basename21, dirname as dirname19, isAbsolute as isAbsolute16, relative as relative20, resolve as resolve27, sep as sep13 } from "node:path";
 import { posix } from "node:path";
 
 // dist/auth/resolve-space.js
 init_define_IDEASPACES_AGENT_CATALOG();
-function healed(existing, rootNodeId) {
-  return { ...existing, root_node_id: rootNodeId };
+function healed(existing, rootNodeId2) {
+  return { ...existing, root_node_id: rootNodeId2 };
 }
 async function resolveSpaceBinding(dir, config) {
   const record2 = findSpaceFor(dir);
@@ -37581,8 +38697,8 @@ async function runMapSelection(args2, flags2, _global, output) {
   }
   try {
     const absoluteTarget = realpathSync17.native(resolve27(rawTarget));
-    const isDir = statSync8(absoluteTarget).isDirectory();
-    const isFile2 = statSync8(absoluteTarget).isFile();
+    const isDir = statSync9(absoluteTarget).isDirectory();
+    const isFile2 = statSync9(absoluteTarget).isFile();
     if (!isDir && !isFile2) {
       throw new Error("The selected target does not exist or is not a file or directory");
     }
@@ -37856,7 +38972,7 @@ async function runMapSelection(args2, flags2, _global, output) {
 // dist/commands/map-edit.js
 init_define_IDEASPACES_AGENT_CATALOG();
 var import_yaml8 = __toESM(require_dist(), 1);
-import { createHash as createHash10, randomUUID as randomUUID10 } from "node:crypto";
+import { createHash as createHash11, randomUUID as randomUUID10 } from "node:crypto";
 import { promises as fs13, realpathSync as realpathSync18 } from "node:fs";
 import { basename as basename22, dirname as dirname20, resolve as resolve28 } from "node:path";
 var USAGE3 = "ideaspaces map create <path.map.md|README.md> --name <name> --summary <summary>\n       ideaspaces map add <map-note> <address> [--depth name|summary] [--name <name>] [--summary <summary>] [--if-match <file_sha>]\n       ideaspaces map add <map-note> --position <path> [--depth <name|summary|surface|children|full>] (--root <index> | --root-node-id <id> [--sha <commit>] | --checkout <repo> [--sha <commit>])\n       ideaspaces map remove <map-note> <member-index> --if-match <file_sha>  # map <map-note> --json\n       ideaspaces map remove <map-note> <address|@root//position> [--if-match <file_sha>]\n       ideaspaces map remove <map-note> --root-node-id <id> --position <path>\n       ideaspaces map remove <map-note> --root-node-id <id>  # remove an empty root explicitly";
@@ -37865,7 +38981,7 @@ function value(flags2, key2) {
   return typeof v === "string" && v.trim() ? v.trim() : void 0;
 }
 function hash(content) {
-  return createHash10("sha256").update(content).digest("hex");
+  return createHash11("sha256").update(content).digest("hex");
 }
 function validFile(path) {
   return basename22(path) === "README.md" || basename22(path).endsWith(".map.md");
@@ -38215,7 +39331,7 @@ async function runThreadTree(args2, flags2, output) {
     return 1;
   }
   const start = resolve29((args2[0] ?? ".").trim() || ".");
-  if (!existsSync31(start) || !statSync9(start).isDirectory()) {
+  if (!existsSync31(start) || !statSync10(start).isDirectory()) {
     output.error(`Not a directory: ${start}. Give the Space root (or any folder whose repositories hold _threads/).`);
     return 1;
   }
@@ -38286,7 +39402,7 @@ var mapCommand = {
   help: `--kind threads maps the Thread tree: every _threads/ in the start and in the repositories within two levels of it (Home keeps its repos in agents/, knowledge/, clients/), each Thread by the protocol's state rule (its name from the newest reframe, else the opening post; its parent from the newest post that set one, else the Agreement, else the opening), parents resolved across all of those roots. --levels bounds how far down the tree (default all); --depth is the rung per member (default name; summary adds the summary, holder, about and current Map; children adds the child slugs; surface and full add the five newest posts as lines). --where lists only matching Threads, flat, with each one's parent; stale:<date> is an open Thread with no post since that date. --since lists the Threads with a post after the cursor, with the count; --as-of reads every Thread as it stood at the cursor. A cursor is an ISO date or instant, an entry id, or an entry's filename.
 
 --problems names what is wrong, each defined in one line, over the whole tree before any filter:
-${PROBLEM_CODES.map((code) => `  ${code}: ${PROBLEM_DEFINITIONS[code]}`).join("\n")}
+${PROBLEM_CODES.map((code2) => `  ${code2}: ${PROBLEM_DEFINITIONS[code2]}`).join("\n")}
 
 The answer is a Map: roots pinned at HEAD with their uncommitted files counted, members at the rung, and \`map\` portable only when every root is identified and pinned. Nothing is written.`,
   subcommands: {
@@ -38361,18 +39477,18 @@ The answer is a Map: roots pinned at HEAD with their uncommitted files counted, 
     let target;
     let selectedFile;
     try {
-      if (statSync9(requested).isFile() && (basename23(requested).endsWith(".map.md") || basename23(requested) === "README.md")) {
+      if (statSync10(requested).isFile() && (basename23(requested).endsWith(".map.md") || basename23(requested) === "README.md")) {
         selectedFile = basename23(requested);
         target = realpathSync19.native(dirname21(requested));
-      } else if (statSync9(requested).isDirectory()) {
+      } else if (statSync10(requested).isDirectory()) {
         target = realpathSync19.native(requested);
       } else {
         output.error(`Not a Map note or directory: ${requested}`);
         return 1;
       }
     } catch (error) {
-      const code = error.code;
-      output.error(code === "ENOENT" ? `No such path: ${requested}` : `Cannot read ${requested}: ${error instanceof Error ? error.message : String(error)}`);
+      const code2 = error.code;
+      output.error(code2 === "ENOENT" ? `No such path: ${requested}` : `Cannot read ${requested}: ${error instanceof Error ? error.message : String(error)}`);
       return 1;
     }
     let spaceMap;
@@ -38574,18 +39690,18 @@ async function rootImage(checkoutPath) {
 // dist/commands/post.js
 init_define_IDEASPACES_AGENT_CATALOG();
 var import_yaml10 = __toESM(require_dist(), 1);
-import { existsSync as existsSync32, statSync as statSync10, writeFileSync as writeFileSync11 } from "node:fs";
-import { basename as basename24, join as join46, resolve as resolve30 } from "node:path";
+import { existsSync as existsSync32, statSync as statSync11, writeFileSync as writeFileSync11 } from "node:fs";
+import { basename as basename24, join as join47, resolve as resolve30 } from "node:path";
 
 // dist/local/entry-writer.js
 init_define_IDEASPACES_AGENT_CATALOG();
 var import_yaml9 = __toESM(require_dist(), 1);
 import { randomUUID as randomUUID11 } from "node:crypto";
-import { readdirSync as readdirSync11, readFileSync as readFileSync23, writeFileSync as writeFileSync10 } from "node:fs";
-import { join as join45 } from "node:path";
+import { readdirSync as readdirSync12, readFileSync as readFileSync25, writeFileSync as writeFileSync10 } from "node:fs";
+import { join as join46 } from "node:path";
 var MAX_ENTRY = 1024 * 1024;
 function sources(dir, position) {
-  return readdirSync11(dir, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith(".md") && entry.name !== "README.md" && !entry.name.startsWith(".")).map((entry) => entry.name).sort().map((name) => ({ path: `${position}/${name}`, content: readFileSync23(join45(dir, name), "utf8") }));
+  return readdirSync12(dir, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith(".md") && entry.name !== "README.md" && !entry.name.startsWith(".")).map((entry) => entry.name).sort().map((name) => ({ path: `${position}/${name}`, content: readFileSync25(join46(dir, name), "utf8") }));
 }
 function appendEntry(dir, options) {
   const keeping = folderKeeping(dir);
@@ -38676,7 +39792,7 @@ ${options.body.trim()}
     throw new Error(`Generated entry failed validation before write: ${parsed2.status === "invalid" ? parsed2.issues.join(", ") : parsed2.status}`);
   if (parsed2.post.warnings?.length)
     throw new Error(`Generated entry failed validation before write: ${parsed2.post.warnings.map((w) => `${w.field}: ${w.warning}`).join(", ")}`);
-  const path = join45(dir, file2);
+  const path = join46(dir, file2);
   writeFileSync10(path, content, { flag: "wx", mode: 384 });
   return { post: parsed2.post, path, position };
 }
@@ -38791,12 +39907,12 @@ var postCommand = {
         const attachedTo = parentRef ?? about?.[0];
         if (map !== void 0)
           validateThreadMomentMap(map);
-        const prospective = join46(threadBase(), "_threads", newSlug);
+        const prospective = join47(threadBase(), "_threads", newSlug);
         const matchedTo = to === void 0 ? void 0 : matchAsked(validateAddressees(to), prospective);
         const signed2 = signature(whoIsWriting(str3(flags2, "author"), prospective), output);
         const thread = createThread(newSlug, name, process.cwd(), attachedTo);
         if (summary !== name)
-          writeFileSync11(join46(thread.path, "README.md"), `---
+          writeFileSync11(join47(thread.path, "README.md"), `---
 ${(0, import_yaml10.stringify)({ name, summary })}---
 
 # ${name}
@@ -38810,7 +39926,7 @@ ${(0, import_yaml10.stringify)({ name, summary })}---
         let outcome2 = { committed: false, reason: "--no-commit" };
         if (!noCommit) {
           try {
-            const files = [join46(thread.path, "README.md"), join46(thread.path, "_agent", "agreement.md"), opening.path];
+            const files = [join47(thread.path, "README.md"), join47(thread.path, "_agent", "agreement.md"), opening.path];
             outcome2 = { committed: true, commit: commitPaths(`Thread ${thread.slug}: opened
 
 ${name}`, files, thread.path) };
@@ -38835,7 +39951,7 @@ ${name}`, files, thread.path) };
         return 0;
       }
       const asPath = resolve30(target);
-      const dir = existsSync32(asPath) && statSync10(asPath).isDirectory() ? asPath : resolveLocalThread(target);
+      const dir = existsSync32(asPath) && statSync11(asPath).isDirectory() ? asPath : resolveLocalThread(target);
       const keeping = folderKeeping(dir);
       if (!keeping)
         throw new Error(`${target} keeps no time: it is not a Thread, and its Agreement does not say keeps_time: true. Write a Note there with ideaspaces write, or turn time on in its _agent/agreement.md.`);
@@ -39106,8 +40222,8 @@ var inspectCommand = {
       output.result(data, formatHuman(bounded.inspection, bounded.truncation));
       return bounded.inspection.mode === "section" && bounded.inspection.status !== "found" ? 1 : 0;
     } catch (err) {
-      const code = err.code;
-      if (code === "ENOENT")
+      const code2 = err.code;
+      if (code2 === "ENOENT")
         output.error(`No such file: ${path}`);
       else
         output.error(err instanceof Error ? err.message : String(err));
@@ -39337,15 +40453,15 @@ function describeSourceFailure(err) {
   const refusal = describeTrailRefusal(err, "source");
   if (refusal)
     return refusal;
-  const message = err instanceof Error ? err.message : String(err);
-  if (message.includes("\u2192 422")) {
+  const message2 = err instanceof Error ? err.message : String(err);
+  if (message2.includes("\u2192 422")) {
     return "The recorded source point is no longer available in the source trail; the source may have been rewritten.";
   }
-  return `Could not read the source Space's trail: ${message}`;
+  return `Could not read the source Space's trail: ${message2}`;
 }
-async function readSourceAwareness(config, rootNodeId, recordedHead) {
+async function readSourceAwareness(config, rootNodeId2, recordedHead) {
   const base = {
-    root_node_id: rootNodeId,
+    root_node_id: rootNodeId2,
     recorded_head: recordedHead
   };
   if (!/^[0-9a-f]{40}$/i.test(recordedHead)) {
@@ -39360,8 +40476,8 @@ async function readSourceAwareness(config, rootNodeId, recordedHead) {
     };
   }
   const [log, changes] = await Promise.allSettled([
-    fetchTrailLog(config, rootNodeId, SOURCE_COMMIT_LIMIT),
-    fetchTrailChanges(config, rootNodeId, recordedHead)
+    fetchTrailLog(config, rootNodeId2, SOURCE_COMMIT_LIMIT),
+    fetchTrailChanges(config, rootNodeId2, recordedHead)
   ]);
   const rawEntries = log.status === "fulfilled" ? log.value.entries : null;
   const rawChanges = changes.status === "fulfilled" ? changes.value.changes : null;
@@ -39579,9 +40695,9 @@ var syncCommand = {
     let resolvedVia = null;
     if (rs.behind) {
       const binding = await resolveSpaceBinding(root, config);
-      const rootNodeId = "rootNodeId" in binding ? binding.rootNodeId : null;
+      const rootNodeId2 = "rootNodeId" in binding ? binding.rootNodeId : null;
       resolvedVia = "via" in binding ? binding.via : null;
-      if (!rootNodeId) {
+      if (!rootNodeId2) {
         const failure2 = "failure" in binding ? binding.failure : "no-match";
         incomingNote = failure2 === "identity-dirty" ? "The root identity declaration has an uncommitted change. Commit or restore the selected _agent entrypoint before syncing." : failure2 === "identity-drift" ? "The contract entrypoint, canonical origin, and local registry disagree on Space identity. Refusing to choose one." : failure2 === "identity-ambiguous" ? "The canonical origin and local registry name different Spaces. Repair the binding before syncing." : failure2 === "identity-entrypoint-conflict" ? "Agreement and Foundation declare different root identities. Align them before syncing." : failure2 === "identity-invalid" ? "Space identity evidence is invalid. Inspect the selected Agreement or Foundation before syncing." : !config ? "Log in to see what changed on the other side: ideaspaces login" : failure2 === "unreachable" ? "Could not reach your account to work out which Space this clone is. Retry when you're back online." : failure2 === "ambiguous" ? "This clone's origin matches more than one of your Spaces. Name the right one: ideaspaces link . <space>" : failure2 === "unpublished" ? "This unpublished local fork has no hosted destination. Publish it before syncing with a Keeper." : failure2 === "local-only" ? "This Space has local identity but no hosted destination. Publish it before syncing with a Keeper." : "Could not tell which Space this clone belongs to \u2014 its origin isn't a canonical Space URL and no Space on your account matches it. Bind it explicitly: ideaspaces link . <space>";
       } else if (!config) {
@@ -39589,8 +40705,8 @@ var syncCommand = {
       } else {
         const since = mergeBaseWithUpstream(root);
         const [log, changes] = await Promise.allSettled([
-          fetchTrailLog(config, rootNodeId, limit),
-          since ? fetchTrailChanges(config, rootNodeId, since) : Promise.resolve({ op: "changes", since: "", changes: [] })
+          fetchTrailLog(config, rootNodeId2, limit),
+          since ? fetchTrailChanges(config, rootNodeId2, since) : Promise.resolve({ op: "changes", since: "", changes: [] })
         ]);
         const rawReported = log.status === "fulfilled" ? log.value.entries : null;
         const rawChangedPaths = changes.status === "fulfilled" ? changes.value.changes : null;
@@ -39843,7 +40959,7 @@ var import_yaml11 = __toESM(require_dist(), 1);
 import { promises as fs14 } from "node:fs";
 import { existsSync as existsSync33 } from "node:fs";
 import { spawnSync as spawnSync22 } from "node:child_process";
-import { dirname as dirname22, join as join47, relative as relative21, sep as sep14 } from "node:path";
+import { dirname as dirname22, join as join48, relative as relative21, sep as sep14 } from "node:path";
 var GENERATED_MARKER = "ideaspaces:generated skill pointer";
 var MARKER_LINE = `<!-- ${GENERATED_MARKER} \u2014 edit the canonical skill, then re-run \`ideaspaces skills sync\` -->`;
 var PORTABLE_FIELDS = ["description", "license", "compatibility", "metadata", "allowed-tools"];
@@ -39873,9 +40989,9 @@ async function syncSkillPointers(position, opts = {}) {
   for (const level of await collectSkillLevels(root)) {
     const entries2 = await discoverSkillEntries([level]);
     const wanted = new Set(entries2.map((e) => e.name));
-    const pointerRoot = join47(level, ".claude", "skills");
+    const pointerRoot = join48(level, ".claude", "skills");
     for (const entry of entries2) {
-      const target = join47(pointerRoot, entry.name, "SKILL.md");
+      const target = join48(pointerRoot, entry.name, "SKILL.md");
       const desired = await renderPointer(entry.name, entry.path, dirname22(target));
       const rel = relative21(root, target);
       if (existsSync33(target)) {
@@ -39907,7 +41023,7 @@ async function syncSkillPointers(position, opts = {}) {
     for (const name of pointerDirs) {
       if (wanted.has(name))
         continue;
-      const target = join47(pointerRoot, name, "SKILL.md");
+      const target = join48(pointerRoot, name, "SKILL.md");
       let existing;
       try {
         existing = await fs14.readFile(target, "utf-8");
@@ -39919,7 +41035,7 @@ async function syncSkillPointers(position, opts = {}) {
       report.removed.push(relative21(root, target));
       if (!check) {
         await fs14.rm(target);
-        await fs14.rmdir(join47(pointerRoot, name)).catch(() => {
+        await fs14.rmdir(join48(pointerRoot, name)).catch(() => {
         });
       }
     }
@@ -39933,7 +41049,7 @@ async function collectSkillLevels(root) {
   async function walk(dir, isRoot) {
     if (!isRoot && await startsNestedSpace(dir))
       return;
-    if (existsSync33(join47(dir, "_agent", "skills")))
+    if (existsSync33(join48(dir, "_agent", "skills")))
       levels.push(dir);
     let dirents;
     try {
@@ -39946,19 +41062,19 @@ async function collectSkillLevels(root) {
         continue;
       if (e.name.startsWith(".") || e.name.startsWith("_") || e.name === "node_modules")
         continue;
-      await walk(join47(dir, e.name), false);
+      await walk(join48(dir, e.name), false);
     }
   }
   await walk(root, true);
   return levels;
 }
 async function startsNestedSpace(dir) {
-  if (existsSync33(join47(dir, "_agent", "foundation.md")))
+  if (existsSync33(join48(dir, "_agent", "foundation.md")))
     return true;
   try {
-    const agreement = await fs14.readFile(join47(dir, "_agent", "agreement.md"), "utf-8");
-    const rootNodeId = parseFrontmatter(agreement)?.root_node_id;
-    return isValidRootNodeId(rootNodeId);
+    const agreement = await fs14.readFile(join48(dir, "_agent", "agreement.md"), "utf-8");
+    const rootNodeId2 = parseFrontmatter(agreement)?.root_node_id;
+    return isValidRootNodeId(rootNodeId2);
   } catch {
     return false;
   }
@@ -39989,7 +41105,7 @@ async function renderPointer(name, canonicalPath, pointerDir) {
   ].join("\n");
 }
 function agentIsGitignored(level) {
-  const r = spawnSync22(gitBinary(), ["-C", level, "check-ignore", "-q", join47(level, "_agent", "skills")], {
+  const r = spawnSync22(gitBinary(), ["-C", level, "check-ignore", "-q", join48(level, "_agent", "skills")], {
     encoding: "utf-8",
     env: sanitizedGitEnvironment()
   });
@@ -40103,8 +41219,8 @@ async function handleGet() {
     process.stdout.write(reply);
     return 0;
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Sign-in could not be resolved.";
-    process.stderr.write(`IdeaSpaces credential helper: ${message}
+    const message2 = error instanceof Error ? error.message : "Sign-in could not be resolved.";
+    process.stderr.write(`IdeaSpaces credential helper: ${message2}
 `);
     process.stdout.write("quit=true\n\n");
     return 1;
@@ -40528,23 +41644,23 @@ var cloneCommand = {
       return 1;
     }
     const urlLike = /^[a-z][a-z0-9+.-]*:/i.test(target);
-    let rootNodeId;
+    let rootNodeId2;
     if (urlLike) {
       try {
-        rootNodeId = parseRepoLocator(target, config.apiUrl).rootNodeId;
+        rootNodeId2 = parseRepoLocator(target, config.apiUrl).rootNodeId;
       } catch (err) {
         output.error(err instanceof Error ? err.message : String(err));
         return 1;
       }
     }
     const matches2 = me.repos.filter((r) => {
-      if (rootNodeId)
-        return r.root_node_id === rootNodeId;
+      if (rootNodeId2)
+        return r.root_node_id === rootNodeId2;
       const namespace3 = repoRouteNamespace(r, me.username);
       const slug2 = repoDisplaySlug(r);
       return r.repo_id === target || slug2 === target || `${namespace3}/${slug2}` === target;
     });
-    if (!rootNodeId && matches2.length === 0) {
+    if (!rootNodeId2 && matches2.length === 0) {
       output.error(`No space matches "${target}" in your account catalog. Run \`ideaspaces repos\` to list yours.`);
       return 1;
     }
@@ -40553,13 +41669,13 @@ var cloneCommand = {
       return 1;
     }
     const repo = matches2[0];
-    if (!rootNodeId && repo && !hasRootAction(repo, "clone")) {
+    if (!rootNodeId2 && repo && !hasRootAction(repo, "clone")) {
       output.error(`Space "${target}" is in your account catalog but does not allow clone.`);
       return 1;
     }
     const namespace2 = repo ? repoRouteNamespace(repo, me.username) : null;
-    const slug = repo ? repoDisplaySlug(repo) : rootNodeId;
-    const stableRoot = rootNodeId ?? repo?.root_node_id;
+    const slug = repo ? repoDisplaySlug(repo) : rootNodeId2;
+    const stableRoot = rootNodeId2 ?? repo?.root_node_id;
     if (!stableRoot && !namespace2) {
       output.error("Could not resolve stable Space identity or a compatibility route.");
       return 1;
@@ -40622,23 +41738,23 @@ var cloneCommand = {
 
 // dist/commands/get.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync36, statSync as statSync12 } from "node:fs";
+import { existsSync as existsSync36, statSync as statSync13 } from "node:fs";
 import { resolve as resolve36 } from "node:path";
 
 // dist/commands/fork.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { spawnSync as spawnSync24 } from "node:child_process";
-import { existsSync as existsSync35, mkdirSync as mkdirSync10, mkdtempSync as mkdtempSync3, renameSync as renameSync8, rmSync as rmSync6, statSync as statSync11, writeFileSync as writeFileSync13 } from "node:fs";
-import { basename as basename25, dirname as dirname24, join as join49, resolve as resolve34 } from "node:path";
+import { existsSync as existsSync35, mkdirSync as mkdirSync11, mkdtempSync as mkdtempSync3, renameSync as renameSync9, rmSync as rmSync7, statSync as statSync12, writeFileSync as writeFileSync13 } from "node:fs";
+import { basename as basename25, dirname as dirname24, join as join50, resolve as resolve34 } from "node:path";
 
 // dist/fork-update.js
 init_define_IDEASPACES_AGENT_CATALOG();
 var import_yaml12 = __toESM(require_dist(), 1);
 import { spawnSync as spawnSync23 } from "node:child_process";
-import { createHash as createHash11, randomUUID as randomUUID12 } from "node:crypto";
-import { existsSync as existsSync34, lstatSync as lstatSync11, mkdirSync as mkdirSync9, mkdtempSync as mkdtempSync2, readFileSync as readFileSync24, realpathSync as realpathSync20, renameSync as renameSync7, rmSync as rmSync5, unlinkSync as unlinkSync3, writeFileSync as writeFileSync12 } from "node:fs";
+import { createHash as createHash12, randomUUID as randomUUID12 } from "node:crypto";
+import { existsSync as existsSync34, lstatSync as lstatSync12, mkdirSync as mkdirSync10, mkdtempSync as mkdtempSync2, readFileSync as readFileSync26, realpathSync as realpathSync20, renameSync as renameSync8, rmSync as rmSync6, unlinkSync as unlinkSync4, writeFileSync as writeFileSync12 } from "node:fs";
 import { tmpdir as tmpdir2 } from "node:os";
-import { dirname as dirname23, isAbsolute as isAbsolute17, join as join48, relative as relative22, resolve as resolve33, sep as sep15 } from "node:path";
+import { dirname as dirname23, isAbsolute as isAbsolute17, join as join49, relative as relative22, resolve as resolve33, sep as sep15 } from "node:path";
 
 // dist/fork-paths.js
 init_define_IDEASPACES_AGENT_CATALOG();
@@ -40795,17 +41911,17 @@ function readLocalBuffer(path, root) {
   }
   let cursor = root;
   for (const part of rel.split(sep15)) {
-    cursor = join48(cursor, part);
+    cursor = join49(cursor, part);
     if (!existsSync34(cursor))
       break;
-    if (lstatSync11(cursor).isSymbolicLink()) {
+    if (lstatSync12(cursor).isSymbolicLink()) {
       throw new Error(`Refusing to follow a symbolic link in update path: ${path}`);
     }
   }
-  return existsSync34(absolute) ? readFileSync24(absolute) : null;
+  return existsSync34(absolute) ? readFileSync26(absolute) : null;
 }
 function assetRevision(content) {
-  return createHash11("sha256").update(content).digest("hex");
+  return createHash12("sha256").update(content).digest("hex");
 }
 function assetRevisions(assets) {
   return Object.fromEntries([...assets].sort((left, right) => left.path.localeCompare(right.path)).map((asset) => [asset.path, assetRevision(asset.content)]));
@@ -40892,8 +42008,8 @@ function planForkUpdate(baseline, incoming, root, incomingAssets = []) {
 }
 function writeTree(root, files) {
   for (const [path, content] of Object.entries(files)) {
-    const absolute = join48(root, path);
-    mkdirSync9(dirname23(absolute), { recursive: true });
+    const absolute = join49(root, path);
+    mkdirSync10(dirname23(absolute), { recursive: true });
     writeFileSync12(absolute, content);
   }
 }
@@ -40901,11 +42017,11 @@ function applyForkUpdate(plan, root) {
   const changed = [...Object.keys(plan.writes), ...Object.keys(plan.asset_writes), ...plan.deletes];
   if (!changed.length)
     return;
-  const temp = mkdtempSync2(join48(tmpdir2(), "ideaspaces-update-"));
-  const beforeDir = join48(temp, "before");
-  const afterDir = join48(temp, "after");
-  mkdirSync9(beforeDir);
-  mkdirSync9(afterDir);
+  const temp = mkdtempSync2(join49(tmpdir2(), "ideaspaces-update-"));
+  const beforeDir = join49(temp, "before");
+  const afterDir = join49(temp, "after");
+  mkdirSync10(beforeDir);
+  mkdirSync10(afterDir);
   try {
     const before = {};
     const after = {};
@@ -40950,7 +42066,7 @@ function applyForkUpdate(plan, root) {
       throw new Error((applied.stderr || applied.stdout || "Could not apply update").trim());
     }
   } finally {
-    rmSync5(temp, { recursive: true, force: true });
+    rmSync6(temp, { recursive: true, force: true });
   }
 }
 function baselinePaths(root) {
@@ -40965,8 +42081,8 @@ function baselinePaths(root) {
     roots.add(canonical.slice("/private".length));
   }
   return [...roots].map((candidate) => {
-    const key2 = createHash11("sha256").update(candidate).digest("hex");
-    return join48(configDir(), "fork-baselines", `${key2}.json`);
+    const key2 = createHash12("sha256").update(candidate).digest("hex");
+    return join49(configDir(), "fork-baselines", `${key2}.json`);
   });
 }
 function loadForkBaseline(root) {
@@ -40974,26 +42090,26 @@ function loadForkBaseline(root) {
   if (!path)
     return null;
   try {
-    return JSON.parse(readFileSync24(path, "utf-8"));
+    return JSON.parse(readFileSync26(path, "utf-8"));
   } catch {
     throw new Error("The local fork update baseline is corrupt; no files were changed.");
   }
 }
 function saveForkBaseline(root, baseline) {
   const path = baselinePaths(root)[0];
-  mkdirSync9(dirname23(path), { recursive: true, mode: 448 });
+  mkdirSync10(dirname23(path), { recursive: true, mode: 448 });
   const temp = `${path}.${process.pid}.${randomUUID12()}.tmp`;
   try {
     writeFileSync12(temp, JSON.stringify(baseline) + "\n", { mode: 384 });
-    renameSync7(temp, path);
+    renameSync8(temp, path);
   } finally {
-    rmSync5(temp, { force: true });
+    rmSync6(temp, { force: true });
   }
 }
 function removeForkBaseline(root) {
   for (const path of baselinePaths(root)) {
     try {
-      unlinkSync3(path);
+      unlinkSync4(path);
     } catch (err) {
       if (err.code !== "ENOENT")
         throw err;
@@ -41183,8 +42299,8 @@ function stringFlag(flags2, name) {
   return typeof value4 === "string" && value4.trim() ? value4.trim() : void 0;
 }
 var SOURCE_KINDS = /* @__PURE__ */ new Set(["space", "repo"]);
-function validateSource(value4, rootNodeId) {
-  if (!value4 || typeof value4 !== "object" || !SOURCE_KINDS.has(value4.kind) || value4.node_id !== rootNodeId || value4.container_node_id !== rootNodeId || typeof value4.name !== "string" || !value4.name.trim() || typeof value4.copy_enabled !== "boolean") {
+function validateSource(value4, rootNodeId2) {
+  if (!value4 || typeof value4 !== "object" || !SOURCE_KINDS.has(value4.kind) || value4.node_id !== rootNodeId2 || value4.container_node_id !== rootNodeId2 || typeof value4.name !== "string" || !value4.name.trim() || typeof value4.copy_enabled !== "boolean") {
     throw new Error("The source returned an invalid Space description");
   }
   return value4;
@@ -41253,19 +42369,19 @@ function destinationRootIdentity(markdown, sourceRootNodeId) {
 }
 function writeTree2(root, markdown, assets) {
   for (const [path, content] of Object.entries(markdown)) {
-    const absolute = join49(root, path);
-    mkdirSync10(dirname24(absolute), { recursive: true });
+    const absolute = join50(root, path);
+    mkdirSync11(dirname24(absolute), { recursive: true });
     writeFileSync13(absolute, content, { encoding: "utf-8", flag: "wx" });
   }
   for (const asset of assets) {
-    const absolute = join49(root, asset.path);
-    mkdirSync10(dirname24(absolute), { recursive: true });
+    const absolute = join50(root, asset.path);
+    mkdirSync11(dirname24(absolute), { recursive: true });
     writeFileSync13(absolute, asset.content, { flag: "wx" });
   }
   const ignore = gitignoreWithDefaults(null, { privateAgent: false });
   if (ignore === null)
     throw new Error("Could not prepare local-only ignore rules");
-  writeFileSync13(join49(root, ".gitignore"), ignore, { encoding: "utf-8", flag: "wx" });
+  writeFileSync13(join50(root, ".gitignore"), ignore, { encoding: "utf-8", flag: "wx" });
 }
 function initializeImport(root) {
   runGit7(root, ["init", "-q", "-b", "main"]);
@@ -41299,7 +42415,7 @@ function preflightDestination(path) {
   }
   const parent = dirname24(path);
   try {
-    if (!statSync11(parent).isDirectory())
+    if (!statSync12(parent).isDirectory())
       return `${parent} is not a directory.`;
   } catch {
     return `Parent directory does not exist: ${parent}`;
@@ -41307,18 +42423,18 @@ function preflightDestination(path) {
   return null;
 }
 function installLocalFork(opts) {
-  const { destination, name, sourceRootNodeId, sourceHead, rootNodeId, markdown, assets } = opts;
+  const { destination, name, sourceRootNodeId, sourceHead, rootNodeId: rootNodeId2, markdown, assets } = opts;
   const parent = dirname24(destination);
   let temporary = null;
   let installed = false;
   let baselineSaved = false;
   try {
-    temporary = mkdtempSync3(join49(parent, `.${basename25(destination)}.ideaspaces-fork-`));
+    temporary = mkdtempSync3(join50(parent, `.${basename25(destination)}.ideaspaces-fork-`));
     writeTree2(temporary, markdown, assets);
     initializeImport(temporary);
     if (existsSync35(destination))
       throw new Error(`${destination} appeared while the fork was being prepared`);
-    renameSync8(temporary, destination);
+    renameSync9(temporary, destination);
     temporary = null;
     installed = true;
     const baseline = {
@@ -41332,7 +42448,7 @@ function installLocalFork(opts) {
     baselineSaved = true;
     const record2 = {
       kind: "unpublished_fork",
-      root_node_id: rootNodeId,
+      root_node_id: rootNodeId2,
       name,
       source_root_node_id: sourceRootNodeId,
       source_head: sourceHead,
@@ -41347,11 +42463,11 @@ function installLocalFork(opts) {
       }
     }
     if (installed)
-      rmSync6(destination, { recursive: true, force: true });
+      rmSync7(destination, { recursive: true, force: true });
     throw err;
   } finally {
     if (temporary)
-      rmSync6(temporary, { recursive: true, force: true });
+      rmSync7(temporary, { recursive: true, force: true });
   }
 }
 var forkCommand = {
@@ -41546,9 +42662,9 @@ var linkCommand = {
       repo = matches2[0];
       if (!repoKeys(repo, me, gitBase, config.apiUrl).includes(originKey)) {
         const displaySlug2 = repoDisplaySlug(repo);
-        const expected = repo.root_node_id ? canonicalGitUrl(config.apiUrl, repo.root_node_id) : `${gitBase}/${repoRouteNamespace(repo, me.username)}/${displaySlug2}.git`;
+        const expected2 = repo.root_node_id ? canonicalGitUrl(config.apiUrl, repo.root_node_id) : `${gitBase}/${repoRouteNamespace(repo, me.username)}/${displaySlug2}.git`;
         output.error(`${dir}'s origin (${origin}) doesn't match ${displaySlug2}.
-Expected a clone of ${expected}.`);
+Expected a clone of ${expected2}.`);
         return 1;
       }
     } else {
@@ -41613,9 +42729,9 @@ function planFolder(dir) {
 }
 async function planSpace(address, output) {
   const auth = loadOptionalAuthConfig();
-  let rootNodeId;
+  let rootNodeId2;
   try {
-    rootNodeId = parseRepoLocator(address, auth.apiUrl).rootNodeId;
+    rootNodeId2 = parseRepoLocator(address, auth.apiUrl).rootNodeId;
   } catch (err) {
     output.error(err instanceof Error ? err.message : String(err));
     return null;
@@ -41625,7 +42741,7 @@ async function planSpace(address, output) {
   if (loggedIn) {
     try {
       const me = await fetchAuthMe(auth);
-      catalog = me.repos.find((r) => r.root_node_id === rootNodeId);
+      catalog = me.repos.find((r) => r.root_node_id === rootNodeId2);
     } catch (err) {
       if (err instanceof UnauthorizedError) {
         output.error("Session expired. Run `ideaspaces login`.");
@@ -41636,7 +42752,7 @@ async function planSpace(address, output) {
   }
   let source = null;
   try {
-    const read = await optionalAuthRead(auth, (config) => getSpace(config, rootNodeId));
+    const read = await optionalAuthRead(auth, (config) => getSpace(config, rootNodeId2));
     source = read.value;
   } catch (err) {
     if (!/→ (?:401|403|404):/.test(err instanceof Error ? err.message : String(err)))
@@ -41651,9 +42767,9 @@ async function planSpace(address, output) {
   return {
     address,
     kind: "space",
-    root_node_id: rootNodeId,
+    root_node_id: rootNodeId2,
     ...source?.name ? { name: source.name } : catalog?.name ? { name: catalog.name } : {},
-    canonical_url: canonicalRepoUrl(auth.apiUrl, rootNodeId),
+    canonical_url: canonicalRepoUrl(auth.apiUrl, rootNodeId2),
     modes: {
       clone: { available: cloneAvailable, fetch: fetch3, push: push2, history: "full" },
       fork: { available: forkAvailable, copy, history: "none" }
@@ -41750,7 +42866,7 @@ var getCommand = {
     try {
       if (isUrl(address)) {
         plan = await planSpace(address, output);
-      } else if (existsSync36(address) && statSync12(address).isDirectory()) {
+      } else if (existsSync36(address) && statSync13(address).isDirectory()) {
         plan = planFolder(resolve36(address));
       } else {
         output.error(`Not a Space URL or an existing folder: ${address}`);
@@ -42086,10 +43202,10 @@ command: it brings source changes into a fork.`,
         advice: advice.text
       });
       const report = (fields, text) => output.result(body(fields), text);
-      const fail = (fields, message) => {
+      const fail = (fields, message2) => {
         if (global3.json)
-          process.stdout.write(JSON.stringify({ ...body(fields), error: message }, null, 2) + "\n");
-        output.error(message);
+          process.stdout.write(JSON.stringify({ ...body(fields), error: message2 }, null, 2) + "\n");
+        output.error(message2);
         return 1;
       };
       if (install.kind === "app") {
@@ -42163,8 +43279,8 @@ var updateCheckCommand = {
 
 // dist/commands/forget.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { rmSync as rmSync7 } from "node:fs";
-import { homedir as homedir4 } from "node:os";
+import { rmSync as rmSync8 } from "node:fs";
+import { homedir as homedir5 } from "node:os";
 import { dirname as dirname25, resolve as resolve37 } from "node:path";
 var forgetCommand = {
   name: "forget",
@@ -42183,7 +43299,7 @@ var forgetCommand = {
     }
     const dir = resolve37(dirArg);
     const del = Boolean(flags2["delete"]);
-    if (del && (dir === resolve37(homedir4()) || dirname25(dir) === dir)) {
+    if (del && (dir === resolve37(homedir5()) || dirname25(dir) === dir)) {
       output.error(`Refusing to delete ${dir} \u2014 that's a home or root directory.`);
       return 1;
     }
@@ -42195,7 +43311,7 @@ var forgetCommand = {
     let deleted = false;
     if (del) {
       try {
-        rmSync7(dir, { recursive: true, force: true });
+        rmSync8(dir, { recursive: true, force: true });
         deleted = true;
       } catch (err) {
         output.error(`Removed the binding, but couldn't delete ${dir}: ${err instanceof Error ? err.message : String(err)}`);
@@ -42304,8 +43420,8 @@ async function cmdSend(args2, flags2, output) {
     output.error("Usage: ideaspaces conversation send <repo_id> <conversation_id> --message <text> [--model opus] [--thinking]");
     return 1;
   }
-  const message = typeof flags2.message === "string" ? flags2.message : void 0;
-  if (!message) {
+  const message2 = typeof flags2.message === "string" ? flags2.message : void 0;
+  if (!message2) {
     output.error("A message is required: --message <text>");
     return 1;
   }
@@ -42313,7 +43429,7 @@ async function cmdSend(args2, flags2, output) {
   if (!config)
     return 1;
   const body = {
-    message,
+    message: message2,
     ...typeof flags2.model === "string" ? { model_tier: flags2.model } : {},
     // `--thinking` parses to boolean true; `--thinking=true` to the string "true".
     ...flags2.thinking === true || flags2.thinking === "true" ? { thinking: true } : {}
@@ -42446,13 +43562,13 @@ function makeConversationCommand(local) {
 // dist/commands/agent.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { randomUUID as randomUUID13 } from "node:crypto";
-import { existsSync as existsSync39, readFileSync as readFileSync26, realpathSync as realpathSync24, statSync as statSync14 } from "node:fs";
-import { isAbsolute as isAbsolute21, join as join52, resolve as resolve40 } from "node:path";
+import { existsSync as existsSync39, readFileSync as readFileSync28, realpathSync as realpathSync24, statSync as statSync15 } from "node:fs";
+import { isAbsolute as isAbsolute21, join as join53, resolve as resolve40 } from "node:path";
 
 // dist/local/agent-reach.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync37, realpathSync as realpathSync21, statSync as statSync13 } from "node:fs";
-import { dirname as dirname26, isAbsolute as isAbsolute18, join as join50, resolve as resolve38 } from "node:path";
+import { existsSync as existsSync37, realpathSync as realpathSync21, statSync as statSync14 } from "node:fs";
+import { dirname as dirname26, isAbsolute as isAbsolute18, join as join51, resolve as resolve38 } from "node:path";
 function discoverAgentReach(opts) {
   const errors = [];
   const warnings = [];
@@ -42468,7 +43584,7 @@ function discoverAgentReach(opts) {
   try {
     const candidate = repoRoot(pov);
     nestedRepo = candidate === pov;
-    if (!nestedRepo && existsSync37(join50(candidate, "_threads")))
+    if (!nestedRepo && existsSync37(join51(candidate, "_threads")))
       spaceRoot = candidate;
   } catch {
   }
@@ -42477,7 +43593,7 @@ function discoverAgentReach(opts) {
       try {
         if (repoRoot(parent) !== parent)
           continue;
-        if (existsSync37(join50(parent, "_threads")))
+        if (existsSync37(join51(parent, "_threads")))
           spaceRoot = parent;
         break;
       } catch {
@@ -42514,7 +43630,7 @@ function discoverAgentReach(opts) {
           continue;
         }
         try {
-          if (!statSync13(root.checkoutPath).isDirectory())
+          if (!statSync14(root.checkoutPath).isDirectory())
             throw new Error("not a directory");
           discoveredCheckouts.push(realpathSync21.native(root.checkoutPath));
         } catch (err) {
@@ -42535,7 +43651,7 @@ function discoverAgentReach(opts) {
       const resolved = isAbsolute18(raw) ? raw : resolve38(baseCwd, raw);
       try {
         const canonical = realpathSync21.native(resolved);
-        if (!statSync13(canonical).isDirectory())
+        if (!statSync14(canonical).isDirectory())
           throw new Error("directory not found");
         explicitReach.push(canonical);
       } catch {
@@ -42584,17 +43700,17 @@ function enteredThroughRoot(root, path) {
 
 // dist/local/agent-runs.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { appendFileSync, existsSync as existsSync38, mkdirSync as mkdirSync11, readFileSync as readFileSync25, realpathSync as realpathSync23 } from "node:fs";
-import { createHash as createHash12 } from "node:crypto";
-import { dirname as dirname28, isAbsolute as isAbsolute20, join as join51, resolve as resolve39, win32 } from "node:path";
+import { appendFileSync, existsSync as existsSync38, mkdirSync as mkdirSync12, readFileSync as readFileSync27, realpathSync as realpathSync23 } from "node:fs";
+import { createHash as createHash13 } from "node:crypto";
+import { dirname as dirname28, isAbsolute as isAbsolute20, join as join52, resolve as resolve39, win32 } from "node:path";
 function agentDisplayName(agentPath) {
   const trimmed = agentPath.replace(/[\\/]+$/, "");
   return win32.basename(trimmed) || agentPath;
 }
-function deriveTask(message, cwd = process.cwd()) {
-  if (!message || typeof message !== "string")
+function deriveTask(message2, cwd = process.cwd()) {
+  if (!message2 || typeof message2 !== "string")
     return null;
-  const trimmed = message.trim();
+  const trimmed = message2.trim();
   if (!trimmed)
     return null;
   const firstLine2 = trimmed.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "";
@@ -42608,7 +43724,7 @@ function deriveTask(message, cwd = process.cwd()) {
   if (candidatePath.endsWith(".md") || candidatePath.endsWith(".markdown")) {
     const resolvedPath = isAbsolute20(candidatePath) ? candidatePath : resolve39(cwd, candidatePath);
     try {
-      const content = readFileSync25(resolvedPath, "utf8");
+      const content = readFileSync27(resolvedPath, "utf8");
       const fm = parseFrontmatter(content);
       if (fm && typeof fm.name === "string" && fm.name.trim()) {
         return fm.name.trim();
@@ -42634,9 +43750,9 @@ function recordAgentRun(record2) {
   try {
     const dir = configDir();
     if (!existsSync38(dir)) {
-      mkdirSync11(dir, { recursive: true, mode: 448 });
+      mkdirSync12(dir, { recursive: true, mode: 448 });
     }
-    const file2 = join51(dir, "agent-runs.jsonl");
+    const file2 = join52(dir, "agent-runs.jsonl");
     appendFileSync(file2, `${JSON.stringify(record2)}
 `, { mode: 384, encoding: "utf8" });
     return true;
@@ -42645,12 +43761,12 @@ function recordAgentRun(record2) {
   }
 }
 function listAgentRuns(options = {}) {
-  const file2 = join51(configDir(), "agent-runs.jsonl");
+  const file2 = join52(configDir(), "agent-runs.jsonl");
   if (!existsSync38(file2))
     return [];
   let content;
   try {
-    content = readFileSync25(file2, "utf8");
+    content = readFileSync27(file2, "utf8");
   } catch {
     return [];
   }
@@ -42718,11 +43834,11 @@ function cachedClaudeSessionId(projectDir) {
       resolved = realpathSync23(resolved);
     } catch {
     }
-    const key2 = createHash12("sha256").update(resolved).digest("hex").slice(0, 16);
-    const sessionsDir = join51(configDir(), "sessions");
-    const file2 = join51(sessionsDir, key2);
+    const key2 = createHash13("sha256").update(resolved).digest("hex").slice(0, 16);
+    const sessionsDir = join52(configDir(), "sessions");
+    const file2 = join52(sessionsDir, key2);
     if (existsSync38(file2)) {
-      const id = readFileSync25(file2, "utf8").trim();
+      const id = readFileSync27(file2, "utf8").trim();
       if (id)
         return id;
     }
@@ -42736,7 +43852,7 @@ function findActiveClaudeSessionId(cwd = process.cwd()) {
     const id = cachedClaudeSessionId(cur);
     if (id)
       return id;
-    if (existsSync38(join51(cur, ".git")) || existsSync38(join51(cur, "_agent"))) {
+    if (existsSync38(join52(cur, ".git")) || existsSync38(join52(cur, "_agent"))) {
       break;
     }
     const parent = dirname28(cur);
@@ -42813,15 +43929,15 @@ var CAPABILITIES_USAGE = "ideaspaces agent capabilities [--json]";
 var USAGE10 = `ideaspaces agent <run|runs|record|list|capabilities> \u2026 (run ${RUN_ARGS}; runs [--parent <id>] [--agent <path>] [--limit <n>] [--json]; record ${RECORD_ARGS}; list --map <file> [--json]; capabilities [--json])`;
 function readAgentDefaults(povPath) {
   const available = [
-    ...existsSync39(join52(povPath, "_agent", "agreement.md")) ? ["agreement"] : [],
-    ...existsSync39(join52(povPath, "_agent", "foundation.md")) ? ["foundation"] : []
+    ...existsSync39(join53(povPath, "_agent", "agreement.md")) ? ["agreement"] : [],
+    ...existsSync39(join53(povPath, "_agent", "foundation.md")) ? ["foundation"] : []
   ];
   const source = preferredContractSource(available);
   if (!source)
     return {};
-  const contractPath = join52(povPath, "_agent", `${source}.md`);
+  const contractPath = join53(povPath, "_agent", `${source}.md`);
   try {
-    const content = readFileSync26(contractPath, "utf-8");
+    const content = readFileSync28(contractPath, "utf-8");
     const fm = parseFrontmatter(content);
     if (!fm || typeof fm !== "object")
       return {};
@@ -42849,12 +43965,12 @@ async function cmdRun(args2, flags2, local, output, jsonMode) {
     output.error(`Usage: ${RUN_USAGE}`);
     return 1;
   }
-  const message = typeof flags2.message === "string" ? flags2.message : void 0;
-  if (!message) {
+  const message2 = typeof flags2.message === "string" ? flags2.message : void 0;
+  if (!message2) {
     output.error("A message is required: --message <text>");
     return 1;
   }
-  if (Buffer.byteLength(message) > MAX_MESSAGE_BYTES) {
+  if (Buffer.byteLength(message2) > MAX_MESSAGE_BYTES) {
     output.error("Agent launch message exceeds 8 KiB; use a shorter instruction or point to a local Note.");
     return 1;
   }
@@ -42866,11 +43982,11 @@ async function cmdRun(args2, flags2, local, output, jsonMode) {
   const povPath = povResult.path;
   let povOrientation;
   try {
-    if (statSync14(povResult.contractPath).size > MAX_ORIENTATION_BYTES) {
+    if (statSync15(povResult.contractPath).size > MAX_ORIENTATION_BYTES) {
       output.error("Selected POV Agreement exceeds 16 KiB; shorten it before launch.");
       return 1;
     }
-    const contract = readFileSync26(povResult.contractPath, "utf8");
+    const contract = readFileSync28(povResult.contractPath, "utf8");
     povOrientation = renderPovOrientation({ path: povPath, contractType: povResult.contractType }, contract);
     if (Buffer.byteLength(povOrientation) > MAX_ORIENTATION_BYTES) {
       output.error("Selected POV orientation exceeds 16 KiB; shorten the Agreement before launch.");
@@ -43036,7 +44152,7 @@ async function cmdRun(args2, flags2, local, output, jsonMode) {
     local: true,
     context: povPath,
     runtime,
-    message
+    message: message2
   };
   delete forwardFlags.thread;
   delete forwardFlags["thread-map"];
@@ -43097,7 +44213,7 @@ async function cmdRun(args2, flags2, local, output, jsonMode) {
   const parentId = resolveParentId(flagString2(flags2, "parent"), process.cwd());
   const parentToolUseId = flagString2(flags2, "parent-tool-use-id") ?? process.env.PARENT_TOOL_USE_ID ?? null;
   const runId = flagString2(flags2, "run-id") ?? process.env.IDEASPACES_RUN_ID ?? `run-${randomUUID13()}`;
-  const task = flagString2(flags2, "task") ?? deriveTask(message, process.cwd());
+  const task = flagString2(flags2, "task") ?? deriveTask(message2, process.cwd());
   const runRecord = {
     run_id: runId,
     parent_id: parentId,
@@ -43197,16 +44313,16 @@ ${thread.orientation}` : povOrientation;
   process.once("SIGTERM", onSigTerm);
   let exitCode = 1;
   let lastLocalError;
-  const runOutput = { ...output, error(message2) {
-    lastLocalError = message2;
-    output.error(message2);
+  const runOutput = { ...output, error(message3) {
+    lastLocalError = message3;
+    output.error(message3);
   } };
-  function emitTerminalError(errorType, message2) {
+  function emitTerminalError(errorType, message3) {
     if (jsonMode)
-      process.stdout.write(`${JSON.stringify({ type: "error", error_type: errorType, message: message2 })}
+      process.stdout.write(`${JSON.stringify({ type: "error", error_type: errorType, message: message3 })}
 `);
     else
-      output.error(`${errorType}: ${message2}`);
+      output.error(`${errorType}: ${message3}`);
   }
   try {
     exitCode = await local.send(forwardFlags, runOutput, {
@@ -43221,9 +44337,9 @@ ${thread.orientation}` : povOrientation;
         exitCode = 1;
       } else {
         const resume = runRecord.conversation_id ? `Resume conversation ${runRecord.conversation_id} at the same POV to continue its last step.` : "No conversation was started; check the local runtime and retry the launch.";
-        const message2 = `Local runtime exited (code ${exitCode}) without turn_complete or an error event. ${resume}`;
-        handleRunEvent({ type: "error", error_type: "run_incomplete", message: message2 });
-        emitTerminalError("run_incomplete", message2);
+        const message3 = `Local runtime exited (code ${exitCode}) without turn_complete or an error event. ${resume}`;
+        handleRunEvent({ type: "error", error_type: "run_incomplete", message: message3 });
+        emitTerminalError("run_incomplete", message3);
         exitCode = 1;
       }
     } else if (terminalType === "cancelled") {
@@ -43236,9 +44352,9 @@ ${thread.orientation}` : povOrientation;
       return 1;
     }
     const resume = runRecord.conversation_id ? `Resume conversation ${runRecord.conversation_id} at the same POV to continue its last step.` : "No conversation was started; check the local runtime and retry the launch.";
-    const message2 = `Agent run failed: ${err instanceof Error ? err.message : String(err)}. ${resume}`;
-    handleRunEvent({ type: "error", error_type: "run_exception", message: message2 });
-    emitTerminalError("run_exception", message2);
+    const message3 = `Agent run failed: ${err instanceof Error ? err.message : String(err)}. ${resume}`;
+    handleRunEvent({ type: "error", error_type: "run_exception", message: message3 });
+    emitTerminalError("run_exception", message3);
     return 1;
   } finally {
     process.off("SIGINT", onSigInt);
@@ -43280,10 +44396,10 @@ Usage: ${RECORD_USAGE}`);
   const parentToolUseId = flagString2(flags2, "parent-tool-use-id") ?? (existing ? existing.parent_tool_use_id : process.env.PARENT_TOOL_USE_ID ?? null);
   const agentRaw = flagString2(flags2, "agent");
   const agentPath = agentRaw ? isAbsolute21(agentRaw) ? agentRaw : resolve40(process.cwd(), agentRaw) : existing?.agent ?? process.cwd();
-  const message = flagString2(flags2, "message");
+  const message2 = flagString2(flags2, "message");
   let task = flagString2(flags2, "task");
-  if (!task && message) {
-    task = deriveTask(message, agentPath);
+  if (!task && message2) {
+    task = deriveTask(message2, agentPath);
   }
   if (!task && existing?.task) {
     task = existing.task;
@@ -43364,7 +44480,7 @@ Usage: ${RECORD_USAGE}`);
   };
   const ok = recordAgentRun(record2);
   if (!ok) {
-    output.error(`Failed to record agent run ${record2.run_id} to ${join52(configDir(), "agent-runs.jsonl")}`);
+    output.error(`Failed to record agent run ${record2.run_id} to ${join53(configDir(), "agent-runs.jsonl")}`);
     return 1;
   }
   output.result(record2, `Recorded run ${record2.run_id} (${record2.status}) for ${agentDisplayName(record2.agent)}`);
@@ -43483,7 +44599,7 @@ var agentsCommand = {
 
 // dist/commands/node.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync40, realpathSync as realpathSync25, statSync as statSync15 } from "node:fs";
+import { existsSync as existsSync40, realpathSync as realpathSync25, statSync as statSync16 } from "node:fs";
 import { isAbsolute as isAbsolute22, relative as relative24, resolve as resolve41, sep as sep17 } from "node:path";
 var USAGE11 = "ideaspaces node <get <repo_id> <node_id> | put <repo_id> <path> --content ... | history <path> [--limit N] | history <repo_id> <node_id>>";
 var USAGE_GET = "ideaspaces node get <repo_id> <node_id>";
@@ -43598,7 +44714,7 @@ async function cmdHistory(args2, flags2, output) {
       return 1;
     }
     const fullPath = resolve41(root, relPath);
-    if (relPath === "" || existsSync40(fullPath) && statSync15(fullPath).isDirectory()) {
+    if (relPath === "" || existsSync40(fullPath) && statSync16(fullPath).isDirectory()) {
       output.error("node history requires a file path, not a directory.");
       return 1;
     }
@@ -43690,12 +44806,12 @@ var nodeCommand = {
 // dist/commands/search.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { realpathSync as realpathSync28 } from "node:fs";
-import { basename as basename29, join as join55, relative as relative27, resolve as resolve44 } from "node:path";
+import { basename as basename29, join as join56, relative as relative27, resolve as resolve44 } from "node:path";
 
 // dist/search-saved.js
 init_define_IDEASPACES_AGENT_CATALOG();
 var import_yaml13 = __toESM(require_dist(), 1);
-import { existsSync as existsSync41, readFileSync as readFileSync27, realpathSync as realpathSync26, statSync as statSync16, writeFileSync as writeFileSync14 } from "node:fs";
+import { existsSync as existsSync41, readFileSync as readFileSync29, realpathSync as realpathSync26, statSync as statSync17, writeFileSync as writeFileSync14 } from "node:fs";
 import { basename as basename26, dirname as dirname29, isAbsolute as isAbsolute23, relative as relative25, resolve as resolve42, sep as sep18 } from "node:path";
 var SavedSearchError = class extends Error {
 };
@@ -43759,7 +44875,7 @@ function describeQuery(search) {
 function existingIsSavedSearch(path, notePath) {
   let stat2;
   try {
-    stat2 = statSync16(path);
+    stat2 = statSync17(path);
   } catch (error) {
     throw new SavedSearchError(`Cannot check ${notePath} before replacing it: ${error.code ?? String(error)}`);
   }
@@ -43769,7 +44885,7 @@ function existingIsSavedSearch(path, notePath) {
     throw new SavedSearchError(`${notePath} is too large to check before replacing it; choose another name.`);
   let content;
   try {
-    content = readFileSync27(path, "utf8");
+    content = readFileSync29(path, "utf8");
   } catch (error) {
     throw new SavedSearchError(`Cannot read ${notePath} before replacing it: ${error.code ?? String(error)}`);
   }
@@ -43783,7 +44899,7 @@ function checkSaveTarget(notePath, force) {
   let dir;
   try {
     dir = realpathSync26(dirname29(path));
-    if (!statSync16(dir).isDirectory())
+    if (!statSync17(dir).isDirectory())
       throw new Error("not a folder");
   } catch {
     throw new SavedSearchError(`No such folder for the saved search: ${dirname29(notePath)}`);
@@ -43837,12 +44953,12 @@ function readSavedSearch(notePath) {
   const path = resolve42(notePath);
   let content;
   try {
-    const stat2 = statSync16(path);
+    const stat2 = statSync17(path);
     if (!stat2.isFile())
       throw new SavedSearchError(`Not a file: ${notePath}`);
     if (stat2.size > MAX_NOTE_BYTES2)
       throw new SavedSearchError(`${notePath} is too large to be a saved search.`);
-    content = readFileSync27(path, "utf8");
+    content = readFileSync29(path, "utf8");
   } catch (error) {
     if (error instanceof SavedSearchError)
       throw error;
@@ -44264,8 +45380,8 @@ function acceptsFrontmatter(q, frontmatter, kind = "note", raw) {
 // dist/search-corpus.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { execFile as execFile3 } from "node:child_process";
-import { existsSync as existsSync42, lstatSync as lstatSync12, readdirSync as readdirSync12, readFileSync as readFileSync28, realpathSync as realpathSync27, statSync as statSync17 } from "node:fs";
-import { basename as basename27, dirname as dirname30, isAbsolute as isAbsolute24, join as join53, relative as relative26, resolve as resolve43, sep as sep19 } from "node:path";
+import { existsSync as existsSync42, lstatSync as lstatSync13, readdirSync as readdirSync13, readFileSync as readFileSync30, realpathSync as realpathSync27, statSync as statSync18 } from "node:fs";
+import { basename as basename27, dirname as dirname30, isAbsolute as isAbsolute24, join as join54, relative as relative26, resolve as resolve43, sep as sep19 } from "node:path";
 var WALK_SKIP = /* @__PURE__ */ new Set(["node_modules", "_assets", "target", "dist"]);
 var WALK_MAX_DEPTH = 12;
 var WALK_MAX_FILES = 5e4;
@@ -44280,7 +45396,7 @@ function resolveRoots(inputs, cwd = process.cwd()) {
     let root;
     try {
       root = realpathSync27.native(abs);
-      if (!statSync17(root).isDirectory()) {
+      if (!statSync18(root).isDirectory()) {
         out.push({ input, root: null, error: `Not a folder: ${input}` });
         continue;
       }
@@ -44357,7 +45473,7 @@ function walkMarkdown2(root) {
       return;
     let entries2;
     try {
-      entries2 = readdirSync12(dir, { withFileTypes: true });
+      entries2 = readdirSync13(dir, { withFileTypes: true });
     } catch {
       unreadable++;
       return;
@@ -44366,7 +45482,7 @@ function walkMarkdown2(root) {
     for (const entry of entries2) {
       if (entry.name.startsWith("."))
         continue;
-      const abs = join53(dir, entry.name);
+      const abs = join54(dir, entry.name);
       if (entry.isFile() && entry.name.endsWith(".md")) {
         if (files.length >= WALK_MAX_FILES) {
           truncated = true;
@@ -44374,7 +45490,7 @@ function walkMarkdown2(root) {
         }
         files.push(toPosix2(relative26(root, abs)));
       } else if (entry.isDirectory() && depth2 < WALK_MAX_DEPTH && !WALK_SKIP.has(entry.name)) {
-        if (existsSync42(join53(abs, ".git")))
+        if (existsSync42(join54(abs, ".git")))
           continue;
         visit(abs, depth2 + 1);
       }
@@ -44384,12 +45500,12 @@ function walkMarkdown2(root) {
   return { files, truncated, unreadable };
 }
 function ownThreadFiles(root, warnings) {
-  if (!existsSync42(join53(root, "_agent", "agreement.md")))
+  if (!existsSync42(join54(root, "_agent", "agreement.md")))
     return [];
-  const base = join53(root, "_threads");
+  const base = join54(root, "_threads");
   let stat2;
   try {
-    stat2 = lstatSync12(base);
+    stat2 = lstatSync13(base);
   } catch {
     return [];
   }
@@ -44400,12 +45516,12 @@ function ownThreadFiles(root, warnings) {
   if (!stat2.isDirectory())
     return [];
   const out = [];
-  for (const thread of readdirSync12(base, { withFileTypes: true })) {
+  for (const thread of readdirSync13(base, { withFileTypes: true })) {
     if (!thread.isDirectory() || thread.name.startsWith("."))
       continue;
     let entries2;
     try {
-      entries2 = readdirSync12(join53(base, thread.name), { withFileTypes: true });
+      entries2 = readdirSync13(join54(base, thread.name), { withFileTypes: true });
     } catch {
       continue;
     }
@@ -44464,7 +45580,7 @@ async function listRoots(roots, threads) {
   const byDepth = [...listings].sort((a, b) => b.root.length - a.root.length);
   for (const listing of byDepth) {
     listing.files = listing.files.filter((p) => {
-      const abs = join53(listing.root, p);
+      const abs = join54(listing.root, p);
       if (claimed.has(abs))
         return false;
       claimed.add(abs);
@@ -44479,7 +45595,7 @@ function within3(root, path) {
 function* readCorpus(files, withRoot, readCounts, outsideLinks) {
   const folderInside = /* @__PURE__ */ new Map();
   for (const { root, path } of files) {
-    const abs = join53(root, path);
+    const abs = join54(root, path);
     try {
       const folder = dirname30(abs);
       const key2 = `${root}\0${folder}`;
@@ -44488,14 +45604,14 @@ function* readCorpus(files, withRoot, readCounts, outsideLinks) {
         inside = within3(root, realpathSync27(folder));
         folderInside.set(key2, inside);
       }
-      if (!inside || lstatSync12(abs).isSymbolicLink() && !within3(root, realpathSync27(abs))) {
+      if (!inside || lstatSync13(abs).isSymbolicLink() && !within3(root, realpathSync27(abs))) {
         outsideLinks?.set(root, (outsideLinks.get(root) ?? 0) + 1);
         continue;
       }
-      const stat2 = statSync17(abs);
+      const stat2 = statSync18(abs);
       if (!stat2.isFile() || stat2.size > MAX_DOC_BYTES)
         continue;
-      const content = readFileSync28(abs, "utf-8");
+      const content = readFileSync30(abs, "utf-8");
       readCounts?.set(root, (readCounts.get(root) ?? 0) + 1);
       yield withRoot ? { root, path, content } : { path, content };
     } catch {
@@ -44505,7 +45621,7 @@ function* readCorpus(files, withRoot, readCounts, outsideLinks) {
 }
 function modifiedAt(root, path) {
   try {
-    return statSync17(join53(root, path)).mtime.toISOString();
+    return statSync18(join54(root, path)).mtime.toISOString();
   } catch {
     return null;
   }
@@ -44513,8 +45629,8 @@ function modifiedAt(root, path) {
 
 // dist/search-map.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { readFileSync as readFileSync29 } from "node:fs";
-import { basename as basename28, extname as extname2, join as join54 } from "node:path";
+import { readFileSync as readFileSync31 } from "node:fs";
+import { basename as basename28, extname as extname2, join as join55 } from "node:path";
 function safeHead(repoRoot2) {
   try {
     return headSha(repoRoot2);
@@ -44537,7 +45653,7 @@ function member(path, source) {
 function projectSearchMap(repoRoot2, headBefore, hitPaths, dependencies = {}) {
   const headSha2 = dependencies.headSha ?? safeHead;
   const tracked = dependencies.trackedAt ?? ((root) => trackedAt("HEAD", root));
-  const readSource = dependencies.readSource ?? ((root, path) => readFileSync29(join54(root, path), "utf-8"));
+  const readSource = dependencies.readSource ?? ((root, path) => readFileSync31(join55(root, path), "utf-8"));
   let members2 = null;
   let readIssue;
   try {
@@ -44737,7 +45853,7 @@ function selectFiles(listings, base, query, skip) {
         if (!acceptsPath(query, locations, hitKind(path)))
           continue;
       }
-      if (skip !== void 0 && basename29(path) === basename29(skip) && canonicalFile(join55(listing.root, path)) === skip)
+      if (skip !== void 0 && basename29(path) === basename29(skip) && canonicalFile(join56(listing.root, path)) === skip)
         continue;
       files.push({ root: listing.root, path });
     }
@@ -45064,20 +46180,20 @@ ${footer}`);
 
 // dist/commands/ls.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { statSync as statSync18 } from "node:fs";
+import { statSync as statSync19 } from "node:fs";
 import { resolve as resolve45 } from "node:path";
 
 // dist/file-listing.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync43, readdirSync as readdirSync13 } from "node:fs";
-import { join as join56, relative as relative28 } from "node:path";
+import { existsSync as existsSync43, readdirSync as readdirSync14 } from "node:fs";
+import { join as join57, relative as relative28 } from "node:path";
 var EXCLUDES = new Set(AUTOCOMPLETE_EXCLUDES);
 var DEFAULT_MAX_SCAN = 5e3;
 var DEFAULT_MAX_DEPTH = 10;
 function folderKind(abs) {
-  if (existsSync43(join56(abs, "_agent")))
+  if (existsSync43(join57(abs, "_agent")))
     return "ideaspace-repo";
-  if (existsSync43(join56(abs, ".git")))
+  if (existsSync43(join57(abs, ".git")))
     return "code-repo";
   return "folder";
 }
@@ -45093,7 +46209,7 @@ function listEntries(root, opts = {}) {
     const { abs, depth: depth2 } = queue[head3];
     let dirents;
     try {
-      dirents = readdirSync13(abs, { withFileTypes: true });
+      dirents = readdirSync14(abs, { withFileTypes: true });
     } catch {
       continue;
     }
@@ -45103,7 +46219,7 @@ function listEntries(root, opts = {}) {
         continue;
       if (entries2.length >= maxScan)
         return { entries: entries2, truncated: true };
-      const childAbs = join56(abs, dirent.name);
+      const childAbs = join57(abs, dirent.name);
       const path = toPosix3(relative28(root, childAbs));
       if (dirent.isDirectory()) {
         entries2.push({ path, name: dirent.name, kind: folderKind(childAbs) });
@@ -45163,13 +46279,13 @@ var lsCommand = {
     const output = createOutput(global3);
     const root = resolve45(args2[0] ?? ".");
     try {
-      if (!statSync18(root).isDirectory()) {
+      if (!statSync19(root).isDirectory()) {
         output.error(`Not a directory: ${root}`);
         return 1;
       }
     } catch (err) {
-      const code = err.code;
-      output.error(code === "ENOENT" ? `No such directory: ${root}` : `Cannot read ${root}: ${String(err)}`);
+      const code2 = err.code;
+      output.error(code2 === "ENOENT" ? `No such directory: ${root}` : `Cannot read ${root}: ${String(err)}`);
       return 1;
     }
     const query = typeof flags2.query === "string" ? flags2.query : "";
@@ -45382,9 +46498,9 @@ function refusalText(err) {
 function errorText(reason) {
   return reason instanceof Error ? reason.message : String(reason);
 }
-async function repoIdForRoot(config, rootNodeId) {
+async function repoIdForRoot(config, rootNodeId2) {
   const me = await fetchAuthMe(config);
-  const matches2 = me.repos.filter((repo) => repo.root_node_id === rootNodeId);
+  const matches2 = me.repos.filter((repo) => repo.root_node_id === rootNodeId2);
   if (matches2.length === 1)
     return matches2[0].repo_id;
   if (matches2.length > 1) {
@@ -45393,17 +46509,17 @@ async function repoIdForRoot(config, rootNodeId) {
   throw new Error("This Space is not in your managed repository catalog, so its visibility cannot be changed here.");
 }
 function describeTeamShareRefusal(err) {
-  const message = errorText(err);
-  if (message.includes("active_team_membership_required")) {
+  const message2 = errorText(err);
+  if (message2.includes("active_team_membership_required")) {
     return "You must be an active member of that registered team to share with it.";
   }
-  if (message.includes("git_authority_not_established")) {
+  if (message2.includes("git_authority_not_established")) {
     return "Collaborate is not available for this Space yet. Choose explore or fork.";
   }
-  if (message.includes("root_governance_unestablished")) {
+  if (message2.includes("root_governance_unestablished")) {
     return "Team sharing is not available for this Space yet.";
   }
-  if (message.includes("organization_unregistered") || message.includes("organization_invalid")) {
+  if (message2.includes("organization_unregistered") || message2.includes("organization_invalid")) {
     return "That team is not available for sharing.";
   }
   return null;
@@ -46100,7 +47216,7 @@ init_define_IDEASPACES_AGENT_CATALOG();
 
 // dist/commands/hosted-space-new.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { createHash as createHash13, randomUUID as randomUUID14 } from "node:crypto";
+import { createHash as createHash14, randomUUID as randomUUID14 } from "node:crypto";
 var SPACE_NEW_USAGE = "ideaspaces spaces new --hosted --vault <personal|person:user_ID|node:ORG_NODE_ID> --name <name> --summary <summary> --message <Core-opening> [--command-id <id>] [--json]";
 function value2(flags2, key2) {
   const raw = flags2[key2];
@@ -46131,10 +47247,10 @@ async function runHostedSpaceNew(args2, flags2, global3) {
     }
     const name = line3(flags2, "name", 200);
     const summary = line3(flags2, "summary", 1e3);
-    const message = value2(flags2, "message");
+    const message2 = value2(flags2, "message");
     commandId = flags2["command-id"] === void 0 ? randomUUID14() : line3(flags2, "command-id", 64);
-    const postId3 = `msg_${createHash13("sha256").update(`space-core:v1\0${vault}\0${commandId}`).digest("hex").slice(0, 48)}`;
-    const coreNote = buildNote({ id: postId3, kind: "post", name: `${name} Core`, summary }, message);
+    const postId3 = `msg_${createHash14("sha256").update(`space-core:v1\0${vault}\0${commandId}`).digest("hex").slice(0, 48)}`;
+    const coreNote = buildNote({ id: postId3, kind: "post", name: `${name} Core`, summary }, message2);
     const parsed2 = parseThreadPost(coreNote, "opening.md");
     if (parsed2.status !== "valid")
       throw new Error("Invalid Core opening. Check --name, --summary and --message.");
@@ -46157,8 +47273,8 @@ Command: ${commandId}
 Nothing else was shared. Read spaces open ${result.map_id} --json for the current head, especially after an exact retry.`);
     return 0;
   } catch (error) {
-    const message = error instanceof UnauthorizedError ? error.message : error instanceof ApiStatusError && error.status === 401 ? "Session expired. Run `ideaspaces login`." : error instanceof ApiStatusError && error.status === 402 ? "Creating a hosted Space requires an active Sync subscription. Check your plan, then retry this command." : error instanceof ApiStatusError && error.status === 403 ? `This sign-in cannot create a Space in that Vault. Use your own person sign-in and a Vault you own; a company Vault requires a current OWNER. ${apiErrorDetail(error)}` : apiErrorDetail(error);
-    output.error(message);
+    const message2 = error instanceof UnauthorizedError ? error.message : error instanceof ApiStatusError && error.status === 401 ? "Session expired. Run `ideaspaces login`." : error instanceof ApiStatusError && error.status === 402 ? "Creating a hosted Space requires an active Sync subscription. Check your plan, then retry this command." : error instanceof ApiStatusError && error.status === 403 ? `This sign-in cannot create a Space in that Vault. Use your own person sign-in and a Vault you own; a company Vault requires a current OWNER. ${apiErrorDetail(error)}` : apiErrorDetail(error);
+    output.error(message2);
     if (attempted && commandId)
       output.error(`Command: ${commandId}.`);
     if (attempted && (error instanceof NetworkError || error instanceof SyntaxError || error instanceof ApiStatusError && error.status >= 500)) {
@@ -46490,14 +47606,14 @@ init_define_IDEASPACES_AGENT_CATALOG();
 
 // dist/auth/session-state.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync44, unlinkSync as unlinkSync4 } from "node:fs";
-import { homedir as homedir5 } from "node:os";
-import { join as join57 } from "node:path";
-var SESSION_FILE = join57(homedir5(), ".ideaspaces", "session.json");
+import { existsSync as existsSync44, unlinkSync as unlinkSync5 } from "node:fs";
+import { homedir as homedir6 } from "node:os";
+import { join as join58 } from "node:path";
+var SESSION_FILE = join58(homedir6(), ".ideaspaces", "session.json");
 function clearSessionState() {
   try {
     if (existsSync44(SESSION_FILE))
-      unlinkSync4(SESSION_FILE);
+      unlinkSync5(SESSION_FILE);
   } catch {
   }
 }
@@ -46532,8 +47648,8 @@ init_define_IDEASPACES_AGENT_CATALOG();
 
 // dist/pi/pi-status.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync46, readFileSync as readFileSync31 } from "node:fs";
-import { basename as basename30, join as join60 } from "node:path";
+import { existsSync as existsSync46, readFileSync as readFileSync33 } from "node:fs";
+import { basename as basename30, join as join61 } from "node:path";
 
 // dist/local/probe-binary.js
 init_define_IDEASPACES_AGENT_CATALOG();
@@ -46542,11 +47658,11 @@ import { spawnSync as spawnSync26 } from "node:child_process";
 // dist/local/runtime-command.js
 init_define_IDEASPACES_AGENT_CATALOG();
 var import_read_cmd_shim = __toESM(require_lib(), 1);
-import { closeSync as closeSync5, openSync as openSync3, readSync as readSync4, statSync as statSync19 } from "node:fs";
-import { dirname as dirname31, extname as extname3, isAbsolute as isAbsolute25, join as join58, resolve as resolve46 } from "node:path";
+import { closeSync as closeSync6, openSync as openSync4, readSync as readSync5, statSync as statSync20 } from "node:fs";
+import { dirname as dirname31, extname as extname3, isAbsolute as isAbsolute25, join as join59, resolve as resolve46 } from "node:path";
 function isFile(path) {
   try {
-    return statSync19(path).isFile();
+    return statSync20(path).isFile();
   } catch {
     return false;
   }
@@ -46580,18 +47696,18 @@ function runtimeCommand(bin, args2, env = process.env, cwd = process.cwd()) {
       return original;
     if (extname3(target).toLowerCase() === ".exe")
       return { command: target, args: [...args2] };
-    const fd = openSync3(target, "r");
+    const fd = openSync4(target, "r");
     let firstLine2;
     try {
       const header = Buffer.alloc(512);
-      const length = readSync4(fd, header, 0, header.length, 0);
+      const length = readSync5(fd, header, 0, header.length, 0);
       firstLine2 = header.subarray(0, length).toString("utf8").split(/\r?\n/, 1)[0];
     } finally {
-      closeSync5(fd);
+      closeSync6(fd);
     }
     if (!/^#!\s*(?:\/usr\/bin\/env\s+)?node(?:\.exe)?\s*$/.test(firstLine2))
       return original;
-    const localNode = join58(dirname31(shim), "node.exe");
+    const localNode = join59(dirname31(shim), "node.exe");
     return { command: isFile(localNode) ? localNode : process.execPath, args: [target, ...args2] };
   } catch {
     return original;
@@ -46615,17 +47731,17 @@ ${res.stderr ?? ""}`);
 
 // dist/pi/pi-auth.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { chmodSync, existsSync as existsSync45, mkdirSync as mkdirSync12, readFileSync as readFileSync30, writeFileSync as writeFileSync15 } from "node:fs";
-import { homedir as homedir6 } from "node:os";
-import { dirname as dirname32, join as join59 } from "node:path";
+import { chmodSync as chmodSync2, existsSync as existsSync45, mkdirSync as mkdirSync13, readFileSync as readFileSync32, writeFileSync as writeFileSync15 } from "node:fs";
+import { homedir as homedir7 } from "node:os";
+import { dirname as dirname32, join as join60 } from "node:path";
 function resolvePiAgentDir(env = process.env) {
   const override = env.PI_CODING_AGENT_DIR?.trim();
   if (override)
-    return override.startsWith("~") ? join59(homedir6(), override.slice(1)) : override;
-  return join59(homedir6(), ".pi", "agent");
+    return override.startsWith("~") ? join60(homedir7(), override.slice(1)) : override;
+  return join60(homedir7(), ".pi", "agent");
 }
 function resolvePiAuthPath(env = process.env) {
-  return join59(resolvePiAgentDir(env), "auth.json");
+  return join60(resolvePiAgentDir(env), "auth.json");
 }
 function parseAuth(raw) {
   if (!raw || !raw.trim())
@@ -46650,15 +47766,15 @@ function removeProvider(current2, provider) {
 function readAuthFile(path) {
   if (!existsSync45(path))
     return {};
-  return parseAuth(readFileSync30(path, "utf8"));
+  return parseAuth(readFileSync32(path, "utf8"));
 }
 function writeAuthFile(path, auth) {
   const dir = dirname32(path);
   if (!existsSync45(dir))
-    mkdirSync12(dir, { recursive: true, mode: 448 });
+    mkdirSync13(dir, { recursive: true, mode: 448 });
   writeFileSync15(path, `${JSON.stringify(auth, null, 2)}
 `, { encoding: "utf8", mode: 384 });
-  chmodSync(path, 384);
+  chmodSync2(path, 384);
 }
 
 // dist/pi/pi-status.js
@@ -46686,17 +47802,17 @@ function resolveExtension(path) {
     return check(false);
   if (/\.[cm]?[jt]s$/.test(path))
     return check(true);
-  const pkgPath = join60(path, "package.json");
+  const pkgPath = join61(path, "package.json");
   if (existsSync46(pkgPath)) {
     try {
-      const pkg = JSON.parse(readFileSync31(pkgPath, "utf8"));
+      const pkg = JSON.parse(readFileSync33(pkgPath, "utf8"));
       const exts = pkg.pi?.extensions;
       if (Array.isArray(exts) && exts.length > 0)
         return check(true);
     } catch {
     }
   }
-  return check(existsSync46(join60(path, "index.ts")) || existsSync46(join60(path, "index.js")));
+  return check(existsSync46(join61(path, "index.ts")) || existsSync46(join61(path, "index.js")));
 }
 function formatHuman3(s) {
   const out = [];
@@ -46849,10 +47965,10 @@ function queryPiModels(piBin) {
       stderr += String(d);
     });
     pi.on("error", (err) => finish2(() => reject(err.code === "ENOENT" ? new Error("pi not found \u2014 check the runtime with `ideaspaces pi-status`") : err)));
-    pi.on("exit", (code) => {
+    pi.on("exit", (code2) => {
       if (settled)
         return;
-      finish2(() => reject(new Error(stderr.trim() || `pi exited (${code ?? "unknown"}) before returning models`)));
+      finish2(() => reject(new Error(stderr.trim() || `pi exited (${code2 ?? "unknown"}) before returning models`)));
     });
     const rl = createInterface({ input: pi.stdout, terminal: false });
     rl.on("line", (line4) => {
@@ -46912,7 +48028,7 @@ var piModelsCommand = {
 
 // dist/pi/local-conversation-ops.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { join as join63 } from "node:path";
+import { join as join64 } from "node:path";
 
 // dist/local/observed-event.js
 init_define_IDEASPACES_AGENT_CATALOG();
@@ -46957,7 +48073,7 @@ init_define_IDEASPACES_AGENT_CATALOG();
 
 // dist/local/workspace-files.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync47, lstatSync as lstatSync13, statSync as statSync20, realpathSync as realpathSync29 } from "node:fs";
+import { existsSync as existsSync47, lstatSync as lstatSync14, statSync as statSync21, realpathSync as realpathSync29 } from "node:fs";
 import { dirname as dirname33, isAbsolute as isAbsolute26, relative as relative29, resolve as resolve47, sep as sep20 } from "node:path";
 
 // node_modules/@ideaspaces/sdk/dist/keeper-events.js
@@ -47130,9 +48246,9 @@ var KeeperTranslator = class {
     return { type: "cancelled", reason };
   }
   /** Terminal: the run errored. The caller detects this from the RPC layer. */
-  error(errorType, message) {
+  error(errorType, message2) {
     this.ended = true;
-    return { type: "error", error_type: errorType, message };
+    return { type: "error", error_type: errorType, message: message2 };
   }
   /** Whether a terminal event (turn_complete/cancelled/error) has been emitted. */
   get isEnded() {
@@ -47223,9 +48339,9 @@ var ClaudeTranslator = class {
     return { type: "cancelled", reason };
   }
   /** Terminal: the run errored. The caller detects this from the process layer. */
-  error(errorType, message) {
+  error(errorType, message2) {
     this.ended = true;
-    return { type: "error", error_type: errorType, message };
+    return { type: "error", error_type: errorType, message: message2 };
   }
   /** Whether a terminal event (turn_complete/cancelled/error) has been emitted. */
   get isEnded() {
@@ -47351,8 +48467,8 @@ var ClaudeTranslator = class {
     }
     const opened = this.open(res.session_id);
     if (res.is_error || res.subtype !== "success") {
-      const message = res.errors?.filter(Boolean).join("\n") || res.result?.trim() || `Claude Code ended the turn with ${res.subtype}.`;
-      return [...opened, this.error(`claude_${res.subtype}`, message)];
+      const message2 = res.errors?.filter(Boolean).join("\n") || res.result?.trim() || `Claude Code ended the turn with ${res.subtype}.`;
+      return [...opened, this.error(`claude_${res.subtype}`, message2)];
     }
     this.ended = true;
     if (!this.responseText && typeof res.result === "string")
@@ -47439,7 +48555,7 @@ function writtenThreadPost(tool, cwd) {
     const { id, path, kind } = post;
     if (typeof id !== "string" || !/^msg_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(id) || typeof path !== "string" || !isAbsolute26(path) || typeof kind !== "string" || !THREAD_POST_KINDS.has(kind) || typeof tool.args.path !== "string" || !tool.args.path.trim())
       return void 0;
-    const file2 = lstatSync13(path);
+    const file2 = lstatSync14(path);
     if (!file2.isFile() || file2.isSymbolicLink())
       return void 0;
     const actual = realpathSync29.native(path);
@@ -47533,7 +48649,7 @@ function harvestLocalFiles(tools, launchCwd, workingRoot = launchCwd) {
       let present = true;
       let isDir = false;
       try {
-        const stat2 = statSync20(absolute);
+        const stat2 = statSync21(absolute);
         if (stat2.isFile()) {
           isDir = false;
         } else if (stat2.isDirectory() && kind === "read") {
@@ -47621,8 +48737,8 @@ async function* readJsonLines(input) {
 
 // dist/pi/local-agent.js
 import { spawn as spawn4 } from "node:child_process";
-import { existsSync as existsSync48, mkdirSync as mkdirSync13, writeFileSync as writeFileSync16 } from "node:fs";
-import { join as join61 } from "node:path";
+import { existsSync as existsSync48, mkdirSync as mkdirSync14, writeFileSync as writeFileSync16 } from "node:fs";
+import { join as join62 } from "node:path";
 var NON_AGENT_TYPES = /* @__PURE__ */ new Set(["response", "extension_ui_request"]);
 function lastPosition(tools) {
   for (let i = tools.length - 1; i >= 0; i--) {
@@ -47638,16 +48754,16 @@ var PI_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "m
 function isValidPiThinkingLevel(level) {
   return PI_THINKING_LEVELS.includes(level);
 }
-function deriveConversationName(message) {
-  const line4 = message.split("\n").find((l) => l.trim()) ?? message;
+function deriveConversationName(message2) {
+  const line4 = message2.split("\n").find((l) => l.trim()) ?? message2;
   const clean = line4.replace(/\s+/g, " ").trim();
   if (!clean)
     return "Untitled";
   return clean.length > 60 ? `${clean.slice(0, 57)}\u2026` : clean;
 }
 function ensureSessionDir(dir) {
-  mkdirSync13(dir, { recursive: true });
-  const ignore = join61(dir, ".gitignore");
+  mkdirSync14(dir, { recursive: true });
+  const ignore = join62(dir, ".gitignore");
   if (!existsSync48(ignore))
     writeFileSync16(ignore, "*\n");
 }
@@ -47878,9 +48994,9 @@ async function* runLocalTurn(opts) {
 
 // dist/pi/local-conversations.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync49, readdirSync as readdirSync14, readFileSync as readFileSync32, realpathSync as realpathSync30, statSync as statSync21 } from "node:fs";
+import { existsSync as existsSync49, readdirSync as readdirSync15, readFileSync as readFileSync34, realpathSync as realpathSync30, statSync as statSync22 } from "node:fs";
 import { randomUUID as randomUUID17 } from "node:crypto";
-import { join as join62 } from "node:path";
+import { join as join63 } from "node:path";
 
 // dist/local/task-notification.js
 init_define_IDEASPACES_AGENT_CATALOG();
@@ -47891,7 +49007,7 @@ function isTaskNotification(content, origin) {
 
 // dist/pi/local-conversations.js
 function localSessionDir(contextRoot) {
-  return join62(contextRoot, ".pi", "sessions");
+  return join63(contextRoot, ".pi", "sessions");
 }
 function mintConversationId() {
   return `local-${randomUUID17()}`;
@@ -47985,15 +49101,15 @@ function parseSessionJsonl(text, fallbackTs) {
 function findSessionFile(dir, convId) {
   if (!existsSync49(dir))
     return null;
-  const files = readdirSync14(dir).filter((f) => f.endsWith(".jsonl"));
+  const files = readdirSync15(dir).filter((f) => f.endsWith(".jsonl"));
   const bySuffix = files.find((f) => f.endsWith(`_${convId}.jsonl`));
   if (bySuffix)
-    return join62(dir, bySuffix);
+    return join63(dir, bySuffix);
   for (const f of files) {
     try {
-      const first = readFileSync32(join62(dir, f), "utf8").split("\n", 1)[0];
+      const first = readFileSync34(join63(dir, f), "utf8").split("\n", 1)[0];
       if (JSON.parse(first).id === convId)
-        return join62(dir, f);
+        return join63(dir, f);
     } catch {
     }
   }
@@ -48009,7 +49125,7 @@ function canResumePiConversation(contextRoot, convId) {
   try {
     if (!isContained(realpathSync30(contextRoot), realpathSync30(dir)) || !isContained(realpathSync30(dir), realpathSync30(file2)))
       return false;
-    const text = readFileSync32(file2, "utf8");
+    const text = readFileSync34(file2, "utf8");
     const header = JSON.parse(text.split("\n", 1)[0] ?? "");
     if (header.type !== "session" || header.id !== convId || !header.cwd || realpathSync30(header.cwd) !== realpathSync30(contextRoot))
       return false;
@@ -48023,8 +49139,8 @@ function getLocalConversation(contextRoot, convId) {
   if (!file2) {
     return { conversation_id: convId, repo_id: contextRoot, name: "", history: [], active_turn: null };
   }
-  const mtime = statSync21(file2).mtime.toISOString();
-  const s = parseSessionJsonl(readFileSync32(file2, "utf8"), mtime);
+  const mtime = statSync22(file2).mtime.toISOString();
+  const s = parseSessionJsonl(readFileSync34(file2, "utf8"), mtime);
   return {
     conversation_id: convId,
     repo_id: contextRoot,
@@ -48041,15 +49157,15 @@ function listLocalConversations(contextRoot) {
   if (!existsSync49(dir))
     return { conversations: [], total: 0 };
   const summaries = [];
-  for (const f of readdirSync14(dir).filter((f2) => f2.endsWith(".jsonl"))) {
-    const path = join62(dir, f);
+  for (const f of readdirSync15(dir).filter((f2) => f2.endsWith(".jsonl"))) {
+    const path = join63(dir, f);
     let text;
     try {
-      text = readFileSync32(path, "utf8");
+      text = readFileSync34(path, "utf8");
     } catch {
       continue;
     }
-    const mtime = statSync21(path).mtime.toISOString();
+    const mtime = statSync22(path).mtime.toISOString();
     const s = parseSessionJsonl(text, mtime);
     if (!s.id)
       continue;
@@ -48068,7 +49184,7 @@ function listLocalConversations(contextRoot) {
 
 // dist/local/launch-orientation.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { realpathSync as realpathSync31, statSync as statSync22 } from "node:fs";
+import { realpathSync as realpathSync31, statSync as statSync23 } from "node:fs";
 import { dirname as dirname34, isAbsolute as isAbsolute27, relative as relative30, resolve as resolve48, sep as sep21 } from "node:path";
 function spaceMapLaunchPosition(povRoot, mapPath, firstRoot, suppliedRoot, focus) {
   let supplied;
@@ -48101,7 +49217,7 @@ function localLaunchOrientation(povRoot, workingRoot, focus = "") {
     throw new Error("--focus must be a path inside --working-root");
   }
   const working = realpathSync31(workingRoot);
-  if (!statSync22(working).isDirectory())
+  if (!statSync23(working).isDirectory())
     throw new Error("--working-root must be a directory");
   const target = realpathSync31(resolve48(working, focus || "."));
   const position = relative30(working, target);
@@ -48125,8 +49241,8 @@ function reportLocalError(err, output) {
   return 1;
 }
 async function send(flags2, output, options) {
-  const message = typeof flags2.message === "string" ? flags2.message : void 0;
-  if (!message) {
+  const message2 = typeof flags2.message === "string" ? flags2.message : void 0;
+  if (!message2) {
     output.error("A message is required: --message <text>");
     return 1;
   }
@@ -48145,7 +49261,7 @@ async function send(flags2, output, options) {
     output.error("--topic is supported only on agent run for a new Pi session.");
     return 1;
   }
-  const sessionDir = typeof flags2["session-dir"] === "string" ? flags2["session-dir"] : join63(repoPath, ".pi", "sessions");
+  const sessionDir = typeof flags2["session-dir"] === "string" ? flags2["session-dir"] : join64(repoPath, ".pi", "sessions");
   const conversationId = typeof flags2.conversation === "string" ? flags2.conversation : `local-${Date.now().toString(36)}`;
   if (options?.resumeOnly && !canResumePiConversation(repoPath, conversationId)) {
     output.error(`Pi conversation ${conversationId} is no longer a nonempty transcript at ${repoPath}; refusing to create a replacement.`);
@@ -48267,7 +49383,7 @@ async function send(flags2, output, options) {
     for await (const event of runLocalTurn({
       repoPath,
       workingRoot,
-      message,
+      message: message2,
       // Only agent run accepts --topic; direct conversation send keeps first-message naming.
       sessionName: options?.agentRun && typeof flags2.topic === "string" ? flags2.topic.trim() : void 0,
       extensionPaths,
@@ -48343,12 +49459,12 @@ import { spawn as spawn5 } from "node:child_process";
 
 // dist/claude/local-conversations.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync50, readdirSync as readdirSync15, readFileSync as readFileSync33, realpathSync as realpathSync32, statSync as statSync23 } from "node:fs";
+import { existsSync as existsSync50, readdirSync as readdirSync16, readFileSync as readFileSync35, realpathSync as realpathSync32, statSync as statSync24 } from "node:fs";
 import { randomUUID as randomUUID18 } from "node:crypto";
-import { homedir as homedir7 } from "node:os";
-import { basename as basename31, dirname as dirname35, join as join64, resolve as resolve49 } from "node:path";
+import { homedir as homedir8 } from "node:os";
+import { basename as basename31, dirname as dirname35, join as join65, resolve as resolve49 } from "node:path";
 function claudeConfigDir(env = process.env) {
-  return env.CLAUDE_CONFIG_DIR?.trim() || join64(homedir7(), ".claude");
+  return env.CLAUDE_CONFIG_DIR?.trim() || join65(homedir8(), ".claude");
 }
 function slugOf(path) {
   return path.replace(/[^a-zA-Z0-9]/gu, "-");
@@ -48362,10 +49478,10 @@ function claudeProjectSlug(cwd) {
   return slugOf(resolved);
 }
 function claudeProjectDir(cwd, env = process.env) {
-  return join64(claudeConfigDir(env), "projects", claudeProjectSlug(cwd));
+  return join65(claudeConfigDir(env), "projects", claudeProjectSlug(cwd));
 }
 function legacyClaudeProjectDir(cwd, env = process.env) {
-  return join64(claudeConfigDir(env), "projects", slugOf(resolve49(cwd)));
+  return join65(claudeConfigDir(env), "projects", slugOf(resolve49(cwd)));
 }
 function mintClaudeConversationId() {
   return randomUUID18();
@@ -48381,12 +49497,12 @@ function claudeSessionFile(cwd, convId, env = process.env) {
   if (!isClaudeConversationId(convId))
     return null;
   const projectDir = claudeProjectDir(cwd, env);
-  const file2 = join64(projectDir, `${convId}.jsonl`);
+  const file2 = join65(projectDir, `${convId}.jsonl`);
   if (existsSync50(file2))
     return file2;
   const unresolvedDir = legacyClaudeProjectDir(cwd, env);
   if (unresolvedDir !== projectDir) {
-    const fallbackFile = join64(unresolvedDir, `${convId}.jsonl`);
+    const fallbackFile = join65(unresolvedDir, `${convId}.jsonl`);
     if (existsSync50(fallbackFile))
       return fallbackFile;
   }
@@ -48533,7 +49649,7 @@ function canResumeClaudeConversation(contextRoot, convId) {
   try {
     if (!isContained(realpathSync32(dirname35(file2)), realpathSync32(file2)))
       return false;
-    const text = readFileSync33(file2, "utf8");
+    const text = readFileSync35(file2, "utf8");
     let sawIdentity = false;
     let sawRoot = false;
     const root = realpathSync32(contextRoot);
@@ -48569,8 +49685,8 @@ function getClaudeConversation(contextRoot, convId, env = process.env) {
   if (!file2) {
     return { conversation_id: convId, repo_id: contextRoot, name: "", history: [], active_turn: null };
   }
-  const mtime = statSync23(file2).mtime.toISOString();
-  const s = parseClaudeSessionJsonl(readFileSync33(file2, "utf8"), mtime);
+  const mtime = statSync24(file2).mtime.toISOString();
+  const s = parseClaudeSessionJsonl(readFileSync35(file2, "utf8"), mtime);
   return {
     conversation_id: convId,
     repo_id: contextRoot,
@@ -48587,7 +49703,7 @@ function listClaudeConversations(contextRoot, env = process.env) {
   const dirs = [.../* @__PURE__ */ new Set([dir, legacyClaudeProjectDir(contextRoot, env)])].filter((path) => existsSync50(path));
   const summaries = [];
   const seen = /* @__PURE__ */ new Set();
-  const files = dirs.flatMap((folder) => readdirSync15(folder).filter((f) => f.endsWith(".jsonl") && isClaudeConversationId(f.slice(0, -6))).map((f) => join64(folder, f)));
+  const files = dirs.flatMap((folder) => readdirSync16(folder).filter((f) => f.endsWith(".jsonl") && isClaudeConversationId(f.slice(0, -6))).map((f) => join65(folder, f)));
   for (const path of files) {
     const fileId = basename31(path, ".jsonl");
     if (seen.has(fileId))
@@ -48595,11 +49711,11 @@ function listClaudeConversations(contextRoot, env = process.env) {
     seen.add(fileId);
     let text;
     try {
-      text = readFileSync33(path, "utf8");
+      text = readFileSync35(path, "utf8");
     } catch {
       continue;
     }
-    const mtime = statSync23(path).mtime.toISOString();
+    const mtime = statSync24(path).mtime.toISOString();
     const s = parseClaudeSessionJsonl(text, mtime);
     const conversationId = s.id || fileId;
     if (!s.messageCount)
@@ -48846,9 +49962,9 @@ init_define_IDEASPACES_AGENT_CATALOG();
 // dist/claude/claude-aliases.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { spawn as spawn6 } from "node:child_process";
-import { mkdtempSync as mkdtempSync4, rmSync as rmSync8 } from "node:fs";
+import { mkdtempSync as mkdtempSync4, rmSync as rmSync9 } from "node:fs";
 import { tmpdir as tmpdir3 } from "node:os";
-import { join as join65 } from "node:path";
+import { join as join66 } from "node:path";
 var CLAUDE_ALIASES = ["", "opus", "sonnet", "haiku", "fable", "opusplan"];
 var ALIAS_PROBE_TIMEOUT_MS = 8e3;
 function aliasProbeArgs(ref) {
@@ -48944,9 +50060,9 @@ function resolveOne(bin, ref, env, cwd, timeoutMs) {
         return;
       }
     });
-    child.on("close", (code) => {
+    child.on("close", (code2) => {
       const said = firstLine(stderr);
-      finish2({ ref, model: null, detail: `Claude Code exited (${code ?? "signal"}) before naming a model for ${label}${said ? `: ${said}` : ""}` });
+      finish2({ ref, model: null, detail: `Claude Code exited (${code2 ?? "signal"}) before naming a model for ${label}${said ? `: ${said}` : ""}` });
     });
     child.stdin?.on("error", () => {
     });
@@ -48956,14 +50072,14 @@ function resolveOne(bin, ref, env, cwd, timeoutMs) {
 }
 function removeFolder(path) {
   try {
-    rmSync8(path, { recursive: true, force: true });
+    rmSync9(path, { recursive: true, force: true });
     return true;
   } catch {
     return false;
   }
 }
 async function resolveClaudeAliases(bin, env = process.env, options = {}) {
-  const cwd = mkdtempSync4(join65(tmpdir3(), "ideaspaces-claude-aliases-"));
+  const cwd = mkdtempSync4(join66(tmpdir3(), "ideaspaces-claude-aliases-"));
   const probes = (options.refs ?? CLAUDE_ALIASES).map((ref) => resolveOne(bin, ref, env, cwd, options.timeoutMs ?? ALIAS_PROBE_TIMEOUT_MS));
   const results = await Promise.all(probes.map((probe) => probe.result));
   if (!removeFolder(cwd))
@@ -49254,8 +50370,8 @@ function reportLocalError2(err, output) {
   return 1;
 }
 async function send2(flags2, output, options) {
-  const message = typeof flags2.message === "string" ? flags2.message : void 0;
-  if (!message) {
+  const message2 = typeof flags2.message === "string" ? flags2.message : void 0;
+  if (!message2) {
     output.error("A message is required: --message <text>");
     return 1;
   }
@@ -49413,7 +50529,7 @@ async function send2(flags2, output, options) {
       workingRoot,
       addedDirs,
       allowedTools,
-      message,
+      message: message2,
       conversationId,
       modelTier,
       mapOrientation,
@@ -49648,12 +50764,12 @@ init_define_IDEASPACES_AGENT_CATALOG();
 
 // dist/host-token-flag.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { closeSync as closeSync6 } from "node:fs";
+import { closeSync as closeSync7 } from "node:fs";
 var HOST_TOKEN_COMMANDS = /* @__PURE__ */ new Set(["vaults", "threads", "publish"]);
 function closeQuietly(raw) {
   if (/^\d+$/.test(raw) && Number(raw) >= 3)
     try {
-      closeSync6(Number(raw));
+      closeSync7(Number(raw));
     } catch {
     }
 }
@@ -49702,7 +50818,7 @@ function installSyncWriter(stream, fd) {
     let offset = 0;
     while (offset < buf.length) {
       try {
-        offset += writeSync(fd, buf, offset, buf.length - offset);
+        offset += writeSync2(fd, buf, offset, buf.length - offset);
       } catch (err) {
         if (err.code === "EAGAIN")
           continue;
