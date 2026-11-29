@@ -212,6 +212,12 @@ function postOf(raw: unknown, thread: string): HostedPost {
 // an install we can't update. Only these may reply; the service holds the real permission.
 const REPLY_GRADES = ["Owner", "Editor", "Commenter"];
 
+// The service sends a Thread's owner as `Editor`; a person reads Owner. Only the label changes:
+// `--json` keeps the service's word, and the other levels keep theirs until Thread levels land.
+function gradeLabel(grade: unknown): string {
+  return grade === "Editor" ? "Owner" : typeof grade === "string" ? grade : "";
+}
+
 interface Head { id: string; name: string; closed: boolean; grade: string; can_reply: boolean; knock?: { state: string; can_answer: boolean } }
 
 async function head(config: ApiConfig, id: string): Promise<{ thread: Head; lastSeq: number }> {
@@ -464,7 +470,7 @@ export async function openVerb(output: Output, json: boolean, id: string, flags:
     }
     const older = rows.length === limit && rows[0].seq > 1 ? encode(config, "older", rows[0].seq, id) : null;
     const follow = encode(config, "follow", next, id);
-    const status = `${h.thread.closed ? "closed" : "open"} · ${h.thread.grade}${h.thread.can_reply ? "" : " · read only"}${knockStatus(h.thread.knock)}`;
+    const status = `${h.thread.closed ? "closed" : "open"} · ${gradeLabel(h.thread.grade)}${h.thread.can_reply ? "" : " · read only"}${knockStatus(h.thread.knock)}`;
     const text = [
       `${id}  ${h.thread.name}\n${status}`,
       ...rows.map(postText),
@@ -592,11 +598,11 @@ function membersText(view: Record<string, any>): string[] {
   const name = (row: any) => (row?.handle ? `@${row.handle}` : row?.display_name || row?.actor_ref || "someone");
   const lines = [
     view.participants === null ? "People: unknown (who is left could not be read)" : `People (${people.length}):`,
-    ...people.map((row) => `  ${remoteLine(name(row), 40).padEnd(28)} ${row?.grade ?? ""}`.trimEnd()),
+    ...people.map((row) => `  ${remoteLine(name(row), 40).padEnd(28)} ${gradeLabel(row?.grade)}`.trimEnd()),
   ];
   if (agents.length) {
     lines.push(`Agents (${agents.length}):`, ...agents.map((agent: any) =>
-      `  ${remoteLine(agent.actor_label ?? agent.actor_ref, 40).padEnd(28)} ${agent.grade ?? agent.access ?? ""}  ${agent.actor_ref}  (added by ${remoteLine(agent.principal ?? "the owner", 40)})`.trimEnd()));
+      `  ${remoteLine(agent.actor_label ?? agent.actor_ref, 40).padEnd(28)} ${agent.grade ? gradeLabel(agent.grade) : agent.access ?? ""}  ${agent.actor_ref}  (added by ${remoteLine(agent.principal ?? "the owner", 40)})`.trimEnd()));
   }
   if (pending.length) {
     lines.push(`Pending invitations (${pending.length}):`, ...pending.map((row) =>

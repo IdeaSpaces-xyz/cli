@@ -149,15 +149,15 @@ async function planSpace(address: string, output: Output): Promise<GetPlan | nul
   };
 }
 
-/** What a logged-in reader without clone can do, in the access words: Viewer, Allow copying, Editor, Request access. */
+/** What a logged-in reader without clone can do, in the level words: Explore, Copy, Collaborate. */
 function nextStep(reach: { reachable: boolean; canOpen: boolean; forkAvailable: boolean }): string {
   if (!reach.reachable) {
-    return "Not found, or not shared with you. Request access from its owner: Viewer to look around, Allow copying to take your own copy (fork), Editor to work on it together (clone).";
+    return "Not found, or not shared with you. Request access from its owner: Explore to look around, Copy to take your own copy (fork), Collaborate to work on it together (clone).";
   }
   if (reach.forkAvailable) {
-    return "To work on this Space itself (clone), request Editor from its owner.";
+    return "To work on this Space itself (clone), request Collaborate from its owner.";
   }
-  return `${reach.canOpen ? "You can look around on its page. " : ""}Request access from its owner: Allow copying to take your own copy (fork), Editor to work on it together (clone).`;
+  return `${reach.canOpen ? "You can look around on its page. " : ""}Request access from its owner: Copy to take your own copy (fork), Collaborate to work on it together (clone).`;
 }
 
 function renderPlan(plan: GetPlan): string {
