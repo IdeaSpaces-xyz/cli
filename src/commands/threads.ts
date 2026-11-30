@@ -21,6 +21,7 @@ import {
   isHostedThreadTarget, commitPost, NOT_IN_GIT_REPOSITORY, type PostCommit, type LocalThread, type BranchInfo, type ChildThreadInfo, type ThreadParentInfo,
 } from "../local/threads.js";
 import { LINE_LIMIT, commitBlocker, placeLine } from "../local/first-thread.js";
+import { aboutLinkProblem } from "../local/about-links.js";
 import { readInbox, readInboxReaders } from "../local/inbox.js";
 import { listIndexed, type IndexInfo } from "../local/thread-index.js";
 import { claimedWriter, markText, singleLine } from "../local/claims.js";
@@ -1163,8 +1164,10 @@ function threadLinks(value: string | boolean): string[] {
   const links = value.split(",").map((link) => link.trim()).filter(Boolean);
   for (const link of links) {
     const parsed = parseThreadAttachment(link);
-    if (!parsed) throw new Error(`--link names what the Thread is about: a <type>:<id> link or a web address. Not a link: ${link}. No Thread created.`);
-    if (isPostReference(parsed)) throw new Error(`--link names what the Thread is about; a post goes in --attached-to, where the Thread hangs: ${link}. No Thread created.`);
+    if (parsed && isPostReference(parsed)) throw new Error(`--link names what the Thread is about; a post goes in --attached-to, where the Thread hangs: ${link}. No Thread created.`);
+    // The app's own allowlist (Security's TA-A): an agent calling this directly writes no more than the window does.
+    const problem = parsed ? aboutLinkProblem(link) : "it isn't a link";
+    if (problem) throw new Error(`--link names what the Thread is about: a web address or a typed link (note:@<root>//<position>, file:, folder:, repo:n_…, thread:x_…). Not a link: ${JSON.stringify(link)}, because ${problem}. No Thread created.`);
   }
   return [...new Set(links)];
 }
