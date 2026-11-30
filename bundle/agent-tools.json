@@ -9,7 +9,7 @@
     "version": "0.34.0",
     "commit": "50e37831f488ddd0ba13b9bcfbf60a88047c767d"
   },
-  "digest": "sha256:0d43d4ef5f4dc84d9b6ad421763f818520e25a13eda33d123c5483f3baab30ae",
+  "digest": "sha256:4c690b074141f25dd72a810767d305d5eab34182543fb6fcdced6c262df9f5e2",
   "groups": [
     {
       "id": "read",
@@ -2167,6 +2167,13 @@
             "type": "string",
             "description": "Parent entity/post reference for the Note or local Thread."
           },
+          "link": {
+            "type": "array",
+            "description": "Local: what the Thread is about, typed links or web addresses kept as written (note:@…//…, folder:@…//…, repo:n_…, https://…). A post goes in attached_to. Grants nothing.",
+            "items": {
+              "type": "string"
+            }
+          },
           "map": {
             "type": "string",
             "description": "Authored Map input/path; references grant no access."
@@ -2232,6 +2239,10 @@
           "attached_to": {
             "flag": "--attached-to"
           },
+          "link": {
+            "flag": "--link",
+            "list": "csv"
+          },
           "map": {
             "flag": "--map"
           },
@@ -2271,7 +2282,8 @@
           "summary",
           "attached-to",
           "map",
-          "from-note"
+          "from-note",
+          "link"
         ],
         "hosted_flags": [
           "hosted",
