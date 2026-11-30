@@ -2204,6 +2204,13 @@ export const entries: Entry[] = [
           "type": "string",
           "description": "Parent entity/post reference for the Note or local Thread."
         },
+        "link": {
+          "type": "array",
+          "description": "Local: what the Thread is about, typed links or web addresses kept as written (note:@…//…, folder:@…//…, repo:n_…, https://…). A post goes in attached_to. Grants nothing.",
+          "items": {
+            "type": "string"
+          }
+        },
         "map": {
           "type": "string",
           "description": "Authored Map input/path; references grant no access."
@@ -2269,6 +2276,10 @@ export const entries: Entry[] = [
         "attached_to": {
           "flag": "--attached-to"
         },
+        "link": {
+          "flag": "--link",
+          "list": "csv"
+        },
         "map": {
           "flag": "--map"
         },
@@ -2308,7 +2319,8 @@ export const entries: Entry[] = [
         "summary",
         "attached-to",
         "map",
-        "from-note"
+        "from-note",
+        "link"
       ],
       "hosted_flags": [
         "hosted",

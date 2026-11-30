@@ -21,6 +21,7 @@ import {
   isHostedThreadTarget, commitPost, NOT_IN_GIT_REPOSITORY, type PostCommit, type LocalThread, type BranchInfo, type ChildThreadInfo, type ThreadParentInfo,
 } from "../local/threads.js";
 import { LINE_LIMIT, commitBlocker, placeLine } from "../local/first-thread.js";
+import { aboutLinkProblem } from "../local/about-links.js";
 import { readInbox, readInboxReaders } from "../local/inbox.js";
 import { listIndexed, type IndexInfo } from "../local/thread-index.js";
 import { claimedWriter, markText, singleLine } from "../local/claims.js";
@@ -334,7 +335,7 @@ export const threadsCommand: CommandDef = {
     inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted] [--only-reader-ends <thread>,…] | --readers <name>[|<address>],<name>…",
     ...Object.fromEntries(["open", "read"].map((verb) => [verb,
       `ideaspaces threads ${verb} <slug|path> [--depth name|summary|children|surface|full] [--post <id>] [--since <date|activity-id>] [--limit <n>] [--order older|newer] [--new] [--ack | --ack-unread] [--reader <name>] [--agreement summary|full] [--map <file> --member <n> [--checkout <root>]] [--pin <sha> --position <path>]\n       ideaspaces threads ${verb} x_<id> [--limit <n>] [--cursor <cursor>]`])),
-    new: "ideaspaces threads new <slug> --about <title> [--summary <line>] [--attached-to <post>] [--map <file>]\n       ideaspaces threads new <slug> --from-note <note.md> [--about <title>] [--attached-to <post>]\n       ideaspaces threads new --hosted --name <title> --summary <text> --message <text> [--home map:<id>] [--recipients <handles-or-emails>] [--map <file>] [--tags <labels>] [--post-id <id>]",
+    new: "ideaspaces threads new <slug> --about <title> [--summary <line>] [--attached-to <post>] [--link <type>:<id>[,…]] [--map <file>]\n       ideaspaces threads new <slug> --from-note <note.md> [--about <title>] [--attached-to <post>] [--link <type>:<id>[,…]]\n       ideaspaces threads new --hosted --name <title> --summary <text> --message <text> [--home map:<id>] [--recipients <handles-or-emails>] [--map <file>] [--tags <labels>] [--post-id <id>]",
     post: "ideaspaces threads post <slug|path> --message <text> [--reply-to <id>] [--to <names>] [--kind <kind>] [--mark <value>] [--supersedes <id>] [--author <name>] [--name <title>] [--summary <text>] [--tags <labels>] [--map <file> [--member <n> --checkout <root>]] [--no-check-links] [--no-commit]\n       ideaspaces threads post x_<id> --message <text> [--reply-to <id>] [--name <title>] [--summary <text>] [--map <file>] [--tags <labels>] [--post-id <id>]",
     send: "ideaspaces threads send <@handle|email> --name <title> --summary <text> --message <text> [--home map:<id>] [--map <file>] [--tags <labels>] [--post-id <id>]",
     ...MEMBER_USAGE,
@@ -375,6 +376,7 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads list <directory>  # local only, no network",
     "ideaspaces threads list --json  # each local row: attached_to, owner (+ owner_source), first_post_at, newest_post_at; owner = README `owner:`/`holder:`, `Held by X` in its summary or a `Holder:` line, else the opening post's author",
     "ideaspaces threads new <slug> --about 'Title' [--summary 'What it is for'] [--attached-to post:msg_parent] [--map context.map.md]  # opens with that line; a place's first Thread without --summary opens with the line its Agreement's summary (or else its first firefly's) gives; says when Git can't commit posts here",
+    "ideaspaces threads new <slug> --about 'Title' --link folder:@n_…//knowledge/research,https://example.org/page  # what the Thread is about: typed links or web addresses, as written; they grant nothing",
     "ideaspaces threads new <slug> --from-note Ideas/garden.md [--attached-to post:msg_parent]  # commits the Note (that one file), opens the Thread about it, with the Note's Map pinned and the Note first, in full; a member with no depth gets summary; a Note inside a Thread goes in its notes/ folder",
     "ideaspaces threads open <slug|path> [--depth name|summary|children|surface|full] [--post msg_id] [--limit 10] [--order older|newer] [--since msg_id] [--new] [--agreement full]  # each local post says local only, committed or pushed (Git, no network)",
     `ideaspaces threads post <slug|path> --message 'Which one?' --to human,d-pm  # who the post asks: a name is matched without case against this Space's person (human, or the name they sign with), its agents and whoever wrote in the Thread, and written in one spelling; a name that matches nobody is refused with the list; someone outside is asked by @handle; it grants no access and notifies no one`,
@@ -732,6 +734,8 @@ export const threadsCommand: CommandDef = {
         if (fromNote && flags.summary !== undefined) throw new Error("--from-note opens the Thread with the Note's own summary; omit --summary, or change the Note's. No Thread created.");
         const attachedTo = str(flags, "attached-to");
         if (flags["attached-to"] === true) throw new Error("--attached-to requires a <type>:<id> value. No Thread created.");
+        // What the Thread is about: typed links or web addresses, as written (v24 4.13). A post is a parent, in --attached-to.
+        const links = flags.link === undefined ? [] : threadLinks(flags.link);
         if (flags.map !== undefined && !str(flags, "map")?.trim()) throw new Error("--map requires a pinned moment Map note; no Thread created.");
         const summaryFlag = flags.summary === undefined ? undefined : str(flags, "summary")?.trim();
         if (flags.summary !== undefined && (!summaryFlag || /[\r\n]/.test(summaryFlag) || [...summaryFlag].length > LINE_LIMIT)) {
@@ -761,12 +765,12 @@ export const threadsCommand: CommandDef = {
         // A Thread opened from a Note is about the Note, beside its parent.
         const link = attachedTo ? parseThreadAttachment(attachedTo) : null;
         const opensUnder = link !== null && isPostReference(link);
-        const about = [...(attachedTo && !opensUnder ? [attachedTo] : []), ...(note ? [note.about] : [])];
+        const about = [...new Set([...(attachedTo && !opensUnder ? [attachedTo] : []), ...(note ? [note.about] : []), ...links])];
         const relation = { ...(opensUnder ? { parent: attachedTo } : {}), ...(about.length ? { about } : {}) };
         const body = note ? `${title}\n\nFrom the Note [${note.name.replace(/[[\]]/g, "")}](${relative(thread.path, note.path).split(sep).join("/")}).` : line ?? title;
         let opening: ReturnType<typeof appendPost>;
         try {
-          opening = appendPost(thread.path, { body, name: thread.name, summary: note?.summary || (note ? undefined : line) || thread.summary, attachedTo, ...relation, map: openingMap });
+          opening = appendPost(thread.path, { body, name: thread.name, summary: note?.summary || (note ? undefined : line) || thread.summary, attachedTo: attachedTo ?? (note ? undefined : links[0]), ...relation, map: openingMap });
         } catch (err) {
           throw new Error(`Thread created at ${thread.path}, but opening post was not written: ${err instanceof Error ? err.message : String(err)}. Use threads post ${thread.slug} --message <opening-text> to complete it; do not rerun threads new.`);
         }
@@ -1171,3 +1175,21 @@ export const threadsCommand: CommandDef = {
     }
   },
 };
+
+/**
+ * `threads new --link`: what a new Thread is about, comma-separated typed links (`note:@…//…`, `folder:@…//…`, `repo:n_…`,
+ * `https://…`), kept as written in the opening post's `about`. A post reference is where a Thread hangs, never what it is
+ * about, so it goes in --attached-to. Checked before anything is written.
+ */
+function threadLinks(value: string | boolean): string[] {
+  if (typeof value !== "string" || !value.trim()) throw new Error("--link requires one or more <type>:<id> links or web addresses, comma-separated. No Thread created.");
+  const links = value.split(",").map((link) => link.trim()).filter(Boolean);
+  for (const link of links) {
+    const parsed = parseThreadAttachment(link);
+    if (parsed && isPostReference(parsed)) throw new Error(`--link names what the Thread is about; a post goes in --attached-to, where the Thread hangs: ${link}. No Thread created.`);
+    // The app's own allowlist (Security's TA-A): an agent calling this directly writes no more than the window does.
+    const problem = parsed ? aboutLinkProblem(link) : "it isn't a link";
+    if (problem) throw new Error(`--link names what the Thread is about: a web address or a typed link (note:@<root>//<position>, file:, folder:, repo:n_…, thread:x_…). Not a link: ${JSON.stringify(link)}, because ${problem}. No Thread created.`);
+  }
+  return [...new Set(links)];
+}
