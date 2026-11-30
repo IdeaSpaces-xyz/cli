@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.11.0",
-    "commit": "7d9923fbbdaa8c658846a1ede114bfe2a9b0bedb"
+    "commit": "a63b6b5ffb2501dad4a9ae85b2de7884271f3a47"
   },
   "protocol": {
     "version": "0.34.0",
     "commit": "7dc516e3d98c7bfa3c62bef62ddbf62b6006d23b"
   },
-  "digest": "sha256:89b2442aed0ab04995d93cfa465f75f7eb0277df8f2878d2ce11ffb801039661",
+  "digest": "sha256:65d3631990b6e484f1d17f97cb2f2d65154b2ac24fb65e73d06e665e86c528e0",
   "groups": [
     {
       "id": "read",
@@ -3162,7 +3162,7 @@
           },
           "readers": {
             "type": "array",
-            "description": "Instead of as: several readers, one name each, read at once; each reader's asks are listed apart, with no moved Threads. Not with as, reader, limit, hosted or only_reader_ends.",
+            "description": "Instead of as: several readers read at once, each a name and, after |, the other names it goes by (an agent's address, which the host passes); each reader's asks are listed apart, with no moved Threads. Not with as, reader, limit, hosted or only_reader_ends.",
             "items": {
               "type": "string"
             }
