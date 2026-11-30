@@ -14,6 +14,8 @@ import { basename, dirname, join } from "node:path";
 import { parseFrontmatter, parseThreadPost } from "@ideaspaces/protocol";
 import { singleLine } from "./claims.js";
 import type { LocalThread } from "./threads.js";
+import { askStates } from "./ask-rule.js";
+import { nameTheySet, spaceOf } from "./who-can-be-asked.js";
 
 /** "Who is here" counts the last 30 days, plus whoever holds the Thread or listens there (the human, 2026-11-29). */
 export const HERE_DAYS = 30;
@@ -89,7 +91,7 @@ export interface HereWho {
   person: boolean;
   you: boolean;
   holds: boolean;
-  /** Open asks to this name, oldest first: a post whose `to` names it, not answered by a reply of theirs. */
+  /** Open asks to this name, oldest first, by the inbox's rule (protocol 0.35.0's `asksTo`). */
   asked: Array<{ id: string; from: string | null }>;
   /** Their newest post in the window. */
   wrote?: { id: string; date: string };
@@ -231,26 +233,22 @@ export function hereFiles(thread: LocalThread, options: { now?: Date; before?: s
   const older = posts.filter((post) => when(post) < from);
   const oldestIn = inWindow.at(-1);
 
-  // Open asks, by the inbox's rule: a post whose `to` names X, not written by X, with no post of X's replying to it.
-  const repliedBy = new Map<string, Set<string>>();
-  for (const post of thread.allPosts) {
-    const author = post.frontmatter.author;
-    if (!author) continue;
-    const set = repliedBy.get(author) ?? new Set<string>();
-    for (const id of post.inReplyTo) set.add(id);
-    repliedBy.set(author, set);
-  }
   const who = new Map<string, HereWho>();
   const entry = (name: string): HereWho => {
     let found = who.get(name);
     if (!found) { found = { name, person: false, you: false, holds: false, asked: [] }; who.set(name, found); }
     return found;
   };
-  for (const post of [...thread.allPosts].sort((a, b) => a.path.localeCompare(b.path))) {
-    for (const name of post.to ?? []) {
-      if (name === post.frontmatter.author || repliedBy.get(name)?.has(post.id)) continue;
-      entry(name).asked.push({ id: post.id, from: post.frontmatter.author ?? null });
-    }
+  // Open asks, by the inbox's rule, the protocol's one rule (asksTo, 0.35.0): each name asked is a reader of its own.
+  const person = nameTheySet(spaceOf(thread.path));
+  const named = [...new Set(thread.allPosts.flatMap((post) => post.to ?? []))];
+  const byId = new Map(thread.allPosts.map((post) => [post.id, post]));
+  const open: Array<{ name: string; path: string; id: string }> = [];
+  for (const name of named) {
+    for (const ask of askStates(thread, [name], person)) if (ask.state === "open") open.push({ name, path: ask.path, id: ask.id });
+  }
+  for (const ask of open.sort((a, b) => a.path.localeCompare(b.path))) {
+    entry(ask.name).asked.push({ id: ask.id, from: byId.get(ask.id)?.frontmatter.author ?? null });
   }
   for (const post of inWindow) {
     const author = post.frontmatter.author;

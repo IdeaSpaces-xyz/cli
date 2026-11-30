@@ -1,0 +1,222 @@
+/**
+ * The inbox runs protocol 0.35.0's one ask rule (Inbox and listening, rule 2; v24 msg_0da882c6, row 2): an ask is open
+ * until the one asked next writes in that Thread, the asker withdraws it, or the Thread closes, and a person's agent
+ * ticks one off with a `done` mark on it, unless the host says only the reader ends asks there (`onlyReaderEnds`).
+ *
+ * The protocol's own cases (`conformance/threads/asks.json`, format `ideaspaces-thread-asks/v2`) are written as files
+ * of a Thread and read twice: by the reading the inbox runs, state by state, and through `threads inbox` itself, on the
+ * index and on the files, where what is listed is what the case leaves open. All names and ids are synthetic.
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import { threadsCommand } from "../commands/threads.js";
+import * as inbox from "../local/inbox.js";
+import { appendPost, createThread, loadThread } from "../local/threads.js";
+
+const CASES = JSON.parse(readFileSync(resolve("node_modules/@ideaspaces/protocol/conformance/threads/asks.json"), "utf8"));
+const ROOT_ID = "n_0123456789abcdef01234567";
+const PILOT = "agent:n_00000000000000000000aaaa";
+const temp: string[] = [];
+const saved = { HOME: process.env.HOME, GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL, IDEASPACES_READER: process.env.IDEASPACES_READER, IDEASPACES_THREAD_INDEX: process.env.IDEASPACES_THREAD_INDEX };
+afterEach(() => {
+  for (const [key, value] of Object.entries(saved)) value === undefined ? delete process.env[key] : process.env[key] = value;
+  for (const dir of temp.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function git(dir: string, ...args: string[]) { return execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim(); }
+function space(): string {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "is-ask-rule-"))); temp.push(dir);
+  process.env.HOME = dir;
+  process.env.GIT_CONFIG_GLOBAL = join(dir, "no-global-gitconfig");
+  delete process.env.IDEASPACES_READER;
+  delete process.env.IDEASPACES_THREAD_INDEX;
+  mkdirSync(join(dir, "_agent"));
+  writeFileSync(join(dir, "_agent", "agreement.md"), `---\nname: Agreement — Fixture\nsummary: Fixture.\nroot_node_id: ${ROOT_ID}\n---\n`);
+  for (const [folder, name, id] of [["pilot", "Pilot", PILOT.slice("agent:".length)], ["scout", "Scout", undefined]] as const) {
+    mkdirSync(join(dir, "agents", folder, "_agent"), { recursive: true });
+    writeFileSync(join(dir, "agents", folder, "_agent", "agreement.md"),
+      `---\nname: Agreement — ${name}\nsummary: ${name}.\nagreement: agent:repo:n_0935a5df1f883eeb60bcdfbb\n${id ? `root_node_id: ${id}\n` : ""}---\n`);
+  }
+  git(dir, "init", "-q", "-b", "main"); git(dir, "config", "user.name", "er"); git(dir, "config", "user.email", "er@example.test");
+  git(dir, "add", "-A"); git(dir, "commit", "-qm", "init");
+  return dir;
+}
+
+async function threads(dir: string, args: string[], options: Record<string, string | boolean>, json = true) {
+  const before = process.cwd(); process.chdir(dir);
+  const stdout = process.stdout.write, stderr = process.stderr.write;
+  let out = "", err = "";
+  process.stdout.write = ((chunk: string) => { out += chunk; return true; }) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: string) => { err += chunk; return true; }) as typeof process.stderr.write;
+  try {
+    const code = await threadsCommand.run(args, options, { json, quiet: false, yes: false, help: false });
+    return { code, json: json && code === 0 && out ? JSON.parse(out) : undefined, out, err };
+  } catch (error) {
+    return { code: 1, json: undefined, out, err: err + (error instanceof Error ? error.message : String(error)) };
+  } finally { process.stdout.write = stdout; process.stderr.write = stderr; process.chdir(before); }
+}
+/** The same read on the index and on the files: the asks it lists are the same. */
+async function listed(dir: string, options: Record<string, string | boolean>): Promise<string[]> {
+  const onIndex = await threads(dir, ["inbox"], options);
+  process.env.IDEASPACES_THREAD_INDEX = "off";
+  const onFiles = await threads(dir, ["inbox"], options);
+  delete process.env.IDEASPACES_THREAD_INDEX;
+  expect(onIndex.code, onIndex.err).toBe(0);
+  expect(onFiles.code, onFiles.err).toBe(0);
+  const ids = (read: any) => read.asks.map((ask: any) => ask.post.id);
+  expect(ids(onIndex.json)).toEqual(ids(onFiles.json));
+  return ids(onIndex.json);
+}
+
+/** A case's posts as the files of one Thread, `t`; an unreadable file it names is written as one that doesn't parse. */
+function caseSpace(vector: any): string {
+  const dir = space();
+  const folder = join(dir, "_threads", "t");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "README.md"), "---\nname: T\nsummary: A case.\n---\n");
+  for (const post of vector.input.posts) writeFileSync(join(folder, basename(post.path)), post.content);
+  for (const path of vector.input.unreadable ?? []) writeFileSync(join(folder, basename(path)), "---\nid: [unclosed\n---\nCan't be read.\n");
+  return dir;
+}
+/** The Thread's opening post, never an ask here, to write under something other than the ask. */
+const opening = (thread: string) => loadThread(thread).allPosts[0]!.id;
+const shown = ({ id, state, matched, answer, mark, agent, closed }: any) =>
+  ({ id, state, matched, ...(answer ? { answer } : {}), ...(mark ? { mark } : {}), ...(agent ? { agent } : {}), ...(closed ? { closed } : {}) });
+
+describe("the protocol's ask cases, read by the inbox", () => {
+  it("are the 0.35.0 cases, in their v2 format", () => {
+    expect(CASES.format).toBe("ideaspaces-thread-asks/v2");
+    expect(CASES.operation).toBe("asks_to");
+    expect(CASES.vectors).toHaveLength(32);
+  });
+
+  it.each(CASES.vectors.map((vector: any) => [vector.id, vector]))("%s", async (_id, vector: any) => {
+    const dir = caseSpace(vector);
+    const only = vector.input.only_reader_ends === true;
+    // The reading the inbox runs, state by state.
+    const states = inbox.askStates(loadThread(join(dir, "_threads", "t")), vector.input.reader, undefined, { onlyReaderEnds: only });
+    expect(states.map(shown)).toEqual(vector.expected.asks);
+    // What `threads inbox` lists is what the case leaves open, on the index and on the files.
+    const open = vector.expected.asks.filter((ask: any) => ask.state === "open").map((ask: any) => ask.id);
+    const options: Record<string, string> = { as: vector.input.reader.join(","), ...(only ? { "only-reader-ends": "t" } : {}) };
+    expect(await listed(dir, options)).toEqual(open);
+  });
+});
+
+describe("threads inbox runs the one rule", () => {
+  function lane() {
+    const dir = space();
+    const cwd = process.cwd(); process.chdir(dir);
+    try {
+      createThread("lane", "Lane");
+      createThread("other", "Other");
+      for (const thread of ["lane", "other"]) appendPost(join(dir, "_threads", thread), { body: "What this Thread is for.", author: "Scout" });
+    } finally { process.chdir(cwd); }
+    const at = (thread = "lane") => join(dir, "_threads", thread);
+    return { dir, at };
+  }
+  const AS_PERSON = { as: "human,er" };
+
+  it("the person writing anywhere in the Thread after the ask ends it; writing in another Thread doesn't", async () => {
+    const { dir, at } = lane();
+    const ask = appendPost(at(), { body: "Which colour?", author: "Scout", to: ["human"] }).post;
+    const kept = appendPost(at("other"), { body: "And here?", author: "Scout", to: ["human"] }).post;
+    expect(await listed(dir, AS_PERSON)).toEqual([ask.id, kept.id]);
+    // Under the opening, not under the ask: the old rule ended an ask only by a reply under it.
+    appendPost(at(), { body: "A note of mine, under the opening.", author: "er", replyTo: [opening(at())] });
+    expect(await listed(dir, AS_PERSON)).toEqual([kept.id]);
+  });
+
+  it("the asker's correction withdraws it, and a closed Thread lists none", async () => {
+    const { dir, at } = lane();
+    const withdrawn = appendPost(at(), { body: "Which colour?", author: "Scout", to: ["human"] }).post;
+    const other = appendPost(at("other"), { body: "Which word?", author: "Scout", to: ["human"] }).post;
+    appendPost(at(), { body: "Never mind.", author: "Scout", kind: "correction", supersedes: withdrawn.id, replyTo: [withdrawn.id] });
+    expect(await listed(dir, AS_PERSON)).toEqual([other.id]);
+    appendPost(at("other"), { body: "Done here.", author: "Scout", closed: true });
+    expect(await listed(dir, AS_PERSON)).toEqual([]);
+  });
+
+  it("an agent's done mark on its person's ask ticks it off, and only that ask; its other posts end nothing", async () => {
+    const { dir, at } = lane();
+    const ticked = appendPost(at(), { body: "Can you check the build?", author: "Scout", to: ["human"] }).post;
+    const left = appendPost(at(), { body: "And the notes?", author: "Scout", to: ["human"] }).post;
+    appendPost(at(), { body: "Looking at it.", author: "er", writtenBy: { agent: PILOT, name: "Pilot" }, replyTo: [left.id] });
+    appendPost(at(), { body: "Claimed.", author: "er", writtenBy: { agent: PILOT, name: "Pilot" }, kind: "mark", mark: "claimed", replyTo: [left.id] });
+    expect(await listed(dir, AS_PERSON)).toEqual([ticked.id, left.id]);
+    appendPost(at(), { body: "Done.", author: "er", writtenBy: { agent: PILOT, name: "Pilot" }, kind: "mark", mark: "done", replyTo: [ticked.id] });
+    expect(await listed(dir, AS_PERSON)).toEqual([left.id]);
+    // The reading names the agent that ticked it off.
+    const states = inbox.askStates(loadThread(at()), ["human", "er"]);
+    expect(states.find((ask) => ask.id === ticked.id)).toMatchObject({ state: "answered", mark: "done", agent: PILOT });
+  });
+
+  it("--only-reader-ends: in the Threads the host names, a tick ends nothing and the person still does", async () => {
+    const { dir, at } = lane();
+    const ask = appendPost(at(), { body: "Can you check the build?", author: "Scout", to: ["human"] }).post;
+    const elsewhere = appendPost(at("other"), { body: "And this one?", author: "Scout", to: ["human"] }).post;
+    appendPost(at(), { body: "Done.", author: "er", writtenBy: { agent: PILOT, name: "Pilot" }, kind: "mark", mark: "done", replyTo: [ask.id] });
+    appendPost(at("other"), { body: "Done.", author: "er", writtenBy: { agent: PILOT, name: "Pilot" }, kind: "mark", mark: "done", replyTo: [elsewhere.id] });
+    expect(await listed(dir, AS_PERSON)).toEqual([]);
+    expect(await listed(dir, { ...AS_PERSON, "only-reader-ends": "lane" })).toEqual([ask.id]);
+    expect(await listed(dir, { ...AS_PERSON, "only-reader-ends": "lane,other" })).toEqual([ask.id, elsewhere.id]);
+    appendPost(at(), { body: "Checked it myself.", author: "er", replyTo: [ask.id] });
+    expect(await listed(dir, { ...AS_PERSON, "only-reader-ends": "lane,other" })).toEqual([elsewhere.id]);
+  });
+
+  it("--only-reader-ends takes Thread folder names, and isn't for --readers", async () => {
+    const { dir } = lane();
+    for (const value of ["../lane", "_threads/lane", "/abs/lane", ".hidden", ""]) {
+      const refused = await threads(dir, ["inbox"], { ...AS_PERSON, "only-reader-ends": value });
+      expect(refused.code, value).toBe(1);
+      expect(refused.err, value).toContain("--only-reader-ends takes the folder names of this Space's Threads");
+    }
+    const flagOnly = await threads(dir, ["inbox"], { ...AS_PERSON, "only-reader-ends": true });
+    expect(flagOnly.err).toContain("--only-reader-ends requires a value.");
+    const readers = await threads(dir, ["inbox"], { readers: "Pilot,Scout", "only-reader-ends": "lane" });
+    expect(readers.code).toBe(1);
+    expect(readers.err).toContain("it takes no --only-reader-ends");
+    // A folder name the Space doesn't have is no error: the host's setting may name a Thread since removed.
+    expect((await threads(dir, ["inbox"], { ...AS_PERSON, "only-reader-ends": "gone" })).code).toBe(0);
+  });
+
+  it("an agent asked by its name ends its ask by writing beside its person; --readers and --as agree", async () => {
+    const { dir, at } = lane();
+    const ask = appendPost(at(), { body: "Pilot, check?", author: "Scout", to: ["Pilot"] }).post;
+    const open = appendPost(at("other"), { body: "Pilot, and here?", author: "Scout", to: ["Pilot"] }).post;
+    appendPost(at(), { body: "Checked.", author: "er", writtenBy: { agent: PILOT, name: "Pilot" } });
+    expect(await listed(dir, { as: "Pilot" })).toEqual([open.id]);
+    const many = await threads(dir, ["inbox"], { readers: "Pilot,human" });
+    expect(many.json.readers.find((row: any) => row.reader === "Pilot").asks.map((row: any) => row.post.id)).toEqual([open.id]);
+    void ask;
+  });
+
+  it("says the rule where it says how to answer", async () => {
+    const { dir, at } = lane();
+    appendPost(at(), { body: "Which colour?", author: "Scout", to: ["human"] });
+    const text = await threads(dir, ["inbox"], AS_PERSON, false);
+    expect(text.out).toContain("Answer with threads post <thread> --reply-to <post-id>: an ask stays open until you write in its Thread, the asker withdraws it, or the Thread closes.");
+    expect(text.out).not.toContain("an ask stays until it is answered");
+  });
+});
+
+describe("threads here runs the same rule", () => {
+  it("someone asked who has written in the Thread since is no longer asked, open", async () => {
+    const dir = space();
+    const cwd = process.cwd(); process.chdir(dir);
+    try {
+      createThread("lane", "Lane");
+      const at = join(dir, "_threads", "lane");
+      appendPost(at, { body: "What this Thread is for.", author: "Scout" });
+      const ask = appendPost(at, { body: "Scout, which?", author: "er", to: ["Scout"] }).post;
+      let here = await threads(dir, ["here", "lane"], {});
+      expect(here.json.who.find((row: any) => row.name === "Scout")?.asked).toEqual([{ id: ask.id, from: "er" }]);
+      appendPost(at, { body: "A post of mine under the opening.", author: "Scout", replyTo: [opening(at)] });
+      here = await threads(dir, ["here", "lane"], {});
+      expect(here.json.who.find((row: any) => row.name === "Scout")?.asked ?? []).toEqual([]);
+    } finally { process.chdir(cwd); }
+  });
+});

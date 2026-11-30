@@ -33,6 +33,9 @@ import { acknowledgeRecent, PERSON_READER, readerName, recentForReader, recentSi
 import { hostedVerbFlagError, threadFlagError, type Flags } from "./thread-flags.js";
 import { ackVerb, addVerb, hostedListPage, lifecycleVerb, HostedError, hostedFailure, listVerb, membersVerb, NAMED_THREAD_HINT, newVerb, openVerb, postVerb, removeVerb, reportHostedRefusal } from "./hosted-threads.js";
 
+/** How to answer an ask, and when one ends (protocol 0.35.0's one rule). */
+const ANSWER_LINE = "Answer with threads post <thread> --reply-to <post-id>: an ask stays open until you write in its Thread, the asker withdraws it, or the Thread closes.";
+
 export { threadFlagError } from "./thread-flags.js";
 
 const SURFACE_BODY_BYTES = 800;
@@ -328,7 +331,7 @@ export const threadsCommand: CommandDef = {
     capabilities: "ideaspaces threads capabilities --json",
     list: "ideaspaces threads list [<directory>] [--depth name|summary|full] [--new|--unread] [--hosted] [--limit <n>] [--cursor <cursor>] [--reader <name>]",
     recent: "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit <n>]",
-    inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted] | --readers <name>,<name>…",
+    inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted] [--only-reader-ends <thread>,…] | --readers <name>,<name>…",
     ...Object.fromEntries(["open", "read"].map((verb) => [verb,
       `ideaspaces threads ${verb} <slug|path> [--depth name|summary|children|surface|full] [--post <id>] [--since <date|activity-id>] [--limit <n>] [--order older|newer] [--new] [--ack | --ack-unread] [--reader <name>] [--agreement summary|full] [--map <file> --member <n> [--checkout <root>]] [--pin <sha> --position <path>]\n       ideaspaces threads ${verb} x_<id> [--limit <n>] [--cursor <cursor>]`])),
     new: "ideaspaces threads new <slug> --about <title> [--summary <line>] [--attached-to <post>] [--map <file>]\n       ideaspaces threads new <slug> --from-note <note.md> [--about <title>] [--attached-to <post>]\n       ideaspaces threads new --hosted --name <title> --summary <text> --message <text> [--home map:<id>] [--recipients <handles-or-emails>] [--map <file>] [--tags <labels>] [--post-id <id>]",
@@ -362,7 +365,8 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads ack x_<id> --cursor <cursor from open>  # or --seq <n>; reading never acknowledges",
     "ideaspaces threads ack <slug|path> --through <post-id|latest> [--reader <name>]  # a local read position; other readers keep theirs",
     "ideaspaces threads open <slug|path> --depth full --limit 30 --order newer --ack-unread [--reader <name>]  # a page, and every post new since that reader looked marked seen, named in unseen; what an app does on open",
-    "ideaspaces threads inbox [--as <names>] [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, until you answer them, then the Threads that moved since your position (as threads recent); --hosted adds the service's unread. Who you are is worked out: this Space's person is asked as human, and an agent in its own folder by its name; a post an agent wrote is that agent's, never its person's. --as types other names, compared exactly",
+    "ideaspaces threads inbox [--as <names>] [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, open until you write in that Thread, the asker withdraws it, or the Thread closes; then the Threads that moved since your position (as threads recent); --hosted adds the service's unread. Who you are is worked out: this Space's person is asked as human, and an agent in its own folder by its name; a post an agent wrote is that agent's, never its person's, except its done mark on your ask, which ticks it off. --as types other names, compared exactly",
+    "ideaspaces threads inbox --only-reader-ends lane,budget  # for a host: in these Threads, by folder name, only you end asks to you, and an agent's done mark ends nothing",
     "ideaspaces threads inbox --readers AX,Integrator  # what asks each of several readers, one name each, in one read: each reader's asks listed apart; no moved Threads",
     "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit 50]  # which local Threads moved, ids and counts only; --cursor writes nothing; a reader's first look stores a baseline; the host may name the reader with IDEASPACES_READER",
     "ideaspaces threads ack --recent <cursor> [--reader <name>]  # move a reader's recent position; a look never does",
@@ -520,11 +524,11 @@ export const threadsCommand: CommandDef = {
       }
       if (sub === "inbox") {
         if (rest.length) throw new Error("Usage: threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted], or threads inbox --readers <name>,<name>…");
-        for (const flag of ["as", "reader", "limit", "readers"]) if (flags[flag] === true) throw new Error(`--${flag} requires a value.`);
+        for (const flag of ["as", "reader", "limit", "readers", "only-reader-ends"]) if (flags[flag] === true) throw new Error(`--${flag} requires a value.`);
         if (flags.readers !== undefined) {
           // Several readers, one name each, in one read: each list kept apart (AX, v24 msg_409f891d). For an app that
           // asks for each of its agents; one reader's many names stay --as.
-          for (const flag of ["as", "reader", "limit", "hosted"]) if (flags[flag] !== undefined) throw new Error(`--readers reads only asks, one name per reader; it takes no --${flag}. For one reader's names, moved Threads or the service, use --as.`);
+          for (const flag of ["as", "reader", "limit", "hosted", "only-reader-ends"]) if (flags[flag] !== undefined) throw new Error(`--readers reads only asks, one name per reader; it takes no --${flag}. For one reader's names, moved Threads or the service, use --as.`);
           const readers = [...new Set(str(flags, "readers")!.split(",").map((name) => name.trim()).filter(Boolean))];
           if (!readers.length || readers.length > 50) throw new Error("--readers takes 1 to 50 names, one per reader, comma-separated; names are compared exactly.");
           const result = readInboxReaders(threadBase(), threadsDirectory(), readers);
@@ -534,7 +538,7 @@ export const threadsCommand: CommandDef = {
             row.asks.length ? `${row.reader}: asks you (${row.asks.length}):` : `${row.reader}: nothing asks you.`,
             ...row.asks.map((ask) => `  ${ask.slug}  ${ask.post.id} · ${ask.post.author ?? "unknown"} · to ${ask.matched.join(", ")}\n    ${ask.post.name ?? ask.post.excerpt}`),
           ]);
-          if (result.readers.some((row) => row.asks.length)) lines.push("Answer with threads post <thread> --reply-to <post-id>: an ask stays until it is answered.");
+          if (result.readers.some((row) => row.asks.length)) lines.push(ANSWER_LINE);
           output.result({ schema: "ideaspaces.threads.inbox-readers.v1", readers: result.readers,
             sides: { local: { complete: result.warnings.length === 0, ...(result.warnings.length ? { warnings: result.warnings } : {}) } }, index: result.index }, lines.join("\n"));
           return 0;
@@ -547,7 +551,14 @@ export const threadsCommand: CommandDef = {
         const limit = flags.limit === undefined ? 50 : Number(flags.limit);
         if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error("--limit must be a whole number from 1 to 500.");
         const reader = readerName(str(flags, "reader"));
-        const result = readInbox(threadBase(), threadsDirectory(), names, reader, limit);
+        // The host's own setting, passed as given: where only the reader ends asks (the protocol's onlyReaderEnds).
+        let onlyReaderEnds: Set<string> | undefined;
+        if (flags["only-reader-ends"] !== undefined) {
+          const slugs = String(flags["only-reader-ends"]).split(",").map((slug) => slug.trim());
+          if (!slugs.length || slugs.some((slug) => !slug || slug.startsWith(".") || /[\\/]/.test(slug))) throw new Error("--only-reader-ends takes the folder names of this Space's Threads, comma-separated, such as lane,budget: in those, only you end asks to you.");
+          onlyReaderEnds = new Set(slugs);
+        }
+        const result = readInbox(threadBase(), threadsDirectory(), names, reader, limit, onlyReaderEnds ? { onlyReaderEnds } : {});
         indexOff(result.index);
         for (const warning of result.warnings) output.log(warning);
         // Hosted: what's new on the service's read positions. Its posts don't carry to yet, so no hosted asks.
@@ -583,7 +594,7 @@ export const threadsCommand: CommandDef = {
             : result.moved.threads.length ? `Moved (${result.moved.threads.length}${result.moved.moved > result.moved.threads.length ? ` of ${result.moved.moved}` : ""}):` : "Nothing moved.",
           ...result.moved.threads.map((row) => `  ${row.slug}  ${row.new_thread ? `new Thread, ${row.new_posts} posts` : row.new_posts ? `${row.new_posts} new` : "changed"}${row.newest?.name ? ` · ${row.newest.name}` : ""}`),
           ...hosted.map((row) => `  ${row.id}  ${row.unread_count} unread · ${row.name} · hosted`),
-          ...(result.asks.length ? ["Answer with threads post <thread> --reply-to <post-id>: an ask stays until it is answered."] : []),
+          ...(result.asks.length ? [ANSWER_LINE] : []),
         ];
         output.result({ schema: "ideaspaces.threads.inbox.v1", reader, as: names, asks: result.asks, moved: result.moved,
           hosted: hostedState.state === "ok" ? hosted : [], sides: { local: { complete: result.warnings.length === 0, ...(result.warnings.length ? { warnings: result.warnings } : {}) }, hosted: hostedState }, index: result.index },

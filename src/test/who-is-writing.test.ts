@@ -199,8 +199,9 @@ describe("who an ask waits for", { timeout: 20_000 }, () => {
   it("in an agent's folder the reader is that agent, by its name and its address, and its own reply ends its ask", async () => {
     const { pilot, lane } = await space("Ann Lee", true);
     const dir = pilot;
-    const asked = await ask(dir, "pilot");
+    // Pilot's own ask first: since 0.35.0's one rule, anything Pilot writes after an ask to it ends that ask.
     await run(threadsCommand, pilot, ["post", lane], { message: "Ann, may I send it?", to: "human" });
+    const asked = await ask(dir, "pilot");
     let read = await inbox(pilot);
     expect(read.json.as).toEqual(["Pilot", `agent:${PILOT}`]);
     expect(read.json.asks.map((row: any) => row.post.id)).toEqual([asked.id]);

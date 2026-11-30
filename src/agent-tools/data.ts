@@ -3176,9 +3176,9 @@ export const entries: Entry[] = [
       "cli": ">=0.12.0"
     },
     "text": {
-      "does": "Read what waits for a reader: posts whose to names them until they answer, then the Threads that moved since their position.",
+      "does": "Read what waits for a reader: posts whose to names them, open until they write in that Thread, the asker withdraws it or the Thread closes; then the Threads that moved since their position.",
       "use_when": "Find what is asked of you, and what moved, before reading Threads one by one.",
-      "check": "The reader is the agent in its own folder, or human; --readers reads several, one name each. An unnamed writer is nobody; an agent's post is not its person's reply. Reading marks nothing read. A reader's first look sets a baseline.",
+      "check": "The reader is the agent in its own folder, or human; --readers reads several, one name each. An unnamed writer is nobody; an agent's post is not its person's reply, except its done mark on their ask, which ticks it off. Reading marks nothing read. A reader's first look sets a baseline.",
       "bound": "Every ask in this Space's Threads; moved Threads default 50, max 500, as threads recent; --hosted drains the service's unread list."
     },
     "bound": {
@@ -3214,7 +3214,14 @@ export const entries: Entry[] = [
         },
         "readers": {
           "type": "array",
-          "description": "Instead of as: several readers, one name each, read at once; each reader's asks are listed apart, with no moved Threads. Not with as, reader, limit or hosted.",
+          "description": "Instead of as: several readers, one name each, read at once; each reader's asks are listed apart, with no moved Threads. Not with as, reader, limit, hosted or only_reader_ends.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "only_reader_ends": {
+          "type": "array",
+          "description": "The host's setting: Threads, by folder name, where only the reader ends asks to them, so an agent's done mark ends nothing there.",
           "items": {
             "type": "string"
           }
@@ -3247,6 +3254,10 @@ export const entries: Entry[] = [
         "readers": {
           "flag": "--readers",
           "list": "csv"
+        },
+        "only_reader_ends": {
+          "flag": "--only-reader-ends",
+          "list": "csv"
         }
       },
       "local_flags": [
@@ -3254,7 +3265,8 @@ export const entries: Entry[] = [
         "reader",
         "limit",
         "hosted",
-        "readers"
+        "readers",
+        "only-reader-ends"
       ]
     },
     "output": {
