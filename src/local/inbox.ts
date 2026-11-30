@@ -1,9 +1,12 @@
 /**
  * `threads inbox`: one read of what waits for a reader in this Space's Threads.
  *
- * - **Asks:** posts whose `to` (protocol #96) names one of the reader's names, not written by one of them,
- *   with no later post of theirs that replies to it. An ask stays until it is answered: reading it, opening its
- *   Thread or `threads ack` doesn't clear it (the human, 2026-11-21, v23 msg_ef8b252e).
+ * - **Asks:** posts whose `to` (protocol #96) names one of the reader's names, open by the protocol's one ask rule
+ *   (`asksTo`, protocol 0.35.0; Inbox and listening, rule 2): an ask is open until the one asked next writes in that
+ *   Thread, the asker withdraws it, or the Thread closes. A person's agent ticks one of their asks off with a `done` mark
+ *   on it, signed for them; nothing else an agent writes on its person's sign-in ends their asks. In a Thread the host
+ *   names in `onlyReaderEnds`, only the reader ends asks, and a tick ends nothing. Reading an ask, opening its Thread or
+ *   `threads ack` doesn't end it (the human, 2026-11-21, v23 msg_ef8b252e).
  * - **Moved:** the Threads that moved since this reader's held position, as `threads recent --reader`
  *   reads them (a reader's first look stores a baseline), each with its newest post.
  *
@@ -15,12 +18,13 @@
  */
 import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { parseThreadPost, type ThreadPost } from "@ideaspaces/protocol";
+import { type Ask, type ThreadPost } from "@ideaspaces/protocol";
+import { askStates, type AskOptions } from "./ask-rule.js";
+export { askStates, type AskOptions } from "./ask-rule.js";
 import { loadThread, type LocalThread } from "./threads.js";
 import { recentForReader, type MovedThread } from "./thread-recent.js";
-import { nameTheySet, spaceOf } from "./who-can-be-asked.js";
 import type { WrittenBy } from "./writer-identity.js";
-import { writerNames, writtenBy } from "./who-is-writing.js";
+import { writtenBy } from "./who-is-writing.js";
 import { HEAD_BYTES, sameFacts, scanThread, ThreadIndex, type IndexInfo, type ThreadRecord, type ThreadScan } from "./thread-index.js";
 /** How much of an ask's body a row shows. */
 export const EXCERPT_CHARS = 280;
@@ -69,19 +73,22 @@ const plain = (body: string) => {
   return [...text].length > EXCERPT_CHARS ? `${[...text].slice(0, EXCERPT_CHARS - 1).join("").trimEnd()}…` : text;
 };
 
-/** The asks one Thread holds for these names, oldest first: each until one of them replies to it. */
-export function threadAsks(thread: LocalThread, names: ReadonlySet<string>, person = nameTheySet(spaceOf(thread.path))): InboxAsk[] {
-  const mine = (post: { frontmatter: Record<string, unknown> }) => writerNames(post.frontmatter, person).some((name) => names.has(name));
-  const answered = new Set(thread.posts.filter(mine).flatMap((post) => post.inReplyTo));
-  return thread.posts.flatMap((post) => {
-    const matched = (post.to ?? []).filter((name) => names.has(name));
-    if (!matched.length || mine(post) || answered.has(post.id)) return [];
+/** The asks one Thread holds open for these names, in the Thread's order. */
+export function threadAsks(thread: LocalThread, names: ReadonlySet<string>, options: AskOptions = {}): InboxAsk[] {
+  return toRows(thread, askStates(thread, names, options), new Map(thread.allPosts.map((post) => [post.id, post])));
+}
+
+/** The open ones of these asks, as the inbox lists them. */
+function toRows(thread: LocalThread, asks: readonly Ask[], byId: ReadonlyMap<string, ThreadPost>): InboxAsk[] {
+  return asks.flatMap((ask) => {
+    const post = byId.get(ask.id);
+    if (ask.state !== "open" || !post) return [];
     return [{ thread: thread.path, slug: thread.slug, thread_name: thread.name,
       post: { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null,
         ...(writtenBy(post.frontmatter) ? { written_by: writtenBy(post.frontmatter)! } : {}),
         ...(post.frontmatter.name ? { name: post.frontmatter.name } : {}), ...(post.frontmatter.summary ? { summary: post.frontmatter.summary } : {}),
         excerpt: plain(post.body) },
-      to: post.to!, matched }];
+      to: post.to!, matched: ask.matched }];
   });
 }
 
@@ -113,8 +120,12 @@ const unreadableWarning = (slug: string, count: number) =>
 
 interface AsksRead { asks: InboxAsk[][]; warnings: string[]; index: IndexInfo; scans?: Map<string, ThreadScan>; start?: bigint; handle?: ThreadIndex }
 
+/** What the host passes for a read: the Threads, by folder name, where only the reader ends asks (`onlyReaderEnds`). */
+export interface InboxOptions { onlyReaderEnds?: ReadonlySet<string> }
+const askOptions = (options: InboxOptions, slug: string): AskOptions => options.onlyReaderEnds?.has(slug) ? { onlyReaderEnds: true } : {};
+
 /** The asks of each reader (a set of names each), from the files: each Thread that may ask is loaded once for all. */
-function asksFromFiles(threadsDir: string, slugs: readonly string[], readers: ReadonlyArray<ReadonlySet<string>>, index: IndexInfo, person: string | undefined): AsksRead {
+function asksFromFiles(threadsDir: string, slugs: readonly string[], readers: ReadonlyArray<ReadonlySet<string>>, index: IndexInfo, options: InboxOptions): AsksRead {
   const warnings: string[] = [];
   const asks: InboxAsk[][] = readers.map(() => []);
   for (const slug of slugs) {
@@ -125,7 +136,7 @@ function asksFromFiles(threadsDir: string, slugs: readonly string[], readers: Re
       index.parsed++;
       // A post that can't be read may be an ask, or its answer: say so, so the inbox is never complete by mistake.
       if (thread.unreadablePosts.length) warnings.push(unreadableWarning(slug, thread.unreadablePosts.length));
-      readers.forEach((names, n) => asks[n]!.push(...threadAsks(thread, names, person)));
+      readers.forEach((names, n) => asks[n]!.push(...threadAsks(thread, names, askOptions(options, slug))));
     } catch (error) {
       warnings.push(`Thread ${slug} cannot be read: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -135,11 +146,14 @@ function asksFromFiles(threadsDir: string, slugs: readonly string[], readers: Re
 
 /**
  * One Thread's asks for each reader, from the index, with every fact that could hide an ask checked against its file
- * first (Security I1): each post whose `to` may name a reader, by its bytes or by its row, is parsed from its file and
- * must agree with its row; each reply that would answer one is parsed from its file too. A row with no file, or one
- * that disagrees, is a control failure (I2): the Thread is re-derived from its files and the answer is theirs.
+ * (Security I1). Each post whose `to` may name a reader, by its bytes or by its row, is parsed from its file and must agree
+ * with its row. The one rule (protocol 0.35.0) then reads the rows' facts, which hold all it reads (who wrote each post,
+ * its kind, mark, `in_reply_to`, `supersedes`, `closed`), and each post it says ended an ask is parsed from its file too:
+ * the reader's writing or the tick that answered it, the correction that withdrew it, the post that closed the Thread.
+ * A row with no file, or one that disagrees, is a control failure (I2): the Thread is re-derived from its files and the
+ * answer is theirs.
  */
-function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, readers: ReadonlyArray<ReadonlySet<string>>, union: readonly string[], person: string | undefined): { asks: InboxAsk[][]; unreadable: number } | { warning: string } | { thread: LocalThread } {
+function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, readers: ReadonlyArray<ReadonlySet<string>>, union: readonly string[], options: AskOptions): { asks: InboxAsk[][]; unreadable: number } | { warning: string } | { thread: LocalThread } {
   // What the read prints of the Thread (its name, its unreadable posts) comes from its files, never a row (IX1-A).
   const checked = index.checked(scan, start);
   const answer = (rec: ThreadRecord) => "error" in rec.state ? { warning: `Thread ${scan.slug} cannot be read: ${rec.state.error}` } : { thread: rec.thread! };
@@ -148,19 +162,13 @@ function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, read
   const state = checked.thread;
   const disagree = (detail: string, file: string) => answer(index.disagreed(scan, start, { detail, file }));
   const full = () => answer(index.ensure(scan, start, true));
-  const fresh = (file: string): ThreadPost | "missing" | "invalid" => {
-    let content: string;
-    try { content = readFileSync(join(scan.dir, file), "utf8"); } catch { return "missing"; }
-    const parsed = parseThreadPost(content, `_threads/${scan.slug}/${file}`);
-    return parsed.status === "valid" ? parsed.post : "invalid";
-  };
   const wanted = new Set(union);
   const candidates = new Set(index.addressed(scan.slug, union));
   for (const entry of scan.entries) if (entry.head !== undefined && headMayName(entry.head, union)) candidates.add(entry.name);
-  const kept = new Map<string, { ord: number; post: ThreadPost }>();
+  const asking = new Map<string, ThreadPost>();
   for (const file of [...candidates].sort()) {
     const row = index.post(scan.slug, file);
-    const post = fresh(file);
+    const post = index.readPost(scan.slug, file);
     if (post === "missing") { if (row) return disagree("row without a file", file); continue; }
     if (post === "invalid") { if (row) return disagree("row for a file that doesn't parse", file); continue; }
     const asks = (post.to ?? []).some((name) => wanted.has(name));
@@ -168,33 +176,43 @@ function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, read
     if (!sameFacts(row.post, post)) return disagree("facts", file);
     if (post.kind === "mark") return full(); // a mark's place in the timeline needs its Thread: read it from the files
     if (row.ord < 0) return disagree("ask out of the timeline", file);
-    kept.set(file, { ord: row.ord, post: { ...row.post, body: post.body } });
+    if (asks) asking.set(file, { ...post, path: file });
   }
-  const askIds = [...kept.values()].filter(({ post }) => (post.to ?? []).some((name) => wanted.has(name))).map(({ post }) => post.id);
-  for (const file of index.repliesTo(scan.slug, askIds)) {
-    if (kept.has(file)) continue;
+  if (!asking.size) return { asks: readers.map(() => []), unreadable: state.unreadablePosts.length };
+  // The rows' facts, with each ask's own post read whole from its file (its words are shown).
+  const lite = { ...state, allPosts: state.allPosts.map((post) => asking.get(post.path) ?? post) } as LocalThread;
+  const states = readers.map((names) => askStates(lite, names, options));
+  // Each post the rule says ended an ask must be its file's: a planted row must not end one.
+  const byId = new Map(lite.allPosts.map((post) => [post.id, post]));
+  const ending = new Set<string>();
+  for (const ask of states.flat()) {
+    if (ask.state === "open") continue;
+    for (const id of [ask.answer, ask.closed]) if (id && byId.has(id)) ending.add(byId.get(id)!.path);
+    if (ask.state === "withdrawn") for (const post of lite.allPosts) if (post.kind === "correction" && post.supersedes === ask.id) ending.add(post.path);
+  }
+  // And every row that claims a reader as its writer, by `written_by`'s name or address (AR-A): such a claim decides whose
+  // writing a post is, so its row must be its file's, whether or not the rule took it as an ending.
+  for (const post of lite.allPosts) {
+    const raw = (post.frontmatter as Record<string, unknown>).written_by as { agent?: unknown; name?: unknown } | undefined;
+    const claims = [post.writtenBy?.agent, post.writtenBy?.name, raw && typeof raw === "object" ? raw.agent : undefined, raw && typeof raw === "object" ? raw.name : undefined];
+    if (claims.some((name) => typeof name === "string" && wanted.has(name.trim()))) ending.add(post.path);
+  }
+  for (const file of [...ending].sort()) {
+    if (asking.has(file)) continue;
     const row = index.post(scan.slug, file);
-    if (!row) return disagree("reply row without a post", file);
-    // Who wrote it is its writer, as threadAsks reads it (who-is-writing): the agent its written_by names, else its author.
-    if (row.ord < 0 || !writerNames(row.post.frontmatter as Record<string, unknown>, person).some((name) => wanted.has(name))) continue; // it answers no reader here
-    const post = fresh(file);
-    if (post === "missing") return disagree("reply without a file", file);
-    if (post === "invalid") return disagree("reply that doesn't parse", file);
-    if (!sameFacts(row.post, post)) return disagree("reply facts", file);
-    if (post.kind === "mark") return full();
-    kept.set(file, { ord: row.ord, post: row.post });
+    const post = index.readPost(scan.slug, file);
+    if (post === "missing") return disagree("ending without a file", file);
+    if (post === "invalid") return disagree("ending that doesn't parse", file);
+    if (!row || !sameFacts(row.post, post)) return disagree("ending facts", file);
   }
-  const lite = { ...state, posts: [...kept.values()].sort((a, b) => a.ord - b.ord).map(({ post }) => post) } as unknown as LocalThread;
-  return { asks: readers.map((names) => threadAsks(lite, names, person)), unreadable: state.unreadablePosts.length };
+  const shown = new Map(lite.allPosts.map((post) => [post.id, post]));
+  return { asks: states.map((list) => toRows(lite, list, shown)), unreadable: state.unreadablePosts.length };
 }
 
-function readAsks(threadsDir: string, root: string, readers: ReadonlyArray<ReadonlySet<string>>, keep = false): AsksRead {
+function readAsks(threadsDir: string, root: string, readers: ReadonlyArray<ReadonlySet<string>>, keep = false, options: InboxOptions = {}): AsksRead {
   const slugs = existsSync(threadsDir) ? readdirSync(threadsDir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".")).map((entry) => entry.name) : [];
   const opened = ThreadIndex.open(root, threadsDir);
-  // The name the Space's person set, once a read: who wrote a post is worked out with it (who-is-writing), and each
-  // ask of each reader of each Thread would ask Git for it again.
-  const person = slugs.length ? nameTheySet(spaceOf(join(threadsDir, slugs[0]!))) : undefined;
-  if (!(opened instanceof ThreadIndex)) return asksFromFiles(threadsDir, slugs, readers, opened, person);
+  if (!(opened instanceof ThreadIndex)) return asksFromFiles(threadsDir, slugs, readers, opened, options);
   const index = opened;
   const union = [...new Set(readers.flatMap((names) => [...names]))];
   const warnings: string[] = [];
@@ -207,11 +225,11 @@ function readAsks(threadsDir: string, root: string, readers: ReadonlyArray<Reado
       scans.set(slug, scan);
       if (scan.error) { warnings.push(`Thread ${slug} cannot be read: ${scan.error}`); continue; }
       if (!scan.entries.some((entry) => entry.head !== undefined && headMayAsk(entry.head))) continue;
-      const found = asksFromIndex(index, scan, start, readers, union, person);
+      const found = asksFromIndex(index, scan, start, readers, union, askOptions(options, slug));
       if ("warning" in found) { warnings.push(found.warning); continue; }
       const unreadable = "thread" in found ? found.thread.unreadablePosts.length : found.unreadable;
       if (unreadable) warnings.push(unreadableWarning(slug, unreadable));
-      readers.forEach((names, n) => asks[n]!.push(...("thread" in found ? threadAsks(found.thread, names, person) : found.asks[n]!)));
+      readers.forEach((names, n) => asks[n]!.push(...("thread" in found ? threadAsks(found.thread, names, askOptions(options, slug)) : found.asks[n]!)));
     }
   } catch (error) {
     index.close();
@@ -223,8 +241,8 @@ function readAsks(threadsDir: string, root: string, readers: ReadonlyArray<Reado
 
 const byDate = (a: InboxAsk, b: InboxAsk) => (a.post.date ?? "").localeCompare(b.post.date ?? "") || a.post.id.localeCompare(b.post.id);
 
-export function readInbox(root: string, threadsDir: string, names: readonly string[], reader: string, limit = 50): InboxResult {
-  const read = readAsks(threadsDir, root, [new Set(names)], true);
+export function readInbox(root: string, threadsDir: string, names: readonly string[], reader: string, limit = 50, options: InboxOptions = {}): InboxResult {
+  const read = readAsks(threadsDir, root, [new Set(names)], true, options);
   const asks = read.asks[0]!.sort(byDate);
   const warnings = read.warnings;
   const recent = recentForReader(root, threadsDir, reader, limit);
@@ -269,10 +287,11 @@ function newestOf(post: ThreadPost): NonNullable<InboxMoved["newest"]> {
   return { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null, ...(post.frontmatter.name ? { name: post.frontmatter.name } : {}) };
 }
 
-/** What asks each of several readers, one name each, in one read: each reader's list kept apart (AX, msg_409f891d). */
+/** What asks each of several readers in one read: each reader's list kept apart (AX, msg_409f891d). */
 export interface InboxReadersResult { readers: Array<{ reader: string; as: string[]; asks: InboxAsk[] }>; warnings: string[]; index: IndexInfo }
 
-export function readInboxReaders(root: string, threadsDir: string, readers: readonly string[]): InboxReadersResult {
-  const read = readAsks(threadsDir, root, readers.map((name) => new Set([name])));
-  return { readers: readers.map((reader, n) => ({ reader, as: [reader], asks: read.asks[n]!.sort(byDate) })), warnings: read.warnings, index: read.index };
+/** Each reader is every name it goes by, its first the one it is listed by: an agent's name and the address its host passes. */
+export function readInboxReaders(root: string, threadsDir: string, readers: ReadonlyArray<readonly string[]>): InboxReadersResult {
+  const read = readAsks(threadsDir, root, readers.map((names) => new Set(names)));
+  return { readers: readers.map((names, n) => ({ reader: names[0]!, as: [...names], asks: read.asks[n]!.sort(byDate) })), warnings: read.warnings, index: read.index };
 }

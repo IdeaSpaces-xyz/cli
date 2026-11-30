@@ -105,9 +105,10 @@ function fixture() {
     createThread("lane", "Lane");
     createThread("quiet", "Quiet");
     const ask1 = appendPost(join(dir, "_threads", "lane"), { body: "Which colour should the button be?", author: "d-pm", to: ["human"], name: "Colour" }).post;
+    // er answers before the next ask: since 0.35.0's one rule, er's writing ends every ask to er above it in the Thread.
+    appendPost(join(dir, "_threads", "lane"), { body: "Blue.", author: "er", replyTo: [ask1.id] });
     const ask2 = appendPost(join(dir, "_threads", "lane"), { body: "Save or Keep?", author: "d-pm", to: ["er", "UI/UX"] }).post;
     const ask3 = appendPost(join(dir, "_threads", "lane"), { body: "Can you check the build?", author: "d-pm", to: ["Integrator", "AX"], name: "Build" }).post;
-    appendPost(join(dir, "_threads", "lane"), { body: "Blue.", author: "er", replyTo: [ask1.id] });
     appendPost(join(dir, "_threads", "lane"), { body: "Checked.", author: "Integrator", replyTo: [ask3.id] });
     appendPost(join(dir, "_threads", "lane"), { body: "Claimed.", author: "AX", kind: "mark", mark: "claimed", replyTo: [ask3.id] });
     appendPost(join(dir, "_threads", "quiet"), { body: "Nothing asks here.", author: "Scout" });
@@ -451,8 +452,9 @@ describe("the Thread index: faster, never different", () => {
       { sql: `UPDATE posts SET post = json_set(post, '$.frontmatter.name', '${words}', '$.frontmatter.summary', '${words}') WHERE id = '${ask2.id}'`, detects: (read) => (read < 2 ? undefined : "facts") },
       // A valid post taken out of the rows and called a Note: each file once, the counts equal, the file is a post.
       { sql: `DELETE FROM posts WHERE slug = 'lane' AND file = '${asked}'; DELETE FROM post_to WHERE slug = 'lane' AND file = '${asked}'; UPDATE threads SET state = json_set(state, '$.indexNotes', json_insert(coalesce(json_extract(state, '$.indexNotes'), json('[]')), '$[#]', '${asked}')) WHERE slug = 'lane'`, detects: ALL, detail: "a row for a post that isn't one" },
-      // A reply row with no post row behind it (the post table is whole): only the inbox's reply check sees it.
-      { sql: `INSERT INTO replies (slug, file, reply_to) VALUES ('lane', '2026-11-29T00-00-00-000Z-msg_nobody.md', '${ask2.id}')`, detects: (read) => (read < 2 ? undefined : "reply row without a post") },
+      // A reply row with no post row behind it (the post table is whole): since 0.35.0's one rule the inbox reads a Thread
+      // that asks from its files whole and no reply row decides anything, so nothing detects it, and the output below is the files'.
+      { sql: `INSERT INTO replies (slug, file, reply_to) VALUES ('lane', '2026-11-29T00-00-00-000Z-msg_nobody.md', '${ask2.id}')`, detects: () => undefined },
       // The lane's parent post, in a Thread that doesn't read it for its own state: only the parent's check sees it.
       { sql: `UPDATE posts SET post = json_set(post, '$.frontmatter.name', '${words}', '$.frontmatter.summary', '${words}') WHERE id = '${ask4.id}'`, detects: (read) => (read < 2 ? "parent post facts" : undefined) },
     ];
@@ -535,7 +537,8 @@ describe("the Thread index: faster, never different", () => {
   it("racy_and_half_written_not_trusted: a file stamped during the sweep, or a post still being written, is re-read next time", async () => {
     const { dir } = fixture();
     await warm(dir);
-    const lane = join(dir, "_threads", "lane");
+    // In quiet, where er never writes: an ask to er under a 2026-11-29 file name sorts above er's own posts elsewhere.
+    const lane = join(dir, "_threads", "quiet");
     const future = new Date(Date.now() + 60_000);
     const late = join(lane, "2026-11-29T00-00-01-000Z-msg_late.md");
     writeFileSync(late, "---\nid: msg_late\ndate: 2026-11-29T00:00:01.000Z\nkind: post\nauthor: d-pm\nto: er\n---\nLate.\n");
@@ -544,7 +547,7 @@ describe("the Thread index: faster, never different", () => {
     writeFileSync(half, "---\nid: msg_half\ndate: 2026-11-29T00:00:02.000Z\nkind: post\nto: er\n");
     await sleep(20);
     await both(dir, ["inbox"], AS_PERSON);
-    const trusted = Object.fromEntries(query(dir, "SELECT name, trusted FROM files WHERE slug = 'lane'").map((row) => [row.name, row.trusted]));
+    const trusted = Object.fromEntries(query(dir, "SELECT name, trusted FROM files WHERE slug = 'quiet'").map((row) => [row.name, row.trusted]));
     expect(trusted["2026-11-29T00-00-01-000Z-msg_late.md"]).toBe(0);
     expect(trusted["2026-11-29T00-00-02-000Z-msg_half.md"]).toBe(0);
     await sleep(20);
@@ -749,12 +752,13 @@ describe("the Thread index reads who wrote a post as the files do", () => {
 
   it("an agent's reply beside its person ends the agent's ask, not the person's, read alone or with others", async () => {
     const { dir, toPerson } = written();
-    for (const options of [{ as: "Scout" }, { as: "human" }, { readers: "Scout,human" }, { readers: "Scout" }]) {
+    // The host passes Scout's address beside its name (AR-A): the CLI takes none from a post.
+    for (const options of [{ as: `Scout,${AGENT}` }, { as: "human" }, { readers: `Scout|${AGENT},human` }, { readers: `Scout|${AGENT}` }]) {
       await threads(dir, ["inbox"], options);
       await sleep(20);
       const read = await both(dir, ["inbox"], options);
       expect(read.json.index.source, JSON.stringify(options)).toBe("index");
-      const asks = "readers" in options ? Object.fromEntries(read.json.readers.map((row: any) => [row.reader, ids(row)])) : { [options.as]: ids(read.json) };
+      const asks = "readers" in options ? Object.fromEntries(read.json.readers.map((row: any) => [row.reader, ids(row)])) : { [options.as.split(",")[0]!]: ids(read.json) };
       if ("Scout" in asks) expect(asks.Scout, JSON.stringify(options)).toEqual([]);
       if ("human" in asks) expect(asks.human, JSON.stringify(options)).toEqual([toPerson.id]);
     }
@@ -770,13 +774,42 @@ describe("the Thread index reads who wrote a post as the files do", () => {
       const past = new Date(Date.now() - 3_600_000);
       for (const name of readdirSync(join(dir, "_threads"), { recursive: true }).map(String)) utimesSync(join(dir, "_threads", name), past, past);
     } finally { process.chdir(cwd); }
-    await threads(dir, ["inbox"], { as: "Scout" });
+    const scout = { as: `Scout,${AGENT}` };
+    await threads(dir, ["inbox"], scout);
     await sleep(20);
-    await threads(dir, ["inbox"], { as: "Scout" });
-    // Explorer's reply, in its row only, now written by Scout: were it trusted, Scout's open ask would be answered.
-    const { first, read } = await forged(dir, `UPDATE posts SET post = json_set(post, '$.frontmatter.written_by', json('{"agent":"${AGENT}","name":"Scout"}')) WHERE author = 'Explorer';`, { as: "Scout" });
+    await threads(dir, ["inbox"], scout);
+    // Explorer's reply, in its row only, now written by Scout: were it trusted, Scout's open ask would be answered. The row
+    // holds written_by twice, as written and as the protocol reads it (writtenBy, which the one rule reads): both are forged.
+    const { first, read } = await forged(dir, `UPDATE posts SET post = json_set(post, '$.frontmatter.written_by', json('{"agent":"${AGENT}","name":"Scout"}'), '$.writtenBy', json('{"agent":"${AGENT}","name":"Scout"}')) WHERE author = 'Explorer';`, scout);
     expect(ids(first)).toEqual([open]);
     expect(ids(read)).toEqual([open]);
     expect(first.index.disagreed).toBeGreaterThan(0);
+  });
+
+  it("AR-A in the index: a row claiming a reader's name with another address is read from its file, and hides nothing", async () => {
+    const { dir, toScout } = written();
+    const PILOT = "agent:n_00000000000000000000aaaa";
+    const cwd = process.cwd(); process.chdir(dir);
+    let first: string, second: string;
+    try {
+      // Pilot's plain post, then Pilot's two asks to Scout, each beside the person (Security's case, msg_3630df5c).
+      appendPost(join(dir, "_threads", "lane"), { body: "A plain post.", author: "er", writtenBy: { agent: PILOT, name: "Pilot" } });
+      first = appendPost(join(dir, "_threads", "lane"), { body: "Scout, which?", author: "er", writtenBy: { agent: PILOT, name: "Pilot" }, to: ["Scout"] }).post.id;
+      second = appendPost(join(dir, "_threads", "lane"), { body: "Scout, and this?", author: "er", writtenBy: { agent: PILOT, name: "Pilot" }, to: ["Scout"] }).post.id;
+      const past = new Date(Date.now() - 3_600_000);
+      for (const name of readdirSync(join(dir, "_threads"), { recursive: true }).map(String)) utimesSync(join(dir, "_threads", name), past, past);
+    } finally { process.chdir(cwd); }
+    for (const options of [{ as: "Scout" }, { as: `Scout,${AGENT}` }]) {
+      // By its name alone, Scout's own reply beside the person (its address) isn't Scout's: that ask stays open too.
+      const open = options.as === "Scout" ? [toScout.id, first, second] : [first, second];
+      await threads(dir, ["inbox"], options);
+      await sleep(20);
+      expect(ids((await threads(dir, ["inbox"], options)).json), JSON.stringify(options)).toEqual(open);
+      // The plain post's row, and only its row, now claims Scout with Pilot's address: the files don't.
+      const { first: once, read } = await forged(dir, `UPDATE posts SET post = json_set(post, '$.frontmatter.written_by', json('{"agent":"${PILOT}","name":"Scout"}'), '$.writtenBy', json('{"agent":"${PILOT}","name":"Scout"}')) WHERE json_extract(post, '$.frontmatter.written_by.name') = 'Pilot' AND json_extract(post, '$.to') IS NULL;`, options);
+      expect(ids(once), JSON.stringify(options)).toEqual(open);
+      expect(ids(read), JSON.stringify(options)).toEqual(open);
+      expect(once.index.disagreed, JSON.stringify(options)).toBeGreaterThan(0);
+    }
   });
 });

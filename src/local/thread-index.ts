@@ -268,7 +268,8 @@ export interface ThreadRecord { slug: string; state: ThreadState; stored: boolea
  * A post's facts without its body, its Map or the rest of its frontmatter: only what this slice's reads show (the
  * list's dates, owner and parent title; the inbox's ask rule and rows). A read that needs more reads the file.
  */
-const POST_FACTS = ["id", "path", "date", "fileDate", "dateWarning", "kind", "mark", "to", "inReplyTo"] as const;
+// The one ask rule (protocol 0.35.0) reads `supersedes`, `closed` and the parsed `writtenBy` too: a row holds them.
+const POST_FACTS = ["id", "path", "date", "fileDate", "dateWarning", "kind", "mark", "to", "inReplyTo", "supersedes", "closed", "writtenBy"] as const;
 function factsOf(post: ThreadPost): ThreadPost {
   const fm = post.frontmatter as Record<string, unknown>;
   const frontmatter: Record<string, unknown> = {};
@@ -289,6 +290,9 @@ export function sameFacts(row: ThreadPost, fresh: ThreadPost): boolean {
     field(row, "author") === field(fresh, "author") && field(row, "name") === field(fresh, "name") && field(row, "summary") === field(fresh, "summary") &&
     // Who wrote a post decides whose ask it answers (who-is-writing): a row's written_by must be its file's.
     JSON.stringify(field(row, "written_by")) === JSON.stringify(field(fresh, "written_by")) &&
+    // What the one ask rule reads besides (protocol 0.35.0): a planted mark, withdrawal, closing or writer must not end an ask.
+    (row.mark ?? null) === (fresh.mark ?? null) && (row.supersedes ?? null) === (fresh.supersedes ?? null) &&
+    (row.closed ?? null) === (fresh.closed ?? null) && JSON.stringify(row.writtenBy ?? null) === JSON.stringify(fresh.writtenBy ?? null) &&
     (row.date ?? null) === (fresh.date ?? null);
 }
 

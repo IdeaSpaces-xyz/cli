@@ -58,9 +58,10 @@ describe("threads inbox", () => {
     await threads(dir, ["new", "lane"], { about: "Lane" });
     await threads(dir, ["new", "quiet"], { about: "Quiet" });
     const first = await post(dir, "lane", { message: "Which colour should the button be?", author: "d-pm", to: "human", name: "Colour" });
-    const second = await post(dir, "lane", { message: "Save or Keep?", author: "d-pm", to: "er,UI/UX" });
+    // Your own post before the next ask: since 0.35.0's one rule, anything you write in a Thread ends the asks above it.
+    await post(dir, "quiet", { message: "I ask myself.", author: "er", to: "human" });
+    const second = await post(dir, "quiet", { message: "Save or Keep?", author: "d-pm", to: "er,UI/UX" });
     await post(dir, "lane", { message: "For someone else.", author: "d-pm", to: "Integrator" });
-    await post(dir, "lane", { message: "I ask myself.", author: "er", to: "human" });
 
     let read = await inbox(dir);
     expect(read.schema).toBe("ideaspaces.threads.inbox.v1");
@@ -74,11 +75,11 @@ describe("threads inbox", () => {
     read = await inbox(dir);
     expect(read.asks.map((ask: any) => ask.post.id)).toEqual([second.id]);
     // Read is not answered: an ask stays until it is (the human, v23 msg_ef8b252e).
-    await threads(dir, ["ack", "lane"], { through: second.id });
+    await threads(dir, ["ack", "quiet"], { through: second.id });
     await threads(dir, ["open", "lane"], { new: true, ack: true, depth: "full" });
     expect((await inbox(dir)).asks.map((ask: any) => ask.post.id)).toEqual([second.id]);
     // Answered by another of your names is answered.
-    await post(dir, "lane", { message: "Keep.", author: "human", "reply-to": second.id });
+    await post(dir, "quiet", { message: "Keep.", author: "human", "reply-to": second.id });
     expect((await inbox(dir)).asks).toEqual([]);
   });
 
