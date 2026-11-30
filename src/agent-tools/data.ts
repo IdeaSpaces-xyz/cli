@@ -3214,7 +3214,7 @@ export const entries: Entry[] = [
         },
         "readers": {
           "type": "array",
-          "description": "Instead of as: several readers, one name each, read at once; each reader's asks are listed apart, with no moved Threads. Not with as, reader, limit, hosted or only_reader_ends.",
+          "description": "Instead of as: several readers read at once, each a name and, after |, the other names it goes by (an agent's address, which the host passes); each reader's asks are listed apart, with no moved Threads. Not with as, reader, limit, hosted or only_reader_ends.",
           "items": {
             "type": "string"
           }

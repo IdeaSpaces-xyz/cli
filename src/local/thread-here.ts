@@ -15,7 +15,7 @@ import { parseFrontmatter, parseThreadPost } from "@ideaspaces/protocol";
 import { singleLine } from "./claims.js";
 import type { LocalThread } from "./threads.js";
 import { askStates } from "./ask-rule.js";
-import { nameTheySet, spaceOf } from "./who-can-be-asked.js";
+import { spaceOf, whoCanBeAsked } from "./who-can-be-asked.js";
 
 /** "Who is here" counts the last 30 days, plus whoever holds the Thread or listens there (the human, 2026-11-29). */
 export const HERE_DAYS = 30;
@@ -239,13 +239,15 @@ export function hereFiles(thread: LocalThread, options: { now?: Date; before?: s
     if (!found) { found = { name, person: false, you: false, holds: false, asked: [] }; who.set(name, found); }
     return found;
   };
-  // Open asks, by the inbox's rule, the protocol's one rule (asksTo, 0.35.0): each name asked is a reader of its own.
-  const person = nameTheySet(spaceOf(thread.path));
+  // Open asks, by the inbox's rule, the protocol's one rule (asksTo, 0.35.0): each name asked is a reader of its own. An agent
+  // of the Space is also its Agreement's address, never an address a post claims (Security's AR-A, v24 msg_3630df5c).
+  const agents = whoCanBeAsked(spaceOf(thread.path)).filter((row) => row.kind === "agent" && row.address);
   const named = [...new Set(thread.allPosts.flatMap((post) => post.to ?? []))];
   const byId = new Map(thread.allPosts.map((post) => [post.id, post]));
   const open: Array<{ name: string; path: string; id: string }> = [];
   for (const name of named) {
-    for (const ask of askStates(thread, [name], person)) if (ask.state === "open") open.push({ name, path: ask.path, id: ask.id });
+    const also = agents.filter((row) => row.name === name || row.address === name).flatMap((row) => [row.name, row.address!]);
+    for (const ask of askStates(thread, [name, ...also])) if (ask.state === "open") open.push({ name, path: ask.path, id: ask.id });
   }
   for (const ask of open.sort((a, b) => a.path.localeCompare(b.path))) {
     entry(ask.name).asked.push({ id: ask.id, from: byId.get(ask.id)?.frontmatter.author ?? null });

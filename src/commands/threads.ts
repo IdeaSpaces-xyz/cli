@@ -331,7 +331,7 @@ export const threadsCommand: CommandDef = {
     capabilities: "ideaspaces threads capabilities --json",
     list: "ideaspaces threads list [<directory>] [--depth name|summary|full] [--new|--unread] [--hosted] [--limit <n>] [--cursor <cursor>] [--reader <name>]",
     recent: "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit <n>]",
-    inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted] [--only-reader-ends <thread>,…] | --readers <name>,<name>…",
+    inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted] [--only-reader-ends <thread>,…] | --readers <name>[|<address>],<name>…",
     ...Object.fromEntries(["open", "read"].map((verb) => [verb,
       `ideaspaces threads ${verb} <slug|path> [--depth name|summary|children|surface|full] [--post <id>] [--since <date|activity-id>] [--limit <n>] [--order older|newer] [--new] [--ack | --ack-unread] [--reader <name>] [--agreement summary|full] [--map <file> --member <n> [--checkout <root>]] [--pin <sha> --position <path>]\n       ideaspaces threads ${verb} x_<id> [--limit <n>] [--cursor <cursor>]`])),
     new: "ideaspaces threads new <slug> --about <title> [--summary <line>] [--attached-to <post>] [--map <file>]\n       ideaspaces threads new <slug> --from-note <note.md> [--about <title>] [--attached-to <post>]\n       ideaspaces threads new --hosted --name <title> --summary <text> --message <text> [--home map:<id>] [--recipients <handles-or-emails>] [--map <file>] [--tags <labels>] [--post-id <id>]",
@@ -367,7 +367,7 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads open <slug|path> --depth full --limit 30 --order newer --ack-unread [--reader <name>]  # a page, and every post new since that reader looked marked seen, named in unseen; what an app does on open",
     "ideaspaces threads inbox [--as <names>] [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, open until you write in that Thread, the asker withdraws it, or the Thread closes; then the Threads that moved since your position (as threads recent); --hosted adds the service's unread. Who you are is worked out: this Space's person is asked as human, and an agent in its own folder by its name; a post an agent wrote is that agent's, never its person's, except its done mark on your ask, which ticks it off. --as types other names, compared exactly",
     "ideaspaces threads inbox --only-reader-ends lane,budget  # for a host: in these Threads, by folder name, only you end asks to you, and an agent's done mark ends nothing",
-    "ideaspaces threads inbox --readers AX,Integrator  # what asks each of several readers, one name each, in one read: each reader's asks listed apart; no moved Threads",
+    "ideaspaces threads inbox --readers AX,Integrator|agent:n_…  # what asks each of several readers in one read, each listed apart; after | the other names a reader goes by, such as its address, which the host passes: none is taken from a post; no moved Threads",
     "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit 50]  # which local Threads moved, ids and counts only; --cursor writes nothing; a reader's first look stores a baseline; the host may name the reader with IDEASPACES_READER",
     "ideaspaces threads ack --recent <cursor> [--reader <name>]  # move a reader's recent position; a look never does",
     "ideaspaces threads close x_<id> --message 'Why' [--post-id msg_id]  # preview; --yes appends a closure Note",
@@ -529,8 +529,19 @@ export const threadsCommand: CommandDef = {
           // Several readers, one name each, in one read: each list kept apart (AX, v24 msg_409f891d). For an app that
           // asks for each of its agents; one reader's many names stay --as.
           for (const flag of ["as", "reader", "limit", "hosted", "only-reader-ends"]) if (flags[flag] !== undefined) throw new Error(`--readers reads only asks, one name per reader; it takes no --${flag}. For one reader's names, moved Threads or the service, use --as.`);
-          const readers = [...new Set(str(flags, "readers")!.split(",").map((name) => name.trim()).filter(Boolean))];
-          if (!readers.length || readers.length > 50) throw new Error("--readers takes 1 to 50 names, one per reader, comma-separated; names are compared exactly.");
+          // Each reader is its name, then any other name it goes by after a |: an agent's address, which only the host knows
+          // (its record, or the Agreement's id). None is worked out from a post (Security's AR-A, v24 msg_3630df5c).
+          const READERS_HOW = "--readers takes 1 to 50 readers, comma-separated, each a name and, after |, the other names it goes by, such as Scout|agent:n_…; names are compared exactly.";
+          const seen = new Set<string>();
+          const readers: string[][] = [];
+          for (const entry of str(flags, "readers")!.split(",").map((part) => part.trim()).filter(Boolean)) {
+            const names = entry.split("|").map((name) => name.trim());
+            if (names.some((name) => !name) || names.length > 20) throw new Error(READERS_HOW);
+            if (seen.has(names[0]!)) continue;
+            seen.add(names[0]!);
+            readers.push([...new Set(names)]);
+          }
+          if (!readers.length || readers.length > 50) throw new Error(READERS_HOW);
           const result = readInboxReaders(threadBase(), threadsDirectory(), readers);
           indexOff(result.index);
           for (const warning of result.warnings) output.log(warning);

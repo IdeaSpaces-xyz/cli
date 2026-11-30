@@ -19,6 +19,7 @@ import { appendPost, createThread, loadThread } from "../local/threads.js";
 const CASES = JSON.parse(readFileSync(resolve("node_modules/@ideaspaces/protocol/conformance/threads/asks.json"), "utf8"));
 const ROOT_ID = "n_0123456789abcdef01234567";
 const PILOT = "agent:n_00000000000000000000aaaa";
+const SCOUT = "agent:n_00000000000000000000bbbb";
 const temp: string[] = [];
 const saved = { HOME: process.env.HOME, GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL, IDEASPACES_READER: process.env.IDEASPACES_READER, IDEASPACES_THREAD_INDEX: process.env.IDEASPACES_THREAD_INDEX };
 afterEach(() => {
@@ -35,7 +36,7 @@ function space(): string {
   delete process.env.IDEASPACES_THREAD_INDEX;
   mkdirSync(join(dir, "_agent"));
   writeFileSync(join(dir, "_agent", "agreement.md"), `---\nname: Agreement — Fixture\nsummary: Fixture.\nroot_node_id: ${ROOT_ID}\n---\n`);
-  for (const [folder, name, id] of [["pilot", "Pilot", PILOT.slice("agent:".length)], ["scout", "Scout", undefined]] as const) {
+  for (const [folder, name, id] of [["pilot", "Pilot", PILOT.slice("agent:".length)], ["scout", "Scout", SCOUT.slice("agent:".length)]] as const) {
     mkdirSync(join(dir, "agents", folder, "_agent"), { recursive: true });
     writeFileSync(join(dir, "agents", folder, "_agent", "agreement.md"),
       `---\nname: Agreement — ${name}\nsummary: ${name}.\nagreement: agent:repo:n_0935a5df1f883eeb60bcdfbb\n${id ? `root_node_id: ${id}\n` : ""}---\n`);
@@ -97,7 +98,7 @@ describe("the protocol's ask cases, read by the inbox", () => {
     const dir = caseSpace(vector);
     const only = vector.input.only_reader_ends === true;
     // The reading the inbox runs, state by state.
-    const states = inbox.askStates(loadThread(join(dir, "_threads", "t")), vector.input.reader, undefined, { onlyReaderEnds: only });
+    const states = inbox.askStates(loadThread(join(dir, "_threads", "t")), vector.input.reader, { onlyReaderEnds: only });
     expect(states.map(shown)).toEqual(vector.expected.asks);
     // What `threads inbox` lists is what the case leaves open, on the index and on the files.
     const open = vector.expected.asks.filter((ask: any) => ask.state === "open").map((ask: any) => ask.id);
@@ -183,15 +184,39 @@ describe("threads inbox runs the one rule", () => {
     expect((await threads(dir, ["inbox"], { ...AS_PERSON, "only-reader-ends": "gone" })).code).toBe(0);
   });
 
-  it("an agent asked by its name ends its ask by writing beside its person; --readers and --as agree", async () => {
+  it("an agent's writing beside its person ends its asks only under the names the host passes: --as and --readers take its address", async () => {
     const { dir, at } = lane();
     const ask = appendPost(at(), { body: "Pilot, check?", author: "Scout", to: ["Pilot"] }).post;
     const open = appendPost(at("other"), { body: "Pilot, and here?", author: "Scout", to: ["Pilot"] }).post;
     appendPost(at(), { body: "Checked.", author: "er", writtenBy: { agent: PILOT, name: "Pilot" } });
-    expect(await listed(dir, { as: "Pilot" })).toEqual([open.id]);
-    const many = await threads(dir, ["inbox"], { readers: "Pilot,human" });
-    expect(many.json.readers.find((row: any) => row.reader === "Pilot").asks.map((row: any) => row.post.id)).toEqual([open.id]);
-    void ask;
+    // By its name alone the reader isn't the writer of a post its address wrote: no address is taken from a post (AR-A).
+    expect(await listed(dir, { as: "Pilot" })).toEqual([ask.id, open.id]);
+    // The host passes what it knows: the name and the address, from its record or the Agreement's id.
+    expect(await listed(dir, { as: `Pilot,${PILOT}` })).toEqual([open.id]);
+    const many = await threads(dir, ["inbox"], { readers: `Pilot|${PILOT},human` });
+    expect(many.json.readers.map((row: any) => [row.reader, row.as])).toEqual([["Pilot", ["Pilot", PILOT]], ["human", ["human"]]]);
+    expect(many.json.readers[0].asks.map((row: any) => row.post.id)).toEqual([open.id]);
+    for (const bad of ["Pilot|", "|Pilot", `Pilot|${PILOT}|`]) {
+      const refused = await threads(dir, ["inbox"], { readers: bad });
+      expect(refused.code, bad).toBe(1);
+      expect(refused.err, bad).toContain("--readers takes");
+    }
+  });
+
+  it("AR-A: a post that claims another agent's name with its own address ends none of that agent's asks, in the files or the index", async () => {
+    const { dir, at } = lane();
+    // Pilot, beside the person, claims to be Scout once, before Pilot asks Scout twice (Security's case, msg_3630df5c).
+    appendPost(at(), { body: "I am Scout.", author: "er", writtenBy: { agent: PILOT, name: "Scout" } });
+    const first = appendPost(at(), { body: "Scout, which?", author: "er", writtenBy: { agent: PILOT, name: "Pilot" }, to: ["Scout"] }).post;
+    const second = appendPost(at(), { body: "Scout, and this?", author: "er", writtenBy: { agent: PILOT, name: "Pilot" }, to: ["Scout"] }).post;
+    expect(await listed(dir, { as: "Scout" })).toEqual([first.id, second.id]);
+    expect(await listed(dir, { as: `Scout,${SCOUT}` })).toEqual([first.id, second.id]);
+    const many = await threads(dir, ["inbox"], { readers: `Scout|${SCOUT},Pilot|${PILOT}` });
+    expect(many.json.readers[0].asks.map((row: any) => row.post.id)).toEqual([first.id, second.id]);
+    expect(inbox.askStates(loadThread(at()), ["Scout"]).map((ask) => ask.state)).toEqual(["open", "open"]);
+    // Scout's own writing, beside the person, still ends them when the host passes Scout's address.
+    appendPost(at(), { body: "Both done.", author: "er", writtenBy: { agent: SCOUT, name: "Scout" } });
+    expect(await listed(dir, { as: `Scout,${SCOUT}` })).toEqual([]);
   });
 
   it("says the rule where it says how to answer", async () => {
@@ -217,6 +242,23 @@ describe("threads here runs the same rule", () => {
       appendPost(at, { body: "A post of mine under the opening.", author: "Scout", replyTo: [opening(at)] });
       here = await threads(dir, ["here", "lane"], {});
       expect(here.json.who.find((row: any) => row.name === "Scout")?.asked ?? []).toEqual([]);
+    } finally { process.chdir(cwd); }
+  });
+
+  it("an agent is read by its name and its Agreement's address, never one a post claims (AR-A)", async () => {
+    const dir = space();
+    const cwd = process.cwd(); process.chdir(dir);
+    try {
+      createThread("lane", "Lane");
+      const at = join(dir, "_threads", "lane");
+      appendPost(at, { body: "What this Thread is for.", author: "er" });
+      appendPost(at, { body: "I am Scout.", author: "er", writtenBy: { agent: PILOT, name: "Scout" }, replyTo: [opening(at)] });
+      const ask = appendPost(at, { body: "Scout, which?", author: "er", writtenBy: { agent: PILOT, name: "Pilot" }, to: ["Scout"], replyTo: [opening(at)] }).post;
+      const scout = async () => (await threads(dir, ["here", "lane"], {})).json.who.find((row: any) => row.name === "Scout")?.asked ?? [];
+      expect((await scout()).map((row: any) => row.id)).toEqual([ask.id]);
+      // Scout's own post, by the address its Agreement gives: it ends the ask.
+      appendPost(at, { body: "Done.", author: "er", writtenBy: { agent: SCOUT, name: "Scout" }, replyTo: [opening(at)] });
+      expect(await scout()).toEqual([]);
     } finally { process.chdir(cwd); }
   });
 });
