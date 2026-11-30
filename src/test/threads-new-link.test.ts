@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseFrontmatter } from "@ideaspaces/protocol";
@@ -89,12 +89,49 @@ describe("threads new --link", () => {
 
   it("refuses a post, a word that isn't a link, or an empty value, before anything is written", async () => {
     const dir = space();
-    for (const [link, words] of [["post:msg_abc", "a post goes in --attached-to"], ["garden", "Not a link: garden"], ["", "--link requires"], [true, "--link requires"]] as const) {
+    for (const [link, words] of [["post:msg_abc", "a post goes in --attached-to"], ["garden", "Not a link: \"garden\""], ["", "--link requires"], [true, "--link requires"]] as const) {
       const refused = await threads(dir, ["new", "refused"], { about: "Refused", link });
       expect(refused.code, String(link)).toBe(1);
       expect(refused.err, String(link)).toContain(words);
       expect(refused.err).toContain("No Thread created.");
     }
     expect(() => readdirSync(join(dir, "_threads", "refused"))).toThrow();
+  });
+});
+
+/**
+ * Security's TA-A (v24 msg_d0b277ce): --link takes only what the app's engine takes (aboutLinkOf): a web address with no user
+ * or password, or a typed link to a Note, file or folder in a named root, a Repo or a hosted Thread; nothing with a space, a
+ * quote, a line break or a path that climbs out. Refused before anything is written. The cases are Security's run, plus the
+ * kept ones beside them.
+ */
+describe("threads new --link takes only links the app takes (TA-A)", () => {
+  const KEPT = ["http://example.org/a", "https://example.org/a?b=1#c", `note:@${ROOT_ID}//Ideas/garden.md`, `folder:@${ROOT_ID}//knowledge`,
+    `file:@${ROOT_ID}//data/run.csv`, `repo:${ROOT_ID}`, "thread:x_0123456789abcdef01234567"];
+  const REFUSED = ["javascript:alert(1)", "JavaScript:alert(1)", "vbscript:x", "file:///etc/passwd", "ideaspaces://thread.post", "mailto:a@b.c", "x:y",
+    "data:text/html;base64,PGI+", "https://user:pass@a.example/", "https://user@a.example/", "https://example.org/a b", 'https://a.example/x"onmouseover=y',
+    "https://a.example/x\nkind: closure", `note:@${ROOT_ID}//../../etc/passwd`, `folder:@${ROOT_ID}//knowledge/./x`, "https://", "note:@//x.md", "repo:n_short"];
+
+  it("keeps each link the app keeps, as written", async () => {
+    const dir = space();
+    for (const [n, link] of KEPT.entries()) {
+      const made = await threads(dir, ["new", `kept-${n}`], { about: "Kept", link });
+      expect(made.code, link).toBe(0);
+      expect(opening(dir, `kept-${n}`).about, link).toEqual([link]);
+    }
+  });
+
+  it("refuses every other one before anything is written, and says which", async () => {
+    const dir = space();
+    for (const [n, link] of REFUSED.entries()) {
+      const refused = await threads(dir, ["new", `refused-${n}`], { about: "Refused", link });
+      expect(refused.code, JSON.stringify(link)).toBe(1);
+      expect(refused.err, JSON.stringify(link)).toMatch(/--link names what the Thread is about: a web address or a typed link .*No Thread created\./s);
+      expect(existsSync(join(dir, "_threads", `refused-${n}`)), JSON.stringify(link)).toBe(false);
+    }
+    // One bad link in a list refuses the whole list.
+    const mixed = await threads(dir, ["new", "mixed"], { about: "Mixed", link: `https://example.org/a,javascript:alert(1)` });
+    expect(mixed.code).toBe(1);
+    expect(existsSync(join(dir, "_threads", "mixed"))).toBe(false);
   });
 });
