@@ -5283,7 +5283,7 @@ export const entries: Entry[] = [
       "cli": ">=0.9.0"
     },
     "text": {
-      "does": "Share with a person, by @handle or an existing account's email, at an explicit grade; IdeaSpaces sends no invitation emails.",
+      "does": "Share with a person by @handle at an explicit grade; email recipients are refused locally before any request.",
       "use_when": "When the person explicitly requested sharing.",
       "check": "Verify recipient and grade; history is a separate explicit grant.",
       "bound": "Unbounded service result for this repo/node; no client-side continuation."
@@ -5294,7 +5294,7 @@ export const entries: Entry[] = [
       "properties": {
         "recipient": {
           "type": "string",
-          "description": "Positional recipient for share.person."
+          "description": "Their @handle; email recipients are refused locally."
         },
         "grade": {
           "type": "string",
