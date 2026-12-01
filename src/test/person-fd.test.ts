@@ -14,6 +14,8 @@ import { parseThreadPost } from "@ideaspaces/protocol";
 import { takePersonFd, witnessedPerson } from "../local/person-witness.js";
 
 const BUNDLE = resolve("bundle/ideaspaces.js");
+/** --person-fd is the macOS app's witness, read from a pipe or a socket; the app never runs it on Windows. */
+const WINDOWS = process.platform === "win32";
 const PILOT = "n_aaaaaaaaaaaaaaaaaaaaaaaa";
 const SCOUT = "n_bbbbbbbbbbbbbbbbbbbbbbbb";
 const temp: string[] = [];
@@ -85,7 +87,7 @@ const header = (path: string) => (parseThreadPost(readFileSync(path, "utf8"), pa
 const posts = (lane: string) => readdirSync(lane).filter((name) => name.endsWith(".md") && name !== "README.md");
 const post = (s: { lane: string; opening: string }, body: string, more: string[] = []) => ["threads", "post", s.lane, "--reply-to", s.opening, "--message", body, ...more, "--json"];
 
-describe.skipIf(!existsSync(BUNDLE))("--person-fd: the person, witnessed by the app (requires npm run build)", { timeout: 60_000 }, () => {
+describe.skipIf(!existsSync(BUNDLE) || WINDOWS)("--person-fd: the person, witnessed by the app (requires npm run build)", { timeout: 60_000 }, () => {
   it("scouts_app_call_green_through_witness: the app's reply is written as the person, for the act the witness names", async () => {
     const s = await space();
     const ran = await cli(s.dir, post(s, "Yes, go.", ["--person-fd", "3"]), appEnv(s.dir), { text: witness("Ann Lee", { thread: s.lane, reply_to: s.opening, body: "Yes, go." }) });
@@ -264,7 +266,7 @@ describe.skipIf(!existsSync(BUNDLE))("--person-fd: the person, witnessed by the 
 // The close, seen from inside the process that read it: on macOS a Node child inherits no descriptor it wasn't given, so the
 // hook above can't see a CLI that forgot to close one; Linux gives them. The built module runs in a child given a socket on
 // fd 3, as the app gives it, and says whether fd 3 is still open after it.
-describe("--person-fd in process: the descriptor is closed once read, taken or refused", { timeout: 60_000 }, () => {
+describe.skipIf(WINDOWS)("--person-fd in process: the descriptor is closed once read, taken or refused", { timeout: 60_000 }, () => {
   const line = () => JSON.stringify({ person: "Ann Lee", act: { thread: "/x/_threads/a", reply_to: "msg_1", kind: "post", body_sha256: sha("b") }, expires: Date.now() + 60_000 });
   const DIST = resolve("dist/local/person-witness.js");
   /** The built module in a child with a socket on fd 3 holding `text`: it takes the fd for `verb`, and reports. */

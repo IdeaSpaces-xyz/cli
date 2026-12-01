@@ -39,7 +39,7 @@ const BUSY_MS_DEFAULT = 5000;
 /** How a read was answered, for `--json` only (AX: nothing new in the text). */
 export interface IndexInfo {
   source: "index" | "files";
-  /** Why the files answered: off, no_sqlite, busy, rebuild_cap, refused, error. */
+  /** Why the files answered: off, platform, no_sqlite, busy, rebuild_cap, refused, error. */
   reason?: string;
   /** Threads this run derived from their files. */
   parsed: number;
@@ -315,6 +315,8 @@ export class ThreadIndex {
   static open(root: string, threadsDir: string): ThreadIndex | IndexInfo {
     const files = (reason: string, detail?: string): IndexInfo => ({ source: "files", reason, parsed: 0, disagreed: 0, ...(detail ? { detail } : {}) });
     if (process.env.IDEASPACES_THREAD_INDEX === "off") return files("off");
+    // Proven on macOS and Linux only: on Windows the files answer, as before the index (CLI 0.12.0).
+    if (process.platform === "win32") return files("platform");
     const module = sqlite();
     if (!module) return files("no_sqlite");
     const home = join(homedir(), ".ideaspaces");

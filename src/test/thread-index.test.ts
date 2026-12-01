@@ -13,6 +13,9 @@ import { join, resolve } from "node:path";
 import { threadsCommand } from "../commands/threads.js";
 import { appendPost, createThread } from "../local/threads.js";
 
+/** The index runs on macOS and Linux; on Windows the files answer (ThreadIndex.open), so its own tests run elsewhere. */
+const WINDOWS = process.platform === "win32";
+
 // Imported by value so this file also runs, red, against a CLI that has no index.
 const REBUILD_CAP: number = await import("../local/thread-index.js").then((module) => module.REBUILD_CAP, () => 10);
 const sqlite = (process as unknown as { getBuiltinModule(id: string): any }).getBuiltinModule("node:sqlite");
@@ -170,7 +173,7 @@ async function warm(dir: string) {
   await threads(dir, ["list"], {});
 }
 
-describe("the Thread index: faster, never different", () => {
+describe.skipIf(WINDOWS)("the Thread index: faster, never different", () => {
   it("inbox_list_parent_from_index_equal_files: every read's text, stderr and JSON equal the files', and a warm read parses nothing", async () => {
     const { dir, ask1, ask2 } = fixture();
     for (const [args, options] of [
@@ -649,7 +652,7 @@ function bigSpace(threadCount: number, postsEach: number): string {
   return dir;
 }
 
-describe.skipIf(!existsSync(BUNDLE))("the Thread index across processes (requires npm run build)", () => {
+describe.skipIf(!existsSync(BUNDLE) || WINDOWS)("the Thread index across processes (requires npm run build)", () => {
   const filesRead = async (dir: string, args: string[], env: Record<string, string>) => (await cli(args, { ...env, IDEASPACES_THREAD_INDEX: "off" }, dir));
 
   it("kill9_mid_write_consistent: a CLI killed while it builds leaves an index the next read can trust", async () => {
@@ -734,7 +737,7 @@ describe.skipIf(!existsSync(BUNDLE))("the Thread index across processes (require
 
 // The join with who-is-writing (vendor/bundle-e): who wrote a post is the agent its written_by names, else its author.
 // The index keeps written_by and must read a reply's writer the way the files are read, and a row must not forge one.
-describe("the Thread index reads who wrote a post as the files do", () => {
+describe.skipIf(WINDOWS)("the Thread index reads who wrote a post as the files do", () => {
   const AGENT = "agent:n_0123456789abcdef0123abcd";
   function written() {
     const dir = space();
@@ -812,6 +815,25 @@ describe("the Thread index reads who wrote a post as the files do", () => {
       expect(ids(once), JSON.stringify(options)).toEqual(open);
       expect(ids(read), JSON.stringify(options)).toEqual(open);
       expect(once.index.disagreed, JSON.stringify(options)).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("the Thread index on Windows", () => {
+  it("answers from the files, with the reason platform, and makes no folder", async () => {
+    const { ThreadIndex } = await import("../local/thread-index.js");
+    const home = mkdtempSync(join(tmpdir(), "is-index-win-"));
+    const saved = { home: process.env.HOME, platform: Object.getOwnPropertyDescriptor(process, "platform")! };
+    process.env.HOME = home;
+    Object.defineProperty(process, "platform", { value: "win32" });
+    try {
+      const opened = ThreadIndex.open(join(home, "space"), join(home, "space", "_threads"));
+      expect(opened).toMatchObject({ source: "files", reason: "platform" });
+      expect(existsSync(join(home, ".ideaspaces"))).toBe(false);
+    } finally {
+      Object.defineProperty(process, "platform", saved.platform);
+      process.env.HOME = saved.home;
+      rmSync(home, { recursive: true, force: true });
     }
   });
 });
