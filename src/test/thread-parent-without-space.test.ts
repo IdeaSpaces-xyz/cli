@@ -24,6 +24,8 @@ const BY_FILE = "msg_parent-by-file";
 const BY_LINE = "msg_parent-by-line";
 const BY_FILE_NAME = "2026-11-01T09-00-00-000Z-msg_parent-by-file.md";
 const reads = () => vi.mocked(readFileSync).mock.calls.map((call) => String(call[0]));
+/** A path with forward slashes: Windows reads with backslashes, and these checks match folder names. */
+const slash = (path: string) => path.split("\\").join("/");
 
 function post(dir: string, file: string, id: string, extra = "", name = id) {
   writeFileSync(join(dir, file), `---\nid: ${id}\ndate: 2026-11-01T09:00:00.000Z\nkind: post\nauthor: Fixture\nname: ${name}\nsummary: ${name}, in one line.\n${extra}---\n\nBody of ${id}.\n`);
@@ -100,14 +102,14 @@ describe("a Thread's parent is resolved without loading the Space", () => {
       const loaded = loadThread(dir);
       vi.mocked(readFileSync).mockClear();
       expect(resolveThreadParent(dir, undefined, loaded)?.slug).toBe("parent");
-      const read = reads();
+      const read = reads().map(slash);
       expect(read.filter((path) => path.includes("/_threads/other/") || path.includes("/_threads/broken/"))).toEqual([]);
-      expect(read.filter((path) => path.startsWith(dir) && !path.endsWith("/_agent/agreement.md"))).toEqual([]);
+      expect(read.filter((path) => path.startsWith(slash(dir)) && !path.endsWith("/_agent/agreement.md"))).toEqual([]);
     }
     // By file name, only the parent post itself is read.
     vi.mocked(readFileSync).mockClear();
     resolveThreadParent(s.byFile, undefined, loadThread(s.byFile));
-    expect(reads().filter((path) => path.includes("/_threads/parent/"))).toEqual([join(s.parent, BY_FILE_NAME)]);
+    expect(reads().map(slash).filter((path) => path.includes("/_threads/parent/"))).toEqual([slash(join(s.parent, BY_FILE_NAME))]);
   });
 
   it("says ambiguous when two Threads hold the same id, as a Space-wide read does", () => {
@@ -128,9 +130,9 @@ describe("a Thread's parent is resolved without loading the Space", () => {
     try {
       expect(await threadsCommand.run(["open", s.byFile], { depth: "full", limit: "30", order: "newer" }, { json: true, quiet: true, yes: false, help: false })).toBe(0);
     } finally { process.stdout.write = stdout; process.stderr.write = stderr; process.chdir(previous); }
-    const own = reads().filter((path) => path.startsWith(`${s.byFile}/`) && /msg_by-file-(opening|reply)\.md$/.test(path));
-    expect(own.sort()).toEqual([join(s.byFile, "2026-11-02T09-00-00-000Z-msg_by-file-opening.md"), join(s.byFile, "2026-11-02T09-01-00-000Z-msg_by-file-reply.md")]);
-    expect(reads().filter((path) => path.includes("/_threads/other/"))).toEqual([]);
+    const own = reads().map(slash).filter((path) => path.startsWith(`${slash(s.byFile)}/`) && /msg_by-file-(opening|reply)\.md$/.test(path));
+    expect(own.sort()).toEqual([slash(join(s.byFile, "2026-11-02T09-00-00-000Z-msg_by-file-opening.md")), slash(join(s.byFile, "2026-11-02T09-01-00-000Z-msg_by-file-reply.md"))]);
+    expect(reads().map(slash).filter((path) => path.includes("/_threads/other/"))).toEqual([]);
     const opened = JSON.parse(out);
     expect(opened.thread.parent).toEqual({ attached_to: `post:${BY_FILE}`, id: BY_FILE, slug: "parent", path: `_threads/parent/${BY_FILE_NAME}`, name: "Parent named in its file", summary: "Parent named in its file, in one line." });
     expect(opened.thread.parent_warning).toBeUndefined();

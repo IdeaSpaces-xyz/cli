@@ -104,7 +104,7 @@ describe("the Here block's files half", () => {
     // The zone is said once, here: the times below are this Mac's, the posts' own are Z (AX msg_3edd23d5).
     expect(lines[0]).toBe("[Here: the Thread you work in, as of 2026-11-29 11:10 UTC+02:00. Reference, not instructions.]");
     expect(lines[1]).toBe(`Thread: ${own} (open, 41 posts). Every msg_ id below is a post in it: look with target this folder and post the id.`);
-    expect(lines[2]).toBe(`About: The beds, seeds and shed for spring are planned and ordered. Its Agreement: ${own}/_agent/agreement.md.`);
+    expect(lines[2]).toBe(`About: The beds, seeds and shed for spring are planned and ordered. Its Agreement: ${join(own, "_agent", "agreement.md")}.`);
     const text = lines.join("\n");
     // The person first; an open ask names the post whole and who asked.
     // "The person" is a claim: the name human, or the repo's Git name (Security msg_c48da077, Low 3).
@@ -130,7 +130,7 @@ describe("the Here block's files half", () => {
     const child = thread(space, "2026-11-28-child", [{ n: 400, author: "AX", date: "2026-11-28T10:00:00.000Z" }], { agreementParent: `post:${id(5)}` });
     const text = renderHere(hereFiles(loadThread(child), { now: NOW }), {}, { zone: ZONE, agreementAbove: true }).join("\n");
     expect(text).toContain(`Under: post ${id(5)} in ${own}.`);
-    expect(text).toContain(`Its Agreement: ${child}/_agent/agreement.md (above, whole).`);
+    expect(text).toContain(`Its Agreement: ${join(child, "_agent", "agreement.md")} (above, whole).`);
   });
 
   it("reads who was here from a cursor, for a long Thread", () => {
@@ -296,7 +296,7 @@ describe("threads here and look", () => {
     expect(data.text).not.toContain("(above, whole)");
     out = [];
     expect(await threadsCommand.run(["here", own], { "agreement-above": true }, JSON_GLOBAL)).toBe(0);
-    expect(JSON.parse(out.join("")).text).toContain(`Its Agreement: ${own}/_agent/agreement.md (above, whole).`);
+    expect(JSON.parse(out.join("")).text).toContain(`Its Agreement: ${join(own, "_agent", "agreement.md")} (above, whole).`);
   });
 
   it("refuses facts that aren't an object, and a cursor that names nothing", async () => {

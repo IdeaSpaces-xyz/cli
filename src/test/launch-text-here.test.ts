@@ -110,7 +110,7 @@ describe("the Here block in a launch", () => {
     expect(here).toBeGreaterThan(end);
     expect(note).toBeGreaterThan(result.text.indexOf("[End here]"));
     expect(result.text).toContain(`Thread: ${s.thread} (open, 2 posts).`);
-    expect(result.text).toContain(`Its Agreement: ${s.thread}/_agent/agreement.md (above, whole).`);
+    expect(result.text).toContain(`Its Agreement: ${join(s.thread, "_agent", "agreement.md")} (above, whole).`);
     expect(result.text).toContain(`- AX: asked, open: ${s.ask} from d-pm`);
     expect(result.text).not.toContain("Conversations here");
   });

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { threadsCommand } from "../commands/threads.js";
@@ -168,7 +168,9 @@ describe("threads launch-text from a Thread whose Map names Notes", () => {
       [{ root: 0, position: "_threads/../x.md", depth: "full" }, /invalid_position/], // out of _threads/
       [{ root: 1, position: "_threads/lane-2/p.md", depth: "full" }, /does not identify this local Thread Space/], // another root
       [{ root: 0, position: "_threads/nothere/x.md", depth: "full" }, /Thread directory not found/], // a folder that is no Thread
-      [{ root: 0, position: "_threads/Other/x.md", depth: "full" }, /Invalid _threads\/ Map position/], // a post to the loose test, not the strict reader
+      // a post to the loose test, not the strict reader. A case-insensitive disk (macOS, Windows) finds `other` and refuses
+      // the position; a case-sensitive one (Linux) finds no such folder. Refused either way.
+      [{ root: 0, position: "_threads/Other/x.md", depth: "full" }, existsSync(join(dir, "_threads", "Other")) ? /Invalid _threads\/ Map position/ : /Thread directory not found/],
     ];
     let n = 0;
     for (const [member, refusal] of cases) {
