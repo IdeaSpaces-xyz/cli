@@ -77,8 +77,9 @@ async function space(inPilot = false): Promise<{ dir: string; pilot: string; lan
   return { dir, pilot, lane: join(inPilot ? pilot : dir, "_threads", "lane"), opening: made.json!.opening_post_id };
 }
 
-function witness(person: string, act: { thread: string; reply_to: string; kind?: string; body: string; supersedes?: string }, expires = Date.now() + 60_000): string {
-  return JSON.stringify({ person, act: { thread: act.thread, reply_to: act.reply_to, kind: act.kind ?? "post", body_sha256: sha(act.body), ...(act.supersedes ? { supersedes: act.supersedes } : {}) }, expires });
+function witness(person: string, act: { thread: string; reply_to: string; kind?: string; body: string; supersedes?: string; to?: string[] }, expires = Date.now() + 60_000): string {
+  return JSON.stringify({ person, act: { thread: act.thread, reply_to: act.reply_to, kind: act.kind ?? "post", body_sha256: sha(act.body), ...(act.supersedes ? { supersedes: act.supersedes } : {}),
+    ...(act.to ? { to: act.to } : {}) }, expires });
 }
 const header = (path: string) => (parseThreadPost(readFileSync(path, "utf8"), path) as any).post.frontmatter as Record<string, unknown>;
 const posts = (lane: string) => readdirSync(lane).filter((name) => name.endsWith(".md") && name !== "README.md");
@@ -123,6 +124,40 @@ describe.skipIf(!existsSync(BUNDLE))("--person-fd: the person, witnessed by the 
     }
     expect(posts(s.lane).length).toBe(before + acts.length);
     for (const name of posts(s.lane)) expect(header(join(s.lane, name)).author).not.toBe("Ann Lee");
+  });
+
+  // Security on the open-Thread column (v24 msg_e9b06661): who is asked decides who is woken once wakes exist, so the witness
+  // names the whole act, `to` too (the app's Ask… in the box).
+  it("witness_binds_to: the person's ask writes only for the names the witness asked, in any order; another to, or none, is refused", async () => {
+    const s = await space();
+    agentFolder(s.dir, "scout", "Scout", SCOUT);
+    const act = { thread: s.lane, reply_to: s.opening, body: "Which bed?" };
+    const asked = await cli(s.dir, post(s, "Which bed?", ["--to=Scout,Pilot", "--person-fd", "3"]), appEnv(s.dir), { text: witness("Ann Lee", { ...act, to: ["Pilot", "Scout"] }) });
+    expect(asked.code, asked.err).toBe(0);
+    expect(header(asked.json!.path).to).toEqual(["Scout", "Pilot"]);
+    const before = posts(s.lane).length;
+    const cases: Array<{ flags: string[]; to?: string[] }> = [
+      { flags: ["--to=Pilot"], to: ["Scout"] },
+      { flags: ["--to=Pilot,Scout"], to: ["Pilot"] },
+      { flags: ["--to=Pilot"] },
+      { flags: [], to: ["Pilot"] },
+    ];
+    for (const one of cases) {
+      const refused = await cli(s.dir, post(s, "Which bed?", [...one.flags, "--person-fd", "3"]), appEnv(s.dir), { text: witness("Ann Lee", { ...act, ...(one.to ? { to: one.to } : {}) }) });
+      expect(refused.code, JSON.stringify(one)).not.toBe(0);
+      expect(refused.err + refused.out).toMatch(/witness is for another post/);
+    }
+    expect(posts(s.lane).length).toBe(before);
+  });
+
+  it("witness_to_shape_refused: a witness whose to isn't a list of one-line names is not the app's", async () => {
+    const s = await space();
+    for (const to of ["Pilot", [""], ["Pi\nlot"], [7]]) {
+      const text = JSON.stringify({ person: "Ann Lee", act: { thread: s.lane, reply_to: s.opening, kind: "post", body_sha256: sha("Which bed?"), to }, expires: Date.now() + 60_000 });
+      const refused = await cli(s.dir, post(s, "Which bed?", ["--to=Pilot", "--person-fd", "3"]), appEnv(s.dir), { text });
+      expect(refused.code, JSON.stringify(to)).not.toBe(0);
+      expect(refused.err + refused.out).toMatch(/did not send the app's witness/);
+    }
   });
 
   it("witness_expired_refused: a witness past its minute writes nothing", async () => {

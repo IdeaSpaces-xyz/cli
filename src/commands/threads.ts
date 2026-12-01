@@ -1110,7 +1110,7 @@ export const threadsCommand: CommandDef = {
         // its caller's own: an agent's beside the person of the caller's folder, else the caller's name.
         const caller = target ? selectedWriter() : undefined;
         // The app's press for this one post (person-witness.ts): the person, and nothing else names them.
-        const person = witnessedPerson({ thread: into, replyTo: str(flags, "reply-to"), kind, body, supersedes: str(flags, "supersedes") });
+        const person = witnessedPerson({ thread: into, replyTo: str(flags, "reply-to"), kind, body, supersedes: str(flags, "supersedes"), ...(to ? { to } : {}) });
         if (person !== undefined && (caller || flags.author !== undefined)) throw new Error("--person-fd names who is writing; omit --author. Nothing was written.");
         const writer = person !== undefined ? { author: person, how: "person" as const } : caller ? agentWriter(caller, process.cwd(), undefined, into) : whoIsWriting(str(flags, "author"), into);
         const { post, path, warnings } = appendPost(into, { body, checkLinks: flags["no-check-links"] !== true, name: str(flags, "name"),
