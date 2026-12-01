@@ -483,7 +483,9 @@ describe("the Thread index: faster, never different", () => {
     // An unreadable post that isn't the opening, dropped from the list and its warnings, given a forged row, and the
     // closed it made unknown set to what the other files say: the Thread's state can't tell, the inbox's ask check
     // reads the file and can. The list shows one warning fewer and closed instead of unknown: residual 4, no words.
-    const childBroken = "2026-12-01T00-00-00-000Z-msg_child-broken.md";
+    // Stamped far ahead so it sorts after the posts this test stamps with the time it runs: dated 2026-12-01, it became
+    // the Thread's opening on that day and was caught by "unreadable posts differ" instead of the ask check.
+    const childBroken = "2099-12-01T00-00-00-000Z-msg_child-broken.md";
     writeFileSync(join(dir, "_threads", "child", childBroken), "---\nid: msg_child-broken\nto: human\ndate: [not a date\n---\nBroken.\n");
     const forgedRow = JSON.stringify({ id: "msg_child-broken", path: childBroken, kind: "post", to: [], inReplyTo: [], frontmatter: { author: "d-pm" }, body: "" });
     const hide = `UPDATE threads SET state = json_set(state, '$.unreadablePosts', json('[]'), '$.closed', json('true'), '$.warnings', json((SELECT json_group_array(value) FROM json_each(json_extract(state, '$.warnings')) WHERE value NOT LIKE '%${childBroken}%'))) WHERE slug = 'child';
