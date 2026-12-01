@@ -26,6 +26,8 @@ import {
   stagedPathsForEffects,
   toPortableRepoPath,
 } from "../local-effects-adapter.js";
+import { agentHere, personAtTerminal } from "../local/who-is-writing.js";
+import { notSigned } from "../git.js";
 import { createOutput } from "../output.js";
 import type { CommandDef } from "../types.js";
 
@@ -103,10 +105,8 @@ async function resolveIdentity(
   const name = (await gitIdentityConfigForEffects(root, "user.name"))?.trim() ?? "";
   const email = (await gitIdentityConfigForEffects(root, "user.email"))?.trim() ?? "";
   if (!name || !email) {
-    throw new Error(
-      "No complete Git identity. Run `git config --local user.name <name>` and " +
-        "`git config --local user.email <email>`, or pass --author-name and --author-email.",
-    );
+    const hint = personAtTerminal() && !agentHere() ? " Or name yourself for this one save with --author-name and --author-email." : "";
+    throw new Error(`${notSigned()}${hint}`);
   }
   return { name, email };
 }

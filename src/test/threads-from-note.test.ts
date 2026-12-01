@@ -186,12 +186,13 @@ describe("threads new --from-note", () => {
     note(dir, "Ideas/tracked.md", "name: Tracked");
     git(dir, "add", "Ideas/tracked.md"); git(dir, "commit", "-q", "-m", "tracked");
     note(dir, "Ideas/tracked.md", "name: Tracked", "Edited, not yet committed.\n");
+    // No name of its own: the CLI tells Git never to guess, so the Note's save stops (no useConfigOnly set here).
     git(dir, "config", "--unset", "user.name"); git(dir, "config", "--unset", "user.email");
-    git(dir, "config", "user.useConfigOnly", "true");
     await inSpace(dir, async (run) => {
       const result = await run(["new", "tracked"], { "from-note": "Ideas/tracked.md" });
       expect(result.code).toBe(1);
-      expect(result.err).toMatch(/couldn't be committed.*on disk as you wrote it/);
+      expect(result.err).toMatch(/Your changes aren't signed yet, so the Note wasn't saved to history and the Thread's Map can't point at it\..*on disk as you wrote it\. Nothing created\./);
+      expect(result.err).not.toMatch(/tell me who you are|user\.name|auto-detection/i);
     });
     expect(readFileSync(join(dir, "Ideas/tracked.md"), "utf8")).toContain("Edited, not yet committed.");
     expect(git(dir, "ls-files", "Ideas/tracked.md")).toBe("Ideas/tracked.md");

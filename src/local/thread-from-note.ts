@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { inspectFrontmatterSyntax, MAP_DEPTHS, parseCanonicalRepoUrl, parseFrontmatter, parseMap, parseThreadAttachment } from "@ideaspaces/protocol";
-import { gitAvailability, gitBinary, sanitizedGitEnvironment } from "../git.js";
+import { gitAvailability, gitBinary, NEVER_GUESS, notSigned, sanitizedGitEnvironment, signingIdentityMissing } from "../git.js";
 import { inspectLocalRootIdentity } from "../root-identity.js";
 import { loadMapCheckouts } from "./map-checkouts.js";
 import { validateThreadMomentMap } from "./threads.js";
@@ -90,11 +90,12 @@ function commitNote(top: string, position: string, message: string): { commit: s
   };
   const added = retrying(["add", "--", position]);
   if (added.status !== 0) throw new Error(`The Note couldn't be added to Git: ${failure(added)}. Nothing created.`);
-  const made = retrying(["commit", "-q", "-m", message, "--", position]);
+  const made = retrying([...NEVER_GUESS, "commit", "-q", "-m", message, "--", position]);
   if (made.status !== 0) {
     // Back to what the index held: untracked stays untracked, a tracked Note keeps its last committed entry. A part
     // of the Note the person had staged by hand goes back to HEAD's; the file on disk is never touched.
     git(top, tracked ? ["reset", "-q", "--", position] : ["rm", "--cached", "-q", "--", position]);
+    if (signingIdentityMissing(top)) throw new Error(`${notSigned("the Note wasn't saved to history and the Thread's Map can't point at it")} The Note is on disk as you wrote it. Nothing created.`);
     throw new Error(`The Note couldn't be committed, so the Thread's Map can't point at it as it is now: ${failure(made)}. The Note is on disk as you wrote it. Nothing created.`);
   }
   const commit = gitText(top, ["rev-parse", "HEAD"]);

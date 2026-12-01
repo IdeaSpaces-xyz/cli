@@ -64,6 +64,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
         if (key === "help") { global.help = parseBool(value); continue; }
         if (key === "repo") { global.repo = value; continue; }
         if (key === "token-fd") { global.tokenFd = value; continue; }
+        if (key === "person-fd") { global.personFd = value; continue; }
         if (key === "git-bin") {
           global.gitBin = normalizeGitBin(value);
           continue;
@@ -87,10 +88,10 @@ export function parseArgs(argv: string[]): ParsedArgs {
         global.repo = argv[++i];
         continue;
       }
-      if (key === "token-fd") {
-        // A descriptor number, never a secret: the host writes the token into it.
-        if (i + 1 >= argv.length || argv[i + 1].startsWith("--")) throw new Error("--token-fd requires a descriptor number");
-        global.tokenFd = argv[++i];
+      if (key === "token-fd" || key === "person-fd") {
+        // A descriptor number, never a secret: the host writes the token, or the person's witness, into it.
+        if (i + 1 >= argv.length || argv[i + 1].startsWith("--")) throw new Error(`--${key} requires a descriptor number`);
+        global[key === "token-fd" ? "tokenFd" : "personFd"] = argv[++i];
         continue;
       }
       if (key === "git-bin") {

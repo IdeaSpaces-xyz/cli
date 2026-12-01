@@ -141,6 +141,9 @@ describe("ideaspaces look", () => {
   it("reads a Thread folder through five canonical look rungs", async () => {
     const thread = createThread("decision", "Current decision", root);
     const first = appendPost(thread.path, { body: "Private body", author: "Integrator", name: "First", summary: "One finding" });
+    // A post's file is named by its millisecond, then a random id: two posts written in the same millisecond sort
+    // either way, and the cursor step below pages by file name. In full runs they often did (2 of 2 on 2026-12-01).
+    for (const at = Date.now(); Date.now() === at;) { /* wait for the next millisecond */ }
     const second = appendPost(thread.path, { body: "Second body", author: "Scout", name: "Second", summary: "Next finding", replyTo: [first.post.id] });
 
     const named = await runLook(["_threads/decision"], { depth: "name" });

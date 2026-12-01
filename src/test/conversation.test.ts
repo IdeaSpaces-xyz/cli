@@ -104,7 +104,7 @@ describe("conversation — dispatch", () => {
         expect(code).toBe(1);
         expect(stderr()).toContain(`conversation ${sub}`);
         expect(stderr()).toContain("Conversations are private");
-        expect(stderr()).toContain("ideaspaces share person <email|@handle>");
+        expect(stderr()).toContain("ideaspaces share person <@handle>");
         expect(stderr()).toContain("ideaspaces share team <hostname>");
         expect(loadConfigMock).not.toHaveBeenCalled();
         expect(fetchSpy).not.toHaveBeenCalled();

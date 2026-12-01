@@ -160,6 +160,7 @@ export function printHelp(): void {
   lines.push("  --help           Show help");
   lines.push("  --version        Print this CLI's version");
   lines.push("  --token-fd <n>   Host-run only (IDEASPACES_AUTH=host): read the app's {api_url, access_token} once from inherited fd n");
+  lines.push("  --person-fd <n>  App-run threads post only: read the person's one-use witness for this post once from inherited fd n");
   lines.push("", "Run: ideaspaces <command> --help for command-specific help.");
   process.stdout.write(lines.join("\n") + "\n");
 }

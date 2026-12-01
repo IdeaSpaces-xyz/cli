@@ -45,7 +45,7 @@ import {
   identityEmail as formatIdentityEmail,
   identityName as formatIdentityName,
 } from "../auth/identity.js";
-import { gitBinary, normalizeRepoUrl } from "../git.js";
+import { gitBinary, NEVER_GUESS, normalizeRepoUrl } from "../git.js";
 import { hasRootAction } from "../root-actions.js";
 import {
   inspectLocalRootIdentity,
@@ -66,7 +66,7 @@ interface PublishFlags {
 }
 
 function runGit(cwd: string, args: string[]): { ok: boolean; stderr: string; stdout: string } {
-  const r = spawnSync(gitBinary(), ["-C", cwd, ...args], { encoding: "utf-8" });
+  const r = spawnSync(gitBinary(), ["-C", cwd, ...args], { env: { ...process.env, GIT_CONFIG_PARAMETERS: undefined }, encoding: "utf-8" });
   // ENOENT and friends — git not on PATH. spawnSync returns status: null and
   // sets r.error; without this guard the caller surfaces an empty-stderr 1.
   if (r.error) {
@@ -639,7 +639,7 @@ export const publishCommand: CommandDef = {
         // first-publish (the recovery case); the alternative (--author="N <e>")
         // would require knowing user.name and bypass the silent fall-through
         // when name isn't configured.
-        const amend = runGit(cwd, ["commit", "--amend", "--no-edit", "--reset-author"]);
+        const amend = runGit(cwd, [...NEVER_GUESS, "commit", "--amend", "--no-edit", "--reset-author"]);
         if (!amend.ok) {
           // Two common failure modes: gpg signing without a configured key,
           // and missing user.name (CI envs that set EMAIL but not NAME).

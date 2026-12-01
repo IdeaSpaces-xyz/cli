@@ -24,6 +24,7 @@ import {
   mergeUpstream,
   stagedIdeaspacePaths,
   GitError,
+  UnsignedError,
 } from "../git.js";
 import { parseBool } from "../argv.js";
 import { registerGitCredentialHelper } from "../auth/git-credential-helper.js";
@@ -107,6 +108,8 @@ export const pullCommand: CommandDef = {
         if (useRebase) rebaseOntoUpstream(root);
         else mergeUpstream(root);
       } catch (err) {
+        // Nothing says who signs here: nothing was begun or left half done, so the sentence stands alone.
+        if (err instanceof UnsignedError) { output.error(err.message); return 1; }
         const msg = err instanceof GitError ? err.message : String(err);
         const reset = useRebase ? "git rebase --abort" : "git merge --abort";
         output.error(

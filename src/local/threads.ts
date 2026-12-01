@@ -5,10 +5,12 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { HOSTED_THREAD_ID, THREAD_ADDRESSEES_MAX, THREAD_ADDRESSEE_MAX_LENGTH, parseAddressees, currentThreadMap, isPinnedMomentMap, isPostReference, inspectThreadPosts, parseFrontmatter, parseMap, parseThreadAttachment, parseThreadAgreementAttachment, parseThreadPost, reconstructThreadTimeline, resolveThreadParent as resolveProtocolParent, selectEntries, type CurrentThreadMap, type ThreadAttachment, type ThreadPost, type ThreadKind, type TimeCursor } from "@ideaspaces/protocol";
 import { stringify } from "yaml";
-import { gitAvailability, gitBinary, markPrivateThreadsWorktree, sanitizedGitEnvironment } from "../git.js";
+import { gitAvailability, gitBinary, markPrivateThreadsWorktree, NEVER_GUESS, notSigned, sanitizedGitEnvironment, signingIdentityMissing } from "../git.js";
 import { readCheckoutAt } from "./map-resolve.js";
 import { PERSON_READER, readerCursorDirectory } from "./thread-recent.js";
 import { checkPostLinks } from "./post-links.js";
+import { writtenBy } from "./writer-identity.js";
+import { matchAsked } from "./who-can-be-asked.js";
 
 const MAX_POST = 1024 * 1024;
 const SHA = /^[0-9a-f]{40}$/;
@@ -125,6 +127,9 @@ function safeDirectory(path: string): string {
   return realpathSync(abs);
 }
 
+/** `_threads/` as `listLocal` takes it: a real folder, never a symlink; its real path. */
+export function threadsFolder(path: string): string { return safeDirectory(path); }
+
 function safeFile(path: string): string {
   if (lstatSync(path).isSymbolicLink() || !lstatSync(path).isFile()) throw new Error(`Refusing non-regular thread file: ${path}`);
   if (lstatSync(path).size > MAX_POST) throw new Error(`Thread file exceeds ${MAX_POST} bytes: ${path}`);
@@ -205,6 +210,11 @@ export interface LoadThreadOptions {
    * that resolves to nothing is an error, never a silent full read.
    */
   asOf?: TimeCursor;
+  /**
+   * Read only these post files (names in the folder): the Thread index's check of what a read prints (v24 IX1-A).
+   * The folder's other entries are still checked as always; the result's posts are only these.
+   */
+  only?: ReadonlySet<string>;
 }
 
 /** `--as-of` and `--since` take a moment (an ISO instant or a day), an entry id, or an entry's filename. */
@@ -230,6 +240,7 @@ export function loadThread(dir: string, options: LoadThreadOptions = {}): LocalT
     // A Thread's notes/ folder holds the person's Notes about it, never posts: only direct files are posts.
     if (entry.name === THREAD_NOTES_FOLDER && entry.isDirectory()) continue;
     if (!entry.isFile() || !entry.name.endsWith(".md")) throw new Error(`Unexpected thread entry: ${entry.name}`);
+    if (options.only && !options.only.has(entry.name)) continue;
     sources.push({ path: `_threads/${slug}/${entry.name}`, content: safeFile(join(path, entry.name)) });
   }
   if (options.asOf) {
@@ -254,7 +265,7 @@ export function loadThread(dir: string, options: LoadThreadOptions = {}): LocalT
   const timeline = reconstructThreadTimeline(allPosts);
   const openingPath = [...sources].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)[0]?.path;
   const opening = inspection.posts.find((post) => post.path === openingPath);
-  const found = currentThreadMap(sources);
+  const found = currentThreadMap(currentMapSources(sources, inspection.posts));
   const currentMap: CurrentThreadMap = {
     ...found,
     ...(found.post ? { post: { ...found.post, path: basename(found.post.path) } } : {}),
@@ -283,6 +294,23 @@ export function loadThread(dir: string, options: LoadThreadOptions = {}): LocalT
     ...(inspection.writeRefusal ? { writeRefusal: inspection.writeRefusal } : {}),
     attachment: inspection.parent, parentSource: inspection.source, origin: inspection.origin, about: inspection.about, currentMap, readme,
   };
+}
+
+/**
+ * What the protocol's current-Map reader is handed, so each post's frontmatter is parsed once (msg_8f6403ac).
+ * The reader walks the posts newest first and parses each until one carries a Map. A post already read as valid,
+ * with no `map` and of a kind that needs none, is one it passes over without a word: it gets that post as its id
+ * alone, which it passes over the same way. Every other post (one with a Map, a snapshot, an unreadable one) it
+ * gets whole, because it may stop there or name it as skipped. The order, the count it examines and what it
+ * returns are the same as when it got every post whole.
+ */
+function currentMapSources(sources: Array<{ path: string; content: string }>, parsed: readonly ThreadPost[]): Array<{ path: string; content: string }> {
+  const byPath = new Map(parsed.map((post) => [post.path, post]));
+  return sources.map((source) => {
+    const post = byPath.get(source.path);
+    const mapless = post !== undefined && post.kind !== "snapshot" && (post.frontmatter.map === undefined || post.frontmatter.map === null);
+    return mapless ? { path: source.path, content: `---\nid: ${JSON.stringify(post.id)}\n---\n` } : source;
+  });
 }
 
 export function listLocal(cwd = process.cwd(), onError?: (message: string) => void, options: LoadThreadOptions = {}): LocalThread[] {
@@ -383,13 +411,22 @@ export function earliestLocalActivity(posts: ThreadPost[]): string | null {
   }, null);
 }
 
-export function resolveThreadParent(threadDir: string, knownThreads?: LocalThread[]): ThreadParentInfo | null {
+/**
+ * The Thread's parent post: its id, Thread, path and title.
+ *
+ * `knownThreads`: every Thread of the Space, already loaded (a list, a child search); the parent is found among
+ * them. Without it, only the parent post is read (`parentCandidates`), never the Space: a Space of 141 Threads and
+ * 11,294 posts took 3.4–5 s to load for one title (Scout, v24 msg_994acf6b). `loaded`: this Thread, when the
+ * caller has it already, so it is not loaded a second time.
+ */
+export function resolveThreadParent(threadDir: string, knownThreads?: LocalThread[], loaded?: LocalThread): ThreadParentInfo | null {
   const agreementPath = join(threadDir, "_agent", "agreement.md");
   const agreementContent = threadAgreementContent(safeDirectory(threadDir));
   const parsedAgreement = agreementContent === null ? { status: "absent" as const }
     : parseThreadAgreementAttachment(agreementContent, `_threads/${basename(threadDir)}/_agent/agreement.md`);
   const canonicalThreadDir = realpathSync(threadDir);
-  const thread = knownThreads?.find((candidate) => candidate.path === canonicalThreadDir) ?? loadThread(threadDir);
+  const thread = knownThreads?.find((candidate) => candidate.path === canonicalThreadDir)
+    ?? (loaded?.path === canonicalThreadDir ? loaded : undefined) ?? loadThread(threadDir);
   if (parsedAgreement.status === "invalid" && !thread.attachment) {
     throw new Error(`Malformed Thread Agreement frontmatter: ${agreementPath} (${parsedAgreement.issue}).`);
   }
@@ -401,8 +438,21 @@ export function resolveThreadParent(threadDir: string, knownThreads?: LocalThrea
     return { attached_to: attachedTo, status: "none", ...originNote(thread) };
   }
   const spaceRoot = spaceForThread(threadDir);
+  if (!knownThreads) {
+    // The candidates hold every post the attachment can match, so the protocol's resolver decides as it would over
+    // the whole Space: one match resolves, two are ambiguous, none is unresolved.
+    const candidates = parentCandidates(spaceRoot, attachment);
+    const resolved = resolveProtocolParent(attachment, [{ root: spaceRoot, pin: "working-tree", posts: candidates }]);
+    if (resolved.status !== "resolved") return { attached_to: attachedTo, status: resolved.status, ...originNote(thread) };
+    const post = candidates.find((candidate) => candidate.path === resolved.parent.path)!.post;
+    return {
+      attached_to: attachedTo, id: resolved.parent.id, slug: resolved.parent.path.split("/")[1],
+      path: resolved.parent.path, name: post.frontmatter.name ?? resolved.parent.id,
+      summary: post.frontmatter.summary ?? "", ...originNote(thread),
+    };
+  }
   // This root snapshot is explicitly selected by the local Space, never a hosted lookup.
-  const siblings = knownThreads ?? listLocal(spaceRoot);
+  const siblings = knownThreads;
   const posts = siblings.flatMap((sibling) => sibling.allPosts.map((post) => ({
     path: `_threads/${sibling.slug}/${post.path}`, id: post.id,
   })));
@@ -415,6 +465,73 @@ export function resolveThreadParent(threadDir: string, knownThreads?: LocalThrea
     path: resolved.parent.path, name: post?.frontmatter.name ?? resolved.parent.id,
     summary: post?.frontmatter.summary ?? "", ...originNote(thread),
   };
+}
+
+/** One readable post a parent attachment may name, read and parsed alone. */
+interface ParentCandidate { path: string; id: string; post: ThreadPost }
+
+/**
+ * The posts of this Space a post reference can match, without loading any Thread.
+ *
+ * - **By path** (`_threads/<thread>/<post>.md`, bare or `post:`): that one file.
+ * - **By id** (`msg_…`, bare or `post:`): first the post files whose name carries the id, as every file
+ *   `threads post` writes does. When none of them holds it, the files whose name carries no id (`…-a-title.md`),
+ *   by their `id:` line; then every other post file the same way.
+ * - **Addressed** (`post:@<root>//…`): none. The local root is labelled by its folder, which no address names,
+ *   so the resolver finds nothing here either way.
+ *
+ * Only what `listLocal` would read as a post is a candidate: a direct `.md` file, not README.md, of a real
+ * Thread folder (one with README.md) directly under `_threads/`. A symlinked file the attachment names by path
+ * is refused as `loadThread` refuses it. What this does not see, and a Space-wide read did: the same id in a
+ * second file named for another id, once a file named for this id holds it; and a Thread that cannot be loaded
+ * no longer hides every other Thread's parent.
+ */
+function parentCandidates(spaceRoot: string, attachment: ThreadAttachment): ParentCandidate[] {
+  const target = attachment.value;
+  const base = join(spaceRoot, "_threads");
+  // A `post:` value is read by the protocol's own grammar for the bare forms: an id, a post path, or neither.
+  const bare = attachment.kind === "post" ? parseThreadAttachment(target)?.kind : attachment.kind;
+  const byPath = bare === "path";
+  const byId = bare === "id";
+  const isThread = (slug: string) => {
+    const dir = join(base, slug);
+    return lexists(dir) && lstatSync(dir).isDirectory() && existsSync(join(dir, "README.md"));
+  };
+  const candidate = (slug: string, name: string, content?: string): ParentCandidate[] => {
+    const result = parseThreadPost(content ?? safeFile(join(base, slug, name)), `_threads/${slug}/${name}`);
+    return result.status === "valid" ? [{ path: `_threads/${slug}/${name}`, id: result.post.id, post: result.post }] : [];
+  };
+  if (byPath) {
+    const match = /^_threads\/([^/.][^/]*)\/([^/.][^/]*\.md)$/.exec(target);
+    if (!match || match[2] === "README.md" || !isThread(match[1])) return [];
+    const file = join(base, match[1], match[2]);
+    if (!lexists(file)) return [];
+    if (!lstatSync(file).isFile()) throw new Error(`Unexpected thread entry: ${match[2]}`);
+    return candidate(match[1], match[2]);
+  }
+  if (!byId || !existsSync(base)) return [];
+  safeDirectory(base);
+  const files: Array<{ slug: string; name: string }> = [];
+  for (const entry of readdirSync(base, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !existsSync(join(base, entry.name, "README.md"))) continue;
+    for (const file of readdirSync(join(base, entry.name), { withFileTypes: true })) {
+      if (file.isFile() && file.name.endsWith(".md") && file.name !== "README.md") files.push({ slug: entry.name, name: file.name });
+    }
+  }
+  const holds = (list: typeof files, read: (file: { slug: string; name: string }) => ParentCandidate[]) =>
+    list.flatMap(read).filter((found) => found.id === target);
+  const named = holds(files.filter((file) => file.name.includes(target)), (file) => candidate(file.slug, file.name));
+  if (named.length) return named;
+  // The `id:` line of each file, read without parsing; only a file whose line is this id is parsed.
+  const idLine = new RegExp(`^id:[ \\t]*(["']?)${target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\1[ \\t]*\\r?$`, "m");
+  const byLine = (file: { slug: string; name: string }) => {
+    const content = readFileSync(join(base, file.slug, file.name), "utf8");
+    const end = content.indexOf("\n---", 3);
+    return content.startsWith("---") && idLine.test(end < 0 ? content : content.slice(0, end)) ? candidate(file.slug, file.name, content) : [];
+  };
+  const untitled = holds(files.filter((file) => !file.name.includes("msg_")), byLine);
+  if (untitled.length) return untitled;
+  return holds(files.filter((file) => file.name.includes("msg_") && !file.name.includes(target)), byLine);
 }
 
 export function findChildThreads(targetThreadDir: string, postId?: string, onError?: (message: string) => void): ChildThreadInfo[] {
@@ -577,10 +694,21 @@ export function parentReference(value: string): ThreadAttachment {
   return attachment;
 }
 
+/** Everyone who has written these entries, oldest first: the author each states, and the agent that wrote for them. */
+export function writersOf(posts: readonly { frontmatter: Record<string, unknown> }[]): string[] {
+  return posts.flatMap((post) => {
+    const by = writtenBy(post.frontmatter);
+    const agent = by ? [by.name] : [];
+    return [...(typeof post.frontmatter.author === "string" ? [post.frontmatter.author] : []), ...agent];
+  });
+}
+
 export function appendPost(dir: string, options: {
   body: string; name?: string; summary?: string; author?: string; replyTo?: string[];
+  /** The agent that did the writing, beside the person in `author` (who-is-writing.ts). */
+  writtenBy?: { agent: string; name: string };
   kind?: ThreadKind; mark?: string; attachedTo?: string; supersedes?: string; map?: unknown; tags?: string[];
-  /** Who the post asks (`to`): names or typed addresses, checked by `validateAddressees`. */
+  /** Who the post asks (`to`): names, @handles or typed addresses, checked by `validateAddressees`, then matched by `matchAsked`. */
   to?: string[];
   /** The Thread's new parent, a post reference; a reframe that carries it moves the Thread. */
   parent?: string;
@@ -603,11 +731,12 @@ export function appendPost(dir: string, options: {
     throw new Error("--message contains repeated literal \\n sequences. Pass real newlines (for example Bash $'first\\nsecond'); to post literal escapes intentionally, pipe the body on stdin instead.");
   }
   if (Buffer.byteLength(options.body) > MAX_POST) throw new Error(`Post body exceeds ${MAX_POST} bytes.`);
-  for (const value of [options.name, options.summary, options.author]) {
+  for (const value of [options.name, options.summary, options.author, options.writtenBy?.name, options.writtenBy?.agent]) {
     if (value && (/[\r\n]/.test(value) || value.length > 1000)) throw new Error("Post header values must be single-line and at most 1,000 characters.");
   }
   if (options.tags !== undefined) validateTags(options.tags);
-  const to = options.to === undefined ? undefined : validateAddressees(options.to);
+  // Who it asks is matched against who can be asked here, or refused with the list (who-can-be-asked.ts).
+  const to = options.to === undefined ? undefined : matchAsked(validateAddressees(options.to), thread.path, writersOf(thread.allPosts));
   validateMarkOptions(options.kind, options.mark, options.replyTo);
   if (options.attachedTo !== undefined && thread.allPosts.length) throw new Error("--attached-to belongs only on the opening post; use threads new --attached-to.");
   if (options.parent !== undefined) parentReference(options.parent);
@@ -681,7 +810,9 @@ export function appendPost(dir: string, options: {
     ...(options.name ? { name: options.name } : {}), ...(options.summary ? { summary: options.summary } : {}),
     ...(options.tags && options.tags.length ? { tags: [...new Set(options.tags)] } : {}),
     ...(to ? { to: to.length === 1 ? to[0] : to } : {}),
-    ...(options.author ? { author: options.author } : {}), ...(options.map !== undefined ? { map: options.map } : {}),
+    ...(options.author ? { author: options.author } : {}),
+    ...(options.writtenBy ? { written_by: { agent: options.writtenBy.agent, name: options.writtenBy.name } } : {}),
+    ...(options.map !== undefined ? { map: options.map } : {}),
   };
   const content = `---\n${stringify(fields)}---\n\n${options.body.trim()}\n`;
   const parsed = parseThreadPost(content, basename(path));
@@ -693,7 +824,7 @@ export function appendPost(dir: string, options: {
 }
 
 /** What happened to the commit a written post asks for: its sha, or why it was not made. The post is on disk either way. */
-export type PostCommit = { committed: true; commit: string } | { committed: false; reason: string };
+export type PostCommit = { committed: true; commit: string } | { committed: false; reason: string; unsigned?: boolean };
 export const NOT_IN_GIT_REPOSITORY = "this folder is not in a Git repository";
 
 /**
@@ -726,10 +857,11 @@ export function commitPost(postPath: string, message: string): PostCommit {
   if (inside.status !== 0 || inside.stdout.trim() !== "true") return { committed: false, reason: NOT_IN_GIT_REPOSITORY };
   const added = retrying(["add", "--", file]);
   if (added.status !== 0) return { committed: false, reason: failure(added) };
-  const committed = retrying(["commit", "-q", "-m", message, "--", file]);
+  const committed = retrying([...NEVER_GUESS, "commit", "-q", "-m", message, "--", file]);
   if (committed.status !== 0) {
     run(["rm", "--cached", "-q", "--", file]); // back to untracked, as the post was written
-    return { committed: false, reason: failure(committed) };
+    // Git never guesses a name here: with none set it stops, and the reason is the person's sentence.
+    return signingIdentityMissing(cwd) ? { committed: false, unsigned: true, reason: notSigned() } : { committed: false, reason: failure(committed) };
   }
   const head = run(["rev-parse", "HEAD"]);
   return { committed: true, commit: head.status === 0 ? head.stdout.trim() : "" };
@@ -891,7 +1023,7 @@ function withAttachedTo(content: string, value: string): string {
 export function attachThread(
   dir: string,
   target: string,
-  options: { message: string; author: string },
+  options: { message: string; author?: string; writtenBy?: { agent: string; name: string } },
   writes: AttachWrites = { appendPost, writeAgreement: writeAgreementFile },
 ): AttachResult {
   const thread = loadThread(dir);
@@ -981,6 +1113,7 @@ export function attachThread(
       kind: "reframe",
       replyTo: ["latest"],
       author: options.author,
+      ...(options.writtenBy ? { writtenBy: options.writtenBy } : {}),
       parent: `post:${value}`,
       body: `Moved this Thread; its name and summary are unchanged.\n\n- Previous parent: ${previousText}\n- New parent: ${resolved.parent.id} · ${parentName} (${resolved.parent.path})\n- Origin, unchanged: ${originText}\n\nWhy: ${options.message.trim()}\n`,
     });

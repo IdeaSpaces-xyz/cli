@@ -777,6 +777,10 @@ export const entries: Entry[] = [
           "type": "boolean",
           "description": "Explicitly acknowledge the selected local read; reading alone never acknowledges."
         },
+        "ack_unread": {
+          "type": "boolean",
+          "description": "Local: beside any page, mark every post new since this reader looked as seen and name them in unseen. Not with ack, new, since, post or pin."
+        },
         "since": {
           "type": "string",
           "description": "Continuation position from the prior page or ISO filter where supported."
@@ -855,6 +859,10 @@ export const entries: Entry[] = [
           "flag": "--ack",
           "boolean": "bare"
         },
+        "ack_unread": {
+          "flag": "--ack-unread",
+          "boolean": "bare"
+        },
         "since": {
           "flag": "--since"
         },
@@ -896,6 +904,7 @@ export const entries: Entry[] = [
         "depth",
         "new",
         "ack",
+        "ack-unread",
         "since",
         "post",
         "map",
@@ -932,7 +941,8 @@ export const entries: Entry[] = [
         "child_threads",
         "cursor",
         "older_cursor",
-        "last_activity_id"
+        "last_activity_id",
+        "unseen"
       ]
     }
   },
@@ -1658,7 +1668,7 @@ export const entries: Entry[] = [
         },
         "to": {
           "type": "array",
-          "description": "Local: who it asks, by name as an author would write it or a typed <type>:<id> address; a claim readers compare exactly. Grants no access and notifies no one.",
+          "description": "Local: who it asks, matched without case against this Space or Thread. Unknown names are refused with the list. An outside handle carries @. Grants no access and notifies no one.",
           "items": {
             "type": "string"
           }
@@ -1882,7 +1892,7 @@ export const entries: Entry[] = [
         },
         "to": {
           "type": "array",
-          "description": "Local: who it asks, by name as an author would write it or a typed <type>:<id> address; a claim readers compare exactly. Grants no access and notifies no one.",
+          "description": "Local: who it asks, matched without case against this Space or Thread. Unknown names are refused with the list. An outside handle carries @. Grants no access and notifies no one.",
           "items": {
             "type": "string"
           }
@@ -2194,6 +2204,13 @@ export const entries: Entry[] = [
           "type": "string",
           "description": "Parent entity/post reference for the Note or local Thread."
         },
+        "link": {
+          "type": "array",
+          "description": "Local: what the Thread is about, typed links or web addresses kept as written (note:@…//…, folder:@…//…, repo:n_…, https://…). A post goes in attached_to. Grants nothing.",
+          "items": {
+            "type": "string"
+          }
+        },
         "map": {
           "type": "string",
           "description": "Authored Map input/path; references grant no access."
@@ -2259,6 +2276,10 @@ export const entries: Entry[] = [
         "attached_to": {
           "flag": "--attached-to"
         },
+        "link": {
+          "flag": "--link",
+          "list": "csv"
+        },
         "map": {
           "flag": "--map"
         },
@@ -2298,7 +2319,8 @@ export const entries: Entry[] = [
         "summary",
         "attached-to",
         "map",
-        "from-note"
+        "from-note",
+        "link"
       ],
       "hosted_flags": [
         "hosted",
@@ -3069,7 +3091,8 @@ export const entries: Entry[] = [
         "hosted_checked",
         "local_complete",
         "hosted_error",
-        "cursor"
+        "cursor",
+        "index"
       ]
     }
   },
@@ -3165,9 +3188,9 @@ export const entries: Entry[] = [
       "cli": ">=0.12.0"
     },
     "text": {
-      "does": "Read what waits for a reader: posts whose to names them until they answer, then the Threads that moved since their position.",
+      "does": "Read what waits for a reader: posts whose to names them, open until they write in that Thread, the asker withdraws it or the Thread closes; then the Threads that moved since their position.",
       "use_when": "Find what is asked of you, and what moved, before reading Threads one by one.",
-      "check": "Pass every name you go by in --as; names are compared exactly. An ask leaves only when one of your names replies to it; reading or ack doesn't clear it. A reader's first look sets a baseline; reading marks nothing read.",
+      "check": "The reader is the agent in its own folder, or human; --readers reads several, one name each. An unnamed writer is nobody; an agent's post is not its person's reply, except its done mark on their ask, which ticks it off. Reading marks nothing read. A reader's first look sets a baseline.",
       "bound": "Every ask in this Space's Threads; moved Threads default 50, max 500, as threads recent; --hosted drains the service's unread list."
     },
     "bound": {
@@ -3200,11 +3223,23 @@ export const entries: Entry[] = [
         "hosted": {
           "type": "boolean",
           "description": "Also read the service's unread Threads under your login."
+        },
+        "readers": {
+          "type": "array",
+          "description": "Instead of as: several readers read at once, each a name and, after |, the other names it goes by (an agent's address, which the host passes); each reader's asks are listed apart, with no moved Threads. Not with as, reader, limit, hosted or only_reader_ends.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "only_reader_ends": {
+          "type": "array",
+          "description": "The host's setting: Threads, by folder name, where only the reader ends asks to them, so an agent's done mark ends nothing there.",
+          "items": {
+            "type": "string"
+          }
         }
       },
-      "required": [
-        "as"
-      ],
+      "required": [],
       "additionalProperties": false
     },
     "cli": {
@@ -3227,13 +3262,23 @@ export const entries: Entry[] = [
         "hosted": {
           "flag": "--hosted",
           "boolean": "bare"
+        },
+        "readers": {
+          "flag": "--readers",
+          "list": "csv"
+        },
+        "only_reader_ends": {
+          "flag": "--only-reader-ends",
+          "list": "csv"
         }
       },
       "local_flags": [
         "as",
         "reader",
         "limit",
-        "hosted"
+        "hosted",
+        "readers",
+        "only-reader-ends"
       ]
     },
     "output": {
@@ -3244,7 +3289,8 @@ export const entries: Entry[] = [
         "asks",
         "moved",
         "hosted",
-        "sides"
+        "sides",
+        "index"
       ]
     }
   },
@@ -5237,7 +5283,7 @@ export const entries: Entry[] = [
       "cli": ">=0.9.0"
     },
     "text": {
-      "does": "Share with a person, by @handle or an existing account's email, at an explicit grade; IdeaSpaces sends no invitation emails.",
+      "does": "Share with a person by @handle at an explicit grade; email recipients are refused locally before any request.",
       "use_when": "When the person explicitly requested sharing.",
       "check": "Verify recipient and grade; history is a separate explicit grant.",
       "bound": "Unbounded service result for this repo/node; no client-side continuation."
@@ -5248,7 +5294,7 @@ export const entries: Entry[] = [
       "properties": {
         "recipient": {
           "type": "string",
-          "description": "Positional recipient for share.person."
+          "description": "Their @handle; email recipients are refused locally."
         },
         "grade": {
           "type": "string",
@@ -7340,6 +7386,15 @@ export const entries: Entry[] = [
           "type": "integer",
           "description": "Character budget for bounded Map/orientation rendering.",
           "minimum": 0
+        },
+        "facts": {
+          "type": "string",
+          "description": "An app's own facts for the Here block, as a JSON object: its conversations here, who works or listens, who you are."
+        },
+        "note_depth": {
+          "type": "string",
+          "description": "summary: a post Note without its body, and where to read it whole.",
+          "enum": ["summary"]
         }
       },
       "required": [
@@ -7368,13 +7423,21 @@ export const entries: Entry[] = [
         },
         "budget": {
           "flag": "--budget"
+        },
+        "facts": {
+          "flag": "--facts"
+        },
+        "note_depth": {
+          "flag": "--note-depth"
         }
       },
       "local_flags": [
         "post",
         "member",
         "pov",
-        "budget"
+        "budget",
+        "facts",
+        "note-depth"
       ]
     },
     "output": {
@@ -7382,6 +7445,90 @@ export const entries: Entry[] = [
         "text",
         "cut",
         "merged"
+      ]
+    }
+  },
+  {
+    "id": "threads.here",
+    "owner": "cli",
+    "status": "active",
+    "job": "J11",
+    "effect": "read",
+    "reach": "local",
+    "confirm": "none",
+    "requires": {
+      "cli": ">=0.9.0"
+    },
+    "text": {
+      "does": "The Here block of one local Thread: what it is about, where it sits, who wrote or is asked in the last 30 days, its subthreads.",
+      "use_when": "Know who works in a Thread and whom to ask before reading its posts.",
+      "check": "Names are authors' claims; an open ask is the inbox's rule; --before reads an earlier 30 days.",
+      "bound": "At most 8 people, 5 subthreads and 5 conversations, then counts."
+    },
+    "bound": "n/a",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "thread": {
+          "type": "string",
+          "description": "Local Thread slug or path."
+        },
+        "you": {
+          "type": "string",
+          "description": "The name of the agent reading it, as to takes it."
+        },
+        "before": {
+          "type": "string",
+          "description": "A post id or a moment: who was here in the 30 days before it."
+        },
+        "facts": {
+          "type": "string",
+          "description": "An app's own facts, as a JSON object: its conversations here, who works or listens."
+        },
+        "agreement_above": {
+          "type": "boolean",
+          "description": "The reader has the Thread's Agreement whole above the block."
+        }
+      },
+      "required": [
+        "thread"
+      ],
+      "additionalProperties": false
+    },
+    "cli": {
+      "argv": [
+        "threads",
+        "here"
+      ],
+      "positional": [
+        "thread"
+      ],
+      "flags": {
+        "you": {
+          "flag": "--you"
+        },
+        "before": {
+          "flag": "--before"
+        },
+        "facts": {
+          "flag": "--facts"
+        },
+        "agreement_above": {
+          "flag": "--agreement-above"
+        }
+      },
+      "local_flags": [
+        "you",
+        "before",
+        "facts",
+        "agreement-above"
+      ]
+    },
+    "output": {
+      "json": [
+        "text",
+        "who",
+        "subthreads"
       ]
     }
   },

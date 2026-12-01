@@ -2,14 +2,14 @@
   "schema": "ideaspaces.agent-tools",
   "version": 1,
   "cli": {
-    "version": "0.11.0",
-    "commit": "08eb9ce8bd5e5da948364a440d3550008e1db04a"
+    "version": "0.12.0",
+    "commit": "e41cdc15951360b0fd3f434ba6a4451212926a29"
   },
   "protocol": {
-    "version": "0.34.0",
-    "commit": "50e37831f488ddd0ba13b9bcfbf60a88047c767d"
+    "version": "0.35.0",
+    "commit": "c617c830e8c1e61accb5a9ec23484bb630719194"
   },
-  "digest": "sha256:52c149e74b9fa056208c0e7cd40b162858a61342336d9d94af03fdd141906ec1",
+  "digest": "sha256:93f456de631075fc418f972b5b325cdf3b7191ed5fc100d64428f4e14e12aff4",
   "groups": [
     {
       "id": "read",
@@ -785,6 +785,10 @@
             "type": "boolean",
             "description": "Explicitly acknowledge the selected local read; reading alone never acknowledges."
           },
+          "ack_unread": {
+            "type": "boolean",
+            "description": "Local: beside any page, mark every post new since this reader looked as seen and name them in unseen. Not with ack, new, since, post or pin."
+          },
           "since": {
             "type": "string",
             "description": "Continuation position from the prior page or ISO filter where supported."
@@ -863,6 +867,10 @@
             "flag": "--ack",
             "boolean": "bare"
           },
+          "ack_unread": {
+            "flag": "--ack-unread",
+            "boolean": "bare"
+          },
           "since": {
             "flag": "--since"
           },
@@ -904,6 +912,7 @@
           "depth",
           "new",
           "ack",
+          "ack-unread",
           "since",
           "post",
           "map",
@@ -940,7 +949,8 @@
           "child_threads",
           "cursor",
           "older_cursor",
-          "last_activity_id"
+          "last_activity_id",
+          "unseen"
         ]
       }
     },
@@ -1499,14 +1509,6 @@
             "type": "boolean",
             "description": "Commit all staged files, NOT this session captures."
           },
-          "author_name": {
-            "type": "string",
-            "description": "Explicit Git commit author name."
-          },
-          "author_email": {
-            "type": "string",
-            "description": "Explicit Git commit author email."
-          },
           "op": {
             "type": "string",
             "description": "Commit operation trailer."
@@ -1518,10 +1520,6 @@
           "conversation": {
             "type": "string",
             "description": "Existing local runtime conversation id."
-          },
-          "co_author": {
-            "type": "string",
-            "description": "Agent identity for a co-author commit trailer."
           },
           "message": {
             "type": "string",
@@ -1545,12 +1543,6 @@
             "flag": "--all",
             "boolean": "bare"
           },
-          "author_name": {
-            "flag": "--author-name"
-          },
-          "author_email": {
-            "flag": "--author-email"
-          },
           "op": {
             "flag": "--op"
           },
@@ -1559,9 +1551,6 @@
           },
           "conversation": {
             "flag": "--conversation"
-          },
-          "co_author": {
-            "flag": "--co-author"
           },
           "message": {
             "flag": "--message",
@@ -1666,14 +1655,10 @@
           },
           "to": {
             "type": "array",
-            "description": "Local: who it asks, by name as an author would write it or a typed <type>:<id> address; a claim readers compare exactly. Grants no access and notifies no one.",
+            "description": "Local: who it asks, matched without case against this Space or Thread. Unknown names are refused with the list. An outside handle carries @. Grants no access and notifies no one.",
             "items": {
               "type": "string"
             }
-          },
-          "author": {
-            "type": "string",
-            "description": "Local author claim, not verified identity; defaults to the nearest agent Agreement's name."
           },
           "no_check_links": {
             "type": "boolean",
@@ -1745,9 +1730,6 @@
             "flag": "--to",
             "list": "csv"
           },
-          "author": {
-            "flag": "--author"
-          },
           "no_check_links": {
             "flag": "--no-check-links",
             "boolean": "bare"
@@ -1775,7 +1757,6 @@
           "supersedes",
           "tags",
           "to",
-          "author",
           "no-check-links",
           "no-commit"
         ],
@@ -1861,10 +1842,6 @@
             "type": "string",
             "description": "Value of a local mark replying to exactly one post."
           },
-          "author": {
-            "type": "string",
-            "description": "Local author claim, not verified identity."
-          },
           "name": {
             "type": "string",
             "description": "Human-readable name/title."
@@ -1890,7 +1867,7 @@
           },
           "to": {
             "type": "array",
-            "description": "Local: who it asks, by name as an author would write it or a typed <type>:<id> address; a claim readers compare exactly. Grants no access and notifies no one.",
+            "description": "Local: who it asks, matched without case against this Space or Thread. Unknown names are refused with the list. An outside handle carries @. Grants no access and notifies no one.",
             "items": {
               "type": "string"
             }
@@ -1941,9 +1918,6 @@
           "mark": {
             "flag": "--mark"
           },
-          "author": {
-            "flag": "--author"
-          },
           "name": {
             "flag": "--name"
           },
@@ -1983,7 +1957,6 @@
           "reply-to",
           "kind",
           "mark",
-          "author",
           "name",
           "summary",
           "supersedes",
@@ -2057,10 +2030,6 @@
             "type": "string",
             "description": "Local immutable post kind: post, reframe, correction or mark. snapshot and closure are legacy spellings, written as a post carrying a Map and as closed: true. Hosted kind is chosen by its verb."
           },
-          "author": {
-            "type": "string",
-            "description": "Local author claim, not verified identity."
-          },
           "name": {
             "type": "string",
             "description": "Human-readable name/title."
@@ -2114,9 +2083,6 @@
           "kind": {
             "flag": "--kind"
           },
-          "author": {
-            "flag": "--author"
-          },
           "name": {
             "flag": "--name"
           },
@@ -2145,7 +2111,6 @@
           "map",
           "reply-to",
           "kind",
-          "author",
           "name",
           "summary",
           "supersedes",
@@ -2201,6 +2166,13 @@
           "attached_to": {
             "type": "string",
             "description": "Parent entity/post reference for the Note or local Thread."
+          },
+          "link": {
+            "type": "array",
+            "description": "Local: what the Thread is about, typed links or web addresses kept as written (note:@…//…, folder:@…//…, repo:n_…, https://…). A post goes in attached_to. Grants nothing.",
+            "items": {
+              "type": "string"
+            }
           },
           "map": {
             "type": "string",
@@ -2267,6 +2239,10 @@
           "attached_to": {
             "flag": "--attached-to"
           },
+          "link": {
+            "flag": "--link",
+            "list": "csv"
+          },
           "map": {
             "flag": "--map"
           },
@@ -2306,7 +2282,8 @@
           "summary",
           "attached-to",
           "map",
-          "from-note"
+          "from-note",
+          "link"
         ],
         "hosted_flags": [
           "hosted",
@@ -2363,10 +2340,6 @@
           "message": {
             "type": "string",
             "description": "Exact message/content; stdin is accepted where documented."
-          },
-          "author": {
-            "type": "string",
-            "description": "Local author claim, not verified identity."
           }
         },
         "required": [
@@ -2388,14 +2361,10 @@
         "flags": {
           "message": {
             "flag": "--message"
-          },
-          "author": {
-            "flag": "--author"
           }
         },
         "local_flags": [
-          "message",
-          "author"
+          "message"
         ]
       },
       "output": {
@@ -3077,7 +3046,8 @@
           "hosted_checked",
           "local_complete",
           "hosted_error",
-          "cursor"
+          "cursor",
+          "index"
         ]
       }
     },
@@ -3173,9 +3143,9 @@
         "cli": ">=0.12.0"
       },
       "text": {
-        "does": "Read what waits for a reader: posts whose to names them until they answer, then the Threads that moved since their position.",
+        "does": "Read what waits for a reader: posts whose to names them, open until they write in that Thread, the asker withdraws it or the Thread closes; then the Threads that moved since their position.",
         "use_when": "Find what is asked of you, and what moved, before reading Threads one by one.",
-        "check": "Pass every name you go by in --as; names are compared exactly. An ask leaves only when one of your names replies to it; reading or ack doesn't clear it. A reader's first look sets a baseline; reading marks nothing read.",
+        "check": "The reader is the agent in its own folder, or human; --readers reads several, one name each. An unnamed writer is nobody; an agent's post is not its person's reply, except its done mark on their ask, which ticks it off. Reading marks nothing read. A reader's first look sets a baseline.",
         "bound": "Every ask in this Space's Threads; moved Threads default 50, max 500, as threads recent; --hosted drains the service's unread list."
       },
       "bound": {
@@ -3187,13 +3157,6 @@
       "parameters": {
         "type": "object",
         "properties": {
-          "as": {
-            "type": "array",
-            "description": "Every name the reader goes by in a post's to: an author's name, @handle, person:<handle> or agent:<id>.",
-            "items": {
-              "type": "string"
-            }
-          },
           "reader": {
             "type": "string",
             "description": "Local reader identity; defaults to IDEASPACES_READER or person."
@@ -3208,11 +3171,23 @@
           "hosted": {
             "type": "boolean",
             "description": "Also read the service's unread Threads under your login."
+          },
+          "readers": {
+            "type": "array",
+            "description": "Instead of as: several readers read at once, each a name and, after |, the other names it goes by (an agent's address, which the host passes); each reader's asks are listed apart, with no moved Threads. Not with as, reader, limit, hosted or only_reader_ends.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "only_reader_ends": {
+            "type": "array",
+            "description": "The host's setting: Threads, by folder name, where only the reader ends asks to them, so an agent's done mark ends nothing there.",
+            "items": {
+              "type": "string"
+            }
           }
         },
-        "required": [
-          "as"
-        ],
+        "required": [],
         "additionalProperties": false
       },
       "cli": {
@@ -3222,10 +3197,6 @@
         ],
         "positional": [],
         "flags": {
-          "as": {
-            "flag": "--as",
-            "list": "csv"
-          },
           "reader": {
             "flag": "--reader"
           },
@@ -3235,13 +3206,22 @@
           "hosted": {
             "flag": "--hosted",
             "boolean": "bare"
+          },
+          "readers": {
+            "flag": "--readers",
+            "list": "csv"
+          },
+          "only_reader_ends": {
+            "flag": "--only-reader-ends",
+            "list": "csv"
           }
         },
         "local_flags": [
-          "as",
           "reader",
           "limit",
-          "hosted"
+          "hosted",
+          "readers",
+          "only-reader-ends"
         ]
       },
       "output": {
@@ -3252,7 +3232,8 @@
           "asks",
           "moved",
           "hosted",
-          "sides"
+          "sides",
+          "index"
         ]
       }
     },
@@ -5245,7 +5226,7 @@
         "cli": ">=0.9.0"
       },
       "text": {
-        "does": "Share with a person, by @handle or an existing account's email, at an explicit grade; IdeaSpaces sends no invitation emails.",
+        "does": "Share with a person by @handle at an explicit grade; email recipients are refused locally before any request.",
         "use_when": "When the person explicitly requested sharing.",
         "check": "Verify recipient and grade; history is a separate explicit grant.",
         "bound": "Unbounded service result for this repo/node; no client-side continuation."
@@ -5256,7 +5237,7 @@
         "properties": {
           "recipient": {
             "type": "string",
-            "description": "Positional recipient for share.person."
+            "description": "Their @handle; email recipients are refused locally."
           },
           "grade": {
             "type": "string",
@@ -7348,6 +7329,17 @@
             "type": "integer",
             "description": "Character budget for bounded Map/orientation rendering.",
             "minimum": 0
+          },
+          "facts": {
+            "type": "string",
+            "description": "An app's own facts for the Here block, as a JSON object: its conversations here, who works or listens, who you are."
+          },
+          "note_depth": {
+            "type": "string",
+            "description": "summary: a post Note without its body, and where to read it whole.",
+            "enum": [
+              "summary"
+            ]
           }
         },
         "required": [
@@ -7376,13 +7368,21 @@
           },
           "budget": {
             "flag": "--budget"
+          },
+          "facts": {
+            "flag": "--facts"
+          },
+          "note_depth": {
+            "flag": "--note-depth"
           }
         },
         "local_flags": [
           "post",
           "member",
           "pov",
-          "budget"
+          "budget",
+          "facts",
+          "note-depth"
         ]
       },
       "output": {
@@ -7390,6 +7390,90 @@
           "text",
           "cut",
           "merged"
+        ]
+      }
+    },
+    {
+      "id": "threads.here",
+      "owner": "cli",
+      "status": "active",
+      "job": "J11",
+      "effect": "read",
+      "reach": "local",
+      "confirm": "none",
+      "requires": {
+        "cli": ">=0.9.0"
+      },
+      "text": {
+        "does": "The Here block of one local Thread: what it is about, where it sits, who wrote or is asked in the last 30 days, its subthreads.",
+        "use_when": "Know who works in a Thread and whom to ask before reading its posts.",
+        "check": "Names are authors' claims; an open ask is the inbox's rule; --before reads an earlier 30 days.",
+        "bound": "At most 8 people, 5 subthreads and 5 conversations, then counts."
+      },
+      "bound": "n/a",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "thread": {
+            "type": "string",
+            "description": "Local Thread slug or path."
+          },
+          "you": {
+            "type": "string",
+            "description": "The name of the agent reading it, as to takes it."
+          },
+          "before": {
+            "type": "string",
+            "description": "A post id or a moment: who was here in the 30 days before it."
+          },
+          "facts": {
+            "type": "string",
+            "description": "An app's own facts, as a JSON object: its conversations here, who works or listens."
+          },
+          "agreement_above": {
+            "type": "boolean",
+            "description": "The reader has the Thread's Agreement whole above the block."
+          }
+        },
+        "required": [
+          "thread"
+        ],
+        "additionalProperties": false
+      },
+      "cli": {
+        "argv": [
+          "threads",
+          "here"
+        ],
+        "positional": [
+          "thread"
+        ],
+        "flags": {
+          "you": {
+            "flag": "--you"
+          },
+          "before": {
+            "flag": "--before"
+          },
+          "facts": {
+            "flag": "--facts"
+          },
+          "agreement_above": {
+            "flag": "--agreement-above"
+          }
+        },
+        "local_flags": [
+          "you",
+          "before",
+          "facts",
+          "agreement-above"
+        ]
+      },
+      "output": {
+        "json": [
+          "text",
+          "who",
+          "subthreads"
         ]
       }
     },

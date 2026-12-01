@@ -17,6 +17,8 @@ import { join, resolve } from "node:path";
 import { isIdeaspacePath } from "@ideaspaces/protocol";
 
 export class GitError extends Error {}
+/** A save stopped because nothing says who signs it. Its message is the person's sentence, whole. */
+export class UnsignedError extends GitError {}
 
 /**
  * Normalizes a git binary path: resolves relative paths containing path separators
@@ -53,6 +55,7 @@ export function sanitizedGitEnvironment(overrides: NodeJS.ProcessEnv = {}): Node
     "GIT_COMMITTER_NAME",
     "GIT_COMMITTER_EMAIL",
     "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_PARAMETERS",
   ]) {
     delete env[key];
   }
@@ -60,6 +63,33 @@ export function sanitizedGitEnvironment(overrides: NodeJS.ProcessEnv = {}): Node
     if (/^GIT_CONFIG_(?:KEY|VALUE)_\d+$/.test(key)) delete env[key];
   }
   return { ...env, ...overrides };
+}
+
+/**
+ * Git is told never to guess who is writing (the identity contract, rule 3: a tool writes who someone is
+ * only from what was witnessed). Put before the verb of every Git call of the CLI that can make a commit:
+ * with no name set, Git stops instead of signing with the machine's account and host name.
+ * `src/test/git-never-guesses.test.ts` fails on a commit site that leaves it out.
+ */
+export const NEVER_GUESS: readonly string[] = ["-c", "user.useConfigOnly=true"];
+
+/** What a person does to have their work signed, in the CLI's own verbs. */
+export const SIGN_HOW =
+  "Have the person who owns this Space set how their changes are signed, then try again. Signing your work does not require sharing it.";
+
+/** What a person reads when a save stops because nothing says who they are. No word of Git. */
+export function notSigned(what = "this wasn't saved to history"): string {
+  return `Your changes aren't signed yet, so ${what}. Nothing is signed with a guessed name. ${SIGN_HOW}`;
+}
+
+/** Ask Git whether both signing identities are usable; inspect status, never translated diagnostics.
+ * Called after a signing operation fails, so unsigned fast-forward reads remain allowed.
+ */
+export function signingIdentityMissing(cwd = process.cwd()): boolean {
+  return ["GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"].some(identity => {
+    const result = spawnSync(gitBinary(), [...NEVER_GUESS, "var", identity], { cwd, encoding: "utf8", env: sanitizedGitEnvironment() });
+    return result.status !== 0;
+  });
 }
 
 /** Per-OS install hint, surfaced whenever git is missing from PATH. */
@@ -122,7 +152,7 @@ export function gitAvailable(): boolean {
 function git(args: string[], cwd?: string): { ok: boolean; out: string; err: string } {
   const bin = gitBinary();
   const isCustom = bin !== "git";
-  const r = spawnSync(bin, args, { encoding: "utf-8", cwd });
+  const r = spawnSync(bin, args, { encoding: "utf-8", cwd, env: { ...process.env, GIT_CONFIG_PARAMETERS: undefined } });
   // ENOENT & friends — git not on PATH. spawnSync sets r.error and leaves
   // status null; surface the actionable hint instead of a blank "git … failed".
   if (r.error) {
@@ -140,12 +170,20 @@ function git(args: string[], cwd?: string): { ok: boolean; out: string; err: str
 
 /** Exit code of a git invocation (for `--quiet` diff probes). -1 on spawn error. */
 function gitExit(args: string[], cwd?: string): number {
-  const r = spawnSync(gitBinary(), args, { encoding: "utf-8", cwd });
+  const r = spawnSync(gitBinary(), args, { encoding: "utf-8", cwd, env: { ...process.env, GIT_CONFIG_PARAMETERS: undefined } });
   return r.status ?? -1;
 }
 
 function gitOrThrow(args: string[], cwd?: string): string {
   const r = git(args, cwd);
+  if (!r.ok) throw new GitError(r.err || r.out || `git ${args.join(" ")} failed`);
+  return r.out;
+}
+
+/** As gitOrThrow, for a call that signs: a stop for want of a name is said in the person's words. */
+function signedOrThrow(args: string[], cwd?: string, what?: string): string {
+  const r = git(args, cwd);
+  if (!r.ok && signingIdentityMissing(cwd)) throw new UnsignedError(notSigned(what));
   if (!r.ok) throw new GitError(r.err || r.out || `git ${args.join(" ")} failed`);
   return r.out;
 }
@@ -255,7 +293,7 @@ export function commitPaths(message: string, paths: string[], cwd?: string): str
   const base = cwd ?? process.cwd();
   const present = paths.filter((p) => existsSync(resolve(base, p)));
   if (present.length) gitOrThrow(["add", "--", ...present], cwd);
-  gitOrThrow(["commit", "-q", "-m", message, "--", ...paths], cwd);
+  signedOrThrow([...NEVER_GUESS, "commit", "-q", "-m", message, "--", ...paths], cwd);
   return headSha(cwd);
 }
 
@@ -504,14 +542,26 @@ export function remoteState(cwd?: string): RemoteState {
   return { upstream: up.out, ahead, behind };
 }
 
-/** Rebase onto upstream. Throws (leaving git's state) on conflict. */
+const NOT_TAKEN_IN = "the new changes weren't taken in";
+
+/**
+ * Rebase onto upstream. Throws (leaving git's state) on conflict. A stop for want of a name is not a
+ * conflict: Git has already begun, so it is put back as it was before the person's sentence is thrown.
+ */
 export function rebaseOntoUpstream(cwd?: string): void {
-  gitOrThrow(["rebase", "@{upstream}"], cwd);
+  try {
+    signedOrThrow([...NEVER_GUESS, "rebase", "@{upstream}"], cwd, NOT_TAKEN_IN);
+  } catch (error) {
+    if (error instanceof UnsignedError && !git(["rebase", "--abort"], cwd).ok) {
+      throw new UnsignedError("The changes could not be taken in, and the interrupted attempt could not be put back. Your files are still here; ask the person who manages this Space for help.");
+    }
+    throw error;
+  }
 }
 
-/** Merge upstream (non-rebase integration). */
+/** Merge upstream (non-rebase integration). Stopped for want of a name, Git has changed nothing. */
 export function mergeUpstream(cwd?: string): void {
-  gitOrThrow(["merge", "--no-edit", "@{upstream}"], cwd);
+  signedOrThrow([...NEVER_GUESS, "merge", "--no-edit", "@{upstream}"], cwd, NOT_TAKEN_IN);
 }
 
 const PRIVATE_THREADS_MARKER = "ideaspaces-private-threads";

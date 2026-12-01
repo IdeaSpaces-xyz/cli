@@ -31,7 +31,7 @@ import {
   type ForkSourceBaseline,
 } from "../fork-update.js";
 import { prepareForkSnapshot } from "../fork-snapshot.js";
-import { gitAvailability, gitBinary, sanitizedGitEnvironment } from "../git.js";
+import { gitAvailability, gitBinary, NEVER_GUESS, sanitizedGitEnvironment } from "../git.js";
 import { preferredContractSource } from "../contract-source.js";
 import { createOutput } from "../output.js";
 import { declareRootIdentity, mintDeclaredRootIdentity } from "../root-identity.js";
@@ -174,7 +174,7 @@ function initializeImport(root: string): void {
   runGit(root, ["-c", "core.autocrlf=false", "add", "-A", "--", "."]);
   runGit(
     root,
-    ["-c", "commit.gpgsign=false", "commit", "-q", "-m", IMPORT_COMMIT],
+    [...NEVER_GUESS, "-c", "commit.gpgsign=false", "commit", "-q", "-m", IMPORT_COMMIT],
     true,
   );
   if (runGit(root, ["status", "--porcelain"])) {

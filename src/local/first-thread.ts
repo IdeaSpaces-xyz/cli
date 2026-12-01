@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseFrontmatter } from "@ideaspaces/protocol";
-import { gitBinary, sanitizedGitEnvironment } from "../git.js";
+import { gitBinary, notSigned, sanitizedGitEnvironment } from "../git.js";
 
 /** The longest line the opening post takes, in characters. */
 export const LINE_LIMIT = 280;
@@ -62,7 +62,7 @@ export function placeLine(place: string): { line: string; source: "agreement" | 
 
 /**
  * Why Git can't commit posts written in this folder, in words a person acts on, or undefined when it
- * can: the folder is in no repository, or the repository's Git has no name or email.
+ * can: the folder is in no repository, or nothing says who signs its changes.
  */
 export function commitBlocker(dir: string): string | undefined {
   const git = (...args: string[]) => spawnSync(gitBinary(), args, { cwd: dir, env: sanitizedGitEnvironment(), encoding: "utf8" });
@@ -71,6 +71,6 @@ export function commitBlocker(dir: string): string | undefined {
   }
   const missing = ["user.name", "user.email"].filter((key) => !git("config", "--get", key).stdout.trim());
   if (!missing.length) return undefined;
-  return `This repository's Git has no ${missing.map((key) => key === "user.name" ? "name" : "email").join(" and ")}, so its posts are written but not committed. ` +
-    "Set them here: git config user.name \"Your Name\" and git config user.email you@example.com.";
+  // Git never guesses a name on the CLI's commits (git.ts, NEVER_GUESS), so each post's own save will stop.
+  return notSigned("posts here are written but not saved to history");
 }

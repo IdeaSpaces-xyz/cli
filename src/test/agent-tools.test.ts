@@ -16,7 +16,7 @@ describe("agent tool contract data", () => {
     const data = catalog();
     expect(validate(data), JSON.stringify(validate.errors)).toBe(true);
     expect(groups.map(g => g.job)).toEqual(Array.from({ length: 14 }, (_, i) => `J${i + 1}`));
-    expect(entries.filter(e => e.owner === "cli" && e.status === "active")).toHaveLength(106); // post joined the catalog (protocol 0.33.0), then threads inbox, then orgs members, then threads members, add and remove
+    expect(entries.filter(e => e.owner === "cli" && e.status === "active")).toHaveLength(107); // post joined the catalog (protocol 0.33.0), then threads inbox, then orgs members, then threads members, add and remove, then threads here
     expect(entries.filter(e => e.status === "retired").map(e => e.id)).toEqual(["follow", "unfollow", "threads.posts", "threads.expand"]); // threads.add returned as membership, 2026-11-28
     expect(entries.filter(e => e.owner === "host").map(e => e.id)).toEqual(["change.open", "change.close", "session.status"]);
     for (const host of entries.filter(e => e.owner === "host")) {
@@ -83,7 +83,7 @@ describe("agent tool contract data", () => {
     expect(group.entries).toEqual(data.entries.filter(e => e.job === "J4").map(e => ({ id: e.id, does: e.text.does, use_when: e.text.use_when })));
     expect(discover(data, "J4")).toEqual(group);
     const full = discover(data, "threads.post");
-    expect(full.entry).toEqual(entries.find(e => e.id === "threads.post"));
+    expect(full.entry).toEqual(data.entries.find(e => e.id === "threads.post"));
     for (const id of ["write", "commit", "search", "agents"]) expect(discover(data, id).entry).toHaveProperty("id", id);
     expect(() => discover(data, "unknown")).toThrow("Unknown capabilities");
     expect(() => discover(data, "__proto__")).toThrow("Unknown capabilities");
@@ -137,4 +137,12 @@ describe("agent tool contract data", () => {
     expect(catalogFlagError("map", ["add", "m.map.md", "thread:x_1"], { "if-match": "abc" })).toBeUndefined();
     expect(catalogFlagError("map", ["add", "m.map.md", "thread:x_1"], { "if-mach": "abc" })).toContain("--if-mach");
   });
+});
+
+it("share.person teaches handles only, with copy as the shown grade", () => {
+  const entry = entries.find(e => e.id === "share.person")!;
+  expect(entry.text.does).toBe("Share with a person by @handle at an explicit grade; email recipients are refused locally before any request.");
+  expect(JSON.stringify(entry)).not.toContain("or an existing account's email");
+  expect(entry.parameters.properties!.recipient.description).toContain("@handle");
+  expect(entry.parameters.properties!.grade.description).toContain("explore, copy or collaborate");
 });

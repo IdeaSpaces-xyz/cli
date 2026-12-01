@@ -8,7 +8,7 @@ import type {
   LocalGitRunner,
 } from "@ideaspaces/protocol";
 import { nodeLocalEffectFileSystem } from "@ideaspaces/protocol/local-effects";
-import { GIT_MISSING_HINT, gitBinary, sanitizedGitEnvironment } from "./git.js";
+import { GIT_MISSING_HINT, gitBinary, NEVER_GUESS, sanitizedGitEnvironment } from "./git.js";
 import type { Output } from "./output.js";
 import type { GlobalFlags } from "./types.js";
 
@@ -25,7 +25,8 @@ function localEffectGitEnvironment(): NodeJS.ProcessEnv {
 }
 
 export const localEffectGitRunner: LocalGitRunner = async (root, args) => {
-  const result = spawnSync(gitBinary(), [...args], {
+  // Every protocol write goes through here, and some of them sign: Git is told never to guess on all of them.
+  const result = spawnSync(gitBinary(), [...NEVER_GUESS, ...args], {
     cwd: root,
     encoding: "utf-8",
     stdio: ["ignore", "pipe", "pipe"],

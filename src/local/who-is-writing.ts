@@ -1,0 +1,123 @@
+/**
+ * Who is writing an entry, worked out by the CLI and never guessed (the identity contract, rule 3;
+ * Security's S1 on the ask rule: the names taken as the person's are not names another writer gets by
+ * default).
+ *
+ * - **Stated.** `--author <name>`: the caller types who it is. A claim, written as typed. The flag is for a
+ *   person at a terminal and for a host that knows its writer; it is not for a model to fill.
+ * - **An agent.** The caller's folder is an agent's: its `_agent/agreement.md` says so. The entry carries
+ *   both facts, the person in `author` and the agent in `written_by` (`{ agent: "agent:<id>", name }`),
+ *   as a hosted post does. The person is the name set in the caller's folder, not the destination's owner.
+ * - **The person.** A person at a terminal, in no agent's folder: the name they set.
+ * - **Nobody.** Anything else states no author and gets none. It is not signed with the person's name:
+ *   an entry nobody signed counts as nobody's, so it ends no ask and takes no one's place.
+ */
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { SIGN_HOW } from "../git.js";
+import { nameTheySet, spaceOf } from "./who-can-be-asked.js";
+import { agentIn, writtenBy, checkAgentName, isPersonName, nameKey, ROLE_NAMES, SPACE_PERSON, type WrittenBy } from "./writer-identity.js";
+export { agentIn, writtenBy, checkAgentName, isPersonName, type WrittenBy } from "./writer-identity.js";
+
+export interface Writer {
+  /** The entry's `author`: the person, or what the caller stated. Absent when nobody signs. */
+  author?: string;
+  writtenBy?: WrittenBy;
+  how: "stated" | "agent" | "person" | "nobody";
+  /** A line for the caller when the entry carries no name. */
+  note?: string;
+}
+
+/** What an agent's host puts in the shell it gives the agent. Any one of them: the caller is not a person at a terminal. */
+const AGENT_SHELL = ["IDEASPACES_AUTH", "IDEASPACES_READER", "IDEASPACES_RUN_ID", "IDEASPACES_PARENT_ID", "IDEASPACES_PARENT_RUN_ID", "PI_SESSION_ID", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CI"];
+
+/**
+ * Whether the caller is a person at a terminal: a terminal is attached to what the CLI prints, and no
+ * agent's host has marked the shell. It is the only evidence a local CLI has, and it fails toward
+ * nobody: an agent whose host gives it a terminal and marks nothing reads as a person here.
+ */
+export function personAtTerminal(env: NodeJS.ProcessEnv = process.env, streams: { stdout: { isTTY?: boolean }; stderr: { isTTY?: boolean } } = process): boolean {
+  if (AGENT_SHELL.some((key) => (env[key] ?? "").trim())) return false;
+  return streams.stdout.isTTY === true || streams.stderr.isTTY === true;
+}
+
+/**
+ * The agent the app says is writing (`IDEASPACES_AGENT`, from its own record of which folder is which agent):
+ * `{"name", "agent"?}`, or `none` for no agent. A label, never the person; undefined when the app said nothing.
+ */
+function agentTheAppNamed(env: NodeJS.ProcessEnv = process.env): { name: string; address?: string } | null | undefined {
+  const raw = (env.IDEASPACES_AGENT ?? "").trim();
+  if (!raw) return undefined;
+  if (raw === "none") return null;
+  let named: { name?: unknown; agent?: unknown } | undefined;
+  try { named = JSON.parse(raw); } catch { /* refused below */ }
+  if (!named || typeof named.name !== "string" || !named.name.trim() || /[\r\n]/.test(named.name) || (named.agent !== undefined && (typeof named.agent !== "string" || !/^agent:n_[0-9a-f]{24}$/.test(named.agent)))) {
+    throw new Error("IDEASPACES_AGENT is not the app's {\"name\", \"agent\"} line. Nothing was written.");
+  }
+  return { name: named.name.trim(), ...(typeof named.agent === "string" ? { address: named.agent } : {}) };
+}
+
+/**
+ * The agent whose folder `cwd` is in: the one the app names, else the nearest Agreement, walking up, whose kind
+ * line says agent. An Agreement that disagrees with the app is shown in `shown`, never taken.
+ */
+export function agentHere(cwd = process.cwd()): { name: string; address?: string; shown?: string } | undefined {
+  let file: { name: string; address?: string } | undefined;
+  for (let at = resolve(cwd); !file; at = dirname(at)) {
+    const agreement = join(at, "_agent", "agreement.md");
+    if (existsSync(agreement)) file = agentIn(readFileSync(agreement, "utf8"));
+    if (dirname(at) === at) break;
+  }
+  const named = agentTheAppNamed();
+  const found = named === undefined ? file : named ?? undefined;
+  if (found) checkAgentName(found.name, nameTheySet(cwd));
+  if (named === undefined || !file || (file.name === named?.name && file.address === named?.address)) return found;
+  const shown = `This folder's Agreement says ${file.address ?? file.name}; the app knows this writer as ${named ? named.address ?? named.name : "no agent"}, and wrote that.`;
+  return found ? { ...found, shown } : undefined;
+}
+
+export const NOBODY_NOTE = "No name is on this post: nothing here says who is writing, and no name is guessed. An agent is named by its own folder; a person's posts carry the name they sign their work with.";
+export const UNSIGNED_PERSON_NOTE = `No name is on this post: your work isn't signed yet. ${SIGN_HOW} Or say who you are on this one post with --author <name>.`;
+
+/**
+ * An agent's entry, beside the person: `written_by` when its Agreement gives its id, with the person
+ * named in the caller's folder. An agent with no id of its own keeps its name as the author, as
+ * before: no id is made up for it. An agent with nobody to write beside is written alone.
+ */
+export function agentWriter(agent: { name: string; address?: string }, where: string, stated?: string, destination?: string): Writer {
+  checkAgentName(agent.name, nameTheySet(where), destination ? nameTheySet(spaceOf(destination)) : undefined);
+  if (!agent.address) return { author: agent.name, how: "agent" };
+  const person = stated ?? nameTheySet(where);
+  return { ...(person ? { author: person } : {}), writtenBy: { agent: agent.address, name: agent.name }, how: "agent" };
+}
+
+/** Who is writing an entry into `where`, a Thread or a folder that keeps time. */
+export function whoIsWriting(stated: string | undefined, where: string, cwd = process.cwd(), terminal = personAtTerminal()): Writer {
+  const agent = agentHere(cwd);
+  if (stated && isPersonName(stated, nameTheySet(cwd), nameTheySet(spaceOf(where))) && (agent || !terminal)) {
+    throw new Error("Only a person at a terminal can name the person writing. Nothing was written.");
+  }
+  if (agent) return { ...agentWriter(agent, cwd, stated, where), ...(agent.shown ? { note: agent.shown } : {}) };
+  if (stated) return { author: stated, how: "stated" };
+  if (!terminal) return { how: "nobody", note: NOBODY_NOTE };
+  const person = nameTheySet(spaceOf(where));
+  return person ? { author: person, how: "person" } : { how: "nobody", note: UNSIGNED_PERSON_NOTE };
+}
+
+/**
+ * Every name the caller is asked by, when it does not type them: an agent in its folder by its name and
+ * its address; anyone else as the Space's person, `human`. Never the name the person set: until a
+ * writer with no name stopped getting it, entries the person did not write carry it.
+ */
+export function whoIsReading(cwd = process.cwd()): string[] {
+  const agent = agentHere(cwd);
+  return agent ? [agent.name, ...(agent.address ? [agent.address] : [])] : [SPACE_PERSON];
+}
+
+/** The names an entry's writer goes by: the agent `written_by` names, when it names one, else the author. */
+export function writerNames(frontmatter: Record<string, unknown>, person?: string): string[] {
+  const by = writtenBy(frontmatter);
+  if (by) return [...(!ROLE_NAMES.has(nameKey(by.name)) && !isPersonName(by.name, person, typeof frontmatter.author === "string" ? frontmatter.author : undefined) ? [by.name] : []), by.agent];
+  if (frontmatter.written_by !== undefined) return [];
+  return typeof frontmatter.author === "string" && frontmatter.author ? [frontmatter.author] : [];
+}
