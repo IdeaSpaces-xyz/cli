@@ -5,6 +5,7 @@ import { createOutput } from "./output.js";
 import { STATUS_SECTIONS } from "./commands/status.js";
 import { parseArgs } from "./argv.js";
 import { takeTokenFd } from "./host-token-flag.js";
+import { takePersonFd } from "./local/person-witness.js";
 import { afterCommand } from "./update-check.js";
 import { CLI_VERSION } from "./version.js";
 import { catalogFlagError } from "./agent-tools/flags.js";
@@ -109,6 +110,8 @@ if (global.help) {
 }
 
 try {
+  // First, so a refusal below still leaves it closed: the person's witness, read once (person-witness.ts).
+  takePersonFd(global.personFd, cmd.name, resolvedArgs[0]);
   const flagError = catalogFlagError(cmd.name, resolvedArgs, flags);
   if (flagError) throw new Error(flagError);
   // Before the command does anything: read the host's token once and close the fd.

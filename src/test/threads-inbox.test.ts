@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { appendPost } from "../local/threads.js";
 import { threadsCommand } from "../commands/threads.js";
 
 const ROOT_ID = "n_0123456789abcdef01234567";
@@ -14,6 +15,11 @@ afterEach(() => {
 });
 
 function git(dir: string, ...args: string[]) { return execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim(); }
+/** An agent of the Space, by its folder's Agreement: who a post asks is matched against these (ask-matched.test.ts). */
+function agent(dir: string, folder: string, name: string): void {
+  mkdirSync(join(dir, "agents", folder, "_agent"), { recursive: true });
+  writeFileSync(join(dir, "agents", folder, "_agent", "agreement.md"), `---\nname: Agreement — ${name}\nagreement: agent:repo:n_0935a5df1f883eeb60bcdfbb\nsummary: ${name} works here.\n---\n`);
+}
 function space(): string {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "is-inbox-"))); temp.push(dir);
   process.env.HOME = dir;
@@ -21,6 +27,7 @@ function space(): string {
   delete process.env.IDEASPACES_READER;
   mkdirSync(join(dir, "_agent"));
   writeFileSync(join(dir, "_agent", "agreement.md"), `---\nname: Agreement — Home\nsummary: Home.\nroot_node_id: ${ROOT_ID}\n---\n`);
+  agent(dir, "d-pm", "d-pm"); agent(dir, "ui-ux", "UI/UX"); agent(dir, "integrator", "Integrator");
   git(dir, "init", "-q", "-b", "main"); git(dir, "config", "user.name", "er"); git(dir, "config", "user.email", "er@example.test");
   git(dir, "add", "-A"); git(dir, "commit", "-qm", "init");
   return dir;
@@ -39,7 +46,10 @@ async function threads(dir: string, args: string[], options: Record<string, stri
     return { code: 1, json: undefined, out, err: err + (error instanceof Error ? error.message : String(error)) };
   } finally { process.stdout.write = stdout; process.stderr.write = stderr; process.chdir(before); }
 }
-const post = async (dir: string, thread: string, options: Record<string, string>) => (await threads(dir, ["post", thread], options)).json;
+// Entries by other people are fixture data, not impersonations through the caller's CLI.
+const post = async (dir: string, thread: string, options: Record<string, string>) => appendPost(join(dir, "_threads", thread), {
+  body: options.message, author: options.author, name: options.name, to: options.to?.split(","), replyTo: options["reply-to"]?.split(","),
+}).post;
 const inbox = async (dir: string, options: Record<string, string | boolean> = { as: "human,er" }) => (await threads(dir, ["inbox"], options)).json;
 
 describe("threads inbox", () => {
@@ -48,13 +58,14 @@ describe("threads inbox", () => {
     await threads(dir, ["new", "lane"], { about: "Lane" });
     await threads(dir, ["new", "quiet"], { about: "Quiet" });
     const first = await post(dir, "lane", { message: "Which colour should the button be?", author: "d-pm", to: "human", name: "Colour" });
-    const second = await post(dir, "lane", { message: "Save or Keep?", author: "d-pm", to: "er,UI/UX" });
+    // Your own post before the next ask: since 0.35.0's one rule, anything you write in a Thread ends the asks above it.
+    await post(dir, "quiet", { message: "I ask myself.", author: "er", to: "human" });
+    const second = await post(dir, "quiet", { message: "Save or Keep?", author: "d-pm", to: "er,UI/UX" });
     await post(dir, "lane", { message: "For someone else.", author: "d-pm", to: "Integrator" });
-    await post(dir, "lane", { message: "I ask myself.", author: "er", to: "human" });
 
     let read = await inbox(dir);
     expect(read.schema).toBe("ideaspaces.threads.inbox.v1");
-    expect(read.asks.map((ask: any) => [ask.post.id, ask.matched])).toEqual([[first.id, ["human"]], [second.id, ["er"]]]);
+    expect(read.asks.map((ask: any) => [ask.post.id, ask.matched])).toEqual([[first.id, ["human"]], [second.id, ["human"]]]);
     expect(read.asks[0]).toMatchObject({ slug: "lane", thread_name: "Lane", to: ["human"],
       post: { author: "d-pm", name: "Colour", excerpt: "Which colour should the button be?" } });
     expect(read.sides).toEqual({ local: { complete: true }, hosted: { state: "not_checked" } });
@@ -64,11 +75,11 @@ describe("threads inbox", () => {
     read = await inbox(dir);
     expect(read.asks.map((ask: any) => ask.post.id)).toEqual([second.id]);
     // Read is not answered: an ask stays until it is (the human, v23 msg_ef8b252e).
-    await threads(dir, ["ack", "lane"], { through: second.id });
+    await threads(dir, ["ack", "quiet"], { through: second.id });
     await threads(dir, ["open", "lane"], { new: true, ack: true, depth: "full" });
     expect((await inbox(dir)).asks.map((ask: any) => ask.post.id)).toEqual([second.id]);
     // Answered by another of your names is answered.
-    await post(dir, "lane", { message: "Keep.", author: "human", "reply-to": second.id });
+    await post(dir, "quiet", { message: "Keep.", author: "human", "reply-to": second.id });
     expect((await inbox(dir)).asks).toEqual([]);
   });
 
@@ -103,11 +114,11 @@ describe("threads inbox", () => {
     expect(read.sides.local.warnings).toEqual([expect.stringContaining("Thread lane has 1 post that can't be read")]);
   });
 
-  it("says who you must be, and reports the hosted side without failing the local one", async () => {
+  it("works out who is reading, and reports the hosted side without failing the local one", async () => {
     const dir = space();
     const none = await threads(dir, ["inbox"], {});
-    expect(none.code).toBe(1);
-    expect(none.err).toContain("Say who you are in a post's to: --as");
+    expect(none.code).toBe(0);
+    expect(none.json.as).toEqual(["human"]);
     await threads(dir, ["new", "lane"], { about: "Lane" });
     const ask = await post(dir, "lane", { message: "Here?", author: "d-pm", to: "human" });
     const read = await inbox(dir, { as: "human", hosted: true });

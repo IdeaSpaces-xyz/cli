@@ -1,3 +1,4 @@
+import { writtenBy } from "./writer-identity.js";
 /**
  * Words a local writer chose, put on one line.
  *
@@ -19,6 +20,18 @@ export function singleLine(value: unknown, max = 120): string {
 export function claimedBy(author: unknown): string {
   const name = singleLine(author);
   return name ? `claimed by ${name}` : "no author claimed";
+}
+
+/**
+ * Who wrote an entry, for a line a person or an agent reads: the agent `written_by` names, shown as its
+ * owner's agent and never alone, else the author. Both are claims.
+ */
+export function claimedWriter(frontmatter: Record<string, unknown>): string {
+  const by = writtenBy(frontmatter);
+  if (!by) return claimedBy(frontmatter.written_by === undefined ? frontmatter.author : undefined);
+  const agent = singleLine(by.name);
+  const person = singleLine(frontmatter.author);
+  return `claimed by ${agent}, ${person ? `${person}'s agent` : "an agent"}`;
 }
 
 /** A folded mark as text: `done (claimed by Scout)`. A mark is a decision signal, so its author is a claim too. */

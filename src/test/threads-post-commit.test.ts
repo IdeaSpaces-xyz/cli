@@ -23,7 +23,6 @@ function repo(options: { identity?: boolean; git?: boolean } = {}) {
   if (options.git !== false) {
     git(dir, "init", "-q");
     if (options.identity !== false) { git(dir, "config", "user.name", "Fixture Person"); git(dir, "config", "user.email", "fixture@example.org"); }
-    else git(dir, "config", "user.useConfigOnly", "true");
     git(dir, "config", "commit.gpgsign", "false");
     if (options.identity !== false) { git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", "fixture"); }
   }
@@ -107,12 +106,14 @@ describe("threads post commits the post it writes", { timeout: 20_000 }, () => {
     expect(existsSync(json.result.path)).toBe(true);
   });
 
-  it("no Git identity keeps the post and says so", async () => {
+  it("with nothing saying who signs, keeps the post and says so in a person's words", async () => {
+    // The repository sets no useConfigOnly of its own: the CLI tells Git never to guess (git-never-guesses.test.ts).
     const { dir } = repo({ identity: false });
     const { code, result } = await run(dir, "post", {});
     expect(code).toBe(0);
     expect(result.committed).toBe(false);
-    expect(result.reason).toMatch(/identity|tell me who you are|user\.name|empty ident/i);
+    expect(result.reason).toMatch(/^Your changes aren't signed yet, so this wasn't saved to history\. Nothing is signed with a guessed name\./);
+    expect(result.reason).not.toMatch(/identity|tell me who you are|user\.name|empty ident/i);
     expect(existsSync(result.path)).toBe(true);
     expect(git(dir, "diff", "--cached", "--name-only")).toBe("");
   });

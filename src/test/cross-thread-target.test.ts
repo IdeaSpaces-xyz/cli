@@ -19,7 +19,7 @@ function space(id: string, typed = true) {
   mkdirSync(join(root, "_agent"));
   writeFileSync(join(root, "_agent", "agreement.md"), `---\nname: Agreement — ${id === ID ? "Home" : "Integrator"}\nsummary: Test\n${typed ? `agreement: agent:repo:${id}\n` : ""}root_node_id: ${id}\n---\n`);
   git(root, "init", "-b", "main");
-  git(root, "config", "user.name", "Test"); git(root, "config", "user.email", "test@example.test");
+  git(root, "config", "user.name", id === ID ? "Destination Person" : "Caller Person"); git(root, "config", "user.email", "test@example.test");
   git(root, "add", "_agent/agreement.md"); git(root, "commit", "-m", "contract");
   return root;
 }
@@ -90,7 +90,8 @@ describe("authored cross-Space local Thread selection", { timeout: GIT_INTEGRATI
       }
       const posted = await run(["post", "decision"], { map: f.map, member: "0", message: "Cross-Space reply", "reply-to": f.first.post.id });
       expect(posted.status, posted.error).toBe(0);
-      expect(posts(f.home).at(-1)?.frontmatter.author).toBe("Integrator");
+      expect(posts(f.home).at(-1)?.frontmatter.author).toBe(typed ? "Caller Person" : "Integrator");
+      expect(posts(f.home).at(-1)?.frontmatter.written_by).toEqual(typed ? { agent: `agent:${OTHER}`, name: "Integrator" } : undefined);
       expect(posts(f.home).at(-1)?.inReplyTo).toEqual([f.first.post.id]);
       expect(posts(f.home).at(-1)?.frontmatter.map).toEqual(f.selection());
       if (existsSync(bundle)) {
@@ -98,7 +99,8 @@ describe("authored cross-Space local Thread selection", { timeout: GIT_INTEGRATI
           "--map", f.map, "--member", "0", "--checkout", f.home, "--message", "Installed reply", "--reply-to", f.first.post.id],
           { cwd: f.agent, encoding: "utf8", env: { ...process.env, HOME: f.agent } });
         expect(installedPost.status, installedPost.stderr).toBe(0);
-        expect(posts(f.home).at(-1)?.frontmatter.author).toBe("Integrator");
+        expect(posts(f.home).at(-1)?.frontmatter.author).toBe(typed ? "Caller Person" : "Integrator");
+      expect(posts(f.home).at(-1)?.frontmatter.written_by).toEqual(typed ? { agent: `agent:${OTHER}`, name: "Integrator" } : undefined);
         expect(posts(f.home).at(-1)?.body).toContain("Installed reply");
       }
       expect(posts(f.agent)).toHaveLength(1);

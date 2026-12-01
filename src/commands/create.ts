@@ -34,7 +34,7 @@ import { createOutput } from "../output.js";
 import { loadStoredCredentials } from "../auth/credentials.js";
 import { fetchAuthMe } from "../auth/api.js";
 import { identityEmail, identityName } from "../auth/identity.js";
-import { gitAvailability, gitBinary } from "../git.js";
+import { gitAvailability, gitBinary, NEVER_GUESS, notSigned, signingIdentityMissing } from "../git.js";
 import { mintDeclaredRootIdentity } from "../root-identity.js";
 import type { CommandDef } from "../types.js";
 import {
@@ -238,10 +238,11 @@ export const createCommand: CommandDef = {
 
     let versioned: boolean;
     let gitNote: string | undefined;
+    let unsigned: boolean | undefined;
     let committablePaths: string[];
     let rootNodeId: string | null;
     try {
-      ({ versioned, gitNote, commitPaths: committablePaths, rootNodeId } = await applyPlan({
+      ({ versioned, gitNote, unsigned, commitPaths: committablePaths, rootNodeId } = await applyPlan({
         targetDir,
         inspection,
         privateAgent,
@@ -266,7 +267,10 @@ export const createCommand: CommandDef = {
     }
     if (foundationNote) lines.push(foundationNote);
     if (rootNodeId) lines.push(`Space identity: ${rootNodeId}`);
-    if (!versioned) {
+    if (!versioned && unsigned) {
+      // Git is ready and the files are in place: only the name is missing, so no Git commands are offered.
+      lines.push(`Working locally: the Space is made. ${gitNote}`);
+    } else if (!versioned) {
       lines.push(
         `Working locally — no version history yet. ${gitNote ?? ""}`.trim(),
         `Once git is ready, from ${where}: \`git init -b main && git add ${committablePaths.join(" ")} && git commit -m "Initial ideaspace scaffold"\`.`,
@@ -510,6 +514,8 @@ async function applyPlan(opts: {
 }): Promise<{
   versioned: boolean;
   gitNote?: string;
+  /** The first save stopped because nothing says who signs it; `gitNote` is then the person's sentence. */
+  unsigned?: boolean;
   commitPaths: string[];
   rootNodeId: string | null;
 }> {
@@ -599,6 +605,7 @@ async function applyPlan(opts: {
   if (availability.state !== "usable") {
     return { versioned: false, gitNote: availability.hint, commitPaths, rootNodeId };
   }
+  let signing = false;
   try {
     if (!inspection.isGitRepo) {
       runGit(targetDir, ["init", "-q", "-b", "main"]);
@@ -612,13 +619,18 @@ async function applyPlan(opts: {
     // boundary files already in place).
     if (commitPaths.length) {
       runGit(targetDir, ["add", "--", ...commitPaths]);
-      runGit(targetDir, ["commit", "-q", "-m", "Initial ideaspace scaffold", "--", ...commitPaths]);
+      signing = true;
+      runGit(targetDir, [...NEVER_GUESS, "commit", "-q", "-m", "Initial ideaspace scaffold", "--", ...commitPaths]);
     }
     return { versioned: true, commitPaths, rootNodeId };
   } catch (err) {
+    const said = err instanceof Error ? err.message : String(err);
+    // Git never guesses a name: with none set the Space is made and its first save stops, in the person's words.
+    const unsigned = signing && signingIdentityMissing(targetDir);
     return {
       versioned: false,
-      gitNote: err instanceof Error ? err.message : String(err),
+      gitNote: unsigned ? notSigned("the new Space wasn't saved to history") : said,
+      ...(unsigned ? { unsigned } : {}),
       commitPaths,
       rootNodeId,
     };
@@ -651,6 +663,7 @@ async function maybeSetIdentity(targetDir: string): Promise<void> {
 
 function runGit(cwd: string, args: string[]): void {
   const r = spawnSync(gitBinary(), ["-C", cwd, ...args], {
+    env: { ...process.env, GIT_CONFIG_PARAMETERS: undefined },
     encoding: "utf-8",
   });
   if (r.error) {
