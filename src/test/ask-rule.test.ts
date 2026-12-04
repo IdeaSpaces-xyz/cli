@@ -103,7 +103,7 @@ describe("the protocol's ask cases, read by the inbox", () => {
   it("are the 0.36.0 cases, in their v3 format", () => {
     expect(CASES.format).toBe("ideaspaces-thread-asks/v3");
     expect(CASES.operation).toBe("asks_to");
-    expect(CASES.vectors).toHaveLength(40);
+    expect(CASES.vectors).toHaveLength(42);
   });
 
   it.each(CASES.vectors.map((vector: any) => [vector.id, vector]))("%s", async (_id, vector: any) => {
