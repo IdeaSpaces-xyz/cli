@@ -71,6 +71,59 @@ requests to share, take back, change visibility and publish. This page moves the
 "Answers"). An act the host has kept and not yet done answers **`pending`**, never `ok` and never
 `refused` (Agreed, T4.44).
 
+### 1.1 The person's words, and Git's
+
+"One of the goals behind awareness and verb work was to remove git vocabulary from UI so that user
+and agent would use human language like sync, save, share, update, change etc. git lingo would be
+abstracted away in cli tools. Users shouldn't bother with it" (Agreed, the human, 2026-12-04 11:38,
+msg_56a86f15; it restates C4.5).
+
+**What it covers:** every `said` sentence, every refusal, every description and `--help` line, and
+every command or request name a person or an agent meets. Reason codes and fact names are read by
+agents and never passed on, and they avoid Git's words too. Git's words stay in three places only:
+- the CLI's code;
+- this page's prose for builders, which no answer quotes;
+- the log of what Git printed, which the person can open and no answer carries (protocol 0.35.0,
+  "Answers").
+
+| Git's word | Where an agent or a person meets it today | The human word | Inside only, and why |
+|---|---|---|---|
+| **commit** | the CLI's `commit` command; "Save them first: ideaspaces commit"; the protocol's fact `change` | **a change** for one entry ("{n} of the person's changes"); **save** for making one, the human's own word | its id, which the protocol's fact `change` carries and `said` never shows. "Save" collides with the protocol's write sentence, "Saved … not in history yet" (Gap 23) |
+| **push** | request `push`; the CLI's `push` command; "pull first" | **send**: "Sent the person's {n} changes" | the act under it. Whether `push` stays a request name is Gap 22 |
+| **pull** | request `pull`; the CLI's `pull` command; "Pulled: integrated …" | **bring in**: "Brought {m} changes from {who}" | the same, Gap 22. Not "update": the CLI's `update` already brings a copy up to date with its original (Gap 16), and `upgrade` updates the CLI itself |
+| **fetch** | the other name `fetch` | none needed: asking where things stand is `status` | it moves no file. Kept as a name that resolves, never shown |
+| **merge** | "joins as Git does" | **join**: "{k} files changed in both places were joined" | the method. Merge, never rebase, chosen inside and never shown (Gap 3) |
+| **rebase** | today's `pull` default and its `--rebase=false` | none: the person never meets it | `sync` never rebases. `--rebase=false` is accepted, does nothing, and is left out of `--help` |
+| **branch** | AX's `side_line` refusal | **"a different version of {name}"** (AX to word) | `sync` sends the one line IdeaSpaces keeps. A person who made another one is a Git user and has Git |
+| **remote**, **origin**, **upstream** | the CLI's old errors ("No upstream configured") | **IdeaSpaces**, by name | the address the one child sends to (2.6) |
+| **repo** | `not_a_repo`; the human's own word for what is synced and shared (T4.33) | stays off the words `said` contains (msg_56a86f15). AX proposes the human word, and UI/UX checks it against the app (Gap 18). Until then a sentence names the thing, `{name}` or `{outer}`, and uses no class noun | this page's prose, for builders |
+| **history**, meaning versions a person can see and hand over | collaborate: "take its whole history" | **history**, the human's own word: "git history is part of collaboration" (T4.32); "collaborate means history" | — |
+| **history**, meaning Git's record as a state | "not in history", `counts.not_in_history`, "send its history somewhere" | **saved**, **not saved yet** (AX to word, with Gap 23); "send it somewhere" | the record itself |
+| **conflict**, the markers | "each holds both versions, marked" | **"both versions are kept for the person to choose between"** (AX to word) | never in the person's file (Gap 4) |
+| **clone**, **fork** | the CLI's `clone`, `fork`, `get`; `fork` as an old level word | **copy**, the level's word; "a copy to work on together" for collaborate | outside this page. Old commands stay accepted until 1.0 and are left out of descriptions |
+
+**Command names a person meets:**
+- `ideaspaces share` and `ideaspaces sync`, with `sync status`.
+- Sending and bringing in are `sync push` and `sync pull` while C4.18's names stand, or `sync send`
+  and `sync bring-in` if the human takes Gap 22.
+- The old commands (`publish`, `push`, `pull`, `integrate`) keep answering until 1.0, as the
+  protocol's old names rule says. They are left out of `--help` and of every description, AX's
+  approach for gap 17. Their answers are the verb's, in human words.
+
+**Do `push` and `pull` stay as request names?**
+- **Integrator's recommendation: no.** Name them `send` and `bring_in`. `push`, `pull` and `fetch`
+  stay other names that resolve, so an agent that reaches for Git's word still lands on the right
+  request.
+  - AX measured on 2026-11-28 that agents reach for Git's words.
+  - The human now asks that the agent speak human words as well.
+  - `bring_in` is already an other name on this page, and AX's sentences already say "Brought" and
+    "Sent".
+- **Why it is the human's:** C4.18 agreed the four names "as Git names them" ("yes, lets move
+  forward with verbs").
+- **Until the human answers:** `pull` and `push` stay the names, and `send` and `bring_in` resolve
+  to them. Either way, no person reads a request name (C4.18: "A person still reads plain
+  sentences"). This is Gap 22.
+
 ## 2. `sync`
 
 ### 2.1 What sync is
@@ -103,7 +156,7 @@ C4.18).
 | `push` | `target`, a repo on this computer | Sends the person's own, and brings nothing in. Refused `newer_there` when IdeaSpaces has changes this computer doesn't; `next` is `sync` or `pull`. The first time, it puts the repo on IdeaSpaces, private | yes | no |
 
 - **Other names resolve; they aren't refused** (Proposed, msg_1a0259d0). `make_same` is `sync`;
-  `check` and `fetch` are `status`; `bring_in` is `pull`. The answer names the request it resolved
+  `check` and `fetch` are `status`; `bring_in` is `pull`; `send` is `push` (1.1, Gap 22). The answer names the request it resolved
   to.
 - **Asked of `post` or `share`**, `push`, `pull`, `fetch`, `publish` and `sync_check` are refused,
   and `next` is `sync` with the resolved request (Proposed, msg_1a0259d0).
@@ -127,10 +180,11 @@ couldn't say who (Proposed, AX's test of 2026-11-28; msg_1a0259d0).
 | `newer_both` | each has changes the other doesn't | shares it | refused `newer_there` (Agreed, C4.18) |
 | `only_here` | it is only on this computer | refused `not_on_ideaspaces`, `next` `sync` (Agreed, C4.8) | puts it on IdeaSpaces, private |
 
-- **`facts.changes`** has one row for each file that differs: `{ path, where, who?, marked? }`.
+- **`facts.changes`** has one row for each file that differs: `{ path, where, who?, to_choose? }`.
   - `where` is `here`, `there` or `both`.
   - `who` is the handle of whoever made the change on IdeaSpaces, as the service confirmed it.
-  - `marked: true` goes with `where: "both"` only.
+  - `to_choose: true` goes with `where: "both"` only: both versions are kept, and the person
+    hasn't chosen yet (Gap 4). The draft named it `marked`, for Git's markers, which no file gets.
   - A `path` is one line of at most 240 characters, with no control or format character. Others may
     have chosen the name, so `said` counts files and never quotes a path.
   - Status: Proposed, msg_1a0259d0.
@@ -141,21 +195,23 @@ couldn't say who (Proposed, AX's test of 2026-11-28; msg_1a0259d0).
 "Bring in. Basically we should resolve this as git does it" (Agreed, C4.17).
 
 1. Changes in a file that don't overlap are joined.
-2. Where they overlap, the file holds both versions, marked, for the person to choose.
-   `facts.changes` names it with `where: "both"` and `marked: true`.
-3. A `sync` whose `pull` left a file marked sends nothing. It answers `partial` with
+2. Where they overlap, both versions are kept for the person to choose between. **The file on
+   this computer stays as the person left it, and no Git marker is ever written into it.**
+   `facts.changes` names it with `where: "both"` and `to_choose: true`. How the tools do it, and
+   what the person meets, is Gap 4.
+3. A `sync` whose `pull` left a file to choose sends nothing. It answers `partial` with
    `changed_in_both`, and `next` is the same `sync`, to run once the person has chosen.
 4. A `push` never replaces what is on IdeaSpaces.
 5. **None of the four requests overwrites anything.** A host proves it with the test
    `sync_never_overwrites`: after each of the four requests, no file's content on either side is
    lost.
 
-Status: 1 and 2 Agreed (C4.17). 3 to 5 Proposed (msg_1a0259d0). The test's wording is from the
+Status: 1 and 2 Agreed (C4.17; with no marker in the file, msg_56a86f15). 3 to 5 Proposed (msg_1a0259d0). The test's wording is from the
 draft verbs page of 2026-11-29, on the Protocol guardian's ask (msg_645e9947).
 
 **Not decided:**
-- whether "as Git does" means a merge or a rebase (Gap 3);
-- what the person meets in a marked file, and how they show they have chosen (Gap 4);
+- merge, chosen inside and never shown (Gap 3, settled as an inside choice);
+- what the person meets when both versions are kept, and how they choose (Gap 4);
 - what a pull does when files are saved and not yet in history (Gap 5).
 
 ### 2.5 Answers: what a person reads
@@ -175,7 +231,7 @@ item's own name, and `{n}`, `{m}`, `{k}` are counts.
 | `sync` | after | `ok` | {name} is the same on this computer and on IdeaSpaces now: {n} of the person's changes are on IdeaSpaces, and {m} from {who} are here. *Nothing new:* {name} was already the same on this computer and on IdeaSpaces. |
 | `pull` | brought in | `ok` | Brought {m} changes from {who} on IdeaSpaces to this computer; the person's own {n} changes stayed here and were not sent. |
 | `pull` | joined, not overlapping | `ok` | Brought {m} changes from {who} on IdeaSpaces to this computer; {k} files changed in both places were joined, since the changes didn't overlap, and the person's own {n} changes were not sent. |
-| `pull` | overlapping | `ok` | Brought {m} changes from {who} on IdeaSpaces to this computer; in {k} files the person and {who} changed the same lines, so each holds both versions, marked, for the person to choose; nothing was sent. |
+| `pull` | overlapping | `ok` | Brought {m} changes from {who} on IdeaSpaces to this computer; in {k} files the person and {who} changed the same lines, so both versions are kept for the person to choose between, and their own files are as they left them; nothing was sent. *(AX to word)* |
 | `pull` | nothing new | `ok` | IdeaSpaces had nothing for {name} that this computer didn't. |
 | `push` | sent | `ok` | Sent the person's {n} changes to {name} on IdeaSpaces; nothing was brought in. *Nothing new:* IdeaSpaces already had everything in {name}, so nothing was sent. |
 
@@ -194,11 +250,11 @@ verbs page; msg_1a0259d0).
 | `reason_code` | When | `next` | `said` |
 |---|---|---|---|
 | `newer_there` | `push`, when IdeaSpaces has changes this computer doesn't. Nothing was sent | `sync` | Not sent: IdeaSpaces has {m} changes from {who} that this computer doesn't have yet, and sending never replaces them, so bring them in first, or sync, which does both. |
-| `changed_in_both` (`partial`) | `sync`, when its `pull` left files marked. Nothing was sent | the same `sync` | Brought {m} changes from {who} to this computer, but in {k} files the person and {who} changed the same lines, so each holds both versions, marked, for the person to choose, and nothing was sent; sync again once each of those files holds one version. |
-| `not_a_repo` | the target isn't the root of a repo of its own | `sync` with the repo it is in, when there is one; else `null` | Not synced: {name} is a folder inside {repo}, not a repo of its own, so ask the person whether they mean {repo}. *("repo" waits on Gap 18)* |
+| `changed_in_both` (`partial`) | `sync`, when its `pull` left files to choose. Nothing was sent | the same `sync` | Brought {m} changes from {who} to this computer, but in {k} files the person and {who} changed the same lines, so both versions are kept for the person to choose between, and nothing was sent; sync again once they have chosen. *(AX to word)* |
+| `not_a_repo` | the target isn't the root of a repo of its own | `sync` with the repo it is in, when there is one; else `null` | Not synced: {name} is a folder inside {outer}, so ask the person whether they mean {outer}. *(No class noun until Gap 18; `{outer}` is the name of the whole it sits in)* |
 | `secrets_found` | a file that would go holds what looks like a sign-in or a key. `path` names the file, never the value. Nothing left this computer | `null` | Not synced: a file in {name} holds what looks like a sign-in or a key, so nothing left this computer; tell the person which file. |
 | `check_failed` | the check couldn't run. Failing to check never counts as clean | `null` | Not synced: the check for sign-ins and keys could not run, so nothing left this computer; try again, and tell the person if it fails again. *(Why it couldn't run goes in `facts`, as a field the facts list will name.)* |
-| `redirected` | the repo's own settings would send it somewhere other than IdeaSpaces | `null` | Not synced: {name} is set to send its history somewhere other than IdeaSpaces, so tell the person. |
+| `redirected` | the repo's own settings would send it somewhere other than IdeaSpaces | `null` | Not synced: {name} is set to send itself somewhere other than IdeaSpaces, so tell the person. |
 | `unexpected_field` | `with`, `from`, `grade`, `public`, `under` or `history` given to `sync` | `share` | Not done: sync never changes who can read; that is share's, after the sync. |
 | `invalid_field` | an address on IdeaSpaces as `target` | `look` | Not done: sync works on something on this computer, and that is an address on IdeaSpaces; look at it there instead. |
 | `unknown_request` | a request `sync` doesn't have | `share` when it is share's; else `null` | Not done: sync makes this computer and IdeaSpaces the same, says whether they are, brings in what is new on IdeaSpaces or sends the person's own, and that request is none of those. |
@@ -207,7 +263,7 @@ verbs page; msg_1a0259d0).
 | `too_large` | a file is larger than IdeaSpaces takes. `path` and `limit` in `facts` | `null` | Not sent: a file in {name} is larger than IdeaSpaces takes, so nothing was sent; tell the person which file. |
 | `no_subscription` | putting the repo on IdeaSpaces needs a plan the person doesn't have. `where` gives the page | `null` | Not sent: putting {name} on IdeaSpaces needs a plan the person doesn't have yet, so give them the page. |
 | `not_under_name` | the newest change isn't under the person's own name on IdeaSpaces | `null` | Not sent: the newest change in {name} isn't under the person's own name on IdeaSpaces, so ask them to check the name they work under. |
-| `side_line` | this computer is on a line of history other than the main one | `null` | Not sent: this computer is working on a side line of {name}, not its main one, so ask the person which they mean to send. |
+| `side_line` | this computer is on a Git branch other than the one IdeaSpaces keeps | `null` | Not sent: this computer has a different version of {name} open than the one IdeaSpaces keeps, so ask the person which they mean to send. *(AX to word)* |
 | `turned_down` | IdeaSpaces turned the send down with no reason the CLI knows | `null` | Not sent: IdeaSpaces turned the send down without a reason this knows, so nothing was sent; tell the person. |
 
 All rows are Proposed (msg_1a0259d0 and the draft verbs page), with AX's words of 2026-12-04
@@ -464,7 +520,7 @@ sync" (Agreed, C4.10).
 | `sync [--limit]` | **Reads only.** It reports where this computer and IdeaSpaces stand, and a fork's source, and integrates nothing (`src/commands/sync.ts`) | the verb. Bare `sync` is pull then push; today's report is `sync status` | **It now sends.** Gap 1 |
 | `status` (the volatile tail: Git state, captures, drift) | a local report | stays `status` under `look` (draft verbs page, "Old names"). `sync status` is the comparison with IdeaSpaces | nothing |
 | `push [--dry-run]` | one way: fetch, refuse "pull first" when behind, refuse staged captures, then push (`src/commands/push.ts`) | `sync push`. Refused `newer_there` when IdeaSpaces is ahead | Git's words go: "pull first" becomes the `newer_there` sentence. The old push was already one way, so its meaning doesn't change |
-| `pull [--dry-run] [--rebase=false]` | fetch, then **rebase** by default or merge; refuses a tree with unsaved files; on a conflict it stops halfway and prints `git rebase --abort` (`src/commands/pull.ts`) | `sync pull`. Joins as Git does; overlapping files hold both versions, marked; nothing overwritten | no Git command in any message (C4.5). Rebase or merge is Gap 3; unsaved files are Gap 5; the marked file is Gap 4 |
+| `pull [--dry-run] [--rebase=false]` | fetch, then **rebase** by default or merge; refuses a tree with unsaved files; on a conflict it stops halfway and prints `git rebase --abort` (`src/commands/pull.ts`) | `sync pull`. Joins as Git does; where changes overlap, both versions are kept and the person's file is left as it was; nothing overwritten | no Git command in any message (C4.5). Rebase or merge is Gap 3; unsaved files are Gap 5; the marked file is Gap 4 |
 | `publish [--yes]` | plans; `--yes` creates the repo on IdeaSpaces and sends it with its history, private | `sync` (its first time) | **No plan step**: a sync waits for no press (C4.14). Gap 2 |
 | `publish --yes --json --token-fd` (an app's publish) | the app's own sign-in, the hardened Git child | `sync` in host mode, the same child | nothing. The app's side is d-pm's |
 | `integrate` | follows what the checkout is: a clone runs `pull`; a fork runs `update` from its source | `sync` for a clone. Its meaning for a fork is Gap 16 | for a fork, Gap 16 |
@@ -473,7 +529,7 @@ sync" (Agreed, C4.10).
 
 **What a sync must add that `main` doesn't do:**
 - the check for sign-ins and keys before anything leaves (2.6, Gap 6); today's `publish` has none;
-- `sync_never_overwrites` and the marked-file stop (2.4);
+- `sync_never_overwrites`, and the stop while files wait to be chosen (2.4);
 - the answer shape, with `said` first and no Git word.
 
 ### 5.2 Share's commands
@@ -519,8 +575,8 @@ the service's side.
 
 ## 7. Gaps, numbered for the human
 
-Everything a builder would otherwise guess. **1 to 18 are the human's.** 19 to 21 belong to others
-and are listed so nobody guesses them. AX read the page as an agent and a person meet it on
+Everything a builder would otherwise guess. **The human's: 1, 2, 4 to 17, and 22.** 3 is settled
+as an inside choice. 18 to 21 and 23 belong to others, and are listed so nobody guesses them. AX read the page as an agent and a person meet it on
 2026-12-04 (msg_8e71dec7, its count corrected in msg_b71c9f1f). It agrees with 11 of the defaults
 and proposes another on 6 (2, 5, 7, 12, 15, 17). Each row carries AX's view beside the page's
 default, so the human answers both at once. AX's word changes are in the sentences already. Each says what this page does until it is answered.
@@ -529,9 +585,9 @@ default, so the human answers both at once. AX's word changes are in the sentenc
 |---|---|---|---|---|
 | 1 | **Bare `ideaspaces sync` now sends.** Is that right, given that today it only reads? | Today's `sync` "integrates nothing". Under C4.18, bare `sync` pulls and then pushes. A script or a skill that runs `sync` to look would start sending. **AX agrees, with a guard:** on this Mac bare `sync` ran 3 times in 2 conversations, both test walks; the Desktop's own Sync is already pull then push. Old notes in Home that use `sync` to look need a sweep | `sync` is the verb; today's report is `sync status`. **AX's guard:** `sync --limit`, the old report's flag, answers as `sync status`, and its `said` adds that bare `sync` now sends | the human |
 | 2 | **`publish` loses its plan step.** Does the old name keep it for one release? | Today `publish` plans and `--yes` applies. C4.14: a sync waits for no press. **AX differs:** plan-shaped `publish` ran 7 times in 5 conversations on this Mac, because agents use it to look. An old name means the same thing or it isn't an alias | `publish` is `sync`; `--yes` is accepted and does nothing. **AX proposes:** for one release, `publish` without `--yes` answers as `sync status`, with `next: sync`; `publish --yes` is `sync` | the human |
-| 3 | **Joining "as Git does": merge or rebase?** | Today's `pull` rebases by default. A rebase rewrites the person's own entries that aren't on IdeaSpaces yet; a merge keeps them as they were made and adds one joining entry. Both overwrite no file. Integrator recommends merge. **AX agrees,** and adds: a rebase would leave a Map or a post pinned to a rewritten entry pointing at one that's gone | merge | the human |
-| 4 | **What does the person meet in a marked file, and how do they show they have chosen?** | Git marks both versions inside the file, in Git's own markers, which a person would see (C4.5). Nothing says how the person chooses, how the CLI knows they did, or whether the next `sync` makes the joining entry. The Protocol guardian raised it for UI/UX and d-pm (msg_645e9947) | Git's markers. **With AX's two additions:** (a) chosen means each file listed with `marked: true` has no marker line left, and the next `sync` checks those files only; (b) while a join is unfinished, `write` with `history` finishes it or is refused by name, never with Git's own text | the human, with UI/UX and d-pm |
-| 5 | **Bringing in while files are saved and not in history** | Today `pull` refuses. The page doesn't say. **AX differs,** "as Git does" (C4.17, C4.13): always refusing makes the person's half-done work an entry they didn't ask for | refused, naming `write` with `history`. **AX proposes:** bring changes in when none touches a file the person changed and hasn't added to history; refuse only when one does, say how many files, `next` `write` with `history` | the human, with AX |
+| 3 | **Joining "as Git does": merge or rebase?** **Settled as an inside choice:** merge. The person never sees it (msg_56a86f15). A rebase would rewrite the person's own changes that aren't on IdeaSpaces yet, and a Map or a post pinned to one would point at one that's gone (AX) | — | merge, never shown | settled |
+| 4 | **What does the person meet when both versions are kept, and how do they choose?** | Git's markers in the file are against the goal (msg_56a86f15): the person meets the two versions in human words, chooses, and the CLI writes the result. UI/UX draws it and AX writes the words. **What the tools need** (Integrator): (1) the join is worked out without touching the person's files (`git merge-tree --write-tree`, Git 2.38 or later; the app ships 2.53, and an older Git on a stranger's machine is refused in one sentence); (2) files that don't overlap are joined and saved as one change; (3) for a file with overlapping changes, the file stays as the person left it, and the CLI keeps IdeaSpaces's version itself, outside the folder; (4) `look` reads either version, `version: "here"` or `"there"`; (5) a request `sync { request: "choose", target, path, keep: "here" \| "there" }`, or a `write` of the file the person settled on and then `choose` with `keep: "here"`; (6) when no file is left to choose, the CLI makes the joining change, and the next `sync` sends it. While a file waits, `write` with `history` on it is refused by name, never with Git's text (AX's (b)) | as (1) to (6). Nothing is written into the person's file | UI/UX for what the person sees, AX for the words; then the human |
+| 5 | **Bringing in while the person has edits not yet kept as a change** | Today `pull` refuses. The page doesn't say. **AX differs,** "as Git does" (C4.17, C4.13): always refusing makes the person's half-done work an entry they didn't ask for | refused, naming `write` with `history`. **AX proposes:** bring changes in when none touches a file the person changed and hasn't added to history; refuse only when one does, say how many files, `next` `write` with `history` | the human, with AX |
 | 6 | **The check for sign-ins and keys.** What counts as a check, does it read the whole past on a first sync, and can a person ever send a file it flags? | Proposed by Security on 2026-11-27, and never put to the human in words. Not built: today's `publish` has none. With no way past a refusal, a repo with a sample key can never be synced. **AX:** a way past has to exist, or an agent with a shell goes around the tool with a raw push that checks nothing | refused, `next: null`, with no way past. **AX proposes:** the way past is the person's press on the linked page, naming the file; never an agent's flag | Security for the check; the human for a way past it |
 | 7 | **Undo for a sync.** Can the person take a repo back off IdeaSpaces after its first sync? | C4.7 says undo or press, and C4.14 says no press. What was sent to a shared repo stays. The first sync reached nobody. **AX differs:** this turns gap 1's worst case into something that can be undone | no undo from the CLI, and the first-time sentence hints at none. **AX proposes:** yes, while the repo is private and shared with nobody, as the person's own act, never an agent's | the human |
 | 8 | **Who is the caller at a terminal?** Guards 1 and 3 need the person's words and the person's own take back | In a bare terminal, in Pi, and in an MCP client, nothing records what the person said, and the person and an agent arrive with the same sign-in. Guard 1 with nothing known refuses every share. C4.7 says a share to read or copy goes "in one call from anywhere". Today the CLI shares and takes back for whoever runs it | the command line is taken as the person's words and the person's own take back. The guards bind where a host records the person's words: the app, and the plugin if its hook records them. **With AX's change:** where guard 3 doesn't bind, the share sentences say "and the person can take it back", not "only"; and `synced: true` is set only where a host knows this conversation's sync came just before, never at a bare terminal | the human, with Security |
@@ -544,10 +600,12 @@ default, so the human answers both at once. AX's word changes are in the sentenc
 | 15 | **`team` for someone in more than one company** | `team` means "the one organisation the person belongs to" | refused `which_team`, with `facts.teams` as `[{ name, hostname }]`, so the agent asks "which one?" in one turn and passes the `hostname:` the person picks. The same for `map { start: "team" }`. Someone in no company: `no_team`. AX's codes | the human |
 | 16 | **A fork's source.** What do `integrate` and `update` become for a fork? | C4.10 makes `integrate` an old name of sync, but for a fork it brings changes from the source repo, not from the fork's own place on IdeaSpaces. `update` isn't named | `sync` is only with the repo's own place on IdeaSpaces. A fork's source stays `update`, outside `sync`, and `integrate` on a fork names it. Its sentences say "copy" and "the original", since "fork" is a forbidden word (AX) | the human |
 | 17 | **Commands that are now two calls, or never work.** `threads new --recipients`, `threads send`, `share resend` | A command that did in one call what is now two is not an alias: kept or retired (draft verbs page). The service always refuses `share resend`. Retiring is the human's | all three kept as they are; `share resend` keeps its sentence. **AX proposes:** retire `share resend` now (`retired_name`): the service always refuses it, so it's a trap. Keep the other two for one release, left out of every description: on this Mac they ran 12 and 9 times, in 5 conversations each | the human |
-| 18 | **The word for what is synced and shared.** "Is 'repo' a word a person reads in what an agent says?" | "Repo" is on the forbidden list only because "the person's word is Space". T4.33 changed that: Space is the vault here and a company's or a person's place there, and what sync sends is a repo. **AX recommends** taking `repo` and `repos` off the list, keeping `repository`. Most sentences keep `{name}`; only a refusal about what kind of thing to point at needs the word | `not_a_repo` says `{repo}`; `redirected` says `{name}`. If the answer is no, the class noun goes and `{name}` stays alone | the human, on AX's recommendation |
+| 18 | **The word for what is synced and shared.** Settled that it isn't "repo": "repo" stays off the words `said` contains (the human, msg_56a86f15) | The human's word for it is the open part. The page's sentences name the thing (`{name}`, `{outer}`) and use no class noun. The code `not_a_repo` takes the same word | `{name}`; no class noun | AX proposes the word; UI/UX checks it against the app |
 | 19 | **`share status` and `share log`** | Neither is placed: `look` answers who can read, and grant events have no verb | kept as `share` commands for inspection, outside the verb | Integrator, with AX |
 | 20 | **Codes for the service's own refusals** | Too large, no subscription, the newest entry not under the person's name, not the main line, a send refused (S10) | AX named them: `too_large`, `no_subscription`, `not_under_name`, `side_line`, `turned_down` (2.6). Never `not_here`, never the service's text. What is left is S10, a shape the CLI can map them from | Backend (S10) |
 | 21 | **`post`'s share and publish requests in protocol 0.35.0** | The released core still lets `post` share, take back, change visibility and publish. This page refuses them on `post` and names `share` or `sync`. A host that keeps to both can't do that. Whether those requests stay in the protocol is open with the Protocol guardian (msg_661f8dba) | the CLI refuses them on `post`, naming the verb, and says so in its release note | the Protocol guardian |
+| 22 | **Do `push` and `pull` stay as request names?** | C4.18 agreed four names "as Git names them". The human's goal of 11:38 asks that the agent speak human words too. Integrator recommends `send` and `bring_in`, with `push`, `pull` and `fetch` resolving to them (1.1) | `pull` and `push` stay the names; `send` and `bring_in` resolve to them. No person reads either | the human |
+| 23 | **"Save" and "history" in the protocol's own sentences.** The protocol's `write` says "Saved {name} on this computer, not in history yet": "saved" there means on disk, and "in history" means Git's record. The human's "save" reads most naturally as making a change that is kept | this page says "change" for an entry, "saved" only after AX words it, and never "in history"; `counts.not_in_history` waits on the word | AX and the Protocol guardian |
 
 ## 8. What each route picks up
 
