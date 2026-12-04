@@ -74,7 +74,7 @@ async function run(command: typeof threadsCommand | typeof postCommand | typeof 
   } finally { process.stdout.write = stdout; process.stderr.write = stderr; process.chdir(before); }
 }
 const header = (path: string) => (parseThreadPost(readFileSync(path, "utf8"), path) as any).post.frontmatter as Record<string, unknown>;
-const NOBODY = "No name is on this post: nothing here says who is writing, and no name is guessed. An agent is named by its own folder; a person's posts carry the name they sign their work with.";
+const NOBODY = "No name is on this post: nothing here says who is writing, and no name is guessed. An agent is named by its own folder: post from there, naming the Thread by its absolute folder. A person's posts carry the name they sign their work with.";
 
 /** Git's words, as in git-never-guesses.test.ts. */
 const GIT_WORDS = /\b(commit(?:ted|s)?|push(?:ed)?|merge[ds]?|branch(?:es)?|rebase|worktree|uncommitted|HEAD|origin\/main|repo(?:sitory)?|checkout|git|sha|config|staged|index|user\.name|user\.email)\b/i;
@@ -118,6 +118,20 @@ describe("who is writing a post", { timeout: 20_000 }, () => {
     const posted = await run(threadsCommand, legacy, ["post", "legacy"], { message: "Next." });
     expect(header(posted.json.path).author).toBe("d-pm");
     expect(header(posted.json.path).written_by).toBeUndefined();
+  });
+
+  it("an agent posts from its own folder into a Thread named by its absolute folder, and is signed (d-pm's walk, item 3)", async () => {
+    const { dir, lane } = await space();
+    const legacy = join(dir, "agents", "d-pm");
+    const absolute = join(dir, "_threads", "lane");
+    const posted = await run(threadsCommand, legacy, ["post", absolute], { message: "From my own folder." });
+    expect(posted.code, posted.err).toBe(0);
+    expect(header(posted.json.path).author).toBe("d-pm");
+    expect(posted.err).not.toContain("No name is on this post");
+    // A relative path still means this folder's own Threads, and a folder that isn't a Thread is refused, nothing written.
+    expect((await run(threadsCommand, legacy, ["post", join(dir, "agents")], { message: "No." })).err).toContain("is not an immediate child of a _threads/ folder");
+    expect((await run(threadsCommand, legacy, ["open", absolute], { depth: "name" })).code).toBe(0);
+    void lane;
   });
 
   it("an agent with nobody to write beside is written alone", async () => {
