@@ -18,6 +18,7 @@ import { getLocalConversation } from "../pi/local-conversations.js";
 import { composeLocalConversationOps } from "../local/runtime.js";
 import type { LocalSendOptions } from "../local/send-options.js";
 import { canResumeClaudeConversation, claudeProjectDir } from "../claude/local-conversations.js";
+import { MAX_LAUNCH_BYTES } from "../local/launch-text.js";
 
 const JSON_GLOBAL: GlobalFlags = { json: true, quiet: false, yes: false, help: false };
 const ROOT_A = "n_0123456789abcdef01234567";
@@ -329,9 +330,9 @@ describe("agent run — command options & validation", () => {
     expect(stderr()).toContain("A message is required: --message <text>");
   });
 
-  it("bounds the combined Agreement and pinned Thread orientation before spawn", async () => {
+  it("lets the cap give way to the Agreement and the pinned Thread: past 16 KiB it still launches, whole (v26 V3)", async () => {
     const root = tempDir();
-    const pov = makeAgentDir("large-combined-pov-", `---\nname: Agreement — Fellow\n---\n# Fellow\n${"a".repeat(9_000)}`);
+    const pov = makeAgentDir("large-combined-pov-", `---\nname: Agreement — Fellow\nruntime: claude\n---\n# Fellow\n${"a".repeat(9_000)}`);
     const git = (...args: string[]) => {
       const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
       if (result.status !== 0) throw new Error(result.stderr);
@@ -351,10 +352,10 @@ describe("agent run — command options & validation", () => {
     try {
       const code = await agentCmd.run(["run", pov], { message: "Read this", thread: thread.path,
         "thread-map": map, "thread-member": "0" }, JSON_GLOBAL);
-      expect(code).toBe(1);
-      expect(stderr()).toContain("Combined Agreement and Thread orientation exceeds 16 KiB");
+      expect(code, stderr()).toBe(0);
+      expect(stderr()).not.toContain("exceeds 16 KiB");
     } finally { process.chdir(previous); }
-    expect(mockSend).not.toHaveBeenCalled();
+    expect(mockSend).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a path-only Thread launch before invoking the runtime", async () => {
@@ -386,10 +387,14 @@ describe("agent run — command options & validation", () => {
     expect(mockSend).not.toHaveBeenCalled();
   });
 
-  it("bounds the injected Agreement before any runtime spawn", async () => {
-    const dir = makeAgentDir("large-agreement-", "x".repeat(16 * 1024 + 1));
-    expect(await agentCmd.run(["run", dir], { message: "Hi" }, JSON_GLOBAL)).toBe(1);
-    expect(stderr()).toContain("Agreement exceeds 16 KiB");
+  it("never refuses an Agreement for being past 16 KiB, and refuses one past the runtime's command line before any spawn", async () => {
+    const big = makeAgentDir("large-agreement-", `---\nname: Agreement — Big\nruntime: claude\n---\n${"x".repeat(16 * 1024 + 1)}`);
+    expect(await agentCmd.run(["run", big], { message: "Hi" }, JSON_GLOBAL), stderr()).toBe(0);
+    expect(mockSend).toHaveBeenCalledTimes(1);
+    mockSend.mockClear();
+    const huge = makeAgentDir("huge-agreement-", "x".repeat(MAX_LAUNCH_BYTES + 1));
+    expect(await agentCmd.run(["run", huge], { message: "Hi" }, JSON_GLOBAL)).toBe(1);
+    expect(stderr()).toContain(`past the ${MAX_LAUNCH_BYTES} a runtime takes on its command line on this system; it can't start`);
     expect(mockSend).not.toHaveBeenCalled();
   });
 

@@ -9,7 +9,7 @@ import { discoverAgentReach } from "../local/agent-reach.js";
 import { CLAUDE_HANDOVER_TOOLS, CLAUDE_READ_TOOLS } from "../local/claude-tool-policy.js";
 import { preferredContractSource } from "../contract-source.js";
 import { loadMapNote } from "../local/map-note.js";
-import { launchSizeError, launchSizes, loadLaunchMap, MAX_ORIENTATION_BYTES, renderPovOrientation } from "../local/launch-text.js";
+import { capFor, launchSizeError, launchSizes, loadLaunchMap, MAX_LAUNCH_BYTES, renderPovOrientation } from "../local/launch-text.js";
 import type { LocalSendOptions } from "../local/send-options.js";
 import { mapContextDir } from "../local/space-map.js";
 import { enteredThroughRoot, isContained } from "../local/contained-path.js";
@@ -169,17 +169,15 @@ async function cmdRun(
   // other harness has no IdeaSpaces plugin installed yet.
   let povOrientation: string;
   try {
-    // Preflight before reading a possibly huge Agreement into memory.
-    if (statSync(povResult.contractPath).size > MAX_ORIENTATION_BYTES) {
-      output.error("Selected POV Agreement exceeds 16 KiB; shorten it before launch.");
+    // An Agreement is never cut, and its size alone never refuses a launch (v26 V3): past 10 KB it says so on its header. Only
+    // the runtime's own bound, the command line it takes the orientation on, refuses; preflight before reading it into memory.
+    const size = statSync(povResult.contractPath).size;
+    if (size > MAX_LAUNCH_BYTES) {
+      output.error(`Selected POV Agreement is ${size} bytes, past the ${MAX_LAUNCH_BYTES} a runtime takes on its command line on this system; it can't start. Close what is settled in it to one line and a link, then launch again.`);
       return 1;
     }
     const contract = readFileSync(povResult.contractPath, "utf8");
     povOrientation = renderPovOrientation({ path: povPath, contractType: povResult.contractType }, contract);
-    if (Buffer.byteLength(povOrientation) > MAX_ORIENTATION_BYTES) {
-      output.error("Selected POV orientation exceeds 16 KiB; shorten the Agreement before launch.");
-      return 1;
-    }
   } catch (err) {
     output.error(`Could not read the selected POV contract: ${err instanceof Error ? err.message : String(err)}`);
     return 1;
@@ -228,11 +226,14 @@ async function cmdRun(
   if (thread) {
     try {
       if (thread.kind === "local" && typeof flags.map === "string" && flags.map.trim()) {
-        const loaded = await loadLaunchMap(flags.map, povPath, { pov: povOrientation, frame: thread.orientation, loadedAsNote: thread.citation });
+        // The cap gives way to the core as `threads launch-text`'s does: the Agreements and the Note whole, the Map in what is left.
+        const loaded = await loadLaunchMap(flags.map, povPath, { pov: povOrientation, frame: thread.orientation, loadedAsNote: thread.citation,
+          max: Math.min(MAX_LAUNCH_BYTES, capFor({ pov: povOrientation, frame: thread.orientation })) });
         launchMap = { budget: loaded.budget, loadedAsNote: thread.citation };
       } else {
         // Deliberate: a hosted Thread with --map, and a Space-only --map launch, are not counted against the cap (unchanged by this check).
-        const tooLarge = launchSizeError(launchSizes({ pov: povOrientation, frame: thread.orientation }));
+        // Nothing here gives way, so only the runtime's bound refuses.
+        const tooLarge = launchSizeError(launchSizes({ pov: povOrientation, frame: thread.orientation }), MAX_LAUNCH_BYTES);
         if (tooLarge) throw new Error(tooLarge);
       }
     } catch (err) {

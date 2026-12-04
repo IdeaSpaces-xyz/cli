@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { assembleContentReference, HOSTED_THREAD_ID, isPostReference, parseFrontmatter, parseThreadAttachment, parseThreadPost, renderContentFocus, THREAD_KINDS, type ContentFocusResult, type ContentRepresentation, type ThreadKind } from "@ideaspaces/protocol";
 import { agreementFlag, preferredContractSource } from "../contract-source.js";
 import { loadLocalThreadMap, selectPinnedThreadMember } from "../local/thread-map-member.js";
-import { assembleLaunchText } from "../local/launch-text.js";
+import { assembleLaunchText, MAX_LAUNCH_BYTES, MAX_ORIENTATION_BYTES } from "../local/launch-text.js";
 import { hereFiles, parseHereFacts, renderHere, threadOwner } from "../local/thread-here.js";
 export { threadOwner };
 import { prepareNoteForThread } from "../local/thread-from-note.js";
@@ -327,7 +327,7 @@ export const threadsCommand: CommandDef = {
   usage: "ideaspaces threads <list|recent|open|read|new|post|send|reply|members|add|remove|ack|close|rename|locate|launch-text|here|attach|render|check|init|push|capabilities> ...",
   help: "For hosted new or send, --home map:<id> places the Thread in a hosted Space. Placement is not a grant and does not add a Map member. Local and remote Spaces remain independent; local Threads do not accept --home.\n\n" +
     "launch-text builds the text a session starts with when it is launched from a post of a local Thread. The frame is that Thread as it is now: its Agreement in full, its current Map (the Map of the newest post that carries one, of any kind, else the opening post's), and one line per post written since that Map. The Note is a member of the Map: the post launched from, the Map's own post, or a post either is attached to; else the Note the Thread is about (a Thread opened on a Note); else the post launched from, loaded whole (at HEAD when committed as it is on disk); --member <ordinal> names another. After the Thread comes its Here block (threads here); --facts <json> adds an app's own half. A post Note is loaded whole, pinned in its own Thread; a Note that is no post is read in the Map at its declared depth, and the frame says which member it is. Any other Thread's Agreement is one line and where to read it. " +
-    "A launch is never refused for size: Map members are lowered, then dropped from the last up, and the posts-since lines, the Here block's lists and the Thread's Agreement give way before the Note does. What did not arrive whole is named, with where to read it. --budget lowers the Map's character budget; the whole text is still held to 16 KiB in bytes. Reads the Note at its authored pin and writes nothing.",
+    "A launch is never refused for size: Map members are lowered, then dropped from the last up, then the posts-since lines and the Here block's lists give way. Both Agreements and the Note never do: an Agreement past 10,240 bytes comes whole with one line that says so, and when they alone pass 16 KiB the cap gives way instead (core_over_cap). What did not arrive whole is named, with where to read it. --budget lowers the Map's character budget; the rest is held to 16 KiB in bytes. Reads the Note at its authored pin and writes nothing.",
   subcommands: {
     capabilities: "ideaspaces threads capabilities --json",
     list: "ideaspaces threads list [<directory>] [--depth name|summary|full] [--new|--unread] [--hosted] [--limit <n>] [--cursor <cursor>] [--reader <name>]",
@@ -467,10 +467,10 @@ export const threadsCommand: CommandDef = {
               ? `Dropped [${entry.index}] ${entry.address} (declared ${entry.declared}): ${entry.reason}`
               : entry.kind === "legend"
                 ? `Legend left out: ${entry.reason}`
-                : entry.kind === "posts"
-                  ? `Posts not listed (${entry.omitted}): ${entry.reason}`
-                  : `Agreement as a line: ${entry.reason}`);
+                : `Posts not listed (${entry.omitted}): ${entry.reason}`);
         }
+        if (launch.bytes > MAX_LAUNCH_BYTES) output.log(`This launch is ${launch.bytes} bytes, past the ${MAX_LAUNCH_BYTES} a runtime takes on its command line on this system: agent run can't start it. Close what is settled in the Agreement to one line and a link.`);
+        if (launch.core_over_cap) output.log(`The Agreements and the Note alone pass ${MAX_ORIENTATION_BYTES} bytes, so the cap gave way to ${launch.max_bytes}: they are never cut, and the Map got the room left.`);
         for (const entry of launch.merged) output.log(`Not repeated ${entry.address} [${entry.index}]: it is this launch's Note`);
         output.result(launch, launch.text);
         return 0;

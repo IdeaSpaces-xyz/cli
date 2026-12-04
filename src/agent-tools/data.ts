@@ -7359,7 +7359,7 @@ export const entries: Entry[] = [
       "does": "Assemble bounded launch context from one local Thread post and its Map.",
       "use_when": "Start a session from an explicit post, not the latest by accident.",
       "check": "Read cut diagnostics; pinned Map members are reference, not added authority.",
-      "bound": "Launch capped at 16384 bytes; Map character budget can lower detail or drop members."
+      "bound": "Launch capped at 16384 bytes, which gives way to the Agreements and the Note, never cut; Map character budget can lower detail or drop members."
     },
     "bound": "n/a",
     "parameters": {
