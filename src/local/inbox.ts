@@ -20,7 +20,7 @@ import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync } 
 import { basename, join } from "node:path";
 import { entryWriter, type Ask, type ThreadPost } from "@ideaspaces/protocol";
 import { askStates, type AskOptions } from "./ask-rule.js";
-export { askStates, type AskOptions } from "./ask-rule.js";
+export { askStates, ASK_RULE_CUTOVER, type AskOptions } from "./ask-rule.js";
 import { attachmentText, loadThread, type LocalThread } from "./threads.js";
 import { recentForReader, type MovedThread } from "./thread-recent.js";
 import type { WrittenBy } from "./writer-identity.js";
@@ -156,9 +156,13 @@ const unreadableWarning = (slug: string, count: number) =>
  */
 interface AsksRead { asks: InboxAsk[][]; warnings: string[]; index: IndexInfo; scans?: Map<string, ThreadScan>; start?: bigint; handle?: ThreadIndex; facts: Map<string, LocalThread> }
 
-/** What the host passes for a read: the Threads, by folder name, where only the reader ends asks (`onlyReaderEnds`). */
-export interface InboxOptions { onlyReaderEnds?: ReadonlySet<string> }
-const askOptions = (options: InboxOptions, slug: string): AskOptions => options.onlyReaderEnds?.has(slug) ? { onlyReaderEnds: true } : {};
+/**
+ * What the host passes for a read: the Threads, by folder name, where only the reader ends asks (`onlyReaderEnds`), and the
+ * instant before which asks read by the earlier rule (`cutover`, default `ASK_RULE_CUTOVER`; `null` for none).
+ */
+export interface InboxOptions { onlyReaderEnds?: ReadonlySet<string>; cutover?: string | null }
+const askOptions = (options: InboxOptions, slug: string): AskOptions => ({
+  ...(options.onlyReaderEnds?.has(slug) ? { onlyReaderEnds: true } : {}), ...(options.cutover !== undefined ? { cutover: options.cutover } : {}) });
 
 /** The asks of each reader (a set of names each), from the files: each Thread that may ask is loaded once for all. */
 function asksFromFiles(threadsDir: string, slugs: readonly string[], readers: ReadonlyArray<ReadonlySet<string>>, index: IndexInfo, options: InboxOptions): AsksRead {
@@ -226,7 +230,10 @@ function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, read
   for (const ask of states.flat()) {
     if (ask.state === "open") continue;
     for (const id of [ask.answer, ask.closed]) if (id && byId.has(id)) ending.add(byId.get(id)!.path);
-    if (ask.state === "withdrawn") for (const post of lite.allPosts) if (post.kind === "correction" && post.supersedes === ask.id) ending.add(post.path);
+    // What withdrew it: the asker's withdrawn mark on it, or, before the cut-over, the asker's correction of it.
+    if (ask.state === "withdrawn") for (const post of lite.allPosts) {
+      if ((post.kind === "correction" && post.supersedes === ask.id) || (post.kind === "mark" && post.mark === "withdrawn")) ending.add(post.path);
+    }
   }
   // And every row that claims a reader as its writer, by `written_by`'s name or address (AR-A): such a claim decides whose
   // writing a post is, so its row must be its file's, whether or not the rule took it as an ending.
@@ -423,7 +430,7 @@ function newestOf(post: ThreadPost): NonNullable<InboxMoved["newest"]> {
 export interface InboxReadersResult { readers: Array<{ reader: string; as: string[]; asks: InboxAsk[] }>; warnings: string[]; index: IndexInfo }
 
 /** Each reader is every name it goes by, its first the one it is listed by: an agent's name and the address its host passes. */
-export function readInboxReaders(root: string, threadsDir: string, readers: ReadonlyArray<readonly string[]>): InboxReadersResult {
-  const read = readAsks(threadsDir, root, readers.map((names) => new Set(names)));
+export function readInboxReaders(root: string, threadsDir: string, readers: ReadonlyArray<readonly string[]>, options: Pick<InboxOptions, "cutover"> = {}): InboxReadersResult {
+  const read = readAsks(threadsDir, root, readers.map((names) => new Set(names)), false, options);
   return { readers: readers.map((names, n) => ({ reader: names[0]!, as: [...names], asks: read.asks[n]!.sort(byDate) })), warnings: read.warnings, index: read.index };
 }

@@ -3237,6 +3237,10 @@ export const entries: Entry[] = [
           "items": {
             "type": "string"
           }
+        },
+        "cutover": {
+          "type": "string",
+          "description": "The host's own change of rules: an instant (ISO 8601) before which asks, by their file name, read by the earlier rule, under which any later post of the reader's ended them; or none. Default: the CLI's own."
         }
       },
       "required": [],
@@ -3270,6 +3274,9 @@ export const entries: Entry[] = [
         "only_reader_ends": {
           "flag": "--only-reader-ends",
           "list": "csv"
+        },
+        "cutover": {
+          "flag": "--cutover"
         }
       },
       "local_flags": [
@@ -3278,7 +3285,8 @@ export const entries: Entry[] = [
         "limit",
         "hosted",
         "readers",
-        "only-reader-ends"
+        "only-reader-ends",
+        "cutover"
       ]
     },
     "output": {
