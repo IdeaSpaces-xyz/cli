@@ -88,10 +88,10 @@ const shown = ({ id, state, matched, answer, mark, agent, closed }: any) =>
   ({ id, state, matched, ...(answer ? { answer } : {}), ...(mark ? { mark } : {}), ...(agent ? { agent } : {}), ...(closed ? { closed } : {}) });
 
 describe("the protocol's ask cases, read by the inbox", () => {
-  it("are the 0.35.0 cases, in their v2 format", () => {
-    expect(CASES.format).toBe("ideaspaces-thread-asks/v2");
+  it("are the 0.36.0 cases, in their v3 format", () => {
+    expect(CASES.format).toBe("ideaspaces-thread-asks/v3");
     expect(CASES.operation).toBe("asks_to");
-    expect(CASES.vectors).toHaveLength(32);
+    expect(CASES.vectors).toHaveLength(35);
   });
 
   it.each(CASES.vectors.map((vector: any) => [vector.id, vector]))("%s", async (_id, vector: any) => {
@@ -121,14 +121,18 @@ describe("threads inbox runs the one rule", () => {
   }
   const AS_PERSON = { as: "human,er" };
 
-  it("the person writing anywhere in the Thread after the ask ends it; writing in another Thread doesn't", async () => {
+  it("the person's reply under the ask ends it and no other; writing anywhere else in the Thread ends nothing (protocol 0.36)", async () => {
     const { dir, at } = lane();
     const ask = appendPost(at(), { body: "Which colour?", author: "Scout", to: ["human"] }).post;
+    const beside = appendPost(at(), { body: "And the font?", author: "Scout", to: ["human"] }).post;
     const kept = appendPost(at("other"), { body: "And here?", author: "Scout", to: ["human"] }).post;
-    expect(await listed(dir, AS_PERSON)).toEqual([ask.id, kept.id]);
-    // Under the opening, not under the ask: the old rule ended an ask only by a reply under it.
+    expect(await listed(dir, AS_PERSON)).toEqual([ask.id, beside.id, kept.id]);
+    // Under the opening, not under the ask: under 0.35's rule this ended both; now it ends neither (d-pm's walk, item 1).
     appendPost(at(), { body: "A note of mine, under the opening.", author: "er", replyTo: [opening(at())] });
-    expect(await listed(dir, AS_PERSON)).toEqual([kept.id]);
+    expect(await listed(dir, AS_PERSON)).toEqual([ask.id, beside.id, kept.id]);
+    // A mark on the one ask ends that one alone.
+    appendPost(at(), { body: "Blue.", author: "er", kind: "mark", mark: "done", replyTo: [ask.id] });
+    expect(await listed(dir, AS_PERSON)).toEqual([beside.id, kept.id]);
   });
 
   it("the asker's correction withdraws it, and a closed Thread lists none", async () => {
@@ -188,7 +192,7 @@ describe("threads inbox runs the one rule", () => {
     const { dir, at } = lane();
     const ask = appendPost(at(), { body: "Pilot, check?", author: "Scout", to: ["Pilot"] }).post;
     const open = appendPost(at("other"), { body: "Pilot, and here?", author: "Scout", to: ["Pilot"] }).post;
-    appendPost(at(), { body: "Checked.", author: "er", writtenBy: { agent: PILOT, name: "Pilot" } });
+    appendPost(at(), { body: "Checked.", author: "er", writtenBy: { agent: PILOT, name: "Pilot" }, replyTo: [ask.id] });
     // By its name alone the reader isn't the writer of a post its address wrote: no address is taken from a post (AR-A).
     expect(await listed(dir, { as: "Pilot" })).toEqual([ask.id, open.id]);
     // The host passes what it knows: the name and the address, from its record or the Agreement's id.
@@ -214,8 +218,8 @@ describe("threads inbox runs the one rule", () => {
     const many = await threads(dir, ["inbox"], { readers: `Scout|${SCOUT},Pilot|${PILOT}` });
     expect(many.json.readers[0].asks.map((row: any) => row.post.id)).toEqual([first.id, second.id]);
     expect(inbox.askStates(loadThread(at()), ["Scout"]).map((ask) => ask.state)).toEqual(["open", "open"]);
-    // Scout's own writing, beside the person, still ends them when the host passes Scout's address.
-    appendPost(at(), { body: "Both done.", author: "er", writtenBy: { agent: SCOUT, name: "Scout" } });
+    // Scout's own reply under both, beside the person, still ends them when the host passes Scout's address.
+    appendPost(at(), { body: "Both done.", author: "er", writtenBy: { agent: SCOUT, name: "Scout" }, replyTo: [first.id, second.id] });
     expect(await listed(dir, { as: `Scout,${SCOUT}` })).toEqual([]);
   });
 
@@ -223,13 +227,13 @@ describe("threads inbox runs the one rule", () => {
     const { dir, at } = lane();
     appendPost(at(), { body: "Which colour?", author: "Scout", to: ["human"] });
     const text = await threads(dir, ["inbox"], AS_PERSON, false);
-    expect(text.out).toContain("Answer with threads post <thread> --reply-to <post-id>: an ask stays open until you write in its Thread, the asker withdraws it, or the Thread closes.");
+    expect(text.out).toContain("Answer with threads post <folder> --reply-to <post-id>, or end one with --kind mark --mark done --reply-to <post-id>: an ask stays open until you reply to it or mark it, the asker withdraws it, or the Thread closes. Writing elsewhere in its Thread ends nothing.");
     expect(text.out).not.toContain("an ask stays until it is answered");
   });
 });
 
 describe("threads here runs the same rule", () => {
-  it("someone asked who has written in the Thread since is no longer asked, open", async () => {
+  it("someone asked who has replied to the ask is no longer asked, open; writing elsewhere in the Thread changes nothing", async () => {
     const dir = space();
     const cwd = process.cwd(); process.chdir(dir);
     try {
@@ -240,6 +244,9 @@ describe("threads here runs the same rule", () => {
       let here = await threads(dir, ["here", "lane"], {});
       expect(here.json.who.find((row: any) => row.name === "Scout")?.asked).toEqual([{ id: ask.id, from: "er" }]);
       appendPost(at, { body: "A post of mine under the opening.", author: "Scout", replyTo: [opening(at)] });
+      here = await threads(dir, ["here", "lane"], {});
+      expect(here.json.who.find((row: any) => row.name === "Scout")?.asked).toEqual([{ id: ask.id, from: "er" }]);
+      appendPost(at, { body: "The first.", author: "Scout", replyTo: [ask.id] });
       here = await threads(dir, ["here", "lane"], {});
       expect(here.json.who.find((row: any) => row.name === "Scout")?.asked ?? []).toEqual([]);
     } finally { process.chdir(cwd); }
@@ -256,8 +263,8 @@ describe("threads here runs the same rule", () => {
       const ask = appendPost(at, { body: "Scout, which?", author: "er", writtenBy: { agent: PILOT, name: "Pilot" }, to: ["Scout"], replyTo: [opening(at)] }).post;
       const scout = async () => (await threads(dir, ["here", "lane"], {})).json.who.find((row: any) => row.name === "Scout")?.asked ?? [];
       expect((await scout()).map((row: any) => row.id)).toEqual([ask.id]);
-      // Scout's own post, by the address its Agreement gives: it ends the ask.
-      appendPost(at, { body: "Done.", author: "er", writtenBy: { agent: SCOUT, name: "Scout" }, replyTo: [opening(at)] });
+      // Scout's own reply, by the address its Agreement gives: it ends the ask.
+      appendPost(at, { body: "Done.", author: "er", writtenBy: { agent: SCOUT, name: "Scout" }, replyTo: [ask.id] });
       expect(await scout()).toEqual([]);
     } finally { process.chdir(cwd); }
   });

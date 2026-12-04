@@ -1,6 +1,6 @@
 /**
- * Where an ask stands, by the protocol's one rule (`asksTo`, protocol 0.35.0; Inbox and listening, rule 2): open until the
- * one asked next writes in that Thread, the asker withdraws it, or the Thread closes; a person's agent ticks one of their
+ * Where an ask stands, by the protocol's one rule (`asksTo`, protocol 0.36.0; Inbox and listening, rule 2): open until the
+ * one asked answers it (their reply or mark whose `in_reply_to` names it), the asker withdraws it, or the Thread closes; a person's agent ticks one of their
  * asks off with a `done` mark on it, unless the host says only the reader ends asks there. Every reader in the CLI runs
  * this: `threads inbox` and `threads here`. It reads one Thread's files as `loadThread` gives them, never the index.
  *

@@ -2,8 +2,8 @@
  * `threads inbox`: one read of what waits for a reader in this Space's Threads.
  *
  * - **Asks:** posts whose `to` (protocol #96) names one of the reader's names, open by the protocol's one ask rule
- *   (`asksTo`, protocol 0.35.0; Inbox and listening, rule 2): an ask is open until the one asked next writes in that
- *   Thread, the asker withdraws it, or the Thread closes. A person's agent ticks one of their asks off with a `done` mark
+ *   (`asksTo`, protocol 0.36.0; Inbox and listening, rule 2): an ask is open until the one asked answers it, a reply or
+ *   a mark naming it, the asker withdraws it, or the Thread closes. Writing elsewhere in the Thread ends nothing. A person's agent ticks one of their asks off with a `done` mark
  *   on it, signed for them; nothing else an agent writes on its person's sign-in ends their asks. In a Thread the host
  *   names in `onlyReaderEnds`, only the reader ends asks, and a tick ends nothing. Reading an ask, opening its Thread or
  *   `threads ack` doesn't end it (the human, 2026-11-21, v23 msg_ef8b252e).

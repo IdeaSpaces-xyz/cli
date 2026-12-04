@@ -188,6 +188,6 @@ describe("threads inbox", () => {
     expect(read.hosted).toEqual([]);
     const text = await threads(dir, ["inbox"], { as: "human" }, false);
     expect(text.out).toContain("Asks you (1), in 1 Thread, oldest first:");
-    expect(text.out).toContain("Answer with threads post <thread> --reply-to <post-id>");
+    expect(text.out).toContain("Answer with threads post <folder> --reply-to <post-id>");
   });
 });
