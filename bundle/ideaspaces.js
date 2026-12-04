@@ -24821,10 +24821,10 @@ function buildDoctorReport(input) {
     checks: { node, git: git8, remote_auth: remoteAuth, cli: cliCheck(input.cli) }
   };
 }
-function formatCheck(label, check) {
+function formatCheck(label2, check) {
   const symbol = check.ok ? "\u2713" : check.required ? "\u2717" : "\u25CB";
   const value4 = check.version ?? check.state.replaceAll("_", " ");
-  const lines = [`${symbol} ${label}: ${value4}`];
+  const lines = [`${symbol} ${label2}: ${value4}`];
   if (check.detail)
     lines.push(`  ${check.detail}`);
   if (check.fix)
@@ -29447,7 +29447,7 @@ var changeCommand = {
 // dist/commands/look.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { existsSync as existsSync19, statSync as statSync4 } from "node:fs";
-import { dirname as dirname14, join as join33, relative as relative14, resolve as resolve21, sep as sep10 } from "node:path";
+import { dirname as dirname14, join as join34, relative as relative14, resolve as resolve21, sep as sep10 } from "node:path";
 
 // dist/local-map-root.js
 init_define_IDEASPACES_AGENT_CATALOG();
@@ -29727,11 +29727,11 @@ function initRepository(dir) {
   const made = git3(dir, ["init", "-q"]);
   return made.error || made.status !== 0 ? gitFailure(made, "git init") : void 0;
 }
-function relabeller(dir, label) {
+function relabeller(dir, label2) {
   const spellings = [.../* @__PURE__ */ new Set([dir, dir.split("\\").join("/")])];
-  return (text) => spellings.reduce((out, spelling) => out.split(`${spelling}/`).join(label.prefix).split(`${spelling}\\`).join(label.prefix).split(spelling).join(label.root), text);
+  return (text) => spellings.reduce((out, spelling) => out.split(`${spelling}/`).join(label2.prefix).split(`${spelling}\\`).join(label2.prefix).split(spelling).join(label2.root), text);
 }
-function relabelValue(dir, label, relabel) {
+function relabelValue(dir, label2, relabel) {
   const spellings = [.../* @__PURE__ */ new Set([dir, dir.split("\\").join("/")])];
   return (value4) => {
     const spelling = spellings.find((candidate) => value4 === candidate || value4.startsWith(`${candidate}/`) || value4.startsWith(`${candidate}\\`));
@@ -29739,8 +29739,8 @@ function relabelValue(dir, label, relabel) {
       return relabel(value4);
     const rest = value4.slice(spelling.length + 1);
     if (!rest)
-      return label.root;
-    return label.prefix + (label.prefix.startsWith("@") ? rest.split("\\").join("/") : rest);
+      return label2.root;
+    return label2.prefix + (label2.prefix.startsWith("@") ? rest.split("\\").join("/") : rest);
   };
 }
 function relabelDeep(value4, relabel) {
@@ -30451,16 +30451,16 @@ function renderHeader(note, resolved, name) {
 
 // dist/local/folder-state.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync17, lstatSync as lstatSync3, readdirSync as readdirSync5, readFileSync as readFileSync14, realpathSync as realpathSync11 } from "node:fs";
-import { basename as basename12, dirname as dirname12, join as join31, relative as relative13 } from "node:path";
+import { existsSync as existsSync17, lstatSync as lstatSync4, readdirSync as readdirSync5, readFileSync as readFileSync14, realpathSync as realpathSync11 } from "node:fs";
+import { basename as basename12, dirname as dirname12, join as join32, relative as relative13 } from "node:path";
 
 // dist/local/threads.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { randomUUID as randomUUID8, createHash as createHash8 } from "node:crypto";
 import { spawnSync as spawnSync11 } from "node:child_process";
-import { existsSync as existsSync16, lstatSync as lstatSync2, mkdirSync as mkdirSync8, readFileSync as readFileSync13, readdirSync as readdirSync4, realpathSync as realpathSync10, renameSync as renameSync6, rmSync as rmSync4, writeFileSync as writeFileSync9 } from "node:fs";
+import { existsSync as existsSync16, lstatSync as lstatSync3, mkdirSync as mkdirSync8, readFileSync as readFileSync13, readdirSync as readdirSync4, realpathSync as realpathSync10, renameSync as renameSync6, rmSync as rmSync4, writeFileSync as writeFileSync9 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { basename as basename11, dirname as dirname11, isAbsolute as isAbsolute10, join as join30, resolve as resolve20 } from "node:path";
+import { basename as basename11, dirname as dirname11, isAbsolute as isAbsolute10, join as join31, resolve as resolve20 } from "node:path";
 var import_yaml5 = __toESM(require_dist(), 1);
 
 // dist/local/thread-recent.js
@@ -30600,31 +30600,65 @@ function acknowledgeRecent(root, reader, cursor) {
 
 // dist/local/post-links.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync15, realpathSync as realpathSync9 } from "node:fs";
-import { dirname as dirname10, isAbsolute as isAbsolute9, relative as relative12, resolve as resolve19, sep as sep9 } from "node:path";
+import { existsSync as existsSync15, lstatSync as lstatSync2, realpathSync as realpathSync9 } from "node:fs";
+import { dirname as dirname10, isAbsolute as isAbsolute9, join as join30, relative as relative12, resolve as resolve19, sep as sep9 } from "node:path";
+var ASSETS = "_assets";
+var ASSETS_REFUSAL = "a file a post links to in _assets/ must be a real file in this Thread's _assets/, not a link, a folder or another spelling of _assets";
+var PICTURE_ELSEWHERE = "the app draws pictures only from this Thread's _assets/; this one shows as its name.";
 var SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 var POST_FILE = /^(\d{4}-\d{2}-\d{2}T[\d-]+Z-)?(.*-)?msg_[0-9a-f-]+\.md$/i;
 function withoutCode(body) {
   return body.replace(/(^|\n)(```|~~~)[^\n]*\n[\s\S]*?(\n\2[^\n]*(?=\n|$)|$)/g, (m) => m.replace(/[^\n]/g, " ")).replace(/`[^`\n]*`/g, (m) => " ".repeat(m.length));
 }
+var label = (text) => text.trim().replace(/\s+/g, " ").toLowerCase();
 function destinations(text) {
   const found = [];
-  const pattern = /!?\[(?:[^\]\\]|\\.)*\]\(\s*(<[^>\n]*>|[^)\s]*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
-  for (const match of text.matchAll(pattern)) {
-    const raw = match[1];
-    found.push(raw.startsWith("<") ? raw.slice(1, -1) : raw);
+  const inline = /(!?)\[(?:[^\]\\]|\\.)*\]\(\s*(<[^>\n]*>|[^)\s]*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
+  for (const match of text.matchAll(inline)) {
+    const raw = match[2];
+    found.push({ raw: raw.startsWith("<") ? raw.slice(1, -1) : raw, picture: match[1] === "!" });
+  }
+  const pictures = /* @__PURE__ */ new Set();
+  for (const match of text.matchAll(/!\[((?:[^\]\\]|\\.)*)\](?!\()(?:\[((?:[^\]\\]|\\.)*)\])?/g)) {
+    pictures.add(label(match[2] ? match[2] : match[1]));
+  }
+  const definition = /^ {0,3}\[((?:[^\]\\\n]|\\.)*[^\s\]\\](?:[^\]\\\n]|\\.)*)\]:[ \t]*(?:\n[ \t]*)?(<[^>\n]*>|[^\s<]\S*)/gm;
+  for (const match of text.matchAll(definition)) {
+    const raw = match[2];
+    found.push({ raw: raw.startsWith("<") ? raw.slice(1, -1) : raw, picture: pictures.has(label(match[1])) });
   }
   return found;
 }
-function checkPostLinks(body, postDir, spaceRoot) {
-  const report = { errors: [], warnings: [] };
+function assetsLink(realThread, steps) {
+  if (steps[0] !== ASSETS)
+    return "refused";
+  let at = realThread;
+  for (const [index, step] of steps.entries()) {
+    at = join30(at, step);
+    let stat2;
+    try {
+      stat2 = lstatSync2(at);
+    } catch (error) {
+      return error.code === "ENOENT" ? "missing" : "refused";
+    }
+    if (stat2.isSymbolicLink())
+      return "refused";
+    if (index < steps.length - 1 ? !stat2.isDirectory() : !stat2.isFile())
+      return "refused";
+  }
+  const inside = relative12(realpathSync9(join30(realThread, ASSETS)), realpathSync9(at));
+  return inside && !inside.startsWith(`..${sep9}`) && inside !== ".." && !isAbsolute9(inside) ? "ok" : "refused";
+}
+function checkPostLinks(body, postDir, spaceRoot, options = {}) {
+  const report = { errors: [], warnings: [], refusals: [] };
   const realSpace = realpathSync9(spaceRoot);
   const realPostDir = realpathSync9(postDir);
   const seen = /* @__PURE__ */ new Set();
-  for (const raw of destinations(withoutCode(body))) {
-    if (seen.has(raw))
+  for (const { raw, picture } of destinations(withoutCode(body))) {
+    const key2 = `${picture ? "!" : ""}${raw}`;
+    if (seen.has(key2))
       continue;
-    seen.add(raw);
+    seen.add(key2);
     if (!raw || raw.startsWith("#") || raw.startsWith("//") || SCHEME.test(raw))
       continue;
     const path = raw.split(/[?#]/)[0];
@@ -30637,17 +30671,35 @@ function checkPostLinks(body, postDir, spaceRoot) {
       decoded = path;
     }
     if (isAbsolute9(decoded) || decoded.includes("\\")) {
+      if (options.assetsOnly)
+        continue;
       report.errors.push(`${raw}: a link in a post is relative to the post file; an absolute or backslash path breaks on any other machine.`);
       continue;
     }
     const target = resolve19(realPostDir, decoded);
     const inside = relative12(realSpace, target);
     if (inside === ".." || inside.startsWith(`..${sep9}`) || isAbsolute9(inside)) {
+      if (options.assetsOnly)
+        continue;
       report.errors.push(`${raw}: resolves outside the Space (${target}). Links are relative to the post file, which sits in ${postDir}.`);
       continue;
     }
-    if (existsSync15(target))
+    const steps = relative12(realPostDir, target).split(sep9);
+    if (steps[0]?.toLowerCase() === ASSETS) {
+      const verdict = assetsLink(realPostDir, steps);
+      if (verdict === "refused") {
+        report.refusals.push(`${raw}: ${ASSETS_REFUSAL}.`);
+        continue;
+      }
+      if (verdict === "ok" || options.assetsOnly)
+        continue;
+    } else if (options.assetsOnly)
       continue;
+    if (existsSync15(target)) {
+      if (picture && steps[0] !== ASSETS)
+        report.warnings.push(`${raw}: ${PICTURE_ELSEWHERE}`);
+      continue;
+    }
     const name = target.split(sep9).pop() ?? "";
     if (POST_FILE.test(name) && existsSync15(dirname10(target)) && /(^|[\\/])_threads[\\/][^\\/]+$/.test(dirname10(target))) {
       report.warnings.push(`${raw}: no such post yet. Written anyway as a forward reference; check the filename if the post already exists.`);
@@ -30663,6 +30715,18 @@ var MAX_POST = 1024 * 1024;
 var SHA2 = /^[0-9a-f]{40}$/;
 var SLUG = /^[a-z0-9][a-z0-9-]{0,100}$/;
 var THREAD_NOTES_FOLDER = "notes";
+var THREAD_ASSETS_FOLDER = "_assets";
+var KNOWN_THREAD_FOLDERS = ["_agent", THREAD_NOTES_FOLDER, THREAD_ASSETS_FOLDER];
+var PLAIN_FOLDER = /^[A-Za-z0-9._-]+$/;
+var THREAD_HOLDS = "A Thread folder holds only its posts (.md files), README.md, _agent/, notes/ and _assets/, each a real file or folder and not a link.";
+function visibleName(name) {
+  return [...name].map((c) => c >= " " && c <= "~" ? c : `<U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")}>`).join("");
+}
+function unexpectedThreadEntry(path, name, isFolder) {
+  const known = KNOWN_THREAD_FOLDERS.find((folder) => folder === name.toLowerCase());
+  const poses = !isFolder ? "" : known ? ` It is ${known}/ in another case, and only ${known}/ itself counts.` : ` Its name (${visibleName(name)}) has a space, an invisible character or a letter outside A-Z, so it may pose as another folder; a folder a Thread skips has a plain name.`;
+  return new Error(`Unexpected thread entry: ${name} in ${path}.${poses} ${THREAD_HOLDS} Move ${name} out of the Thread; a file a post links to goes in its _assets/.`);
+}
 var NoAgreementError = class extends Error {
 };
 function attachmentText(attachment) {
@@ -30688,9 +30752,9 @@ function git4(cwd, args2) {
 }
 function safeDirectory(path) {
   const abs = resolve20(path);
-  if (existsSync16(abs) && lstatSync2(abs).isSymbolicLink())
+  if (existsSync16(abs) && lstatSync3(abs).isSymbolicLink())
     throw new Error(`Refusing symlink: ${abs}`);
-  if (!existsSync16(abs) || !lstatSync2(abs).isDirectory())
+  if (!existsSync16(abs) || !lstatSync3(abs).isDirectory())
     throw new Error(`Thread directory not found: ${abs}`);
   return realpathSync10(abs);
 }
@@ -30698,16 +30762,16 @@ function threadsFolder(path) {
   return safeDirectory(path);
 }
 function safeFile(path) {
-  if (lstatSync2(path).isSymbolicLink() || !lstatSync2(path).isFile())
+  if (lstatSync3(path).isSymbolicLink() || !lstatSync3(path).isFile())
     throw new Error(`Refusing non-regular thread file: ${path}`);
-  if (lstatSync2(path).size > MAX_POST)
+  if (lstatSync3(path).size > MAX_POST)
     throw new Error(`Thread file exceeds ${MAX_POST} bytes: ${path}`);
   return readFileSync13(path, "utf8");
 }
 function threadBase(cwd = process.cwd()) {
   let at = safeDirectory(cwd);
   while (true) {
-    if (existsSync16(join30(at, "_agent", "agreement.md")))
+    if (existsSync16(join31(at, "_agent", "agreement.md")))
       return at;
     const parent = dirname11(at);
     if (parent === at)
@@ -30721,17 +30785,17 @@ function spaceForThread(threadDir) {
   if (basename11(threads) !== "_threads")
     throw new Error("Thread must be an immediate child of _threads/.");
   const space = dirname11(threads);
-  if (!existsSync16(join30(space, "_agent", "agreement.md")))
+  if (!existsSync16(join31(space, "_agent", "agreement.md")))
     throw new NoAgreementError("No Space Agreement above this Thread.");
   return space;
 }
 function threadsDirectory(cwd = process.cwd()) {
-  return join30(threadBase(cwd), "_threads");
+  return join31(threadBase(cwd), "_threads");
 }
 function resolveLocalThread(input, cwd = process.cwd()) {
   const base = threadsDirectory(cwd);
   safeDirectory(base);
-  const path = input.includes("/") || input.startsWith(".") || isAbsolute10(input) ? resolve20(cwd, input) : join30(base, input);
+  const path = input.includes("/") || input.startsWith(".") || isAbsolute10(input) ? resolve20(cwd, input) : join31(base, input);
   const dir = safeDirectory(path);
   if (dirname11(dir) !== base)
     throw new Error("A local Thread must be an immediate child of this Space's _threads/ directory.");
@@ -30748,19 +30812,19 @@ function isHostedThreadTarget(value4, cwd = process.cwd()) {
       return true;
     throw error;
   }
-  return !lexists(join30(base, value4));
+  return !lexists(join31(base, value4));
 }
 function threadAgreementContent(path) {
-  const agent = join30(path, "_agent");
+  const agent = join31(path, "_agent");
   if (!lexists(agent))
     return null;
   safeDirectory(agent);
-  const agreement = join30(agent, "agreement.md");
+  const agreement = join31(agent, "agreement.md");
   return lexists(agreement) ? safeFile(agreement) : null;
 }
 function lexists(path) {
   try {
-    lstatSync2(path);
+    lstatSync3(path);
     return true;
   } catch (error) {
     if (error.code === "ENOENT")
@@ -30779,7 +30843,7 @@ function parseTimeCursor(value4) {
 }
 function loadThread(dir, options = {}) {
   const path = safeDirectory(dir);
-  const readmePath = join30(path, "README.md");
+  const readmePath = join31(path, "README.md");
   if (!existsSync16(readmePath))
     throw new Error(`Thread ${path} needs README.md.`);
   const agreementContent = threadAgreementContent(path);
@@ -30789,16 +30853,23 @@ function loadThread(dir, options = {}) {
     throw new Error(`Malformed README frontmatter: ${readmePath}`);
   const slug = basename11(path);
   let sources2 = [];
+  const skippedFolders = [];
   for (const entry of readdirSync4(path, { withFileTypes: true })) {
     if (entry.name === "README.md" || entry.name === "_agent")
       continue;
     if (entry.name === THREAD_NOTES_FOLDER && entry.isDirectory())
       continue;
+    if (entry.name === THREAD_ASSETS_FOLDER && entry.isDirectory())
+      continue;
+    if (entry.isDirectory() && PLAIN_FOLDER.test(entry.name) && !KNOWN_THREAD_FOLDERS.includes(entry.name.toLowerCase())) {
+      skippedFolders.push(entry.name);
+      continue;
+    }
     if (!entry.isFile() || !entry.name.endsWith(".md"))
-      throw new Error(`Unexpected thread entry: ${entry.name}`);
+      throw unexpectedThreadEntry(path, entry.name, entry.isDirectory());
     if (options.only && !options.only.has(entry.name))
       continue;
-    sources2.push({ path: `_threads/${slug}/${entry.name}`, content: safeFile(join30(path, entry.name)) });
+    sources2.push({ path: `_threads/${slug}/${entry.name}`, content: safeFile(join31(path, entry.name)) });
   }
   if (options.asOf) {
     const parsed2 = sources2.flatMap((source) => {
@@ -30832,7 +30903,8 @@ function loadThread(dir, options = {}) {
   };
   const warnings = [
     ...agreementContent === null ? [NO_THREAD_AGREEMENT] : [],
-    ...inspection.warnings.map((warning) => `${warning.post}: ${warning.field}: ${warning.warning}`)
+    ...inspection.warnings.map((warning) => `${warning.post}: ${warning.field}: ${warning.warning}`),
+    ...skippedFolders.sort().map((name) => `_threads/${slug}/${name}/: unknown_folder: skipped and not read; a Thread folder holds its posts, README.md, _agent/, notes/ and _assets/.`)
   ];
   const readmeName = typeof fm.name === "string" ? fm.name : void 0;
   const readmeSummary = typeof fm.summary === "string" ? fm.summary : void 0;
@@ -30880,7 +30952,7 @@ function listLocal(cwd = process.cwd(), onError, options = {}) {
   const rows = [];
   for (const entry of readdirSync4(base, { withFileTypes: true }).filter((e) => e.isDirectory())) {
     try {
-      rows.push(loadThread(join30(base, entry.name), options));
+      rows.push(loadThread(join31(base, entry.name), options));
     } catch (error) {
       if (!onError)
         throw error;
@@ -30921,7 +30993,7 @@ function preflightThread(slug, about, attachedTo, cwd = process.cwd(), folder = 
   const base = threadsDirectory(cwd);
   if (existsSync16(base))
     safeDirectory(base);
-  if (folder && existsSync16(join30(base, slug)))
+  if (folder && existsSync16(join31(base, slug)))
     throw new Error(`A Thread named ${slug} is already here (EEXIST). Choose another slug. No Thread created.`);
 }
 function createThread(slug, about, cwd = process.cwd(), attachedTo, line4) {
@@ -30931,11 +31003,11 @@ function createThread(slug, about, cwd = process.cwd(), attachedTo, line4) {
     safeDirectory(base);
   else
     mkdirSync8(base);
-  const dir = join30(base, slug);
+  const dir = join31(base, slug);
   mkdirSync8(dir);
-  mkdirSync8(join30(dir, "_agent"));
-  writeFileSync9(join30(dir, "_agent", "agreement.md"), minimalAgreement(about.trim(), void 0, line4), { flag: "wx" });
-  writeFileSync9(join30(dir, "README.md"), (0, import_yaml5.stringify)({ name: about.trim(), summary: line4 ?? about.trim() }).replace(/^/, "---\n") + "---\n\n# " + about.trim() + "\n" + (line4 ? `
+  mkdirSync8(join31(dir, "_agent"));
+  writeFileSync9(join31(dir, "_agent", "agreement.md"), minimalAgreement(about.trim(), void 0, line4), { flag: "wx" });
+  writeFileSync9(join31(dir, "README.md"), (0, import_yaml5.stringify)({ name: about.trim(), summary: line4 ?? about.trim() }).replace(/^/, "---\n") + "---\n\n# " + about.trim() + "\n" + (line4 ? `
 ${line4}
 ` : ""), { flag: "wx" });
   return loadThread(dir);
@@ -30967,7 +31039,7 @@ function earliestLocalActivity(posts2) {
   }, null);
 }
 function resolveThreadParent2(threadDir, knownThreads, loaded) {
-  const agreementPath = join30(threadDir, "_agent", "agreement.md");
+  const agreementPath = join31(threadDir, "_agent", "agreement.md");
   const agreementContent = threadAgreementContent(safeDirectory(threadDir));
   const parsedAgreement = agreementContent === null ? { status: "absent" } : parseThreadAgreementAttachment(agreementContent, `_threads/${basename11(threadDir)}/_agent/agreement.md`);
   const canonicalThreadDir = realpathSync10(threadDir);
@@ -31023,26 +31095,26 @@ function resolveThreadParent2(threadDir, knownThreads, loaded) {
 }
 function parentCandidates(spaceRoot, attachment) {
   const target = attachment.value;
-  const base = join30(spaceRoot, "_threads");
+  const base = join31(spaceRoot, "_threads");
   const bare = attachment.kind === "post" ? parseThreadAttachment(target)?.kind : attachment.kind;
   const byPath = bare === "path";
   const byId = bare === "id";
   const isThread = (slug) => {
-    const dir = join30(base, slug);
-    return lexists(dir) && lstatSync2(dir).isDirectory() && existsSync16(join30(dir, "README.md"));
+    const dir = join31(base, slug);
+    return lexists(dir) && lstatSync3(dir).isDirectory() && existsSync16(join31(dir, "README.md"));
   };
   const candidate = (slug, name, content) => {
-    const result = parseThreadPost(content ?? safeFile(join30(base, slug, name)), `_threads/${slug}/${name}`);
+    const result = parseThreadPost(content ?? safeFile(join31(base, slug, name)), `_threads/${slug}/${name}`);
     return result.status === "valid" ? [{ path: `_threads/${slug}/${name}`, id: result.post.id, post: result.post }] : [];
   };
   if (byPath) {
     const match = /^_threads\/([^/.][^/]*)\/([^/.][^/]*\.md)$/.exec(target);
     if (!match || match[2] === "README.md" || !isThread(match[1]))
       return [];
-    const file2 = join30(base, match[1], match[2]);
+    const file2 = join31(base, match[1], match[2]);
     if (!lexists(file2))
       return [];
-    if (!lstatSync2(file2).isFile())
+    if (!lstatSync3(file2).isFile())
       throw new Error(`Unexpected thread entry: ${match[2]}`);
     return candidate(match[1], match[2]);
   }
@@ -31051,9 +31123,9 @@ function parentCandidates(spaceRoot, attachment) {
   safeDirectory(base);
   const files = [];
   for (const entry of readdirSync4(base, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !existsSync16(join30(base, entry.name, "README.md")))
+    if (!entry.isDirectory() || !existsSync16(join31(base, entry.name, "README.md")))
       continue;
-    for (const file2 of readdirSync4(join30(base, entry.name), { withFileTypes: true })) {
+    for (const file2 of readdirSync4(join31(base, entry.name), { withFileTypes: true })) {
       if (file2.isFile() && file2.name.endsWith(".md") && file2.name !== "README.md")
         files.push({ slug: entry.name, name: file2.name });
     }
@@ -31064,7 +31136,7 @@ function parentCandidates(spaceRoot, attachment) {
     return named;
   const idLine = new RegExp(`^id:[ \\t]*(["']?)${target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\1[ \\t]*\\r?$`, "m");
   const byLine = (file2) => {
-    const content = readFileSync13(join30(base, file2.slug, file2.name), "utf8");
+    const content = readFileSync13(join31(base, file2.slug, file2.name), "utf8");
     const end = content.indexOf("\n---", 3);
     return content.startsWith("---") && idLine.test(end < 0 ? content : content.slice(0, end)) ? candidate(file2.slug, file2.name, content) : [];
   };
@@ -31292,10 +31364,15 @@ function appendPost(dir, options) {
   if (options.map !== void 0)
     validateThreadMomentMap(options.map);
   const warnings = [];
+  if (options.checkLinks && basename11(dirname11(thread.path)) !== "_threads")
+    throw new Error("Thread must be an immediate child of _threads/.");
+  const links = checkPostLinks(options.body, thread.path, dirname11(dirname11(thread.path)), { assetsOnly: !options.checkLinks });
+  if (links.refusals.length) {
+    throw new Error(`Post not written: ${links.refusals.length === 1 ? "a link into _assets/ isn't" : `${links.refusals.length} links into _assets/ aren't`} a real file in this Thread's _assets/.
+${links.refusals.map((e) => `  - ${e}`).join("\n")}
+Copy the file itself into this Thread's _assets/ (not a link to it) and link it as _assets/<file>. --no-check-links doesn't skip this.`);
+  }
   if (options.checkLinks) {
-    if (basename11(dirname11(thread.path)) !== "_threads")
-      throw new Error("Thread must be an immediate child of _threads/.");
-    const links = checkPostLinks(options.body, thread.path, dirname11(dirname11(thread.path)));
     if (links.errors.length) {
       throw new Error(`Post not written: ${links.errors.length === 1 ? "a link does" : `${links.errors.length} links do`} not resolve.
 ${links.errors.map((e) => `  - ${e}`).join("\n")}
@@ -31307,7 +31384,7 @@ Fix the path (it is relative to the post file), remove the link, or pass --no-ch
   const id = `msg_${randomUUID8()}`;
   const date = (/* @__PURE__ */ new Date()).toISOString();
   const stamp = date.replace(/[:.]/g, "-");
-  const path = join30(thread.path, `${stamp}-${id}.md`);
+  const path = join31(thread.path, `${stamp}-${id}.md`);
   const fields = {
     id,
     date,
@@ -31380,11 +31457,11 @@ function commitPost(postPath2, message2) {
 }
 function cursorPath(thread, reader = PERSON_READER) {
   const key2 = createHash8("sha256").update(thread.path).digest("hex");
-  return join30(readerCursorDirectory(reader) ?? join30(homedir3(), ".ideaspaces", "cursors"), `${key2}.json`);
+  return join31(readerCursorDirectory(reader) ?? join31(homedir3(), ".ideaspaces", "cursors"), `${key2}.json`);
 }
 function readCursor(thread, reader = PERSON_READER) {
   const path = cursorPath(thread, reader);
-  if (existsSync16(dirname11(path)) && lstatSync2(dirname11(path)).isSymbolicLink())
+  if (existsSync16(dirname11(path)) && lstatSync3(dirname11(path)).isSymbolicLink())
     throw new Error("Refusing symlink local cursor directory.");
   if (!existsSync16(path))
     return /* @__PURE__ */ new Set();
@@ -31399,7 +31476,7 @@ function acknowledge(thread, posts2, reader = PERSON_READER) {
     seen.add(post.id);
   const path = cursorPath(thread, reader);
   mkdirSync8(dirname11(path), { recursive: true, mode: 448 });
-  if (lstatSync2(dirname11(path)).isSymbolicLink())
+  if (lstatSync3(dirname11(path)).isSymbolicLink())
     throw new Error("Refusing symlink local cursor directory.");
   const tmp = `${path}.${randomUUID8()}.tmp`;
   writeFileSync9(tmp, JSON.stringify({ seen: [...seen] }), { flag: "wx", mode: 384 });
@@ -31436,7 +31513,7 @@ function readPinnedThreadAgreement(repo, pin, position) {
 }
 function initWorktree(cwd = process.cwd()) {
   const root = threadBase(cwd);
-  const dir = join30(root, "_threads");
+  const dir = join31(root, "_threads");
   if (existsSync16(dir))
     throw new Error("_threads/ already exists; refusing to replace it.");
   const origin = git4(root, ["rev-parse", "--show-toplevel"]);
@@ -31448,8 +31525,8 @@ function initWorktree(cwd = process.cwd()) {
     throw new Error("Run threads init at the repository root Agreement.");
   if (git4(root, ["branch", "--list", "threads"]))
     throw new Error("Local threads branch already exists; refusing to replace it.");
-  const ignore = join30(root, ".gitignore");
-  if (existsSync16(ignore) && lstatSync2(ignore).isSymbolicLink())
+  const ignore = join31(root, ".gitignore");
+  if (existsSync16(ignore) && lstatSync3(ignore).isSymbolicLink())
     throw new Error("Refusing symlink .gitignore.");
   git4(root, ["worktree", "add", "--orphan", "-b", "threads", dir]);
   markPrivateThreadsWorktree(dir);
@@ -31572,8 +31649,8 @@ function attachThread(dir, target, options, writes = { appendPost, writeAgreemen
   if (previous?.id === resolved.parent.id)
     throw new Error(`Thread ${thread.slug} is already attached to ${resolved.parent.id}; nothing changed.`);
   const value4 = /^msg_[A-Za-z0-9][A-Za-z0-9_-]*$/.test(resolved.parent.id) ? resolved.parent.id : resolved.parent.path;
-  const agentDir = join30(thread.path, "_agent");
-  const agreementPath = join30(agentDir, "agreement.md");
+  const agentDir = join31(thread.path, "_agent");
+  const agreementPath = join31(agentDir, "agreement.md");
   const before = threadAgreementContent(thread.path);
   const createdDir = !lexists(agentDir);
   const after = before === null ? minimalAgreement(thread.name, value4) : withAttachedTo(before, value4);
@@ -31640,11 +31717,11 @@ Why: ${options.message.trim()}
 
 // dist/local/folder-state.js
 function folderKeeping(dir) {
-  if (!existsSync17(dir) || !lstatSync3(dir).isDirectory())
+  if (!existsSync17(dir) || !lstatSync4(dir).isDirectory())
     return null;
   if (basename12(dirname12(dir)) === "_threads")
     return "placement";
-  const agreement = join31(dir, "_agent", "agreement.md");
+  const agreement = join32(dir, "_agent", "agreement.md");
   if (!existsSync17(agreement))
     return null;
   try {
@@ -31664,7 +31741,7 @@ function folderPosition(dir) {
 }
 var portablePosition2 = folderPosition;
 function declaredSources(dir, position) {
-  return readdirSync5(dir, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith(".md") && entry.name !== "README.md" && !entry.name.startsWith(".")).map((entry) => entry.name).sort().map((name) => ({ path: `${position}/${name}`, content: readFileSync14(join31(dir, name), "utf8") }));
+  return readdirSync5(dir, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith(".md") && entry.name !== "README.md" && !entry.name.startsWith(".")).map((entry) => entry.name).sort().map((name) => ({ path: `${position}/${name}`, content: readFileSync14(join32(dir, name), "utf8") }));
 }
 function entriesAsOf(dir, asOf) {
   const keeping = folderKeeping(dir);
@@ -31801,7 +31878,7 @@ function renderFolderState(state) {
 // dist/local/thread-here.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { closeSync as closeSync2, existsSync as existsSync18, openSync, readSync as readSync2, readdirSync as readdirSync6, readFileSync as readFileSync15 } from "node:fs";
-import { basename as basename13, dirname as dirname13, join as join32 } from "node:path";
+import { basename as basename13, dirname as dirname13, join as join33 } from "node:path";
 
 // dist/local/claims.js
 init_define_IDEASPACES_AGENT_CATALOG();
@@ -31922,7 +31999,7 @@ function cheapSubthreads(thread) {
     return { children, folders };
   }
   for (const name of names) {
-    const dir = join32(threads, name);
+    const dir = join33(threads, name);
     if (dir === thread.path)
       continue;
     let files;
@@ -31934,16 +32011,16 @@ function cheapSubthreads(thread) {
     folders.set(dir, files);
     let ref;
     for (let at = files.length - 1; at >= 1 && !ref; at--)
-      ref = parentRefIn(join32(dir, files[at]));
-    ref ??= parentRefIn(join32(dir, "_agent", "agreement.md")) ?? (files[0] ? parentRefIn(join32(dir, files[0])) : void 0);
+      ref = parentRefIn(join33(dir, files[at]));
+    ref ??= parentRefIn(join33(dir, "_agent", "agreement.md")) ?? (files[0] ? parentRefIn(join33(dir, files[0])) : void 0);
     if (!namesPostOf(ref, thread, ids))
       continue;
-    const readme = head(join32(dir, "README.md"));
+    const readme = head(join33(dir, "README.md"));
     const newestFile = files.at(-1);
     let closed = false;
     if (newestFile) {
       try {
-        const parsed2 = parseThreadPost(readFileSync15(join32(dir, newestFile), "utf8"), newestFile);
+        const parsed2 = parseThreadPost(readFileSync15(join33(dir, newestFile), "utf8"), newestFile);
         closed = parsed2.status === "valid" && parsed2.post.closed === true;
       } catch {
       }
@@ -32035,12 +32112,12 @@ function hereFiles(thread, options = {}) {
     under = { post: id, thread: home };
   } else if (attachment && attachment !== "unknown" && attachment.kind === "path") {
     const path = /_threads\/([^/\s]+)\/([^/\s]+\.md)$/.exec(attachment.value);
-    const home = path ? join32(dirname13(thread.path), path[1]) : void 0;
-    const declared = home && path && folders.has(home) ? head(join32(home, path[2]))?.id : void 0;
+    const home = path ? join33(dirname13(thread.path), path[1]) : void 0;
+    const declared = home && path && folders.has(home) ? head(join33(home, path[2]))?.id : void 0;
     if (home && typeof declared === "string" && /^msg_[0-9A-Za-z_-]{1,100}$/.test(declared))
       under = { post: declared, thread: home };
   }
-  const agreement = join32(thread.path, "_agent", "agreement.md");
+  const agreement = join33(thread.path, "_agent", "agreement.md");
   const agreementHead = existsSync18(agreement) ? head(agreement) : void 0;
   return {
     schema: "ideaspaces.threads.here.v1",
@@ -32664,7 +32741,7 @@ function observedPaths(looked) {
   const { target } = looked;
   const paths = [target.position];
   if (target.kind === "directory") {
-    if (existsSync19(join33(target.path, "README.md"))) {
+    if (existsSync19(join34(target.path, "README.md"))) {
       paths.push(target.position === "." ? "README.md" : `${target.position}/README.md`);
     }
     for (const child of target.children ?? []) {
@@ -32702,7 +32779,7 @@ import { spawnSync as spawnSync12 } from "node:child_process";
 init_define_IDEASPACES_AGENT_CATALOG();
 import { existsSync as existsSync20, statSync as statSync5 } from "node:fs";
 import { readdir } from "node:fs/promises";
-import { basename as basename14, join as join34, resolve as resolvePath } from "node:path";
+import { basename as basename14, join as join35, resolve as resolvePath } from "node:path";
 var AUTOCOMPLETE_EXCLUDES = [".git", "node_modules", "backups", ".pi", ".claude"];
 var MAX_CATALOG_REPOS = 20;
 function directoryDetails(count) {
@@ -32778,7 +32855,7 @@ function catalogInput(repository, root, pov, mounts) {
 async function catalogCandidates(workspaceFolder) {
   try {
     const entries2 = await readdir(workspaceFolder, { withFileTypes: true });
-    return entries2.filter((entry) => entry.isDirectory() && !AUTOCOMPLETE_EXCLUDES.includes(entry.name)).map((entry) => join34(workspaceFolder, entry.name)).filter((root) => existsSync20(join34(root, ".git"))).sort((left, right) => basename14(left).localeCompare(basename14(right)));
+    return entries2.filter((entry) => entry.isDirectory() && !AUTOCOMPLETE_EXCLUDES.includes(entry.name)).map((entry) => join35(workspaceFolder, entry.name)).filter((root) => existsSync20(join35(root, ".git"))).sort((left, right) => basename14(left).localeCompare(basename14(right)));
   } catch {
     return [];
   }
@@ -33072,7 +33149,7 @@ import { basename as basename23, dirname as dirname21, resolve as resolve29 } fr
 
 // dist/local/map-orientation.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { join as join35 } from "node:path";
+import { join as join36 } from "node:path";
 
 // dist/local/map-agents.js
 init_define_IDEASPACES_AGENT_CATALOG();
@@ -33223,9 +33300,9 @@ async function loadMapOrientation(reference, contextRoot, options = {}) {
       continue;
     const root = located[member2.root];
     const prefix = `@${root?.name ?? note.map.roots[member2.root]?.root_node_id ?? member2.root}//`;
-    const label = line(member2.position === "." ? prefix : `${prefix}${member2.position}`);
+    const label2 = line(member2.position === "." ? prefix : `${prefix}${member2.position}`);
     const read = root ? readMapRoot({ ...root.drift, rootIndex: member2.root }, member2.position, at, 1) : { status: "unreachable", at, drift: false, reason: `Root ${member2.root} is not in the Map.` };
-    reads.push({ index, member: member2, label, declared: member2.depth ?? "summary", read, looks: /* @__PURE__ */ new Map(), merged: isLoadedAsNote(options.loadedAsNote, note.map, member2) });
+    reads.push({ index, member: member2, label: label2, declared: member2.depth ?? "summary", read, looks: /* @__PURE__ */ new Map(), merged: isLoadedAsNote(options.loadedAsNote, note.map, member2) });
   }
   const effective = new Map(reads.map((entry) => [entry.index, entry.declared]));
   const dropped = /* @__PURE__ */ new Set();
@@ -33329,7 +33406,7 @@ function locate(entry) {
   const root = entry.read.checkoutPath;
   if (!root)
     return {};
-  return { path: entry.member.position === "." ? root : join35(root, entry.member.position) };
+  return { path: entry.member.position === "." ? root : join36(root, entry.member.position) };
 }
 function isLoadedAsNote(note, map, member2) {
   const target = note?.members[0];
@@ -33456,10 +33533,10 @@ function renderDropped(entry, type) {
   return [`  [${entry.index}] ${entry.label} \u2014 ${type ? `${type}, ` : ""}dropped to fit (declared ${entry.declared}); read it at ${path ? quoted2(path) : "its address"}`];
 }
 function renderMember(entry, depth2, type) {
-  const { index, member: member2, label, read } = entry;
+  const { index, member: member2, label: label2, read } = entry;
   if (entry.merged) {
     const authored2 = scalar2(member2.summary);
-    const lines2 = [`  [${index}] ${label} \u2014 ${type ? `${type}, ` : ""}loaded whole as this launch's Note, below; not repeated here (declared ${entry.declared})`];
+    const lines2 = [`  [${index}] ${label2} \u2014 ${type ? `${type}, ` : ""}loaded whole as this launch's Note, below; not repeated here (declared ${entry.declared})`];
     if (authored2)
       lines2.push(`      map summary: ${quoted2(authored2)}`);
     return lines2;
@@ -33468,13 +33545,13 @@ function renderMember(entry, depth2, type) {
   const authored = scalar2(member2.summary);
   const look = entry.looks.get(depth2);
   if (typeof look !== "object" || !look) {
-    const lines2 = [`  [${index}] ${label} \u2014 ${type ? `${type}, ` : ""}${read.status === "missing_path" ? "missing" : read.status}: ${look ?? read.status}`];
+    const lines2 = [`  [${index}] ${label2} \u2014 ${type ? `${type}, ` : ""}${read.status === "missing_path" ? "missing" : read.status}: ${look ?? read.status}`];
     if (authored)
       lines2.push(`      map summary: ${quoted2(authored)}`);
     return lines2;
   }
   const where = read.commit ? ` at ${read.at} ${read.commit.slice(0, 12)}` : "";
-  const lines = [`  [${index}] ${label} \u2014 ${type ? `${type}, ` : ""}${look.kind}, ${depth2}${lowered}${where}`];
+  const lines = [`  [${index}] ${label2} \u2014 ${type ? `${type}, ` : ""}${look.kind}, ${depth2}${lowered}${where}`];
   if (authored)
     lines.push(`      map summary: ${quoted2(authored)}`);
   lines.push(`      name: ${quoted2(look.name)}`);
@@ -33530,26 +33607,26 @@ function quoted2(value4) {
 
 // dist/local/thread-tree.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync30, lstatSync as lstatSync11, readdirSync as readdirSync11, realpathSync as realpathSync16 } from "node:fs";
-import { basename as basename20, join as join45, relative as relative19 } from "node:path";
+import { existsSync as existsSync30, lstatSync as lstatSync12, readdirSync as readdirSync11, realpathSync as realpathSync16 } from "node:fs";
+import { basename as basename20, join as join46, relative as relative19 } from "node:path";
 import { spawnSync as spawnSync20 } from "node:child_process";
 
 // dist/commands/threads.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync29, lstatSync as lstatSync10, readFileSync as readFileSync23, readdirSync as readdirSync10, realpathSync as realpathSync15 } from "node:fs";
+import { existsSync as existsSync29, lstatSync as lstatSync11, readFileSync as readFileSync23, readdirSync as readdirSync10, realpathSync as realpathSync15 } from "node:fs";
 import { spawnSync as spawnSync19 } from "node:child_process";
-import { basename as basename19, dirname as dirname18, isAbsolute as isAbsolute15, join as join44, relative as relative18, resolve as resolve26, sep as sep12 } from "node:path";
+import { basename as basename19, dirname as dirname18, isAbsolute as isAbsolute15, join as join45, relative as relative18, resolve as resolve26, sep as sep12 } from "node:path";
 
 // dist/local/thread-map-member.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync22, lstatSync as lstatSync4, readFileSync as readFileSync16 } from "node:fs";
+import { existsSync as existsSync22, lstatSync as lstatSync5, readFileSync as readFileSync16 } from "node:fs";
 import { resolve as resolve23 } from "node:path";
 var import_yaml6 = __toESM(require_dist(), 1);
 function loadLocalThreadMap(input) {
   const path = resolve23(input);
   let value4;
   if (existsSync22(path)) {
-    if (!lstatSync4(path).isFile() || lstatSync4(path).isSymbolicLink() || lstatSync4(path).size > 128 * 1024)
+    if (!lstatSync5(path).isFile() || lstatSync5(path).isSymbolicLink() || lstatSync5(path).size > 128 * 1024)
       throw new Error("--map file must be a regular file no larger than 128 KiB.");
     const content = readFileSync16(path, "utf8");
     const fm = parseFrontmatter(content);
@@ -33589,12 +33666,12 @@ function selectPinnedThreadMember(value4, ordinal) {
 init_define_IDEASPACES_AGENT_CATALOG();
 import { spawnSync as spawnSync13 } from "node:child_process";
 import { readFileSync as readFileSync18 } from "node:fs";
-import { basename as basename17, dirname as dirname16, join as join39 } from "node:path";
+import { basename as basename17, dirname as dirname16, join as join40 } from "node:path";
 
 // dist/local/agent-pov.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync23, lstatSync as lstatSync5, realpathSync as realpathSync12, statSync as statSync7 } from "node:fs";
-import { isAbsolute as isAbsolute11, join as join36, relative as relative16, resolve as resolve24 } from "node:path";
+import { existsSync as existsSync23, lstatSync as lstatSync6, realpathSync as realpathSync12, statSync as statSync7 } from "node:fs";
+import { isAbsolute as isAbsolute11, join as join37, relative as relative16, resolve as resolve24 } from "node:path";
 function isWithin2(parent, child) {
   const rel = relative16(parent, child);
   return !rel.startsWith("..") && !isAbsolute11(rel);
@@ -33676,8 +33753,8 @@ function validateAgentPov(pov, options = {}) {
       message: `Agent point of view "${pov}" is inaccessible: ${err instanceof Error ? err.message : String(err)}`
     };
   }
-  const agreementPath = join36(canonicalDir, "_agent", "agreement.md");
-  const foundationPath = join36(canonicalDir, "_agent", "foundation.md");
+  const agreementPath = join37(canonicalDir, "_agent", "agreement.md");
+  const foundationPath = join37(canonicalDir, "_agent", "foundation.md");
   const hasAgreement = existsSync23(agreementPath);
   const allowFoundation = options.allowFoundation ?? true;
   const hasFoundation = allowFoundation && existsSync23(foundationPath);
@@ -33691,7 +33768,7 @@ function validateAgentPov(pov, options = {}) {
   const contractType = hasAgreement ? "agreement" : "foundation";
   const contractFile = hasAgreement ? agreementPath : foundationPath;
   try {
-    const stat2 = lstatSync5(contractFile);
+    const stat2 = lstatSync6(contractFile);
     const canonicalContract = realpathSync12.native(contractFile);
     const targetStat = statSync7(canonicalContract);
     if (!targetStat.isFile()) {
@@ -33728,12 +33805,12 @@ function revalidateAgentPov(canonicalPath, options = {}) {
 
 // dist/local/launch-point.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { join as join38 } from "node:path";
+import { join as join39 } from "node:path";
 
 // dist/local/thread-launch.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync24, lstatSync as lstatSync6, readFileSync as readFileSync17 } from "node:fs";
-import { basename as basename16, dirname as dirname15, isAbsolute as isAbsolute12, join as join37 } from "node:path";
+import { existsSync as existsSync24, lstatSync as lstatSync7, readFileSync as readFileSync17 } from "node:fs";
+import { basename as basename16, dirname as dirname15, isAbsolute as isAbsolute12, join as join38 } from "node:path";
 function withThreadSnapshot(event, id, path) {
   return { ...event, result: { ...event.result, thread_snapshot: { id, path } } };
 }
@@ -33760,7 +33837,7 @@ function selectedPostLines(post) {
   ];
 }
 function prepareThreadLaunch(pov, threadPath, mapPath, ordinal, options) {
-  if (!existsSync24(mapPath) || !lstatSync6(mapPath).isFile() || lstatSync6(mapPath).isSymbolicLink()) {
+  if (!existsSync24(mapPath) || !lstatSync7(mapPath).isFile() || lstatSync7(mapPath).isSymbolicLink()) {
     throw new Error("--thread-map must name a regular authored Map file; inline YAML is not a launch coordinate.");
   }
   const { root, member: member2 } = selectPinnedThreadMember(loadLocalThreadMap(mapPath), ordinal);
@@ -33792,8 +33869,8 @@ function prepareThreadLaunch(pov, threadPath, mapPath, ordinal, options) {
   if (!parseFrontmatter(agreement) || typeof threadName !== "string")
     throw new Error("Pinned Thread Agreement or README is invalid.");
   let agentName = "Agent";
-  const agentAgreement = join37(pov, "_agent", "agreement.md");
-  if (existsSync24(agentAgreement) && lstatSync6(agentAgreement).isFile() && !lstatSync6(agentAgreement).isSymbolicLink()) {
+  const agentAgreement = join38(pov, "_agent", "agreement.md");
+  if (existsSync24(agentAgreement) && lstatSync7(agentAgreement).isFile() && !lstatSync7(agentAgreement).isSymbolicLink()) {
     const agent = parseFrontmatter(readFileSync17(agentAgreement, "utf8"));
     if (typeof agent?.name === "string" && agent.name.trim()) {
       agentName = agent.name.replace(/^Agreement\s*[—-]\s*/, "").trim();
@@ -33832,7 +33909,7 @@ ${agreement}`,
       text: agreement,
       ...typeof agreementFrontmatter?.name === "string" ? { name: agreementFrontmatter.name } : {},
       ...typeof agreementFrontmatter?.summary === "string" ? { summary: agreementFrontmatter.summary } : {},
-      path: join37(directory, "_agent", "agreement.md")
+      path: join38(directory, "_agent", "agreement.md")
     },
     post: postLines,
     summaryFromBody: post.frontmatter.summary === void 0
@@ -33854,8 +33931,8 @@ function prepareUnpinnedThreadLaunch(pov, threadPath, options) {
   if (localThread.closed)
     throw new Error("Thread is closed; no agent was launched or turn sent.");
   let agentName = "Agent";
-  const agentAgreement = join37(pov, "_agent", "agreement.md");
-  if (existsSync24(agentAgreement) && lstatSync6(agentAgreement).isFile() && !lstatSync6(agentAgreement).isSymbolicLink()) {
+  const agentAgreement = join38(pov, "_agent", "agreement.md");
+  if (existsSync24(agentAgreement) && lstatSync7(agentAgreement).isFile() && !lstatSync7(agentAgreement).isSymbolicLink()) {
     const agent = parseFrontmatter(readFileSync17(agentAgreement, "utf8"));
     if (typeof agent?.name === "string" && agent.name.trim()) {
       agentName = agent.name.replace(/^Agreement\s*[—-]\s*/, "").trim();
@@ -33939,8 +34016,8 @@ async function prepareHostedThreadLaunch(pov, threadId, options) {
     throw new Error("Thread is closed; no agent was launched or turn sent.");
   }
   let agentName = "Agent";
-  const agentAgreement = join37(pov, "_agent", "agreement.md");
-  if (existsSync24(agentAgreement) && lstatSync6(agentAgreement).isFile() && !lstatSync6(agentAgreement).isSymbolicLink()) {
+  const agentAgreement = join38(pov, "_agent", "agreement.md");
+  if (existsSync24(agentAgreement) && lstatSync7(agentAgreement).isFile() && !lstatSync7(agentAgreement).isSymbolicLink()) {
     const agent = parseFrontmatter(readFileSync17(agentAgreement, "utf8"));
     if (typeof agent?.name === "string" && agent.name.trim()) {
       agentName = agent.name.replace(/^Agreement\s*[—-]\s*/, "").trim();
@@ -33997,10 +34074,10 @@ function findLaunchMap(holder, directory) {
   const newestFirst = holder.posts.map((post, index) => ({ post, index })).sort((a, b) => stamp(a.post) < stamp(b.post) ? 1 : stamp(a.post) > stamp(b.post) ? -1 : b.index - a.index).map(({ post }) => post);
   for (const post of newestFirst) {
     if (carries(post))
-      return { post, file: join38(directory, post.path), origin: post.id === opening?.id ? "opening" : "post" };
+      return { post, file: join39(directory, post.path), origin: post.id === opening?.id ? "opening" : "post" };
   }
   if (opening && opening.mapResult !== void 0 && opening.mapResult.status !== "absent")
-    return { post: opening, file: join38(directory, opening.path), origin: "opening" };
+    return { post: opening, file: join39(directory, opening.path), origin: "opening" };
   throw new NoMapBlockError(`Thread ${holder.slug} has no Map to launch from: no post carries one and ${opening ? `its opening post ${opening.id}` : "it has no opening post"} has none. Post with a map: block (a snapshot always carries one), or launch from a Thread that has one.`);
 }
 function postsSince(holder, map) {
@@ -34175,7 +34252,7 @@ function postNoteFrame(input) {
     `Authored Map: ${JSON.stringify(note.map)} member ${note.ordinal}`,
     `Pin: ${note.pin} \xB7 ${note.position}`,
     `Thread: ${JSON.stringify(note.threadName)}${input.inLaunchThread ? " (the launch Thread, above)" : ""}`,
-    ...input.inLaunchThread ? [] : [agreementLine(note.agreement, join38(input.directory, "_agent", "agreement.md"))],
+    ...input.inLaunchThread ? [] : [agreementLine(note.agreement, join39(input.directory, "_agent", "agreement.md"))],
     // A summary taken from the body's first line, and a name that is only the id, repeat what is already there.
     ...note.post.filter((line4) => !(note.summaryFromBody && line4.startsWith("Summary: "))).map((line4) => line4.replace(/^Selected post: "(msg_[0-9a-f-]+)" \(\1\)$/, "Selected post: $1")),
     "Read this Note at its authored pin; do not replace it with the working tree or HEAD.",
@@ -34286,7 +34363,7 @@ async function assembleLaunchText(input) {
   const started = holder.allPosts.find((entry) => entry.id === input.post);
   if (!started)
     throw new Error(`Thread ${holder.slug} has no post ${input.post}. Run \`ideaspaces threads open ${holder.slug}\` to see its posts.`);
-  const startedFile = join39(directory, started.path);
+  const startedFile = join40(directory, started.path);
   const source = findLaunchMap(holder, directory);
   const note = loadMapNote(source.file, cwd);
   const base = threadBase(dirname16(dirname16(directory)));
@@ -34309,7 +34386,7 @@ async function assembleLaunchText(input) {
     const contract = readFileSync18(valid.contractPath, "utf8");
     pov = { path: valid.path, text: renderPovOrientation(valid, contract), name: agreementAgentName(contract) };
   }
-  const noteDirectory = home ? join39(dirname16(directory), home) : void 0;
+  const noteDirectory = home ? join40(dirname16(directory), home) : void 0;
   const pinned = noteDirectory ? prepareThreadLaunch(pov?.path ?? base, noteDirectory, source.file, String(ordinal), { requireAuthor: false, readOnly: true, frameLimit: false }) : void 0;
   const startedPosition = `_threads/${holder.slug}/${started.path}`;
   const launchNote = !chosen ? { kind: "started", parts: {
@@ -34423,7 +34500,7 @@ async function assembleLaunchText(input) {
 // dist/local/thread-from-note.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { spawnSync as spawnSync14 } from "node:child_process";
-import { existsSync as existsSync25, lstatSync as lstatSync7, readFileSync as readFileSync19, realpathSync as realpathSync13 } from "node:fs";
+import { existsSync as existsSync25, lstatSync as lstatSync8, readFileSync as readFileSync19, realpathSync as realpathSync13 } from "node:fs";
 import { dirname as dirname17, isAbsolute as isAbsolute13, relative as relative17, resolve as resolve25, sep as sep11 } from "node:path";
 var MAX_NOTE = 1024 * 1024;
 var SHA3 = /^[0-9a-f]{40}$/;
@@ -34511,7 +34588,7 @@ function prepareNoteForThread(input, cwd = process.cwd(), title) {
   const requested = resolve25(cwd, input);
   if (!existsSync25(requested))
     throw new Error(`--from-note names a Note that isn't there: ${requested}. Nothing created.`);
-  const stat2 = lstatSync7(requested);
+  const stat2 = lstatSync8(requested);
   if (stat2.isSymbolicLink() || !stat2.isFile())
     throw new Error("--from-note must name a regular Markdown file, not a folder or a link. Nothing created.");
   if (!requested.endsWith(".md"))
@@ -34609,13 +34686,13 @@ function prepareNoteForThread(input, cwd = process.cwd(), title) {
 // dist/local/cross-thread-target.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { spawnSync as spawnSync15 } from "node:child_process";
-import { existsSync as existsSync26, lstatSync as lstatSync8, readFileSync as readFileSync20, realpathSync as realpathSync14 } from "node:fs";
-import { basename as basename18, isAbsolute as isAbsolute14, join as join40 } from "node:path";
+import { existsSync as existsSync26, lstatSync as lstatSync9, readFileSync as readFileSync20, realpathSync as realpathSync14 } from "node:fs";
+import { basename as basename18, isAbsolute as isAbsolute14, join as join41 } from "node:path";
 function physical(path) {
   if (!isAbsolute14(path))
     throw new Error(`Local checkout must be an existing non-symlink absolute directory: ${path}`);
   try {
-    const entry = lstatSync8(path);
+    const entry = lstatSync9(path);
     if (!entry.isSymbolicLink() && entry.isDirectory())
       return realpathSync14.native(path);
   } catch {
@@ -34711,21 +34788,21 @@ function selectLocalThreadTarget(input, root, member2, checkoutHint) {
   const verifyWrite = (live, parents, supersedes) => {
     if (live.path !== directory || live.slug !== slug || live.closed)
       throw new Error("Selected live Thread changed or closed; refusing append.");
-    const selectedPath = join40(directory, basename18(position));
+    const selectedPath = join41(directory, basename18(position));
     const safeEqual = (path, content) => {
       if (!existsSync26(path))
         return false;
-      const entry = lstatSync8(path);
+      const entry = lstatSync9(path);
       return !entry.isSymbolicLink() && entry.isFile() && readFileSync20(path, "utf8") === content;
     };
-    if (!safeEqual(join40(directory, "_agent", "agreement.md"), agreement) || !safeEqual(join40(directory, "README.md"), readme) || !safeEqual(selectedPath, pinned) || !live.posts.some((post) => post.id === parsed2.post.id && post.path === basename18(position))) {
+    if (!safeEqual(join41(directory, "_agent", "agreement.md"), agreement) || !safeEqual(join41(directory, "README.md"), readme) || !safeEqual(selectedPath, pinned) || !live.posts.some((post) => post.id === parsed2.post.id && post.path === basename18(position))) {
       throw new Error("Selected live Thread differs from the authored pin; re-author the Map at the updated Thread commit before appending.");
     }
     if (!parents.length || new Set(parents).size !== parents.length)
       throw new Error("Selected cross-Space post requires distinct explicit --reply-to ids; no implicit HEAD parent.");
     for (const id of [...parents, ...supersedes ? [supersedes] : []]) {
       const parent = live.posts.find((post) => post.id === id);
-      if (!parent || !safeEqual(join40(directory, parent.path), readPinnedThreadMember(checkout, pin, `${prefix}${parent.path}`))) {
+      if (!parent || !safeEqual(join41(directory, parent.path), readPinnedThreadMember(checkout, pin, `${prefix}${parent.path}`))) {
         throw new Error(`Selected parent or superseded post ${id} is missing or changed since the authored pin.`);
       }
     }
@@ -34737,7 +34814,7 @@ function selectLocalThreadTarget(input, root, member2, checkoutHint) {
 init_define_IDEASPACES_AGENT_CATALOG();
 import { spawnSync as spawnSync16 } from "node:child_process";
 import { existsSync as existsSync27, readFileSync as readFileSync21, readdirSync as readdirSync7 } from "node:fs";
-import { join as join41 } from "node:path";
+import { join as join42 } from "node:path";
 var LINE_LIMIT = 280;
 var PROMPT = /(?:^|[^\p{L}\p{N}])A prompt\b/u;
 function plainLine(summary) {
@@ -34769,11 +34846,11 @@ function isAgent(agreement) {
   }
 }
 function placeLine(place) {
-  const own = join41(place, "_agent", "agreement.md");
+  const own = join42(place, "_agent", "agreement.md");
   const ownLine = existsSync27(own) ? plainLine(summaryOf(own)) : void 0;
   if (ownLine)
     return { line: ownLine, source: "agreement", from: own };
-  const agents = join41(place, "agents");
+  const agents = join42(place, "agents");
   let names = [];
   try {
     names = readdirSync7(agents, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
@@ -34781,7 +34858,7 @@ function placeLine(place) {
     return void 0;
   }
   for (const name of names) {
-    const agreement = join41(agents, name, "_agent", "agreement.md");
+    const agreement = join42(agents, name, "_agent", "agreement.md");
     if (!existsSync27(agreement) || !isAgent(agreement))
       continue;
     const line4 = plainLine(summaryOf(agreement));
@@ -34838,14 +34915,14 @@ function aboutLinkProblem(link) {
 // dist/local/inbox.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { closeSync as closeSync4, existsSync as existsSync28, openSync as openSync3, readSync as readSync4, readdirSync as readdirSync9 } from "node:fs";
-import { join as join43 } from "node:path";
+import { join as join44 } from "node:path";
 
 // dist/local/thread-index.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { createHash as createHash9 } from "node:crypto";
-import { chmodSync, closeSync as closeSync3, constants, fstatSync, lstatSync as lstatSync9, mkdirSync as mkdirSync9, openSync as openSync2, readFileSync as readFileSync22, readSync as readSync3, readdirSync as readdirSync8, renameSync as renameSync7, rmSync as rmSync5, statSync as statSync8, unlinkSync as unlinkSync3, writeSync } from "node:fs";
+import { chmodSync, closeSync as closeSync3, constants, fstatSync, lstatSync as lstatSync10, mkdirSync as mkdirSync9, openSync as openSync2, readFileSync as readFileSync22, readSync as readSync3, readdirSync as readdirSync8, renameSync as renameSync7, rmSync as rmSync5, statSync as statSync8, unlinkSync as unlinkSync3, writeSync } from "node:fs";
 import { homedir as homedir4 } from "node:os";
-import { join as join42 } from "node:path";
+import { join as join43 } from "node:path";
 import { fileURLToPath as fileURLToPath2 } from "node:url";
 var INDEX_SCHEMA = 1;
 var HEAD_BYTES2 = 8192;
@@ -34919,7 +34996,7 @@ var message = (error) => error instanceof Error ? error.message : String(error);
 function privateFolder(path, tighten) {
   let st;
   try {
-    st = lstatSync9(path);
+    st = lstatSync10(path);
   } catch (error) {
     if (code(error) !== "ENOENT")
       return false;
@@ -34930,7 +35007,7 @@ function privateFolder(path, tighten) {
         return false;
     }
     try {
-      st = lstatSync9(path);
+      st = lstatSync10(path);
     } catch {
       return false;
     }
@@ -34949,10 +35026,10 @@ function privateFolder(path, tighten) {
   return true;
 }
 function logEvent(dir, record2) {
-  const path = join42(dir, "events.jsonl");
+  const path = join43(dir, "events.jsonl");
   try {
     try {
-      if (lstatSync9(path).size > 256 * 1024)
+      if (lstatSync10(path).size > 256 * 1024)
         renameSync7(path, `${path}.1`);
     } catch {
     }
@@ -34967,7 +35044,7 @@ function logEvent(dir, record2) {
   }
 }
 function allowRebuild(dir) {
-  const path = join42(dir, "rebuilds.json");
+  const path = join43(dir, "rebuilds.json");
   const now = Date.now();
   let times = [];
   try {
@@ -35001,7 +35078,7 @@ function allowRebuild(dir) {
 function fileState(path) {
   let st;
   try {
-    st = lstatSync9(path);
+    st = lstatSync10(path);
   } catch (error) {
     return code(error) === "ENOENT" ? "absent" : "other";
   }
@@ -35013,7 +35090,7 @@ function fileState(path) {
 }
 function rootNodeId(root) {
   try {
-    const fm = parseFrontmatter(readFileSync22(join42(root, "_agent", "agreement.md"), "utf8"));
+    const fm = parseFrontmatter(readFileSync22(join43(root, "_agent", "agreement.md"), "utf8"));
     return typeof fm?.root_node_id === "string" ? fm.root_node_id : "";
   } catch {
     return "";
@@ -35032,13 +35109,13 @@ function scanThread(dir, slug, startNs, heads) {
     return { slug, dir, entries: entries2, error: message(error) };
   }
   for (const entry of listing) {
-    const path = join42(dir, entry.name);
+    const path = join43(dir, entry.name);
     if (entry.name === THREAD_NOTES_FOLDER && entry.isDirectory())
       continue;
     if (entry.name === "_agent" && entry.isDirectory()) {
       entries2.push({ name: "_agent", stat: "d", trusted: true });
       try {
-        const st = lstatSync9(join42(path, "agreement.md"), { bigint: true });
+        const st = lstatSync10(join43(path, "agreement.md"), { bigint: true });
         entries2.push({ name: "_agent/agreement.md", stat: statText(st.isSymbolicLink() ? "l" : st.isFile() ? "f" : "o", st), trusted: st.isFile() && trusted(st) });
       } catch (error) {
         entries2.push({ name: "_agent/agreement.md", stat: code(error) === "ENOENT" ? "absent" : "error", trusted: code(error) === "ENOENT" });
@@ -35067,7 +35144,7 @@ function scanThread(dir, slug, startNs, heads) {
       continue;
     }
     try {
-      const st = lstatSync9(path, { bigint: true });
+      const st = lstatSync10(path, { bigint: true });
       entries2.push({ name: entry.name, stat: statText(st.isFile() ? "f" : "o", st), trusted: trusted(st) });
     } catch {
       entries2.push({ name: entry.name, stat: "error", trusted: false });
@@ -35146,14 +35223,14 @@ var ThreadIndex = class _ThreadIndex {
     const module = sqlite();
     if (!module)
       return files("no_sqlite");
-    const home = join42(homedir4(), ".ideaspaces");
-    const base = join42(home, "index");
-    const dir = join42(base, createHash9("sha256").update(root).digest("hex").slice(0, 32));
+    const home = join43(homedir4(), ".ideaspaces");
+    const base = join43(home, "index");
+    const dir = join43(base, createHash9("sha256").update(root).digest("hex").slice(0, 32));
     for (const [folder, tighten] of [[home, false], [base, true], [dir, true]]) {
       if (!privateFolder(folder, tighten))
         return files("refused", `${folder} is a symlink, not a folder, or not this user's`);
     }
-    const path = join42(dir, `v${INDEX_SCHEMA}-${build()}.sqlite`);
+    const path = join43(dir, `v${INDEX_SCHEMA}-${build()}.sqlite`);
     const busy = Number(process.env.IDEASPACES_THREAD_INDEX_BUSY_MS) || BUSY_MS_DEFAULT;
     let rebuilt;
     const reset = (reason, aside = false) => {
@@ -35196,7 +35273,7 @@ var ThreadIndex = class _ThreadIndex {
       }
       let before;
       try {
-        before = Number(lstatSync9(path).ino);
+        before = Number(lstatSync10(path).ino);
       } catch {
         before = void 0;
       }
@@ -35212,7 +35289,7 @@ var ThreadIndex = class _ThreadIndex {
         db.enableDefensive?.(true);
         db.exec("PRAGMA trusted_schema = OFF");
         db.exec(`PRAGMA busy_timeout = ${busy}`);
-        const after = lstatSync9(path);
+        const after = lstatSync10(path);
         if (after.isSymbolicLink() || before !== void 0 && Number(after.ino) !== before) {
           db.close();
           db = void 0;
@@ -35414,7 +35491,7 @@ var ThreadIndex = class _ThreadIndex {
         this.db.prepare(`DELETE FROM ${table} WHERE slug = ?`).run(scan2.slug);
       const file2 = this.db.prepare("INSERT INTO files (slug, name, stat, trusted) VALUES (?, ?, ?, ?)");
       for (const entry of again.entries) {
-        const trusted = entry.trusted && !(unreadable.has(entry.name) && halfWritten(join42(scan2.dir, entry.name)));
+        const trusted = entry.trusted && !(unreadable.has(entry.name) && halfWritten(join43(scan2.dir, entry.name)));
         file2.run(scan2.slug, entry.name, entry.stat, trusted ? 1 : 0);
       }
       if (thread) {
@@ -35517,7 +35594,7 @@ var ThreadIndex = class _ThreadIndex {
       let head3 = heads.get(file2);
       if (head3 === void 0) {
         try {
-          const fd = openSync2(join42(scan2.dir, file2), constants.O_RDONLY | constants.O_NOFOLLOW);
+          const fd = openSync2(join43(scan2.dir, file2), constants.O_RDONLY | constants.O_NOFOLLOW);
           try {
             const buffer = Buffer.alloc(HEAD_BYTES2);
             head3 = buffer.toString("utf8", 0, readSync3(fd, buffer, 0, HEAD_BYTES2, 0));
@@ -35573,7 +35650,7 @@ var ThreadIndex = class _ThreadIndex {
     const pick = (row) => read.has(row.file) ? factsOf(read.get(row.file)) : row.post;
     let readme;
     try {
-      readme = readFileSync22(join42(this.threadsDir, scan2.slug, "README.md"), "utf8");
+      readme = readFileSync22(join43(this.threadsDir, scan2.slug, "README.md"), "utf8");
     } catch {
       return "README unreadable";
     }
@@ -35615,7 +35692,7 @@ var ThreadIndex = class _ThreadIndex {
   readPost(slug, file2) {
     let content;
     try {
-      content = readFileSync22(join42(this.threadsDir, slug, file2), "utf8");
+      content = readFileSync22(join43(this.threadsDir, slug, file2), "utf8");
     } catch {
       return "missing";
     }
@@ -35631,7 +35708,7 @@ var ThreadIndex = class _ThreadIndex {
     const rows = this.posts(record2.slug);
     let readme;
     try {
-      readme = readFileSync22(join42(this.threadsDir, record2.slug, "README.md"), "utf8");
+      readme = readFileSync22(join43(this.threadsDir, record2.slug, "README.md"), "utf8");
     } catch {
       return void 0;
     }
@@ -35647,7 +35724,7 @@ function listIndexed(base, root, onError) {
     const rows = [];
     for (const entry of readdirSync8(base, { withFileTypes: true }).filter((e) => e.isDirectory())) {
       try {
-        rows.push(loadThread(join42(base, entry.name)));
+        rows.push(loadThread(join43(base, entry.name)));
         info.parsed++;
       } catch (error) {
         if (!onError)
@@ -35667,7 +35744,7 @@ function listIndexed(base, root, onError) {
     const rows = [];
     const scans = /* @__PURE__ */ new Map();
     for (const slug of slugs) {
-      const scan2 = scanThread(join42(base, slug), slug, start, true);
+      const scan2 = scanThread(join43(base, slug), slug, start, true);
       scans.set(slug, scan2);
       const { record: record2, thread } = index.checked(scan2, start);
       if ("error" in record2.state) {
@@ -35739,7 +35816,7 @@ function mayAsk(dir) {
       continue;
     let fd;
     try {
-      fd = openSync3(join43(dir, entry.name), "r");
+      fd = openSync3(join44(dir, entry.name), "r");
       const read = readSync4(fd, buffer, 0, HEAD_BYTES2, 0);
       const head3 = /^---\r?\n([\s\S]*?)\r?\n---/.exec(buffer.toString("utf8", 0, read))?.[1];
       if (head3 === void 0 || /^to:/m.test(head3))
@@ -35808,7 +35885,7 @@ function asksFromFiles(threadsDir, slugs, readers, index, options) {
   const warnings = [];
   const asks = readers.map(() => []);
   for (const slug of slugs) {
-    const dir = join43(threadsDir, slug);
+    const dir = join44(threadsDir, slug);
     try {
       if (!mayAsk(dir))
         continue;
@@ -35919,7 +35996,7 @@ function readAsks(threadsDir, root, readers, keep = false, options = {}) {
   const start = ThreadIndex.now();
   try {
     for (const slug of slugs) {
-      const scan2 = scanThread(join43(threadsDir, slug), slug, start, true);
+      const scan2 = scanThread(join44(threadsDir, slug), slug, start, true);
       scans.set(slug, scan2);
       if (scan2.error) {
         warnings.push(`Thread ${slug} cannot be read: ${scan2.error}`);
@@ -35952,7 +36029,7 @@ function readInbox(root, threadsDir, names, reader, limit = 50, options = {}) {
   const warnings = read.warnings;
   const recent = recentForReader(root, threadsDir, reader, limit);
   const threads = recent.threads.map((row) => {
-    const path = join43(threadsDir, row.slug);
+    const path = join44(threadsDir, row.slug);
     try {
       let thread;
       let newest;
@@ -36347,8 +36424,8 @@ function hostedVerbFlagError(verb, flags2) {
   const unknown = known && Object.keys(flags2).find((flag) => !known.has(flag));
   if (!unknown)
     return void 0;
-  const label = unknown === "kind" && known.has("tags") ? " A hosted post's kind comes from its verb; a label goes in --tags." : unknown === "to" ? " The service doesn't keep who a post asks yet; --to is for local Threads." : "";
-  return `--${unknown} is not supported by hosted threads ${verb}; it takes ${known.size ? [...known].map((f) => `--${f}`).join(", ") : "no flags"}.${label}`;
+  const label2 = unknown === "kind" && known.has("tags") ? " A hosted post's kind comes from its verb; a label goes in --tags." : unknown === "to" ? " The service doesn't keep who a post asks yet; --to is for local Threads." : "";
+  return `--${unknown} is not supported by hosted threads ${verb}; it takes ${known.size ? [...known].map((f) => `--${f}`).join(", ") : "no flags"}.${label2}`;
 }
 
 // dist/commands/hosted-threads.js
@@ -37073,7 +37150,7 @@ function threadSection(markdown, heading) {
 function threadFrame(thread) {
   let agreement = "";
   try {
-    agreement = readFileSync23(join44(thread.path, "_agent", "agreement.md"), "utf8");
+    agreement = readFileSync23(join45(thread.path, "_agent", "agreement.md"), "utf8");
   } catch (error) {
     if (error.code !== "ENOENT")
       throw error;
@@ -37220,10 +37297,10 @@ function selectedWriter() {
     const outsideRoot = pathFromRoot === ".." || pathFromRoot.startsWith(`..${sep12}`) || isAbsolute15(pathFromRoot);
     if (outsideRoot)
       break;
-    const agentDir = join44(at, "_agent");
-    const agreement = join44(agentDir, "agreement.md");
+    const agentDir = join45(at, "_agent");
+    const agreement = join45(agentDir, "agreement.md");
     if (existsSync29(agentDir) || existsSync29(agreement)) {
-      if (!existsSync29(agentDir) || lstatSync10(agentDir).isSymbolicLink() || !lstatSync10(agentDir).isDirectory() || !existsSync29(agreement) || lstatSync10(agreement).isSymbolicLink() || !lstatSync10(agreement).isFile()) {
+      if (!existsSync29(agentDir) || lstatSync11(agentDir).isSymbolicLink() || !lstatSync11(agentDir).isDirectory() || !existsSync29(agreement) || lstatSync11(agreement).isSymbolicLink() || !lstatSync11(agreement).isFile()) {
         throw new Error("Caller POV needs a regular _agent/agreement.md with a name to author a selected Thread post.");
       }
       const agent = agentIn(readFileSync23(agreement, "utf8"), true);
@@ -37431,7 +37508,7 @@ var threadsCommand = {
         const matches2 = [...new Map(rest.slice(1).flatMap((root) => {
           if (!existsSync29(resolve26(root)))
             throw new Error(`Space root not found: ${root}. Supply an existing folder with _agent/agreement.md.`);
-          if (lstatSync10(resolve26(root)).isSymbolicLink())
+          if (lstatSync11(resolve26(root)).isSymbolicLink())
             throw new Error(`Refusing symlink Space root: ${root}`);
           const requested = realpathSync15(resolve26(root));
           if (threadBase(requested) !== requested)
@@ -37457,8 +37534,8 @@ ${matches2.map((t) => `- ${t.path}`).join("\n")}` : "Thread not found in the sup
         const reader = flags2.cursor === void 0 ? readerName(str2(flags2, "reader")) : void 0;
         const result = reader ? recentForReader(root, threadsDirectory(), reader, limit) : recentSince(root, threadsDirectory(), str2(flags2, "cursor"), limit);
         const shown = result.threads;
-        const label = (row) => `${row.slug}  ${row.new_thread ? `new Thread, ${row.new_posts} posts` : row.new_posts ? `${row.new_posts} new` : "changed"}`;
-        const lines = result.baseline ? [`Baseline set${reader ? ` for ${reader}` : ""}: nothing new yet. Later reads show what moved after this point.`] : shown.length ? shown.map(label) : ["Nothing moved."];
+        const label2 = (row) => `${row.slug}  ${row.new_thread ? `new Thread, ${row.new_posts} posts` : row.new_posts ? `${row.new_posts} new` : "changed"}`;
+        const lines = result.baseline ? [`Baseline set${reader ? ` for ${reader}` : ""}: nothing new yet. Later reads show what moved after this point.`] : shown.length ? shown.map(label2) : ["Nothing moved."];
         if (shown.length < result.moved)
           lines.push(`Showing ${shown.length} of ${result.moved} Threads that moved; the rest stay new.`);
         if (reader && !result.baseline && shown.length)
@@ -38026,7 +38103,7 @@ ${post.id} \xB7 ${post.kind} \xB7 ${post.date ?? "undated"} \xB7 ${postName} \xB
           ...p.to?.length ? { to: p.to } : {}
         } : { ...p, ...stateField(p) });
         const frame = effectiveRung === "name" ? threadFrame(thread) : void 0;
-        const rawPost = postId3 && posts2.length ? readFileSync23(join44(thread.path, posts2[0].path), "utf8") : void 0;
+        const rawPost = postId3 && posts2.length ? readFileSync23(join45(thread.path, posts2[0].path), "utf8") : void 0;
         let humanText;
         if (pinned && effectiveRung === "full") {
           humanText = pinned;
@@ -38354,7 +38431,7 @@ function parseWhere(value4) {
 function findThreadRoots(start) {
   const found = [];
   const canonical = realpathSync16(start);
-  if (existsSync30(join45(canonical, "_threads")))
+  if (existsSync30(join46(canonical, "_threads")))
     found.push(canonical);
   let visited = 0;
   const walk = (dir, level) => {
@@ -38369,18 +38446,18 @@ function findThreadRoots(start) {
     for (const name of entries2.sort()) {
       if (name.startsWith(".") || SKIPPED.has(name))
         continue;
-      const child = join45(dir, name);
+      const child = join46(dir, name);
       visited++;
       let isDirectory4 = false;
       try {
-        isDirectory4 = lstatSync11(child).isDirectory();
+        isDirectory4 = lstatSync12(child).isDirectory();
       } catch {
         continue;
       }
       if (!isDirectory4)
         continue;
-      const repository = existsSync30(join45(child, ".git"));
-      if (repository && existsSync30(join45(child, "_threads")))
+      const repository = existsSync30(join46(child, ".git"));
+      if (repository && existsSync30(join46(child, "_threads")))
         found.push(child);
       if (!repository)
         walk(child, level + 1);
@@ -38449,12 +38526,12 @@ function assembleThreadTree(start, options) {
   if (!rootPaths.length)
     throw new Error(`No _threads/ under ${start}, in it or in a repository within ${THREAD_ROOT_SEARCH_DEPTH} levels of it.`);
   const loadAll = (asOf2) => rootPaths.map((path, index) => {
-    const label = path === canonicalStart ? "." : relative19(canonicalStart, path).split("\\").join("/");
+    const label2 = path === canonicalStart ? "." : relative19(canonicalStart, path).split("\\").join("/");
     const uncommitted2 = uncommittedUnder(path);
-    const root = { root: index, path, label, root_node_id: checkoutRootNodeId(path), sha: git7(path, ["rev-parse", "--verify", "--quiet", "HEAD"])?.trim() ?? null, threads: 0, uncommitted: uncommitted2.size };
+    const root = { root: index, path, label: label2, root_node_id: checkoutRootNodeId(path), sha: git7(path, ["rev-parse", "--verify", "--quiet", "HEAD"])?.trim() ?? null, threads: 0, uncommitted: uncommitted2.size };
     let threads = [];
     try {
-      threads = listLocal(path, (message2) => warnings.push(`${label}: ${message2}`), asOf2 ? { asOf: asOf2 } : {});
+      threads = listLocal(path, (message2) => warnings.push(`${label2}: ${message2}`), asOf2 ? { asOf: asOf2 } : {});
       if (asOf2)
         threads = threads.filter((thread) => thread.allPosts.length > 0);
     } catch (error) {
@@ -39813,11 +39890,11 @@ Pass an existing Map note: ideaspaces map <file.map.md> --orientation`);
         lines2.push("  (empty Map)");
       } else {
         for (const r of spaceMap.roots) {
-          const label = r.repo ?? r.rootNodeId ?? `root_${r.rootIndex}`;
+          const label2 = r.repo ?? r.rootNodeId ?? `root_${r.rootIndex}`;
           const mark = r.pinnedSha ? `[${r.status}] ` : "";
           const pin = r.pinnedSha ? ` @ ${r.pinnedSha}` : "";
           const detail3 = r.status === "moved" && r.headSha ? ` (head: ${r.headSha})` : "";
-          lines2.push(`  [${r.rootIndex}] ${mark}${label}${pin}${detail3}`);
+          lines2.push(`  [${r.rootIndex}] ${mark}${label2}${pin}${detail3}`);
           const image = images[r.rootIndex];
           if (image.image)
             lines2.push(`      image: ${image.image.path} (${image.image.media_type})`);
@@ -39941,17 +40018,17 @@ async function rootImage(checkoutPath) {
 init_define_IDEASPACES_AGENT_CATALOG();
 var import_yaml10 = __toESM(require_dist(), 1);
 import { existsSync as existsSync32, statSync as statSync11, writeFileSync as writeFileSync11 } from "node:fs";
-import { basename as basename24, join as join47, resolve as resolve30 } from "node:path";
+import { basename as basename24, join as join48, resolve as resolve30 } from "node:path";
 
 // dist/local/entry-writer.js
 init_define_IDEASPACES_AGENT_CATALOG();
 var import_yaml9 = __toESM(require_dist(), 1);
 import { randomUUID as randomUUID11 } from "node:crypto";
 import { readdirSync as readdirSync12, readFileSync as readFileSync24, writeFileSync as writeFileSync10 } from "node:fs";
-import { join as join46 } from "node:path";
+import { join as join47 } from "node:path";
 var MAX_ENTRY = 1024 * 1024;
 function sources(dir, position) {
-  return readdirSync12(dir, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith(".md") && entry.name !== "README.md" && !entry.name.startsWith(".")).map((entry) => entry.name).sort().map((name) => ({ path: `${position}/${name}`, content: readFileSync24(join46(dir, name), "utf8") }));
+  return readdirSync12(dir, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith(".md") && entry.name !== "README.md" && !entry.name.startsWith(".")).map((entry) => entry.name).sort().map((name) => ({ path: `${position}/${name}`, content: readFileSync24(join47(dir, name), "utf8") }));
 }
 function appendEntry(dir, options) {
   const keeping = folderKeeping(dir);
@@ -40042,7 +40119,7 @@ ${options.body.trim()}
     throw new Error(`Generated entry failed validation before write: ${parsed2.status === "invalid" ? parsed2.issues.join(", ") : parsed2.status}`);
   if (parsed2.post.warnings?.length)
     throw new Error(`Generated entry failed validation before write: ${parsed2.post.warnings.map((w) => `${w.field}: ${w.warning}`).join(", ")}`);
-  const path = join46(dir, file2);
+  const path = join47(dir, file2);
   writeFileSync10(path, content, { flag: "wx", mode: 384 });
   return { post: parsed2.post, path, position };
 }
@@ -40157,12 +40234,12 @@ var postCommand = {
         const attachedTo = parentRef ?? about?.[0];
         if (map !== void 0)
           validateThreadMomentMap(map);
-        const prospective = join47(threadBase(), "_threads", newSlug);
+        const prospective = join48(threadBase(), "_threads", newSlug);
         const matchedTo = to === void 0 ? void 0 : matchAsked(validateAddressees(to), prospective);
         const signed2 = signature(whoIsWriting(str3(flags2, "author"), prospective), output);
         const thread = createThread(newSlug, name, process.cwd(), attachedTo);
         if (summary !== name)
-          writeFileSync11(join47(thread.path, "README.md"), `---
+          writeFileSync11(join48(thread.path, "README.md"), `---
 ${(0, import_yaml10.stringify)({ name, summary })}---
 
 # ${name}
@@ -40176,7 +40253,7 @@ ${(0, import_yaml10.stringify)({ name, summary })}---
         let outcome2 = { committed: false, reason: "--no-commit" };
         if (!noCommit) {
           try {
-            const files = [join47(thread.path, "README.md"), join47(thread.path, "_agent", "agreement.md"), opening.path];
+            const files = [join48(thread.path, "README.md"), join48(thread.path, "_agent", "agreement.md"), opening.path];
             outcome2 = { committed: true, commit: commitPaths(`Thread ${thread.slug}: opened
 
 ${name}`, files, thread.path) };
@@ -40411,10 +40488,10 @@ function formatHuman(inspection, truncation) {
   } else if (inspection.status === "found") {
     text = inspection.markdown;
   } else {
-    const label = inspection.status === "ambiguous" ? "Ambiguous heading" : "Heading not found";
+    const label2 = inspection.status === "ambiguous" ? "Ambiguous heading" : "Heading not found";
     const matches2 = inspection.matches.length ? `
 ${inspection.matches.map(formatHeading).join("\n")}` : "";
-    text = `${label}: ${inspection.query.heading}${matches2}`;
+    text = `${label2}: ${inspection.query.heading}${matches2}`;
   }
   if (!truncation.truncated)
     return text;
@@ -41209,7 +41286,7 @@ var import_yaml11 = __toESM(require_dist(), 1);
 import { promises as fs14 } from "node:fs";
 import { existsSync as existsSync33 } from "node:fs";
 import { spawnSync as spawnSync22 } from "node:child_process";
-import { dirname as dirname22, join as join48, relative as relative21, sep as sep14 } from "node:path";
+import { dirname as dirname22, join as join49, relative as relative21, sep as sep14 } from "node:path";
 var GENERATED_MARKER = "ideaspaces:generated skill pointer";
 var MARKER_LINE = `<!-- ${GENERATED_MARKER} \u2014 edit the canonical skill, then re-run \`ideaspaces skills sync\` -->`;
 var PORTABLE_FIELDS = ["description", "license", "compatibility", "metadata", "allowed-tools"];
@@ -41239,9 +41316,9 @@ async function syncSkillPointers(position, opts = {}) {
   for (const level of await collectSkillLevels(root)) {
     const entries2 = await discoverSkillEntries([level]);
     const wanted = new Set(entries2.map((e) => e.name));
-    const pointerRoot = join48(level, ".claude", "skills");
+    const pointerRoot = join49(level, ".claude", "skills");
     for (const entry of entries2) {
-      const target = join48(pointerRoot, entry.name, "SKILL.md");
+      const target = join49(pointerRoot, entry.name, "SKILL.md");
       const desired = await renderPointer(entry.name, entry.path, dirname22(target));
       const rel = relative21(root, target);
       if (existsSync33(target)) {
@@ -41273,7 +41350,7 @@ async function syncSkillPointers(position, opts = {}) {
     for (const name of pointerDirs) {
       if (wanted.has(name))
         continue;
-      const target = join48(pointerRoot, name, "SKILL.md");
+      const target = join49(pointerRoot, name, "SKILL.md");
       let existing;
       try {
         existing = await fs14.readFile(target, "utf-8");
@@ -41285,7 +41362,7 @@ async function syncSkillPointers(position, opts = {}) {
       report.removed.push(relative21(root, target));
       if (!check) {
         await fs14.rm(target);
-        await fs14.rmdir(join48(pointerRoot, name)).catch(() => {
+        await fs14.rmdir(join49(pointerRoot, name)).catch(() => {
         });
       }
     }
@@ -41299,7 +41376,7 @@ async function collectSkillLevels(root) {
   async function walk(dir, isRoot) {
     if (!isRoot && await startsNestedSpace(dir))
       return;
-    if (existsSync33(join48(dir, "_agent", "skills")))
+    if (existsSync33(join49(dir, "_agent", "skills")))
       levels.push(dir);
     let dirents;
     try {
@@ -41312,17 +41389,17 @@ async function collectSkillLevels(root) {
         continue;
       if (e.name.startsWith(".") || e.name.startsWith("_") || e.name === "node_modules")
         continue;
-      await walk(join48(dir, e.name), false);
+      await walk(join49(dir, e.name), false);
     }
   }
   await walk(root, true);
   return levels;
 }
 async function startsNestedSpace(dir) {
-  if (existsSync33(join48(dir, "_agent", "foundation.md")))
+  if (existsSync33(join49(dir, "_agent", "foundation.md")))
     return true;
   try {
-    const agreement = await fs14.readFile(join48(dir, "_agent", "agreement.md"), "utf-8");
+    const agreement = await fs14.readFile(join49(dir, "_agent", "agreement.md"), "utf-8");
     const rootNodeId2 = parseFrontmatter(agreement)?.root_node_id;
     return isValidRootNodeId(rootNodeId2);
   } catch {
@@ -41355,7 +41432,7 @@ async function renderPointer(name, canonicalPath, pointerDir) {
   ].join("\n");
 }
 function agentIsGitignored(level) {
-  const r = spawnSync22(gitBinary(), ["-C", level, "check-ignore", "-q", join48(level, "_agent", "skills")], {
+  const r = spawnSync22(gitBinary(), ["-C", level, "check-ignore", "-q", join49(level, "_agent", "skills")], {
     encoding: "utf-8",
     env: sanitizedGitEnvironment()
   });
@@ -41995,16 +42072,16 @@ import { resolve as resolve36 } from "node:path";
 init_define_IDEASPACES_AGENT_CATALOG();
 import { spawnSync as spawnSync24 } from "node:child_process";
 import { existsSync as existsSync35, mkdirSync as mkdirSync11, mkdtempSync as mkdtempSync3, renameSync as renameSync9, rmSync as rmSync7, statSync as statSync12, writeFileSync as writeFileSync13 } from "node:fs";
-import { basename as basename25, dirname as dirname24, join as join50, resolve as resolve34 } from "node:path";
+import { basename as basename25, dirname as dirname24, join as join51, resolve as resolve34 } from "node:path";
 
 // dist/fork-update.js
 init_define_IDEASPACES_AGENT_CATALOG();
 var import_yaml12 = __toESM(require_dist(), 1);
 import { spawnSync as spawnSync23 } from "node:child_process";
 import { createHash as createHash12, randomUUID as randomUUID12 } from "node:crypto";
-import { existsSync as existsSync34, lstatSync as lstatSync12, mkdirSync as mkdirSync10, mkdtempSync as mkdtempSync2, readFileSync as readFileSync25, realpathSync as realpathSync20, renameSync as renameSync8, rmSync as rmSync6, unlinkSync as unlinkSync4, writeFileSync as writeFileSync12 } from "node:fs";
+import { existsSync as existsSync34, lstatSync as lstatSync13, mkdirSync as mkdirSync10, mkdtempSync as mkdtempSync2, readFileSync as readFileSync25, realpathSync as realpathSync20, renameSync as renameSync8, rmSync as rmSync6, unlinkSync as unlinkSync4, writeFileSync as writeFileSync12 } from "node:fs";
 import { tmpdir as tmpdir2 } from "node:os";
-import { dirname as dirname23, isAbsolute as isAbsolute17, join as join49, relative as relative22, resolve as resolve33, sep as sep15 } from "node:path";
+import { dirname as dirname23, isAbsolute as isAbsolute17, join as join50, relative as relative22, resolve as resolve33, sep as sep15 } from "node:path";
 
 // dist/fork-paths.js
 init_define_IDEASPACES_AGENT_CATALOG();
@@ -42161,10 +42238,10 @@ function readLocalBuffer(path, root) {
   }
   let cursor = root;
   for (const part of rel.split(sep15)) {
-    cursor = join49(cursor, part);
+    cursor = join50(cursor, part);
     if (!existsSync34(cursor))
       break;
-    if (lstatSync12(cursor).isSymbolicLink()) {
+    if (lstatSync13(cursor).isSymbolicLink()) {
       throw new Error(`Refusing to follow a symbolic link in update path: ${path}`);
     }
   }
@@ -42258,7 +42335,7 @@ function planForkUpdate(baseline, incoming, root, incomingAssets = []) {
 }
 function writeTree(root, files) {
   for (const [path, content] of Object.entries(files)) {
-    const absolute = join49(root, path);
+    const absolute = join50(root, path);
     mkdirSync10(dirname23(absolute), { recursive: true });
     writeFileSync12(absolute, content);
   }
@@ -42267,9 +42344,9 @@ function applyForkUpdate(plan, root) {
   const changed = [...Object.keys(plan.writes), ...Object.keys(plan.asset_writes), ...plan.deletes];
   if (!changed.length)
     return;
-  const temp = mkdtempSync2(join49(tmpdir2(), "ideaspaces-update-"));
-  const beforeDir = join49(temp, "before");
-  const afterDir = join49(temp, "after");
+  const temp = mkdtempSync2(join50(tmpdir2(), "ideaspaces-update-"));
+  const beforeDir = join50(temp, "before");
+  const afterDir = join50(temp, "after");
   mkdirSync10(beforeDir);
   mkdirSync10(afterDir);
   try {
@@ -42332,7 +42409,7 @@ function baselinePaths(root) {
   }
   return [...roots].map((candidate) => {
     const key2 = createHash12("sha256").update(candidate).digest("hex");
-    return join49(configDir(), "fork-baselines", `${key2}.json`);
+    return join50(configDir(), "fork-baselines", `${key2}.json`);
   });
 }
 function loadForkBaseline(root) {
@@ -42619,19 +42696,19 @@ function destinationRootIdentity(markdown, sourceRootNodeId) {
 }
 function writeTree2(root, markdown, assets) {
   for (const [path, content] of Object.entries(markdown)) {
-    const absolute = join50(root, path);
+    const absolute = join51(root, path);
     mkdirSync11(dirname24(absolute), { recursive: true });
     writeFileSync13(absolute, content, { encoding: "utf-8", flag: "wx" });
   }
   for (const asset of assets) {
-    const absolute = join50(root, asset.path);
+    const absolute = join51(root, asset.path);
     mkdirSync11(dirname24(absolute), { recursive: true });
     writeFileSync13(absolute, asset.content, { flag: "wx" });
   }
   const ignore = gitignoreWithDefaults(null, { privateAgent: false });
   if (ignore === null)
     throw new Error("Could not prepare local-only ignore rules");
-  writeFileSync13(join50(root, ".gitignore"), ignore, { encoding: "utf-8", flag: "wx" });
+  writeFileSync13(join51(root, ".gitignore"), ignore, { encoding: "utf-8", flag: "wx" });
 }
 function initializeImport(root) {
   runGit7(root, ["init", "-q", "-b", "main"]);
@@ -42679,7 +42756,7 @@ function installLocalFork(opts) {
   let installed = false;
   let baselineSaved = false;
   try {
-    temporary = mkdtempSync3(join50(parent, `.${basename25(destination)}.ideaspaces-fork-`));
+    temporary = mkdtempSync3(join51(parent, `.${basename25(destination)}.ideaspaces-fork-`));
     writeTree2(temporary, markdown, assets);
     initializeImport(temporary);
     if (existsSync35(destination))
@@ -43813,12 +43890,12 @@ function makeConversationCommand(local) {
 init_define_IDEASPACES_AGENT_CATALOG();
 import { randomUUID as randomUUID13 } from "node:crypto";
 import { existsSync as existsSync39, readFileSync as readFileSync27, realpathSync as realpathSync24, statSync as statSync15 } from "node:fs";
-import { isAbsolute as isAbsolute21, join as join53, resolve as resolve40 } from "node:path";
+import { isAbsolute as isAbsolute21, join as join54, resolve as resolve40 } from "node:path";
 
 // dist/local/agent-reach.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { existsSync as existsSync37, realpathSync as realpathSync21, statSync as statSync14 } from "node:fs";
-import { dirname as dirname26, isAbsolute as isAbsolute18, join as join51, resolve as resolve38 } from "node:path";
+import { dirname as dirname26, isAbsolute as isAbsolute18, join as join52, resolve as resolve38 } from "node:path";
 function discoverAgentReach(opts) {
   const errors = [];
   const warnings = [];
@@ -43834,7 +43911,7 @@ function discoverAgentReach(opts) {
   try {
     const candidate = repoRoot(pov);
     nestedRepo = candidate === pov;
-    if (!nestedRepo && existsSync37(join51(candidate, "_threads")))
+    if (!nestedRepo && existsSync37(join52(candidate, "_threads")))
       spaceRoot = candidate;
   } catch {
   }
@@ -43843,7 +43920,7 @@ function discoverAgentReach(opts) {
       try {
         if (repoRoot(parent) !== parent)
           continue;
-        if (existsSync37(join51(parent, "_threads")))
+        if (existsSync37(join52(parent, "_threads")))
           spaceRoot = parent;
         break;
       } catch {
@@ -43952,7 +44029,7 @@ function enteredThroughRoot(root, path) {
 init_define_IDEASPACES_AGENT_CATALOG();
 import { appendFileSync, existsSync as existsSync38, mkdirSync as mkdirSync12, readFileSync as readFileSync26, realpathSync as realpathSync23 } from "node:fs";
 import { createHash as createHash13 } from "node:crypto";
-import { dirname as dirname28, isAbsolute as isAbsolute20, join as join52, resolve as resolve39, win32 } from "node:path";
+import { dirname as dirname28, isAbsolute as isAbsolute20, join as join53, resolve as resolve39, win32 } from "node:path";
 function agentDisplayName(agentPath) {
   const trimmed = agentPath.replace(/[\\/]+$/, "");
   return win32.basename(trimmed) || agentPath;
@@ -44002,7 +44079,7 @@ function recordAgentRun(record2) {
     if (!existsSync38(dir)) {
       mkdirSync12(dir, { recursive: true, mode: 448 });
     }
-    const file2 = join52(dir, "agent-runs.jsonl");
+    const file2 = join53(dir, "agent-runs.jsonl");
     appendFileSync(file2, `${JSON.stringify(record2)}
 `, { mode: 384, encoding: "utf8" });
     return true;
@@ -44011,7 +44088,7 @@ function recordAgentRun(record2) {
   }
 }
 function listAgentRuns(options = {}) {
-  const file2 = join52(configDir(), "agent-runs.jsonl");
+  const file2 = join53(configDir(), "agent-runs.jsonl");
   if (!existsSync38(file2))
     return [];
   let content;
@@ -44085,8 +44162,8 @@ function cachedClaudeSessionId(projectDir) {
     } catch {
     }
     const key2 = createHash13("sha256").update(resolved).digest("hex").slice(0, 16);
-    const sessionsDir = join52(configDir(), "sessions");
-    const file2 = join52(sessionsDir, key2);
+    const sessionsDir = join53(configDir(), "sessions");
+    const file2 = join53(sessionsDir, key2);
     if (existsSync38(file2)) {
       const id = readFileSync26(file2, "utf8").trim();
       if (id)
@@ -44102,7 +44179,7 @@ function findActiveClaudeSessionId(cwd = process.cwd()) {
     const id = cachedClaudeSessionId(cur);
     if (id)
       return id;
-    if (existsSync38(join52(cur, ".git")) || existsSync38(join52(cur, "_agent"))) {
+    if (existsSync38(join53(cur, ".git")) || existsSync38(join53(cur, "_agent"))) {
       break;
     }
     const parent = dirname28(cur);
@@ -44179,13 +44256,13 @@ var CAPABILITIES_USAGE = "ideaspaces agent capabilities [--json]";
 var USAGE10 = `ideaspaces agent <run|runs|record|list|capabilities> \u2026 (run ${RUN_ARGS}; runs [--parent <id>] [--agent <path>] [--limit <n>] [--json]; record ${RECORD_ARGS}; list --map <file> [--json]; capabilities [--json])`;
 function readAgentDefaults(povPath) {
   const available = [
-    ...existsSync39(join53(povPath, "_agent", "agreement.md")) ? ["agreement"] : [],
-    ...existsSync39(join53(povPath, "_agent", "foundation.md")) ? ["foundation"] : []
+    ...existsSync39(join54(povPath, "_agent", "agreement.md")) ? ["agreement"] : [],
+    ...existsSync39(join54(povPath, "_agent", "foundation.md")) ? ["foundation"] : []
   ];
   const source = preferredContractSource(available);
   if (!source)
     return {};
-  const contractPath = join53(povPath, "_agent", `${source}.md`);
+  const contractPath = join54(povPath, "_agent", `${source}.md`);
   try {
     const content = readFileSync27(contractPath, "utf-8");
     const fm = parseFrontmatter(content);
@@ -44732,7 +44809,7 @@ Usage: ${RECORD_USAGE}`);
   };
   const ok = recordAgentRun(record2);
   if (!ok) {
-    output.error(`Failed to record agent run ${record2.run_id} to ${join53(configDir(), "agent-runs.jsonl")}`);
+    output.error(`Failed to record agent run ${record2.run_id} to ${join54(configDir(), "agent-runs.jsonl")}`);
     return 1;
   }
   output.result(record2, `Recorded run ${record2.run_id} (${record2.status}) for ${agentDisplayName(record2.agent)}`);
@@ -45058,7 +45135,7 @@ var nodeCommand = {
 // dist/commands/search.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { realpathSync as realpathSync28 } from "node:fs";
-import { basename as basename29, join as join56, relative as relative27, resolve as resolve44 } from "node:path";
+import { basename as basename29, join as join57, relative as relative27, resolve as resolve44 } from "node:path";
 
 // dist/search-saved.js
 init_define_IDEASPACES_AGENT_CATALOG();
@@ -45632,8 +45709,8 @@ function acceptsFrontmatter(q, frontmatter, kind = "note", raw) {
 // dist/search-corpus.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { execFile as execFile3 } from "node:child_process";
-import { existsSync as existsSync42, lstatSync as lstatSync13, readdirSync as readdirSync13, readFileSync as readFileSync29, realpathSync as realpathSync27, statSync as statSync18 } from "node:fs";
-import { basename as basename27, dirname as dirname30, isAbsolute as isAbsolute24, join as join54, relative as relative26, resolve as resolve43, sep as sep19 } from "node:path";
+import { existsSync as existsSync42, lstatSync as lstatSync14, readdirSync as readdirSync13, readFileSync as readFileSync29, realpathSync as realpathSync27, statSync as statSync18 } from "node:fs";
+import { basename as basename27, dirname as dirname30, isAbsolute as isAbsolute24, join as join55, relative as relative26, resolve as resolve43, sep as sep19 } from "node:path";
 var WALK_SKIP = /* @__PURE__ */ new Set(["node_modules", "_assets", "target", "dist"]);
 var WALK_MAX_DEPTH = 12;
 var WALK_MAX_FILES = 5e4;
@@ -45734,7 +45811,7 @@ function walkMarkdown2(root) {
     for (const entry of entries2) {
       if (entry.name.startsWith("."))
         continue;
-      const abs = join54(dir, entry.name);
+      const abs = join55(dir, entry.name);
       if (entry.isFile() && entry.name.endsWith(".md")) {
         if (files.length >= WALK_MAX_FILES) {
           truncated = true;
@@ -45742,7 +45819,7 @@ function walkMarkdown2(root) {
         }
         files.push(toPosix2(relative26(root, abs)));
       } else if (entry.isDirectory() && depth2 < WALK_MAX_DEPTH && !WALK_SKIP.has(entry.name)) {
-        if (existsSync42(join54(abs, ".git")))
+        if (existsSync42(join55(abs, ".git")))
           continue;
         visit(abs, depth2 + 1);
       }
@@ -45752,12 +45829,12 @@ function walkMarkdown2(root) {
   return { files, truncated, unreadable };
 }
 function ownThreadFiles(root, warnings) {
-  if (!existsSync42(join54(root, "_agent", "agreement.md")))
+  if (!existsSync42(join55(root, "_agent", "agreement.md")))
     return [];
-  const base = join54(root, "_threads");
+  const base = join55(root, "_threads");
   let stat2;
   try {
-    stat2 = lstatSync13(base);
+    stat2 = lstatSync14(base);
   } catch {
     return [];
   }
@@ -45773,7 +45850,7 @@ function ownThreadFiles(root, warnings) {
       continue;
     let entries2;
     try {
-      entries2 = readdirSync13(join54(base, thread.name), { withFileTypes: true });
+      entries2 = readdirSync13(join55(base, thread.name), { withFileTypes: true });
     } catch {
       continue;
     }
@@ -45832,7 +45909,7 @@ async function listRoots(roots, threads) {
   const byDepth = [...listings].sort((a, b) => b.root.length - a.root.length);
   for (const listing of byDepth) {
     listing.files = listing.files.filter((p) => {
-      const abs = join54(listing.root, p);
+      const abs = join55(listing.root, p);
       if (claimed.has(abs))
         return false;
       claimed.add(abs);
@@ -45847,7 +45924,7 @@ function within3(root, path) {
 function* readCorpus(files, withRoot, readCounts, outsideLinks) {
   const folderInside = /* @__PURE__ */ new Map();
   for (const { root, path } of files) {
-    const abs = join54(root, path);
+    const abs = join55(root, path);
     try {
       const folder = dirname30(abs);
       const key2 = `${root}\0${folder}`;
@@ -45856,7 +45933,7 @@ function* readCorpus(files, withRoot, readCounts, outsideLinks) {
         inside = within3(root, realpathSync27(folder));
         folderInside.set(key2, inside);
       }
-      if (!inside || lstatSync13(abs).isSymbolicLink() && !within3(root, realpathSync27(abs))) {
+      if (!inside || lstatSync14(abs).isSymbolicLink() && !within3(root, realpathSync27(abs))) {
         outsideLinks?.set(root, (outsideLinks.get(root) ?? 0) + 1);
         continue;
       }
@@ -45873,7 +45950,7 @@ function* readCorpus(files, withRoot, readCounts, outsideLinks) {
 }
 function modifiedAt(root, path) {
   try {
-    return statSync18(join54(root, path)).mtime.toISOString();
+    return statSync18(join55(root, path)).mtime.toISOString();
   } catch {
     return null;
   }
@@ -45882,7 +45959,7 @@ function modifiedAt(root, path) {
 // dist/search-map.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { readFileSync as readFileSync30 } from "node:fs";
-import { basename as basename28, extname as extname2, join as join55 } from "node:path";
+import { basename as basename28, extname as extname2, join as join56 } from "node:path";
 function safeHead(repoRoot2) {
   try {
     return headSha(repoRoot2);
@@ -45905,7 +45982,7 @@ function member(path, source) {
 function projectSearchMap(repoRoot2, headBefore, hitPaths, dependencies = {}) {
   const headSha2 = dependencies.headSha ?? safeHead;
   const tracked = dependencies.trackedAt ?? ((root) => trackedAt("HEAD", root));
-  const readSource = dependencies.readSource ?? ((root, path) => readFileSync30(join55(root, path), "utf-8"));
+  const readSource = dependencies.readSource ?? ((root, path) => readFileSync30(join56(root, path), "utf-8"));
   let members2 = null;
   let readIssue;
   try {
@@ -46105,7 +46182,7 @@ function selectFiles(listings, base, query, skip) {
         if (!acceptsPath(query, locations, hitKind(path)))
           continue;
       }
-      if (skip !== void 0 && basename29(path) === basename29(skip) && canonicalFile(join56(listing.root, path)) === skip)
+      if (skip !== void 0 && basename29(path) === basename29(skip) && canonicalFile(join57(listing.root, path)) === skip)
         continue;
       files.push({ root: listing.root, path });
     }
@@ -46438,14 +46515,14 @@ import { resolve as resolve45 } from "node:path";
 // dist/file-listing.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { existsSync as existsSync43, readdirSync as readdirSync14 } from "node:fs";
-import { join as join57, relative as relative28 } from "node:path";
+import { join as join58, relative as relative28 } from "node:path";
 var EXCLUDES = new Set(AUTOCOMPLETE_EXCLUDES);
 var DEFAULT_MAX_SCAN = 5e3;
 var DEFAULT_MAX_DEPTH = 10;
 function folderKind(abs) {
-  if (existsSync43(join57(abs, "_agent")))
+  if (existsSync43(join58(abs, "_agent")))
     return "ideaspace-repo";
-  if (existsSync43(join57(abs, ".git")))
+  if (existsSync43(join58(abs, ".git")))
     return "code-repo";
   return "folder";
 }
@@ -46471,7 +46548,7 @@ function listEntries(root, opts = {}) {
         continue;
       if (entries2.length >= maxScan)
         return { entries: entries2, truncated: true };
-      const childAbs = join57(abs, dirent.name);
+      const childAbs = join58(abs, dirent.name);
       const path = toPosix3(relative28(root, childAbs));
       if (dirent.isDirectory()) {
         entries2.push({ path, name: dirent.name, kind: folderKind(childAbs) });
@@ -47881,8 +47958,8 @@ init_define_IDEASPACES_AGENT_CATALOG();
 init_define_IDEASPACES_AGENT_CATALOG();
 import { existsSync as existsSync44, unlinkSync as unlinkSync5 } from "node:fs";
 import { homedir as homedir6 } from "node:os";
-import { join as join58 } from "node:path";
-var SESSION_FILE = join58(homedir6(), ".ideaspaces", "session.json");
+import { join as join59 } from "node:path";
+var SESSION_FILE = join59(homedir6(), ".ideaspaces", "session.json");
 function clearSessionState() {
   try {
     if (existsSync44(SESSION_FILE))
@@ -47922,7 +47999,7 @@ init_define_IDEASPACES_AGENT_CATALOG();
 // dist/pi/pi-status.js
 init_define_IDEASPACES_AGENT_CATALOG();
 import { existsSync as existsSync46, readFileSync as readFileSync32 } from "node:fs";
-import { basename as basename30, join as join61 } from "node:path";
+import { basename as basename30, join as join62 } from "node:path";
 
 // dist/local/probe-binary.js
 init_define_IDEASPACES_AGENT_CATALOG();
@@ -47932,7 +48009,7 @@ import { spawnSync as spawnSync26 } from "node:child_process";
 init_define_IDEASPACES_AGENT_CATALOG();
 var import_read_cmd_shim = __toESM(require_lib(), 1);
 import { closeSync as closeSync6, openSync as openSync4, readSync as readSync5, statSync as statSync20 } from "node:fs";
-import { dirname as dirname31, extname as extname3, isAbsolute as isAbsolute25, join as join59, resolve as resolve46 } from "node:path";
+import { dirname as dirname31, extname as extname3, isAbsolute as isAbsolute25, join as join60, resolve as resolve46 } from "node:path";
 function isFile(path) {
   try {
     return statSync20(path).isFile();
@@ -47980,7 +48057,7 @@ function runtimeCommand(bin, args2, env = process.env, cwd = process.cwd()) {
     }
     if (!/^#!\s*(?:\/usr\/bin\/env\s+)?node(?:\.exe)?\s*$/.test(firstLine2))
       return original;
-    const localNode = join59(dirname31(shim), "node.exe");
+    const localNode = join60(dirname31(shim), "node.exe");
     return { command: isFile(localNode) ? localNode : process.execPath, args: [target, ...args2] };
   } catch {
     return original;
@@ -48006,15 +48083,15 @@ ${res.stderr ?? ""}`);
 init_define_IDEASPACES_AGENT_CATALOG();
 import { chmodSync as chmodSync2, existsSync as existsSync45, mkdirSync as mkdirSync13, readFileSync as readFileSync31, writeFileSync as writeFileSync15 } from "node:fs";
 import { homedir as homedir7 } from "node:os";
-import { dirname as dirname32, join as join60 } from "node:path";
+import { dirname as dirname32, join as join61 } from "node:path";
 function resolvePiAgentDir(env = process.env) {
   const override = env.PI_CODING_AGENT_DIR?.trim();
   if (override)
-    return override.startsWith("~") ? join60(homedir7(), override.slice(1)) : override;
-  return join60(homedir7(), ".pi", "agent");
+    return override.startsWith("~") ? join61(homedir7(), override.slice(1)) : override;
+  return join61(homedir7(), ".pi", "agent");
 }
 function resolvePiAuthPath(env = process.env) {
-  return join60(resolvePiAgentDir(env), "auth.json");
+  return join61(resolvePiAgentDir(env), "auth.json");
 }
 function parseAuth(raw) {
   if (!raw || !raw.trim())
@@ -48075,7 +48152,7 @@ function resolveExtension(path) {
     return check(false);
   if (/\.[cm]?[jt]s$/.test(path))
     return check(true);
-  const pkgPath = join61(path, "package.json");
+  const pkgPath = join62(path, "package.json");
   if (existsSync46(pkgPath)) {
     try {
       const pkg = JSON.parse(readFileSync32(pkgPath, "utf8"));
@@ -48085,7 +48162,7 @@ function resolveExtension(path) {
     } catch {
     }
   }
-  return check(existsSync46(join61(path, "index.ts")) || existsSync46(join61(path, "index.js")));
+  return check(existsSync46(join62(path, "index.ts")) || existsSync46(join62(path, "index.js")));
 }
 function formatHuman3(s) {
   const out = [];
@@ -48301,7 +48378,7 @@ var piModelsCommand = {
 
 // dist/pi/local-conversation-ops.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { join as join64 } from "node:path";
+import { join as join65 } from "node:path";
 
 // dist/local/observed-event.js
 init_define_IDEASPACES_AGENT_CATALOG();
@@ -48346,7 +48423,7 @@ init_define_IDEASPACES_AGENT_CATALOG();
 
 // dist/local/workspace-files.js
 init_define_IDEASPACES_AGENT_CATALOG();
-import { existsSync as existsSync47, lstatSync as lstatSync14, statSync as statSync21, realpathSync as realpathSync29 } from "node:fs";
+import { existsSync as existsSync47, lstatSync as lstatSync15, statSync as statSync21, realpathSync as realpathSync29 } from "node:fs";
 import { dirname as dirname33, isAbsolute as isAbsolute26, relative as relative29, resolve as resolve47, sep as sep20 } from "node:path";
 
 // node_modules/@ideaspaces/sdk/dist/keeper-events.js
@@ -48828,7 +48905,7 @@ function writtenThreadPost(tool, cwd) {
     const { id, path, kind } = post;
     if (typeof id !== "string" || !/^msg_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(id) || typeof path !== "string" || !isAbsolute26(path) || typeof kind !== "string" || !THREAD_POST_KINDS.has(kind) || typeof tool.args.path !== "string" || !tool.args.path.trim())
       return void 0;
-    const file2 = lstatSync14(path);
+    const file2 = lstatSync15(path);
     if (!file2.isFile() || file2.isSymbolicLink())
       return void 0;
     const actual = realpathSync29.native(path);
@@ -49011,7 +49088,7 @@ async function* readJsonLines(input) {
 // dist/pi/local-agent.js
 import { spawn as spawn4 } from "node:child_process";
 import { existsSync as existsSync48, mkdirSync as mkdirSync14, writeFileSync as writeFileSync16 } from "node:fs";
-import { join as join62 } from "node:path";
+import { join as join63 } from "node:path";
 var NON_AGENT_TYPES = /* @__PURE__ */ new Set(["response", "extension_ui_request"]);
 function lastPosition(tools) {
   for (let i = tools.length - 1; i >= 0; i--) {
@@ -49036,7 +49113,7 @@ function deriveConversationName(message2) {
 }
 function ensureSessionDir(dir) {
   mkdirSync14(dir, { recursive: true });
-  const ignore = join62(dir, ".gitignore");
+  const ignore = join63(dir, ".gitignore");
   if (!existsSync48(ignore))
     writeFileSync16(ignore, "*\n");
 }
@@ -49269,7 +49346,7 @@ async function* runLocalTurn(opts) {
 init_define_IDEASPACES_AGENT_CATALOG();
 import { existsSync as existsSync49, readdirSync as readdirSync15, readFileSync as readFileSync33, realpathSync as realpathSync30, statSync as statSync22 } from "node:fs";
 import { randomUUID as randomUUID17 } from "node:crypto";
-import { join as join63 } from "node:path";
+import { join as join64 } from "node:path";
 
 // dist/local/task-notification.js
 init_define_IDEASPACES_AGENT_CATALOG();
@@ -49280,7 +49357,7 @@ function isTaskNotification(content, origin) {
 
 // dist/pi/local-conversations.js
 function localSessionDir(contextRoot) {
-  return join63(contextRoot, ".pi", "sessions");
+  return join64(contextRoot, ".pi", "sessions");
 }
 function mintConversationId() {
   return `local-${randomUUID17()}`;
@@ -49377,12 +49454,12 @@ function findSessionFile(dir, convId) {
   const files = readdirSync15(dir).filter((f) => f.endsWith(".jsonl"));
   const bySuffix = files.find((f) => f.endsWith(`_${convId}.jsonl`));
   if (bySuffix)
-    return join63(dir, bySuffix);
+    return join64(dir, bySuffix);
   for (const f of files) {
     try {
-      const first = readFileSync33(join63(dir, f), "utf8").split("\n", 1)[0];
+      const first = readFileSync33(join64(dir, f), "utf8").split("\n", 1)[0];
       if (JSON.parse(first).id === convId)
-        return join63(dir, f);
+        return join64(dir, f);
     } catch {
     }
   }
@@ -49431,7 +49508,7 @@ function listLocalConversations(contextRoot) {
     return { conversations: [], total: 0 };
   const summaries = [];
   for (const f of readdirSync15(dir).filter((f2) => f2.endsWith(".jsonl"))) {
-    const path = join63(dir, f);
+    const path = join64(dir, f);
     let text;
     try {
       text = readFileSync33(path, "utf8");
@@ -49534,7 +49611,7 @@ async function send(flags2, output, options) {
     output.error("--topic is supported only on agent run for a new Pi session.");
     return 1;
   }
-  const sessionDir = typeof flags2["session-dir"] === "string" ? flags2["session-dir"] : join64(repoPath, ".pi", "sessions");
+  const sessionDir = typeof flags2["session-dir"] === "string" ? flags2["session-dir"] : join65(repoPath, ".pi", "sessions");
   const conversationId = typeof flags2.conversation === "string" ? flags2.conversation : `local-${Date.now().toString(36)}`;
   if (options?.resumeOnly && !canResumePiConversation(repoPath, conversationId)) {
     output.error(`Pi conversation ${conversationId} is no longer a nonempty transcript at ${repoPath}; refusing to create a replacement.`);
@@ -49735,9 +49812,9 @@ init_define_IDEASPACES_AGENT_CATALOG();
 import { existsSync as existsSync50, readdirSync as readdirSync16, readFileSync as readFileSync34, realpathSync as realpathSync32, statSync as statSync24 } from "node:fs";
 import { randomUUID as randomUUID18 } from "node:crypto";
 import { homedir as homedir8 } from "node:os";
-import { basename as basename31, dirname as dirname35, join as join65, resolve as resolve49 } from "node:path";
+import { basename as basename31, dirname as dirname35, join as join66, resolve as resolve49 } from "node:path";
 function claudeConfigDir(env = process.env) {
-  return env.CLAUDE_CONFIG_DIR?.trim() || join65(homedir8(), ".claude");
+  return env.CLAUDE_CONFIG_DIR?.trim() || join66(homedir8(), ".claude");
 }
 function slugOf(path) {
   return path.replace(/[^a-zA-Z0-9]/gu, "-");
@@ -49751,10 +49828,10 @@ function claudeProjectSlug(cwd) {
   return slugOf(resolved);
 }
 function claudeProjectDir(cwd, env = process.env) {
-  return join65(claudeConfigDir(env), "projects", claudeProjectSlug(cwd));
+  return join66(claudeConfigDir(env), "projects", claudeProjectSlug(cwd));
 }
 function legacyClaudeProjectDir(cwd, env = process.env) {
-  return join65(claudeConfigDir(env), "projects", slugOf(resolve49(cwd)));
+  return join66(claudeConfigDir(env), "projects", slugOf(resolve49(cwd)));
 }
 function mintClaudeConversationId() {
   return randomUUID18();
@@ -49770,12 +49847,12 @@ function claudeSessionFile(cwd, convId, env = process.env) {
   if (!isClaudeConversationId(convId))
     return null;
   const projectDir = claudeProjectDir(cwd, env);
-  const file2 = join65(projectDir, `${convId}.jsonl`);
+  const file2 = join66(projectDir, `${convId}.jsonl`);
   if (existsSync50(file2))
     return file2;
   const unresolvedDir = legacyClaudeProjectDir(cwd, env);
   if (unresolvedDir !== projectDir) {
-    const fallbackFile = join65(unresolvedDir, `${convId}.jsonl`);
+    const fallbackFile = join66(unresolvedDir, `${convId}.jsonl`);
     if (existsSync50(fallbackFile))
       return fallbackFile;
   }
@@ -49976,7 +50053,7 @@ function listClaudeConversations(contextRoot, env = process.env) {
   const dirs = [.../* @__PURE__ */ new Set([dir, legacyClaudeProjectDir(contextRoot, env)])].filter((path) => existsSync50(path));
   const summaries = [];
   const seen = /* @__PURE__ */ new Set();
-  const files = dirs.flatMap((folder) => readdirSync16(folder).filter((f) => f.endsWith(".jsonl") && isClaudeConversationId(f.slice(0, -6))).map((f) => join65(folder, f)));
+  const files = dirs.flatMap((folder) => readdirSync16(folder).filter((f) => f.endsWith(".jsonl") && isClaudeConversationId(f.slice(0, -6))).map((f) => join66(folder, f)));
   for (const path of files) {
     const fileId = basename31(path, ".jsonl");
     if (seen.has(fileId))
@@ -50237,7 +50314,7 @@ init_define_IDEASPACES_AGENT_CATALOG();
 import { spawn as spawn6 } from "node:child_process";
 import { mkdtempSync as mkdtempSync4, rmSync as rmSync9 } from "node:fs";
 import { tmpdir as tmpdir3 } from "node:os";
-import { join as join66 } from "node:path";
+import { join as join67 } from "node:path";
 var CLAUDE_ALIASES = ["", "opus", "sonnet", "haiku", "fable", "opusplan"];
 var ALIAS_PROBE_TIMEOUT_MS = 8e3;
 function aliasProbeArgs(ref) {
@@ -50277,7 +50354,7 @@ function resolveOne(bin, ref, env, cwd, timeoutMs) {
     let stdout = "";
     let stderr = "";
     let timer;
-    const label = ref ? `--model ${ref}` : "the default model";
+    const label2 = ref ? `--model ${ref}` : "the default model";
     const finish2 = (result2) => {
       if (settled)
         return;
@@ -50298,14 +50375,14 @@ function resolveOne(bin, ref, env, cwd, timeoutMs) {
       child = spawn6(command2.command, command2.args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
     } catch (error) {
       markClosed();
-      finish2({ ref, model: null, detail: `could not start Claude Code for ${label}: ${String(error?.message ?? error)}` });
+      finish2({ ref, model: null, detail: `could not start Claude Code for ${label2}: ${String(error?.message ?? error)}` });
       return;
     }
     child.on("exit", () => markClosed());
-    timer = setTimeout(() => finish2({ ref, model: null, detail: `Claude Code did not name a model for ${label} within ${Math.round(timeoutMs / 1e3)} s` }), timeoutMs);
+    timer = setTimeout(() => finish2({ ref, model: null, detail: `Claude Code did not name a model for ${label2} within ${Math.round(timeoutMs / 1e3)} s` }), timeoutMs);
     child.on("error", (error) => {
       markClosed();
-      finish2({ ref, model: null, detail: `could not start Claude Code for ${label}: ${error.message}` });
+      finish2({ ref, model: null, detail: `could not start Claude Code for ${label2}: ${error.message}` });
     });
     child.stderr?.on("data", (d) => {
       if (stderr.length < 4096)
@@ -50325,17 +50402,17 @@ function resolveOne(bin, ref, env, cwd, timeoutMs) {
         }
         if (record2?.type === "system" && record2.subtype === "init") {
           const model = resolvedModel(ref, reportedModel(record2.model));
-          finish2(model ? { ref, model } : { ref, model: null, detail: `Claude Code does not resolve ${label}` });
+          finish2(model ? { ref, model } : { ref, model: null, detail: `Claude Code does not resolve ${label2}` });
           return;
         }
         const said = typeof record2?.result === "string" ? firstLine(record2.result) : "";
-        finish2({ ref, model: null, detail: `Claude Code answered ${label} without naming a model${said ? `: ${said}` : ""}` });
+        finish2({ ref, model: null, detail: `Claude Code answered ${label2} without naming a model${said ? `: ${said}` : ""}` });
         return;
       }
     });
     child.on("close", (code2) => {
       const said = firstLine(stderr);
-      finish2({ ref, model: null, detail: `Claude Code exited (${code2 ?? "signal"}) before naming a model for ${label}${said ? `: ${said}` : ""}` });
+      finish2({ ref, model: null, detail: `Claude Code exited (${code2 ?? "signal"}) before naming a model for ${label2}${said ? `: ${said}` : ""}` });
     });
     child.stdin?.on("error", () => {
     });
@@ -50352,7 +50429,7 @@ function removeFolder(path) {
   }
 }
 async function resolveClaudeAliases(bin, env = process.env, options = {}) {
-  const cwd = mkdtempSync4(join66(tmpdir3(), "ideaspaces-claude-aliases-"));
+  const cwd = mkdtempSync4(join67(tmpdir3(), "ideaspaces-claude-aliases-"));
   const probes = (options.refs ?? CLAUDE_ALIASES).map((ref) => resolveOne(bin, ref, env, cwd, options.timeoutMs ?? ALIAS_PROBE_TIMEOUT_MS));
   const results = await Promise.all(probes.map((probe) => probe.result));
   if (!removeFolder(cwd))
