@@ -10,6 +10,7 @@ import { claudeConversationOps } from "../claude/local-conversation-ops.js";
 import { localConversationOps as piConversationOps } from "../pi/local-conversation-ops.js";
 import { composeLocalConversationOps } from "../local/runtime.js";
 import { assembleLaunchText, LaunchSizeError, loadLaunchMap, MAX_ORIENTATION_BYTES, renderPovOrientation } from "../local/launch-text.js";
+import { AGREEMENT_AIM_BYTES, agreementSizeLine, holdsIt } from "../local/launch-point.js";
 import { NoMapBlockError } from "../local/map-note.js";
 import { prepareThreadLaunch } from "../local/thread-launch.js";
 import { loadMapOrientation, MapBudgetError } from "../local/map-orientation.js";
@@ -438,24 +439,43 @@ describe("threads launch-text", () => {
     expect(small.map.budget).toBe(6_000);
   });
 
-  it("gives the Thread's Agreement way to one line, and says so, when it leaves no room for even a pointer to the Map", async () => {
-    // An Agreement that fills the cap by itself: whole, nothing is left for the Map.
-    const f = fixture({ launchAgreement: `---\nname: Huge\nsummary: Terms that fill the launch\n---\n${"A clause of the terms. ".repeat(800)}\n` });
+  it("never cuts the Thread's Agreement: past 10 KB it comes whole with one line that says so, and the cap gives way (v26 V3)", async () => {
+    // An Agreement that fills the cap by itself: whole all the same, with the Map given room past it.
+    const terms = `---\nname: Huge\nsummary: Terms that fill the launch\n---\n${"A clause of the terms. ".repeat(800)}\n`;
+    const f = fixture({ launchAgreement: terms });
     const result = await assembleLaunchText({ thread: f.launch.dir, post: f.launch.id, cwd: f.root });
-    expect(result.agreement).toBe("line");
-    expect(result.bytes).toBeLessThanOrEqual(MAX_ORIENTATION_BYTES);
-    expect(result.text).toContain('Agreement: "Huge" — "Terms that fill the launch"');
-    expect(result.text).toContain(`Read it in full before you write in this Thread: ${join(f.launch.dir, "_agent", "agreement.md")}`);
-    expect(result.cut).toContainEqual(expect.objectContaining({ kind: "agreement", path: join(f.launch.dir, "_agent", "agreement.md") }));
+    expect(result.agreement).toBe("whole");
+    expect(result.text).toContain(terms.trim());
+    expect(result.text).not.toContain("Not loaded whole");
+    expect(result.text).toContain(`(This Agreement is ${Buffer.byteLength(terms).toLocaleString("en-US")} bytes, past the 10,240 (10 KB) an Agreement aims for. Loaded whole.`);
+    expect(result.cut.map((entry) => entry.kind)).not.toContain("agreement");
+    expect(result.core_over_cap).toBe(true);
+    expect(result.max_bytes).toBeGreaterThan(MAX_ORIENTATION_BYTES);
+    expect(result.bytes).toBeLessThanOrEqual(result.max_bytes);
   });
 
-  it("refuses by type, with the sizes, only when the Agreement of the one launching and the Note leave nothing", async () => {
+  it("says nothing about size at or under 10 KB, and who holds it when past (AX, msg_47c0d917 §2)", () => {
+    expect(agreementSizeLine(AGREEMENT_AIM_BYTES, { kind: "thread", holder: "d-pm" })).toBeUndefined();
+    const over = AGREEMENT_AIM_BYTES + 1;
+    expect(agreementSizeLine(over, { kind: "thread", holder: "d-pm session 19332", yours: holdsIt("d-pm session 19332", "d-pm") }))
+      .toBe("(This Agreement is 10,241 bytes, past the 10,240 (10 KB) an Agreement aims for. Loaded whole. You hold it: when you next edit it, close what is settled to one line and a link (skill close-by-reference).)");
+    expect(agreementSizeLine(over, { kind: "thread", holder: "d-pm", yours: holdsIt("d-pm", "Integrator") }))
+      .toBe("(This Agreement is 10,241 bytes, past the 10,240 (10 KB) an Agreement aims for. Loaded whole. d-pm holds it.)");
+    expect(agreementSizeLine(over, { kind: "thread" })).toBe("(This Agreement is 10,241 bytes, past the 10,240 (10 KB) an Agreement aims for. Loaded whole.)");
+    expect(agreementSizeLine(over, { kind: "own" })).toMatch(/Loaded whole\. Changes go to the human: propose what to close in a post\.\)$/);
+    expect(holdsIt("d-pmx", "d-pm")).toBe(false);
+  });
+
+  it("gives way the cap, never the Agreement of the one launching or the Note, when they alone pass it", async () => {
     const f = fixture({ noteBody: "A long Note. ".repeat(1400) });
-    writeFileSync(join(f.pov, "_agent", "agreement.md"), `---\nname: Agreement — Reader\n---\n${"Reads first. ".repeat(500)}\n`);
-    const failure = await assembleLaunchText({ thread: f.launch.dir, post: f.launch.id, pov: f.pov, cwd: f.root }).catch((e: unknown) => e);
-    expect(failure).toBeInstanceOf(LaunchSizeError);
-    expect((failure as LaunchSizeError).message).toMatch(/Agreement of the one who launches \(\d+ bytes\) and the Note \(\d+ bytes/);
-    expect((failure as LaunchSizeError).sizes.total).toBeGreaterThan(MAX_ORIENTATION_BYTES);
+    const contract = `---\nname: Agreement — Reader\n---\n${"Reads first. ".repeat(1000)}\n`;
+    writeFileSync(join(f.pov, "_agent", "agreement.md"), contract);
+    const result = await assembleLaunchText({ thread: f.launch.dir, post: f.launch.id, pov: f.pov, cwd: f.root });
+    expect(result.core_over_cap).toBe(true);
+    expect(result.text).toContain(contract.trim());
+    expect(result.text).toContain("A long Note. A long Note.");
+    expect(result.text).toMatch(/This Agreement is 13,\d{3} bytes, past the 10,240 \(10 KB\) an Agreement aims for\. Loaded whole\. Changes go to the human/);
+    expect(result.bytes).toBeLessThanOrEqual(result.max_bytes);
   });
 
   it("loads the post launched from as the Note when nothing ties the Map to a member, not the Map's first post (the human, 2026-11-29)", async () => {

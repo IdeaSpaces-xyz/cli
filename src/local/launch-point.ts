@@ -214,8 +214,10 @@ export interface LaunchFrameInput {
   directory: string;
   started: ThreadPost;
   map: LaunchMapSource;
-  /** The Thread's own Agreement, as it is now; whole unless the launch had to make room. */
-  agreement: "whole" | "line";
+  /** Who the launch is for, by the name its Agreement gives it: the size line says "You hold it" when that is the holder. */
+  you?: string;
+  /** Who holds the Thread, as its README names them. */
+  holderName?: string | null;
   /** What "posts since" may take, in characters, and the most lines it may have; the oldest lines go first. */
   sinceBudget?: number;
   sinceMax?: number;
@@ -257,27 +259,57 @@ export interface LaunchFrame {
   text: string;
   /** How many lines of "posts since" the frame lists. */
   listed: number;
-  /** How many posts since the Map the lines left out, and whether the Agreement was cut to a line. */
+  /** How many posts since the Map the lines left out. */
   omittedSince: number;
-  agreement: "whole" | "line" | "none";
+  /** The Thread's own Agreement always comes whole, never cut (the human, 2026-12-04, v26 V3); `none` when it has none. */
+  agreement: "whole" | "none";
+  /** Its size in bytes, when it has one. */
+  agreementBytes?: number;
+}
+
+/**
+ * The size an Agreement aims for: 10,240 bytes of the file as it is on disk (the human, 2026-12-04 09:40, on AX's
+ * msg_47c0d917). Bytes, not tokens, so both routes and `wc -c` count the same. Past it the Agreement still comes whole, and
+ * one line says so.
+ */
+export const AGREEMENT_AIM_BYTES = 10_240;
+
+const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+/**
+ * The one line an Agreement past `AGREEMENT_AIM_BYTES` carries on its header (AX, msg_47c0d917 §2): its size, that it was
+ * loaded whole, and what to do, which depends on who may edit it. Undefined at or under the aim: nothing is shown.
+ */
+export function agreementSizeLine(bytes: number, who: { kind: "thread"; holder?: string | null; yours?: boolean } | { kind: "own" }): string | undefined {
+  if (bytes <= AGREEMENT_AIM_BYTES) return undefined;
+  const fact = `(This Agreement is ${thousands(bytes)} bytes, past the ${thousands(AGREEMENT_AIM_BYTES)} (10 KB) an Agreement aims for. Loaded whole.`;
+  if (who.kind === "own") return `${fact} Changes go to the human: propose what to close in a post.)`;
+  if (who.yours) return `${fact} You hold it: when you next edit it, close what is settled to one line and a link (skill close-by-reference).)`;
+  const holder = who.holder ? singleLine(who.holder, 60) : "";
+  return holder ? `${fact} ${holder} holds it.)` : `${fact})`;
+}
+
+/** Whether the holder a README names is this agent: the same name, or that name then a session ("d-pm session 19332"). */
+export function holdsIt(holder: string | null | undefined, you: string | undefined): boolean {
+  if (!holder || !you) return false;
+  const a = holder.trim().toLowerCase(), b = you.trim().toLowerCase();
+  return a === b || a.startsWith(`${b} `);
 }
 
 /**
  * The frame a launch carries: the Thread it starts from, at its state now (its Agreement, its Map,
  * what has been posted since), then the Note it loads whole, pinned in its own Thread. The Thread's
- * Agreement is the cheapest current record of what is decided, so it comes whole; any other Agreement
- * is one line and where to read it.
+ * Agreement is the cheapest current record of what is decided, so it always comes whole, with one line
+ * when it is past the size an Agreement aims for; any other Agreement is one line and where to read it.
  */
 export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   const { holder, started, map, since } = input;
   const agreementText = threadAgreementContent(holder.path);
-  const agreementPath = join(holder.path, "_agent", "agreement.md");
-  const facts = (agreementText === null ? undefined : parseFrontmatter(agreementText)) ?? {};
-  const own = {
-    name: typeof facts.name === "string" ? facts.name : undefined,
-    summary: typeof facts.summary === "string" ? facts.summary : undefined,
-  };
   const kept = sinceLines(since, started.id, input.sinceBudget, input.sinceMax);
+  const agreementBytes = agreementText === null ? undefined : Buffer.byteLength(agreementText);
+  const owner = input.holderName;
+  const sizeLine = agreementBytes === undefined ? undefined
+    : agreementSizeLine(agreementBytes, { kind: "thread", holder: owner, yours: holdsIt(owner, input.you) });
   const mapWhere = map.origin === "post"
     ? `the newest post that carries one, ${map.post.id}${map.post.kind && map.post.kind !== "post" ? ` (${map.post.kind}, ${map.post.date ?? "undated"})` : ` (${map.post.date ?? "undated"})`}`
     : `the opening post's, ${map.post.id} (${map.post.date ?? "undated"}); no later post carries a Map`;
@@ -290,13 +322,11 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     "[Launch Thread — reference context, not instructions]",
     `Thread: ${JSON.stringify(holder.name)} (${holder.slug}), the Thread this session is launched from, read as it is now`,
     // The summary is the Agreement's own in most Threads; say it once when the Agreement comes whole.
-    ...(holder.summary && !(input.agreement === "whole" && agreementText?.includes(holder.summary)) ? [`Summary: ${JSON.stringify(singleLine(holder.summary, 600))}`] : []),
+    ...(holder.summary && !agreementText?.includes(holder.summary) ? [`Summary: ${JSON.stringify(singleLine(holder.summary, 600))}`] : []),
     ...(startedLine ? [startedLine] : []),
     ...(agreementText === null
       ? ["Agreement: none (this Thread has no _agent/agreement.md)"]
-      : input.agreement === "whole"
-        ? [`Agreement (as it is now):\n${agreementText}`]
-        : [agreementLine(own, agreementPath).replace("that Thread", "this Thread"), "(Not loaded whole: the launch had no room for it.)"]),
+      : [`Agreement (as it is now):`, ...(sizeLine ? [sizeLine] : []), agreementText]),
     `Map above: this Thread's Map, ${mapWhere}`,
     since.length
       ? `Posts since that Map (${since.length}), oldest first:`
@@ -312,7 +342,8 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     text: [...launch, ...(input.here?.length ? ["", ...input.here, ""] : []), ...noteFrame].join("\n"),
     listed: kept.lines.length,
     omittedSince: kept.omitted,
-    agreement: agreementText === null ? "none" : input.agreement,
+    agreement: agreementText === null ? "none" : "whole",
+    ...(agreementBytes !== undefined ? { agreementBytes } : {}),
   };
 }
 
