@@ -189,6 +189,16 @@ export function threadsDirectory(cwd = process.cwd()): string {
 }
 
 export function resolveLocalThread(input: string, cwd = process.cwd()): string {
+  // An absolute folder names its own Space: it works from any folder, an agent's own included (Inbox page, rule 5; d-pm's
+  // walk, item 3). It must still be an immediate child of a real `_threads/` with a Space Agreement above it.
+  if (isAbsolute(input)) {
+    const given = resolve(input);
+    if (existsSync(dirname(given)) && lstatSync(dirname(given)).isSymbolicLink()) throw new Error(`Refusing symlink: ${dirname(given)}`);
+    const dir = safeDirectory(given);
+    if (basename(dirname(dir)) !== "_threads") throw new Error(`Not a local Thread: ${dir} is not an immediate child of a _threads/ folder.`);
+    if (!existsSync(join(dirname(dirname(dir)), "_agent", "agreement.md"))) throw new NoAgreementError(`No Space Agreement above this Thread: ${dir}`);
+    return dir;
+  }
   const base = threadsDirectory(cwd);
   // Do not follow an _threads mount or symlink into another Space. An orphan
   // git worktree is a real directory and remains supported.
@@ -667,11 +677,11 @@ export function computeBranches(posts: ThreadPost[]): BranchInfo[] {
 /** One rule shared by command preflight and the direct local writer. */
 export function validateMarkOptions(kind?: string, mark?: string, replyTo?: string[]): void {
   if (kind === "mark" && (!mark?.trim() || /[\r\n]/.test(mark))) {
-    throw new Error("--kind mark requires --mark <non-empty single-line value>.");
+    throw new Error("--kind mark requires --mark <value>: one line, such as done, claimed or declined, and --reply-to <the one post it marks>. Nothing was written.");
   }
-  if (mark !== undefined && kind !== "mark") throw new Error("--mark requires --kind mark.");
+  if (mark !== undefined && kind !== "mark") throw new Error("--mark requires --kind mark: a mark is its own kind of post, folded onto the one post it marks. Nothing was written.");
   if (kind === "mark" && (replyTo?.length !== 1 || replyTo[0] === "latest")) {
-    throw new Error("--kind mark requires --reply-to <one explicit target post id>.");
+    throw new Error("--kind mark requires --reply-to <one explicit target post id>: a mark folds onto exactly one post. Nothing was written.");
   }
 }
 
