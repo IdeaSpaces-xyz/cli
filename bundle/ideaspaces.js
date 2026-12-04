@@ -22173,6 +22173,7 @@ function asksTo(entries2, reader, options = {}) {
     return signer !== void 0 && names.has(signer);
   };
   const sorted = [...entries2].sort((a, b) => compareOrdinal(a.path, b.path) || compareOrdinal(a.id, b.id));
+  const corrections = sorted.filter((entry) => entry.kind === "correction" && entry.supersedes !== void 0);
   const mine = sorted.flatMap((entry, at) => wrote(entry) ? [{ entry, at }] : []);
   const ticks = options.onlyReaderEnds ? [] : sorted.flatMap((entry, at) => foldableMark(entry) && entry.mark === "done" && entry.writtenBy !== void 0 && signed(entry) && !wrote(entry) ? [{ entry, at }] : []);
   const settled = [...sorted].reverse().find((entry) => entry.closed !== void 0);
@@ -22181,26 +22182,20 @@ function asksTo(entries2, reader, options = {}) {
     return name !== "" && compareOrdinal(name, fileNameOf(settled.path)) > 0;
   });
   const closing = settled?.closed && !unknown ? settled : void 0;
-  const cutover = options.anyEntryAnswersBefore === void 0 ? void 0 : instantOf(options.anyEntryAnswersBefore);
   return sorted.flatMap((entry, at) => {
     const matched = (entry.to ?? []).filter((name) => names.has(name));
     if (matched.length === 0 || wrote(entry))
       return [];
-    const asker = entryWriter(entry);
-    const signer = entrySigner(entry);
-    const askers = (other) => {
-      const by = entryWriter(other);
-      return signer !== void 0 && entrySigner(other) === signer && (by === asker || by === signer);
-    };
-    const askedAt = instantOf(dateFromFileName(entry.path) ?? entry.date);
-    const before = cutover !== void 0 && askedAt !== void 0 && askedAt < cutover;
-    const corrections = before ? [] : sorted.filter((other) => other.kind === "correction" && other.supersedes === entry.id && askers(other));
-    const targets = /* @__PURE__ */ new Set([entry.id, ...corrections.map((other) => other.id)]);
-    const own = mine.find((other) => before ? other.at > at || other.entry.inReplyTo.includes(entry.id) : other.entry.inReplyTo.some((id) => targets.has(id)));
-    const tick = ticks.find((other) => targets.has(other.entry.inReplyTo[0]));
+    const own = mine.find((other) => other.at > at || other.entry.inReplyTo.includes(entry.id));
+    const tick = ticks.find((other) => other.entry.inReplyTo[0] === entry.id);
     const ending = own === void 0 ? tick : tick === void 0 || own.at < tick.at ? own : tick;
     const end = ending?.entry;
-    const withdrawn = before ? sorted.some((other) => other.kind === "correction" && other.supersedes === entry.id && askers(other)) : sorted.some((other) => foldableMark(other) && other.mark === "withdrawn" && targets.has(other.inReplyTo[0]) && askers(other));
+    const asker = entryWriter(entry);
+    const signer = entrySigner(entry);
+    const withdrawn = signer !== void 0 && corrections.some((correction) => {
+      const by = entryWriter(correction);
+      return correction.supersedes === entry.id && entrySigner(correction) === signer && (by === asker || by === signer);
+    });
     const closed = !withdrawn && end === void 0 ? closing : void 0;
     const state = withdrawn ? "withdrawn" : end !== void 0 ? "answered" : closed !== void 0 ? "closed" : "open";
     return [{
