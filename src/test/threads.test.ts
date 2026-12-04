@@ -177,6 +177,8 @@ describe("local Threads", () => {
     } finally { process.stdout.write = original; process.chdir(old); }
   });
 
+  // About 3 s on a Windows runner (2.9 s and 3.7 s on 2026-12-04), and 7.6 s on a slow one, which timed out at 5 s twice and
+  // took cli #362 out of the merge queue. Twice the slowest seen.
   it("dispatches local new/post/list/render/close and aware search without a login", async () => {
     const root = fixture(); process.env.HOME = root;
     git(root, "init", "-b", "main");
@@ -221,7 +223,7 @@ describe("local Threads", () => {
       expect(JSON.parse(text).local_complete).toBe(false);
       expect(await searchCommand.run(["Cold"], { threads: true }, flags)).toBe(0);
     } finally { process.chdir(previous); process.stdout.write = old; }
-  });
+  }, 15_000);
 
   it("locates an opening id after a move and refuses ambiguous copies", async () => {
     const from = fixture(); const to = fixture(); process.env.HOME = from;
