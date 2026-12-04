@@ -72,7 +72,8 @@ for (const mode of ["index", "files"] as const) {
       if (mode === "files") process.env.IDEASPACES_THREAD_INDEX = "off";
       const p = await ended(dir);
       const read = (await threads(dir, ["inbox"], { as: "human,er", "ended-days": "30" })).json;
-      expect(read.index.source).toBe(mode);
+      // Windows has no index (thread-index.ts: reason platform): both modes read the files there.
+      expect(read.index.source).toBe(process.platform === "win32" ? "files" : mode);
       expect(read.asks.map((ask: any) => ask.post.id)).toEqual([p.open.id]);
       const byId = new Map(read.ended.map((row: any) => [row.post.id, row]));
       expect([...byId.keys()].sort()).toEqual([p.replied.id, p.withdrawn.id, p.ticked.id, p.closedAsk.id].sort());
