@@ -173,7 +173,7 @@ async function cmdRun(
     // the runtime's own bound, the command line it takes the orientation on, refuses; preflight before reading it into memory.
     const size = statSync(povResult.contractPath).size;
     if (size > MAX_LAUNCH_BYTES) {
-      output.error(`Selected POV Agreement is ${size} bytes, past the ${MAX_LAUNCH_BYTES} a runtime takes on its command line; it can't start. Close what is settled in it to one line and a link, then launch again.`);
+      output.error(`Selected POV Agreement is ${size} bytes, past the ${MAX_LAUNCH_BYTES} a runtime takes on its command line on this system; it can't start. Close what is settled in it to one line and a link, then launch again.`);
       return 1;
     }
     const contract = readFileSync(povResult.contractPath, "utf8");

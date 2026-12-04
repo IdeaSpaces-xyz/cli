@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { assembleContentReference, HOSTED_THREAD_ID, isPostReference, parseFrontmatter, parseThreadAttachment, parseThreadPost, renderContentFocus, THREAD_KINDS, type ContentFocusResult, type ContentRepresentation, type ThreadKind } from "@ideaspaces/protocol";
 import { agreementFlag, preferredContractSource } from "../contract-source.js";
 import { loadLocalThreadMap, selectPinnedThreadMember } from "../local/thread-map-member.js";
-import { assembleLaunchText, MAX_ORIENTATION_BYTES } from "../local/launch-text.js";
+import { assembleLaunchText, MAX_LAUNCH_BYTES, MAX_ORIENTATION_BYTES } from "../local/launch-text.js";
 import { hereFiles, parseHereFacts, renderHere, threadOwner } from "../local/thread-here.js";
 export { threadOwner };
 import { prepareNoteForThread } from "../local/thread-from-note.js";
@@ -469,6 +469,7 @@ export const threadsCommand: CommandDef = {
                 ? `Legend left out: ${entry.reason}`
                 : `Posts not listed (${entry.omitted}): ${entry.reason}`);
         }
+        if (launch.bytes > MAX_LAUNCH_BYTES) output.log(`This launch is ${launch.bytes} bytes, past the ${MAX_LAUNCH_BYTES} a runtime takes on its command line on this system: agent run can't start it. Close what is settled in the Agreement to one line and a link.`);
         if (launch.core_over_cap) output.log(`The Agreements and the Note alone pass ${MAX_ORIENTATION_BYTES} bytes, so the cap gave way to ${launch.max_bytes}: they are never cut, and the Map got the room left.`);
         for (const entry of launch.merged) output.log(`Not repeated ${entry.address} [${entry.index}]: it is this launch's Note`);
         output.result(launch, launch.text);

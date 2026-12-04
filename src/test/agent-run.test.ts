@@ -18,6 +18,7 @@ import { getLocalConversation } from "../pi/local-conversations.js";
 import { composeLocalConversationOps } from "../local/runtime.js";
 import type { LocalSendOptions } from "../local/send-options.js";
 import { canResumeClaudeConversation, claudeProjectDir } from "../claude/local-conversations.js";
+import { MAX_LAUNCH_BYTES } from "../local/launch-text.js";
 
 const JSON_GLOBAL: GlobalFlags = { json: true, quiet: false, yes: false, help: false };
 const ROOT_A = "n_0123456789abcdef01234567";
@@ -391,9 +392,9 @@ describe("agent run — command options & validation", () => {
     expect(await agentCmd.run(["run", big], { message: "Hi" }, JSON_GLOBAL), stderr()).toBe(0);
     expect(mockSend).toHaveBeenCalledTimes(1);
     mockSend.mockClear();
-    const huge = makeAgentDir("huge-agreement-", "x".repeat(256 * 1024 + 1));
+    const huge = makeAgentDir("huge-agreement-", "x".repeat(MAX_LAUNCH_BYTES + 1));
     expect(await agentCmd.run(["run", huge], { message: "Hi" }, JSON_GLOBAL)).toBe(1);
-    expect(stderr()).toContain("past the 262144 a runtime takes on its command line; it can't start");
+    expect(stderr()).toContain(`past the ${MAX_LAUNCH_BYTES} a runtime takes on its command line on this system; it can't start`);
     expect(mockSend).not.toHaveBeenCalled();
   });
 

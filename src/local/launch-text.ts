@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { MapBlock, MapPositionMember, ThreadAttachment } from "@ideaspaces/protocol";
+import { parseFrontmatter, type MapBlock, type MapPositionMember, type ThreadAttachment } from "@ideaspaces/protocol";
 import { validateAgentPov } from "./agent-pov.js";
 import { agreementSizeLine, aboutMember, findLaunchMap, isThreadPostPosition, memberMatches, noteCandidates, postsSince, renderLaunchFrame, type LaunchFrame, type LaunchNote, type NoteChoice } from "./launch-point.js";
 import { inspectLocalRootIdentity } from "../root-identity.js";
@@ -33,10 +33,12 @@ export const MAX_ORIENTATION_BYTES = 16 * 1024;
 const MAP_ROOM_PAST_CORE = [4096, 8192] as const;
 
 /**
- * The bound no launch passes: both runtimes take the orientation on their command line, whose room the OS bounds. Past it a
- * launch can't start at all, so it is refused with the sizes; it is a limit of the runtime, never a cut of the core.
+ * The bound no launch passes: both runtimes take the orientation as one `--append-system-prompt` argument, whose room the OS
+ * bounds: Windows' whole command line is 32,767 characters, and Linux takes at most 128 KiB in one argument (macOS more). Past it
+ * a launch can't start at all, so it is refused with the sizes, before a spawn that would fail with E2BIG. It is a limit of the
+ * runtime, never a cut of the core. Each figure leaves room for the rest of the command line.
  */
-export const MAX_LAUNCH_BYTES = 256 * 1024;
+export const MAX_LAUNCH_BYTES = process.platform === "win32" ? 28 * 1024 : 120 * 1024;
 
 /**
  * The cap a launch's Map is held to, for both routes (`threads launch-text`, `agent run`): 16 KiB, unless the core alone (the
@@ -59,8 +61,9 @@ export function renderPovOrientation(pov: { path: string; contractType: string }
 
 /** The name an Agreement gives its agent: `name: Agreement — Integrator` is Integrator. */
 export function agreementAgentName(contract: string): string | undefined {
-  const name = /^name:\s*["']?(?:Agreement\s*[—-]\s*)?([^"'\n]+?)["']?\s*$/m.exec(contract.split(/\n---\s*\n/)[0] ?? "")?.[1]?.trim();
-  return name || undefined;
+  const name = parseFrontmatter(contract)?.name;
+  if (typeof name !== "string") return undefined;
+  return name.replace(/^Agreement\s*[—-]\s*/, "").trim() || undefined;
 }
 
 /** The parts of one launch, in the order `agent run` appends them, and what each costs. */
@@ -91,7 +94,7 @@ export class LaunchSizeError extends Error {
 /** The one refusal for a launch that does not fit, naming each part so the person can see what to shorten. */
 export function launchSizeError(sizes: LaunchSizes, max = MAX_ORIENTATION_BYTES): string | undefined {
   if (sizes.total <= max) return undefined;
-  if (max > MAX_ORIENTATION_BYTES) return `The Agreement and the Thread orientation come to ${sizes.total} bytes, past the ${max} a runtime takes on its command line; it can't start. Close what is settled in the Agreement to one line and a link, then launch again.`;
+  if (max > MAX_ORIENTATION_BYTES) return `The Agreement and the Thread orientation come to ${sizes.total} bytes, past the ${max} a runtime takes on its command line on this system; it can't start. Close what is settled in the Agreement to one line and a link, then launch again.`;
   const parts = [
     sizes.map ? `Map ${sizes.map}` : undefined,
     sizes.pov ? `Agreement ${sizes.pov}` : undefined,
