@@ -3237,6 +3237,12 @@ export const entries: Entry[] = [
           "items": {
             "type": "string"
           }
+        },
+        "ended_days": {
+          "type": "integer",
+          "description": "For a host's Ended: also list the asks to the reader that ended in these last days, by the same rule in the same read, each with the entry that ended it. Not with readers.",
+          "minimum": 1,
+          "maximum": 90
         }
       },
       "required": [],
@@ -3270,6 +3276,9 @@ export const entries: Entry[] = [
         "only_reader_ends": {
           "flag": "--only-reader-ends",
           "list": "csv"
+        },
+        "ended_days": {
+          "flag": "--ended-days"
         }
       },
       "local_flags": [
@@ -3278,7 +3287,8 @@ export const entries: Entry[] = [
         "limit",
         "hosted",
         "readers",
-        "only-reader-ends"
+        "only-reader-ends",
+        "ended-days"
       ]
     },
     "output": {
@@ -3287,6 +3297,7 @@ export const entries: Entry[] = [
         "reader",
         "as",
         "asks",
+        "ended",
         "moved",
         "hosted",
         "sides",
