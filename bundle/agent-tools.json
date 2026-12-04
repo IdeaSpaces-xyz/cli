@@ -9,7 +9,7 @@
     "version": "0.35.0",
     "commit": "c617c830e8c1e61accb5a9ec23484bb630719194"
   },
-  "digest": "sha256:93f456de631075fc418f972b5b325cdf3b7191ed5fc100d64428f4e14e12aff4",
+  "digest": "sha256:db2719ca08279519ed6b7dd66a9f19f0abd953d8b71f574f28510079e34cfa87",
   "groups": [
     {
       "id": "read",
@@ -3185,6 +3185,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "ended_days": {
+            "type": "integer",
+            "description": "For a host's Ended: also list the asks to the reader that ended in these last days, by the same rule in the same read, each with the entry that ended it. Not with readers.",
+            "minimum": 1,
+            "maximum": 90
           }
         },
         "required": [],
@@ -3214,6 +3220,9 @@
           "only_reader_ends": {
             "flag": "--only-reader-ends",
             "list": "csv"
+          },
+          "ended_days": {
+            "flag": "--ended-days"
           }
         },
         "local_flags": [
@@ -3221,7 +3230,8 @@
           "limit",
           "hosted",
           "readers",
-          "only-reader-ends"
+          "only-reader-ends",
+          "ended-days"
         ]
       },
       "output": {
@@ -3230,6 +3240,7 @@
           "reader",
           "as",
           "asks",
+          "ended",
           "moved",
           "hosted",
           "sides",
