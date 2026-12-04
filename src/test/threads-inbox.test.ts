@@ -135,10 +135,10 @@ describe("threads inbox", () => {
     // The correction replies to it, so it is a reply too; it was written by someone who can't withdraw it.
     expect(row.since.replies.map((one: any) => one.id)).toEqual([reply.id, fix.id]);
     expect(row.since.replies[0]).toEqual({ id: reply.id, writer: "UI/UX" });
-    expect(row.since.references.map((one: any) => one.id)).toEqual([below.id]);
+    expect(row.since.below.map((one: any) => one.id)).toEqual([below.id]);
     expect(row.since.moved).toEqual({ post: move.id, parent: `post:${other.id}` });
     expect(row.since.later).toBe(4);
-    expect(read.asks.find((one: any) => one.post.id === other.id).since).toEqual({ replies: [], yours: [], corrections: [], references: [], later: 0 });
+    expect(read.asks.find((one: any) => one.post.id === other.id).since).toEqual({ replies: [], yours: [], corrections: [], below: [], later: 0 });
 
     const text = (await threads(dir, ["inbox"], { as: "human,er" }, false)).out;
     expect(text).toContain("Asks you (2), in 2 Threads, oldest first:");

@@ -56,8 +56,8 @@ export function sinceLine(since: AskSince): string {
     pointers(since.replies, since.replies.length === 1 ? "reply" : "replies"),
     pointers(since.yours, "you wrote", true),
     pointers(since.corrections, "corrected by"),
-    // A writer fills `references` with a post's ancestors, so these are the rest of its branch: counted, not named.
-    since.references.length ? `${since.references.length} more below it` : undefined,
+    // The rest of its branch: counted, not named.
+    since.below.length ? `${since.below.length} more below it` : undefined,
     since.moved ? `the Thread moved under ${singleLine(since.moved.parent, 120)} (${since.moved.post})` : undefined,
   ].filter((part): part is string => part !== undefined);
   const later = since.later === 0 ? "nothing since" : `${since.later} later post${since.later === 1 ? "" : "s"}`;

@@ -56,9 +56,9 @@ export interface AskSince {
   yours: SincePost[];
   /** Corrections that supersede the ask, by someone who can't withdraw it. */
   corrections: SincePost[];
-  /** Posts that name the ask only in `references`. A writer fills `references` with a post's ancestors, so these are mostly the rest of its branch. */
-  references: SincePost[];
-  /** The Thread was moved under another post after the ask: the post that moved it, and where to. */
+  /** The rest of its branch: posts below its replies in the reply graph, by anyone. */
+  below: SincePost[];
+  /** The Thread was moved under another post after the ask: the newest reframe after it, and where the Thread is now. */
   moved?: { post: string; parent: string };
   /** Every readable post after the ask, marks included. */
   later: number;
@@ -150,7 +150,11 @@ function headMayName(head: string | null | undefined, names: readonly string[]):
 const unreadableWarning = (slug: string, count: number) =>
   `Thread ${slug} has ${count} post${count === 1 ? "" : "s"} that can't be read; an ask there may be missing or shown as unanswered.`;
 
-interface AsksRead { asks: InboxAsk[][]; warnings: string[]; index: IndexInfo; scans?: Map<string, ThreadScan>; start?: bigint; handle?: ThreadIndex }
+/**
+ * `facts`: each Thread the read parsed for its asks, by folder, as the ask rule read it (the files, or the index's checked rows):
+ * what happened since an ask is worked out from these, with no second read (Desktop Bugs msg_3e3ebcf8).
+ */
+interface AsksRead { asks: InboxAsk[][]; warnings: string[]; index: IndexInfo; scans?: Map<string, ThreadScan>; start?: bigint; handle?: ThreadIndex; facts: Map<string, LocalThread> }
 
 /** What the host passes for a read: the Threads, by folder name, where only the reader ends asks (`onlyReaderEnds`). */
 export interface InboxOptions { onlyReaderEnds?: ReadonlySet<string> }
@@ -160,11 +164,13 @@ const askOptions = (options: InboxOptions, slug: string): AskOptions => options.
 function asksFromFiles(threadsDir: string, slugs: readonly string[], readers: ReadonlyArray<ReadonlySet<string>>, index: IndexInfo, options: InboxOptions): AsksRead {
   const warnings: string[] = [];
   const asks: InboxAsk[][] = readers.map(() => []);
+  const facts = new Map<string, LocalThread>();
   for (const slug of slugs) {
     const dir = join(threadsDir, slug);
     try {
       if (!mayAsk(dir)) continue;
       const thread = loadThread(dir);
+      facts.set(thread.path, thread);
       index.parsed++;
       // A post that can't be read may be an ask, or its answer: say so, so the inbox is never complete by mistake.
       if (thread.unreadablePosts.length) warnings.push(unreadableWarning(slug, thread.unreadablePosts.length));
@@ -173,7 +179,7 @@ function asksFromFiles(threadsDir: string, slugs: readonly string[], readers: Re
       warnings.push(`Thread ${slug} cannot be read: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  return { asks, warnings, index };
+  return { asks, warnings, index, facts };
 }
 
 /**
@@ -185,7 +191,7 @@ function asksFromFiles(threadsDir: string, slugs: readonly string[], readers: Re
  * A row with no file, or one that disagrees, is a control failure (I2): the Thread is re-derived from its files and the
  * answer is theirs.
  */
-function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, readers: ReadonlyArray<ReadonlySet<string>>, union: readonly string[], options: AskOptions): { asks: InboxAsk[][]; unreadable: number } | { warning: string } | { thread: LocalThread } {
+function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, readers: ReadonlyArray<ReadonlySet<string>>, union: readonly string[], options: AskOptions): { asks: InboxAsk[][]; unreadable: number; facts: LocalThread } | { warning: string } | { thread: LocalThread } {
   // What the read prints of the Thread (its name, its unreadable posts) comes from its files, never a row (IX1-A).
   const checked = index.checked(scan, start);
   const answer = (rec: ThreadRecord) => "error" in rec.state ? { warning: `Thread ${scan.slug} cannot be read: ${rec.state.error}` } : { thread: rec.thread! };
@@ -210,7 +216,7 @@ function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, read
     if (row.ord < 0) return disagree("ask out of the timeline", file);
     if (asks) asking.set(file, { ...post, path: file });
   }
-  if (!asking.size) return { asks: readers.map(() => []), unreadable: state.unreadablePosts.length };
+  if (!asking.size) return { asks: readers.map(() => []), unreadable: state.unreadablePosts.length, facts: state as LocalThread };
   // The rows' facts, with each ask's own post read whole from its file (its words are shown).
   const lite = { ...state, allPosts: state.allPosts.map((post) => asking.get(post.path) ?? post) } as LocalThread;
   const states = readers.map((names) => askStates(lite, names, options));
@@ -238,7 +244,7 @@ function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, read
     if (!row || !sameFacts(row.post, post)) return disagree("ending facts", file);
   }
   const shown = new Map(lite.allPosts.map((post) => [post.id, post]));
-  return { asks: states.map((list) => toRows(lite, list, shown)), unreadable: state.unreadablePosts.length };
+  return { asks: states.map((list) => toRows(lite, list, shown)), unreadable: state.unreadablePosts.length, facts: lite };
 }
 
 function readAsks(threadsDir: string, root: string, readers: ReadonlyArray<ReadonlySet<string>>, keep = false, options: InboxOptions = {}): AsksRead {
@@ -250,6 +256,7 @@ function readAsks(threadsDir: string, root: string, readers: ReadonlyArray<Reado
   const warnings: string[] = [];
   const asks: InboxAsk[][] = readers.map(() => []);
   const scans = new Map<string, ThreadScan>();
+  const facts = new Map<string, LocalThread>();
   const start = ThreadIndex.now();
   try {
     for (const slug of slugs) {
@@ -259,6 +266,8 @@ function readAsks(threadsDir: string, root: string, readers: ReadonlyArray<Reado
       if (!scan.entries.some((entry) => entry.head !== undefined && headMayAsk(entry.head))) continue;
       const found = asksFromIndex(index, scan, start, readers, union, askOptions(options, slug));
       if ("warning" in found) { warnings.push(found.warning); continue; }
+      const read = "thread" in found ? found.thread : found.facts;
+      facts.set(read.path, read);
       const unreadable = "thread" in found ? found.thread.unreadablePosts.length : found.unreadable;
       if (unreadable) warnings.push(unreadableWarning(slug, unreadable));
       readers.forEach((names, n) => asks[n]!.push(...("thread" in found ? threadAsks(found.thread, names, askOptions(options, slug)) : found.asks[n]!)));
@@ -268,7 +277,7 @@ function readAsks(threadsDir: string, root: string, readers: ReadonlyArray<Reado
     throw error;
   }
   if (!keep) index.close();
-  return { asks, warnings, index: index.info, scans, start, ...(keep ? { handle: index } : {}) };
+  return { asks, warnings, index: index.info, scans, start, facts, ...(keep ? { handle: index } : {}) };
 }
 
 const byDate = (a: InboxAsk, b: InboxAsk) => (a.post.date ?? "").localeCompare(b.post.date ?? "") || a.post.id.localeCompare(b.post.id);
@@ -288,28 +297,39 @@ const sincePost = (post: ThreadPost): SincePost => ({ id: post.id, writer: entry
 export function askSince(thread: LocalThread, askId: string, names: ReadonlySet<string>): AskSince {
   const posts = [...thread.allPosts].sort(fileOrder);
   const at = posts.findIndex((post) => post.id === askId);
-  const since: AskSince = { replies: [], yours: [], corrections: [], references: [], later: 0 };
+  const since: AskSince = { replies: [], yours: [], corrections: [], below: [], later: 0 };
   if (at < 0) return since;
   const ask = posts[at]!;
   const asker = entryWriter(ask);
+  // Its branch: every post that replies, at any depth, to the ask (read from in_reply_to, which the index rows hold).
+  const branch = new Set([askId]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const post of posts) if (!branch.has(post.id) && post.inReplyTo.some((id) => branch.has(id))) { branch.add(post.id); grew = true; }
+  }
+  let reframe: ThreadPost | undefined;
   for (const [n, post] of posts.entries()) {
     if (n === at) continue;
     const reply = post.inReplyTo.includes(askId);
-    if (n < at && !reply) continue;
+    if (n < at && !branch.has(post.id)) continue;
     since.later++;
     const writer = entryWriter(post);
     if (reply) since.replies.push(sincePost(post));
     else if (post.kind === "correction" && post.supersedes === askId) { if (writer !== asker) since.corrections.push(sincePost(post)); }
     else if (writer !== undefined && names.has(writer)) since.yours.push(sincePost(post));
-    else if (post.references.includes(askId)) since.references.push(sincePost(post));
-    if (post.parent && n > at) since.moved = { post: post.id, parent: attachmentText(post.parent) };
+    else if (branch.has(post.id)) since.below.push(sincePost(post));
+    if (post.kind === "reframe" && n > at) reframe = post;
+  }
+  // Moved: its parent now was set by a post, and a reframe came after the ask (the post that moves a Thread is a reframe).
+  if (reframe && thread.parentSource === "post" && thread.attachment && thread.attachment !== "unknown") {
+    since.moved = { post: reframe.id, parent: attachmentText(thread.attachment) };
   }
   return since;
 }
 
-/** Each ask's age and what happened since, from its Thread's files, each Thread read once. */
-function withSince(asks: InboxAsk[], names: ReadonlySet<string>, warnings: string[], now: number): InboxAsk[] {
-  const threads = new Map<string, LocalThread | null>();
+/** Each ask's age and what happened since, from the facts its read already holds; a Thread it doesn't hold is read once. */
+function withSince(asks: InboxAsk[], names: ReadonlySet<string>, warnings: string[], now: number, facts: ReadonlyMap<string, LocalThread>): InboxAsk[] {
+  const threads = new Map<string, LocalThread | null>(facts);
   return asks.map((ask) => {
     if (!threads.has(ask.thread)) {
       try { threads.set(ask.thread, loadThread(ask.thread)); } catch (error) {
@@ -348,7 +368,7 @@ function onlyYours(thread: LocalThread, count: number, names: ReadonlySet<string
 export function readInbox(root: string, threadsDir: string, names: readonly string[], reader: string, limit = 50, options: InboxOptions & { now?: number } = {}): InboxResult {
   const read = readAsks(threadsDir, root, [new Set(names)], true, options);
   const warnings = read.warnings;
-  const asks = withSince(read.asks[0]!.sort(byDate), new Set(names), warnings, options.now ?? Date.now());
+  const asks = withSince(read.asks[0]!.sort(byDate), new Set(names), warnings, options.now ?? Date.now(), read.facts);
   const recent = recentForReader(root, threadsDir, reader, limit);
   const readerNames = new Set(names);
   let yours = 0;
