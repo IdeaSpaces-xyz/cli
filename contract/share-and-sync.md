@@ -99,7 +99,7 @@ agents and never passed on, and they avoid Git's words too. Git's words stay in 
 | **repo** | `not_a_repo`; the human's own word for what is synced and shared (T4.33) | stays off the words `said` contains (msg_56a86f15). AX proposes the human word, and UI/UX checks it against the app (Gap 18). Until then a sentence names the thing, `{name}` or `{outer}`, and uses no class noun | this page's prose, for builders |
 | **history**, meaning versions a person can see and hand over | collaborate: "take its whole history" | **history**, the human's own word: "git history is part of collaboration" (T4.32); "collaborate means history" | — |
 | **history**, meaning Git's record as a state | "not in history", `counts.not_in_history`, "send its history somewhere" | **saved**, **not saved yet** (AX to word, with Gap 23); "send it somewhere" | the record itself |
-| **conflict**, the markers | "each holds both versions, marked" | **"both versions are kept for the person to choose between"** (AX to word) | never in the person's file (Gap 4) |
+| **conflict**, the markers | "each holds both versions, marked" | **"both versions are kept for the person to choose between"** (AX to word) | never in the person's file (2.4) |
 | **clone**, **fork** | the CLI's `clone`, `fork`, `get`; `fork` as an old level word | **copy**, the level's word; "a copy to work on together" for collaborate | outside this page. Old commands stay accepted until 1.0 and are left out of descriptions |
 
 **Command names a person meets:**
@@ -146,11 +146,11 @@ status (gap 1, msg_599ad44f):
 | `status` (default: bare `sync`) | `target`, a repo, or a folder or Note in one | Says whether the two are the same, and what differs, by file and by who. Changes nothing | no | no |
 | `pull` | `target`, a repo on this computer | Brings in what is new on IdeaSpaces, and sends nothing of the person's own | no | yes |
 | `push` | `target`, a repo on this computer | Sends the person's own, and brings nothing in. Refused `newer_there` when IdeaSpaces has changes this computer doesn't; `next` is `sync pull`. The first time, it puts the repo on IdeaSpaces, private. `publish` folds into it (gap 2) | yes | no |
-| a combined act, bringing in and then sending | — | **Open** (Gap 24): whether it stays, and under what name. The app's Sync button does both today. Until then the CLI doesn't offer it, and an agent makes `sync pull` and then `sync push` | — | — |
+| a combined act, bringing in and then sending | — | **None** (Agreed, the human, 2026-12-04 11:59, msg_0fe44683): "We haven't published desktop publish button. So this is irrelevant now". An agent makes `sync pull` and then `sync push` | — | — |
 
 - **Other names resolve; they aren't refused** (Proposed, msg_1a0259d0). `check` and `fetch` are
-  `status`; `bring_in` is `pull`; `send` is `push`; `publish` is `push`. `make_same`, the combined
-  act's name, waits on Gap 24. The answer names the request it resolved to.
+  `status`; `bring_in` is `pull`; `send` is `push`; `publish` is `push`. `make_same` names no request, since there is no combined act. The answer
+  names the request it resolved to.
 - **Asked of `post` or `share`**, `push`, `pull`, `fetch`, `publish` and `sync_check` are refused,
   and `next` is `sync` with the resolved request (Proposed, msg_1a0259d0).
 
@@ -181,7 +181,7 @@ couldn't say who (Proposed, AX's test of 2026-11-28; msg_1a0259d0).
   - `where` is `here`, `there` or `both`.
   - `who` is the handle of whoever made the change on IdeaSpaces, as the service confirmed it.
   - `to_choose: true` goes with `where: "both"` only: both versions are kept, and the person
-    hasn't chosen yet (Gap 4). The draft named it `marked`, for Git's markers, which no file gets.
+    hasn't settled the file yet (2.4). The draft named it `marked`, for Git's markers, which no file gets.
   - A `path` is one line of at most 240 characters, with no control or format character. Others may
     have chosen the name, so `said` counts files and never quotes a path.
   - Status: Proposed, msg_1a0259d0.
@@ -193,26 +193,32 @@ couldn't say who (Proposed, AX's test of 2026-11-28; msg_1a0259d0).
 
 1. Changes in a file that don't overlap are joined, by merge, never by rebase, and never shown
    (Agreed, gap 3, msg_599ad44f).
-2. **Where they overlap, it is a discussion between the parties, and the agent works it through
-   with Git** (Agreed, gap 4: "merge conflicts are potential for discussion between parties").
-   - Both versions are kept. The file on this computer stays as the person left it, and no Git
-     marker is ever written into it or shown to the person (msg_56a86f15).
-   - `facts.changes` names it with `where: "both"`, `who` and `to_choose: true`.
-   - The agent reads both versions, talks it through with the person, and writes the result. It
-     may use Git to do so, as the human said. What it tells the person is in human words.
-   - **What the tools give it**, Proposed (Integrator):
+2. **Where they overlap, nothing is built as a flow** (Agreed, the human, 2026-12-04 12:13, msg_c14b134f): "At first it is
+   discussion between an agent and a user. They agree what they do. If they have a tool to create
+   thread and invite a person and they can point to differences, this is soltuion they can agree
+   on. Emergant behaviour here".
+   - **What the CLI owes, and nothing more:** keep both versions, leave the person's file as they
+     left it, and let the agent show the differences. No Git marker is ever written into the file
+     or shown to the person (msg_56a86f15).
+   - **The agent and its person agree what to do,** with the tools that exist: `look` at the
+     differences, `post` to start a Thread, `share` to invite the other person, and `write` for the
+     text they settle on.
+   - **No rule on whether sending waits.** That is the agent's and the person's to agree (12:13).
+     The one rule that holds is the old one: `push` never replaces what is on IdeaSpaces (C4.18),
+     so the person's own changes go once the join is finished.
+   - `facts.changes` names each such file with `where: "both"`, `who` and `to_choose: true`.
+   - **What the tools give the agent**, Proposed (Integrator):
      1. the join is worked out without touching the person's files (`git merge-tree --write-tree`,
         Git 2.38 or later; the app ships 2.53, and an older Git is refused in one sentence);
      2. the files that don't overlap are joined and saved as one change;
      3. the CLI keeps IdeaSpaces's version of each overlapping file outside the folder;
-     4. `look` reads either version, `version: "here"` or `"there"`;
-     5. `sync { request: "choose", target, path, keep: "here" | "there" }` settles a file. A
-        `write` of the joined text, followed by `choose` with `keep: "here"`, settles it with both;
-     6. when nothing is left to choose, the CLI makes the joining change, and `sync push` can send.
-        Until then `push` sends nothing, and a `write` with `history` on a waiting file is refused
-        by name, never with Git's text.
-   - How the discussion reaches the other party, a post in a Thread or another way, is open
-     (Gap 4). UI/UX and AX hold it.
+     4. `look` reads either version, `version: "here"`, `"there"` or `"before"` (the common
+        base, so the agent can say who changed what, AX), and the differences between them;
+     5. the next `sync pull` finishes the join with each such file as it then stands on this
+        computer. Its answer names each file where IdeaSpaces's version was not taken in. That
+        version is not lost: it stays on IdeaSpaces, in the past, where `look` reads it.
+   - No request settles a file on its own. "Keep mine and ask" and `choose` are dropped
+     (msg_c14b134f).
 3. **Bringing in while the person has edits not yet kept as a change** (Agreed, gap 5, AX's
    version):
    - Bring the changes in unless one touches a file the person edited and hasn't saved.
@@ -239,7 +245,6 @@ item's own name, and `{n}`, `{m}`, `{k}` are counts.
 | `status` | newer on both | `ok` | {name} has {n} of the person's changes here and {m} from {who} on IdeaSpaces; bringing theirs in, then sending, makes the two the same. |
 | `status` | only here | `ok` | {name} is only on this computer, so send it to put it on IdeaSpaces, private, before it can be shared. |
 | `push` | the first time | `ok` | Put {name} on IdeaSpaces, private: only the person can read it there. |
-| the combined act, if it stays (Gap 24) | after | `ok` | {name} is the same on this computer and on IdeaSpaces now: {n} of the person's changes are on IdeaSpaces, and {m} from {who} are here. *Nothing new:* {name} was already the same on this computer and on IdeaSpaces. |
 | `pull` | brought in | `ok` | Brought {m} changes from {who} on IdeaSpaces to this computer; the person's own {n} changes stayed here and were not sent. |
 | `pull` | joined, not overlapping | `ok` | Brought {m} changes from {who} on IdeaSpaces to this computer; {k} files changed in both places were joined, since the changes didn't overlap, and the person's own {n} changes were not sent. |
 | `pull` | overlapping | `ok` | Brought {m} changes from {who} on IdeaSpaces to this computer; in {k} files the person and {who} changed the same lines, so both versions are kept for the person to choose between, and their own files are as they left them; nothing was sent. *(AX to word)* |
@@ -260,8 +265,7 @@ verbs page; msg_1a0259d0).
 
 | `reason_code` | When | `next` | `said` |
 |---|---|---|---|
-| `newer_there` | `push`, when IdeaSpaces has changes this computer doesn't, or a file still waits to be chosen. Nothing was sent | `sync pull` | Not sent: IdeaSpaces has {m} changes from {who} that this computer doesn't have yet, and sending never replaces them, so bring them in first, then send. |
-| `changed_in_both` (`partial`) | the combined act, if it stays (Gap 24), when its bringing in left files to choose. Nothing was sent | the same request | Brought {m} changes from {who} to this computer, but in {k} files the person and {who} changed the same lines, so both versions are kept for the person to choose between, and nothing was sent; sync again once they have chosen. *(AX to word)* |
+| `newer_there` | `push`, when IdeaSpaces has changes this computer doesn't, including a join not yet finished (2.4). Nothing was sent | `sync pull` | Not sent: IdeaSpaces has {m} changes from {who} that this computer doesn't have yet, and sending never replaces them, so bring them in first, then send. |
 | `not_a_repo` | the target isn't the root of a repo of its own | the same request at the repo it is in, when there is one; else `null` | Not synced: {name} is a folder inside {outer}, so ask the person whether they mean {outer}. *(No class noun until Gap 18; `{outer}` is the name of the whole it sits in)* |
 | `secrets_found` | a file that would go holds what looks like a sign-in or a key. `path` names the file, never the value. Nothing left this computer | `null` | Not synced: a file in {name} holds what looks like a sign-in or a key, so nothing left this computer; tell the person which file. |
 | `check_failed` | the check couldn't run. Failing to check never counts as clean | `null` | Not synced: the check for sign-ins and keys could not run, so nothing left this computer; try again, and tell the person if it fails again. *(Why it couldn't run goes in `facts`, as a field the facts list will name.)* |
@@ -349,8 +353,8 @@ leaves. What reached nobody yet can be taken back by the person (gap 7).
 | `share` | `target`, `with` | `grade` | Lets `with` read `target`, at a level. On a Thread, it adds them to it. With no `grade`, the lowest level | Agreed (the verb, C4.3); Built (`share person`, `share team`, `threads add`) |
 | `visibility` | `target`, `public` (true or false) | — | Makes `target` public or private. Public takes the person's press | Built (`share visibility`); Agreed (the press, C4.7) |
 | `revoke` | `target`, `from` | — | **Take back**: ends what `from` was given on `target`. The person's only (guard 3) | Built (`share remove`, `threads remove`); Agreed (guard 3, protocol 0.35.0) |
-| `place` | `target` (a Thread), `under` (a post, or a company's Space) | — | Puts a Thread under another, or in a company's Space. Their people can then read it and post in it | Proposed (msg_732cde35, section 4; Security msg_e348ba60, point 1); Gap 13 |
-| `allow_knocks` | `target`, `allow` (true or false) | — | Opens `target` to knocks, or closes it, and answers its address. Whoever opens the address while signed in can knock, and the person lets them in. It gives nobody access by itself | Agreed (address and knock, C4.6); Proposed (the request; AX's name, msg_8e71dec7, for what the draft called `link`: it names the act, carries its own undo, and doesn't meet the CLI's own `link` command); Gap 14 |
+| `place` | `target` (a Thread), `under` (a post, or a company's Space) | — | Puts a Thread under another, or in a company's Space. Their people can then read it and post in it | **Not built now** (Agreed, the human, 2026-12-04 11:59, msg_0fe44683: "place. agreed, lets not buildit now"). It answers `not_here` |
+| `allow_knocks` | `target`, `allow` (true or false) | — | Opens `target` to knocks, or closes it, and answers its address. Whoever opens the address while signed in can knock, and the person lets them in. It gives nobody access by itself | Agreed (address and knock, C4.6); Proposed (the request; AX's name, msg_8e71dec7, for what the draft called `link`: it names the act, carries its own undo, and doesn't meet the CLI's own `link` command). **For Threads only, for now** (Agreed, the human, 2026-12-04 11:59, msg_0fe44683) |
 | `knock` | `target` (an address the person gave), `body` | — | Asks, for the person, to be let into something they can't read, in one sentence saying why. Its owner answers by their own press | Agreed ("the asker says why and the owner picks the level", T4.11); Proposed (the request). Letting in takes the person's confirmation (gap 12); withdrawing a knock is Gap 26 |
 
 **A Thread's parent on IdeaSpaces is `share`'s, not `post`'s.** `post` with a hosted `parent`, or
@@ -387,13 +391,19 @@ source every layer cites (Agreed, T4.31, T4.32).
   new shares take handles).
 - **One of the person's own agents** is `agent:<name>`, picked from a list a tool gives (Proposed,
   same post).
-- **A team is a Map over the Space that holds persons.** "Team basically is a map on top of the
-  Space and it should contain type persons in it" (Agreed, the human, 2026-12-04 11:54, msg_599ad44f, gap 13). It replaces "the one
-  organisation the person belongs to".
-  - `with: "team"` names it.
-  - `map { start: "team", kind: "people" }` lists its persons.
-  - Which Map is a person's team, where it is kept, and how it is shared with are open (Gap 25).
-  - A person with more than one team is Gap 15.
+- **A team is what `map` shows of a company: its members, as `type: person`.** "Agent should be
+  able to "map" company and see what are types in it. So type: person would be it" (Agreed, the human, 2026-12-04 12:13, msg_c14b134f).
+  There is no separate team object.
+  - `map { start: "hostname:<host>", kind: "people" }` lists the company's persons. In the list's
+    rows the type is `kind: "person"`.
+  - The list is derived from the company's members and never edited by hand, and being in it grants
+    nothing: access comes from membership (AX's guard, msg_3ffd8b8e).
+  - `with: "team"` names the company the person belongs to, or `hostname:<host>` when the person
+    said its name. The share is one grant to the company's members, the team share the service
+    already has, so people who join later have it too (AX).
+  - A person in more than one company: `with: "team"` is refused `which_team`, with the companies
+    in `facts.teams`. The agent maps the person's account, sees each one, and asks (the human's
+    answer, read for gap 15).
 - **A stored id** (`person:user_…`, `agent:n_…`) is never typed: a `with` or `from` shaped like one
   is refused `invalid_field` (Proposed, same post).
 - **A team is a set that changes.** An answer about one says how many people are in it now
@@ -457,8 +467,8 @@ the person can take it back": at a terminal, an agent could have (AX, msg_8e71de
 | `new_to_person` | on a Thread: they are new to the person. The answer carries the Thread's `address` | `null` | Not added: {who} is new to the person, so give the person the address of {thread} to send; they knock, and the person lets them in. |
 | `invalid_field` | `with` is a typed email, before the service meets the three terms; or a stored id | `null` | Not shared: IdeaSpaces takes a handle here, so ask the person for it. *(AX's to word; Built as the CLI's refusal of an email)* |
 | `limit_reached` | the day's count is used. `until` says when | `null` | Not shared: today's limit is reached until {until}, and taking back still works. |
-| `which_team` | `team`, for someone with more than one team Map. `facts.teams` lists `[{ name, address }]` | `null` | *(AX's to word)* Not shared yet: the person is in more than one team, so ask them which, and share with that one. |
-| `no_team` | `team`, for someone with no team Map | `null` | *(AX's to word)* Not shared: the person isn't in a team on IdeaSpaces, so ask them who they mean. |
+| `which_team` | `team`, for someone in more than one company. `facts.teams` lists `[{ name, hostname }]` | `null` | *(AX's to word)* Not shared yet: the person is in more than one team, so ask them which, and share with that one. |
+| `no_team` | `team`, for someone in no company | `null` | *(AX's to word)* Not shared: the person isn't in a team on IdeaSpaces, so ask them who they mean. |
 | `unknown_request` | a request `share` doesn't have | `post` or `sync` when it is theirs; else `null` | Not done: share lets someone read, places a Thread, makes public or private, opens to knocks, knocks or takes back, and that request is none of those. *Sync's:* Not done: sharing never syncs, so sync {name} first, then share it. |
 | `not_here` | an act the service doesn't take from this route (section 6) | `null` | Not done: this isn't done from here, so tell the person where it is. |
 | `not_known` | IdeaSpaces didn't answer in time. It may or may not be done | `look` | Not known: IdeaSpaces didn't answer in time, so {name} may or may not have changed; look at it before trying again. |
@@ -555,7 +565,7 @@ sync" (Agreed, C4.10).
 | Today | What it does today | Becomes | What a person notices |
 |---|---|---|---|
 | `share person @h [--grade explore\|copy\|collaborate]` | shares a repo with a person. **Collaborate goes through in one command** | `share { with: "@h", grade }`. Collaborate ends in the person's press on the web (gap 9) | collaborate moves to the web page |
-| `share team <host> [--grade]` | shares with a registered company | `share { with: "team" }`: the team Map's persons (gap 13; Gap 25 for how it maps to the service) | the answer says how many people |
+| `share team <host> [--grade]` | shares with a registered company | `share { with: "team" \| "hostname:<host>" }`: one grant to the company's members, as today | the answer says how many people |
 | `share visibility public\|private [--yes]` | plan, then `--yes` applies | `share { request: "visibility" }`. Public ends in the person's press; private is one call | public moves to the web page (gap 9) |
 | `share remove <@h\|email\|team:host>` | takes back | `share { request: "revoke" }`. At a terminal it works for whoever runs it, and the sentences say so (gap 8) | nothing |
 | `share history <who> off` | turns history off for a grant given before | stays (gap 10) | nothing |
@@ -566,9 +576,9 @@ sync" (Agreed, C4.10).
 | `threads members x_…` | lists a Thread's people | `look` | nothing |
 | `threads new --hosted --recipients …`, `threads send @h` | open a Thread with people in one call; one new person makes a knock | kept, since they work, and left out of descriptions; the verbs make it two calls, `post` then `share` | nothing |
 | `request …`, `request approve\|deny` | asks for access to content; the owner approves under any sign-in | asking stays; `request approve` from an agent is refused `person_press` with `where` (gap 12) | approving moves to the web page |
-| a hosted `post --parent` | moves a hosted Thread | refused, `next` `share` with `place` | Gap 13 |
+| a hosted `post --parent` | moves a hosted Thread | stays as it is while `place` isn't built | nothing |
 | `link` (connect a folder to a Space) | an existing command | unchanged. `share`'s request is named `allow_knocks` so the two don't meet | nothing |
-| `orgs members` | lists a company's people | stays for a company's members. `map { start: "team", kind: "people" }` lists the team Map's persons (gap 13) | nothing |
+| `orgs members` | lists a company's people | `map { start: "hostname:<host>", kind: "people" }`: the company's members as `type: person` (13). `orgs members` stays as its old name | nothing |
 
 ### 5.3 What goes: commands that never succeed
 
@@ -622,12 +632,14 @@ the service's side.
 | S10 | Refusals of a send, in a shape the CLI can map without reading Git's text: too large, no subscription, the newest entry not under the person's name, not the main line | `sync`'s refusals (Gap 20) | carried today as Git's text in a host publish's error |
 | S11 | A collaborator's `push` to a repo they don't own is admitted on the Git side: "Git is Collaborate, on a whole Repo" | `sync push` by a collaborator | Git rows are being folded into the level |
 | S12 | A team share counted in the day's 200, and take back never counted | `limit_reached` | not checked for teams |
-| S13 | A Map of persons over a Space as what a share can name: the team (gap 13). The access model has "a named Group"; whether a team Map is that Group, or its own subject, is the service's shape | `share { with: "team" }`, `map … kind: people` | today a team is a registered company |
+| S13 | `map` of a company answers its members as `type: person` (msg_c14b134f). No new team object. Whether today's members route already gives what that needs: a handle and a role per member, and only to members | `map … kind: people`; `share { with: "team" }` | the CLI's `orgs members` reads the company's members route today |
 
 ## 7. Gaps
 
 The human answered gaps 1 to 17 on 2026-12-04 at 11:54 (msg_599ad44f), after d-pm showed each one
-with the page's default and AX's. The answered gaps are written into the sections above. What is
+with the page's default and AX's. They answered what that left open at 11:59 (msg_0fe44683), and
+the conflict and the team at 12:13 (msg_c14b134f). The answered gaps are written into the sections
+above. **None of the open ones waits on the human.** What is
 still open is in 7.2, each with its holder. The numbers are kept, so "gap n" elsewhere on this page
 still points here.
 
@@ -635,10 +647,10 @@ still points here.
 
 | # | The human's answer | Where it is now |
 |---|---|---|
-| 1 | "it makes sense to have pure sync as status. Sync pull is to get push is to push your local changes. Progressive disclosure." Bare `sync` reports; `sync pull` and `sync push` act. This changes C4.18's bare sync | 2.1, 2.2, 5.1. The combined act is Gap 24 |
+| 1 | "it makes sense to have pure sync as status. Sync pull is to get push is to push your local changes. Progressive disclosure." Bare `sync` reports; `sync pull` and `sync push` act. This changes C4.18's bare sync | 2.1, 2.2, 5.1. No combined act (24) |
 | 2 | "publish is absorbed by sync push" | 2.2, 5.1. Without `--yes`, `publish` answers as bare `sync` (AX's guard) |
 | 3 | "Yes, merge". Never shown | 1.1, 2.4 |
-| 4 | "merge conflicts are potential for discussion between parties", and the agent works them through with Git. No marker is shown to the person | 2.4. How the discussion reaches the other party stays open (Gap 4) |
+| 4 | Nothing is built as a flow: the CLI keeps both versions, leaves the person's file as it was, and lets the agent show the differences; the agent and the person agree using `post`, `share` and `look`. No rule on whether sending waits (12:13, msg_c14b134f) | 2.4 |
 | 5 | AX's version: bring in unless a change touches a file edited and not yet saved | 2.4 |
 | 6 | "there should be some check" | 2.1, 2.6. How strict, and any way past, stay open (Gap 6) |
 | 7 | AX's version: undo while private and shared with nobody, by the person only | 2.8 |
@@ -647,29 +659,27 @@ still points here.
 | 10 | `share history … off` stays; `on` points to collaborate | 3.3, 5.2, 5.3 |
 | 11 | `read` and `read_and_post` on a Thread, aligned with the grant levels w-pm discussed | 3.3. Which discussion and which words stay open (Gap 11) |
 | 12 | AX's version: `request approve` takes the person's confirmation on the web | 3.7, 5.2 |
-| 13 | "Team basically is a map on top of the Space and it should contain type persons in it." It replaces "one organisation" | 3.4, S13. Its shape is Gap 25; `place` and `allow_knocks` wait (Gap 13) |
+| 13 | A team is what `map` shows of a company: its members, `type: person` (12:13, msg_c14b134f). No team object. `place` isn't built now, and `allow_knocks` is for Threads only, for now (11:59, msg_0fe44683) | 3.2, 3.4, S13 |
 | 16 | A copy's source stays `update` | 5.1 |
 | 17 | "we should remove things which don't work" | 5.3 lists every command that never succeeds, and all of them go |
-| 22 | `pull` and `push` stay the request names, as read from the human's own words in 1 ("Sync pull is to get push is to push"); `send` and `bring_in` resolve | 1.1, 2.2. d-pm confirms the reading |
+| 14 | `allow_knocks` for Threads only, for now (11:59, msg_0fe44683) | 3.2 |
+| 15 | Follows from 13: the agent maps the person's account, sees each company, and asks; `which_team` lists them | 3.4 |
+| 24 | No combined act: "We haven't published desktop publish button. So this is irrelevant now" (11:59, msg_0fe44683) | 2.2 |
+| 25 | No team object (12:13); what remains for the service is S13 | S13 |
+| 22 | `pull` and `push` stay the request names, as read from the human's own words in 1 ("Sync pull is to get push is to push"); `send` and `bring_in` resolve | 1.1, 2.2. confirmed by d-pm (msg_6cba299d) |
 | 3, 18 (part) | "repo" stays off the words `said` contains (msg_56a86f15) | 1.1 |
 
 ### 7.2 Open, with holders
 
 | # | The question | Until it is answered | Holder |
 |---|---|---|---|
-| 4 | **How a conflict's discussion reaches the other party:** a post in a Thread, or another way. What the person sees of the two versions | the agent shows both versions to its own person, in human words, and settles with `choose` | UI/UX and AX |
 | 6 | **How strict the check before sending is,** what counts as found, whether it reads the whole past on a first send, and whether any way past exists (AX proposes the person's press on the linked page, naming the file) | refused, `next: null`, no way past | Security |
 | 11 | **Which grant discussion the Thread levels align with,** and one set of words for content and Threads | `read`, `read_and_post`, mapped to view and comment | w-pm |
-| 13 | **What `place` and `allow_knocks` are,** explained to the human | `place` not built and answers `not_here`; `allow_knocks` for Threads only | d-pm |
-| 14 | **`allow_knocks` for Threads only:** the human asked for more context | as 13 | d-pm |
-| 15 | **A person with more than one team:** the human asked for more context. With team as a Map (13), this is more than one team Map | refused `which_team`, with `facts.teams` | d-pm brings the context; then the human |
 | 18 | **The human word for what is synced and shared,** now that "repo" stays off | `{name}`, with no class noun | AX proposes; UI/UX checks it against the app |
 | 19 | **`share status` and `share log`:** neither has a verb | kept as `share` commands for inspection | Integrator, with AX |
 | 20 | **A shape for the service's refusals of a send,** so the CLI maps them without reading Git's text (S10) | AX's five codes (2.6) | Backend |
 | 21 | **`post`'s share and publish requests in protocol 0.35.0** | the CLI refuses them on `post`, naming the verb | the Protocol guardian |
 | 23 | **"Save" and "history" in the protocol's own write sentence** | this page says "change", and never "in history" | AX and the Protocol guardian |
-| 24 | **Whether a combined act stays** (bring in, then send), and under what name. The app's Sync button does both today | not offered by the CLI; an agent makes `sync pull` and then `sync push` | the human; AX and UI/UX propose; d-pm for the app's button |
-| 25 | **The team Map's shape:** which Map is a person's team, where it is kept, whether a company Space's members are one by default, and how a share names it on the service (S13) | `with: "team"` names it; `orgs members` stays for a company | Explorer for the shape; w-pm and Backend for the service |
 | 26 | **Withdrawing a knock:** no request does it | none | Integrator, with AX |
 
 ## 8. What each route picks up

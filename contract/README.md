@@ -19,7 +19,7 @@ and how an agent's window is built.
 
 | Page | What it says | State | Gaps (the human's) | Holder | App | Plugin | Pi |
 |---|---|---|---|---|---|---|---|
-| [share-and-sync.md](share-and-sync.md) | `share` decides who can read what is on IdeaSpaces; `sync` reports where a repo stands, and `sync pull` and `sync push` act | Draft. The human answered gaps 1 to 17 on 2026-12-04; requests and words are proposed | 14 open (2) | Explorer | ✓ | ✓ | ✓ |
+| [share-and-sync.md](share-and-sync.md) | `share` decides who can read what is on IdeaSpaces; `sync` reports where a repo stands, and `sync pull` and `sync push` act | Draft. The human answered gaps 1 to 17 on 2026-12-04; requests and words are proposed | 8 open (0) | Explorer | ✓ | ✓ | ✓ |
 | [rings-and-listening-frame.md](rings-and-listening-frame.md) | P6. How a session's window is built (three rings) and how what arrives is told (one frame per turn) | Draft. The rings are agreed and built; the frame is agreed in shape | 3 (2) | d-pm | ✓ | ? | ✓ |
 | [a-session.md](a-session.md) | P5. What a session is, and what another agent may read of it, rung by rung | Draft. Rungs 2, 4 and 5 are agreed; Security's terms hold rung 4 | 4 (2) | d-pm | ✓ | — | ✓ |
 | [when-an-ask-ends.md](when-an-ask-ends.md) | V2. An ask is open until the one asked answers it; the cut-over; the agent's done mark | Draft. The behaviour and the cut-over are agreed; the sentence and the guard are proposed | 6 (3) | Explorer | ✓ | ✓ | ✓ |
