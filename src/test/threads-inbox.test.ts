@@ -114,6 +114,57 @@ describe("threads inbox", () => {
     expect(read.sides.local.warnings).toEqual([expect.stringContaining("Thread lane has 1 post that can't be read")]);
   });
 
+  it("groups the asks by Thread, each with its age and what happened since, as whole ids (V1, d-pm's walk items 4 and 5)", async () => {
+    const dir = space();
+    await threads(dir, ["new", "lane"], { about: "Lane" });
+    await threads(dir, ["new", "quiet"], { about: "Quiet" });
+    const ask = await post(dir, "lane", { message: "Which colour?", author: "d-pm", to: "human", name: "Colour" });
+    const other = await post(dir, "quiet", { message: "Save or Keep?", author: "d-pm", to: "human" });
+    const reply = await post(dir, "lane", { message: "Blue, says UI/UX.", author: "UI/UX", "reply-to": ask.id });
+    const below = (await appendPost(join(dir, "_threads", "lane"), { body: "Agreed.", author: "Integrator", replyTo: [reply.id] })).post;
+    const fix = (await appendPost(join(dir, "_threads", "lane"), { body: "Not mine to take back.", author: "Integrator", kind: "correction", supersedes: ask.id, replyTo: [ask.id] })).post;
+    const move = (await appendPost(join(dir, "_threads", "lane"), { body: "Moved.", author: "d-pm", kind: "reframe", parent: `post:${other.id}` })).post;
+
+    const read = await inbox(dir);
+    expect(read.by_thread).toEqual([
+      { thread: join(dir, "_threads", "lane"), slug: "lane", thread_name: "Lane", asks: [ask.id] },
+      { thread: join(dir, "_threads", "quiet"), slug: "quiet", thread_name: "Quiet", asks: [other.id] },
+    ]);
+    const row = read.asks.find((one: any) => one.post.id === ask.id);
+    expect(row.age_days).toBe(0);
+    // The correction replies to it, so it is a reply too; it was written by someone who can't withdraw it.
+    expect(row.since.replies.map((one: any) => one.id)).toEqual([reply.id, fix.id]);
+    expect(row.since.replies[0]).toEqual({ id: reply.id, writer: "UI/UX" });
+    expect(row.since.references.map((one: any) => one.id)).toEqual([below.id]);
+    expect(row.since.moved).toEqual({ post: move.id, parent: `post:${other.id}` });
+    expect(row.since.later).toBe(4);
+    expect(read.asks.find((one: any) => one.post.id === other.id).since).toEqual({ replies: [], yours: [], corrections: [], references: [], later: 0 });
+
+    const text = (await threads(dir, ["inbox"], { as: "human,er" }, false)).out;
+    expect(text).toContain("Asks you (2), in 2 Threads, oldest first:");
+    expect(text).toContain(`Lane · 1 ask\n  ${join(dir, "_threads", "lane")}\n  ${ask.id} · today · claimed by d-pm · to human`);
+    expect(text).toContain(`since: replies ${reply.id} (UI/UX), ${fix.id} (Integrator, correction); 1 more below it; the Thread moved under post:${other.id} (${move.id}); 4 later posts`);
+    expect(text).toContain("since: nothing since");
+    // Pointers only: nobody's words but the ask's own name.
+    expect(text).not.toContain("Blue, says UI/UX.");
+  });
+
+  it("leaves out of Moved a Thread where only you wrote since your position", async () => {
+    const dir = space();
+    await threads(dir, ["new", "lane"], { about: "Lane" });
+    await threads(dir, ["new", "busy"], { about: "Busy" });
+    expect((await inbox(dir)).moved.baseline).toBe(true);
+    await post(dir, "lane", { message: "My own note.", author: "er" });
+    await post(dir, "busy", { message: "Mine.", author: "human" });
+    await post(dir, "busy", { message: "Theirs.", author: "d-pm" });
+    const read = await inbox(dir);
+    expect(read.moved.threads.map((row: any) => row.slug)).toEqual(["busy"]);
+    expect(read.moved).toMatchObject({ moved: 1, yours: 1 });
+    const text = (await threads(dir, ["inbox"], { as: "human,er" }, false)).out;
+    expect(text).toContain(`${join(dir, "_threads", "busy")}  2 new · newest `);
+    expect(text).toContain("(1 more Thread moved only by your own posts: not listed.)");
+  });
+
   it("works out who is reading, and reports the hosted side without failing the local one", async () => {
     const dir = space();
     const none = await threads(dir, ["inbox"], {});
@@ -126,7 +177,7 @@ describe("threads inbox", () => {
     expect(read.sides.hosted.state).toBe("unavailable");
     expect(read.hosted).toEqual([]);
     const text = await threads(dir, ["inbox"], { as: "human" }, false);
-    expect(text.out).toContain("Asks you (1):");
+    expect(text.out).toContain("Asks you (1), in 1 Thread, oldest first:");
     expect(text.out).toContain("Answer with threads post <thread> --reply-to <post-id>");
   });
 });

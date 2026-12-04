@@ -22,7 +22,7 @@ import {
 } from "../local/threads.js";
 import { LINE_LIMIT, commitBlocker, placeLine } from "../local/first-thread.js";
 import { aboutLinkProblem } from "../local/about-links.js";
-import { readInbox, readInboxReaders } from "../local/inbox.js";
+import { readInbox, readInboxReaders, type AskSince, type InboxAsk, type InboxGroup, type SincePost } from "../local/inbox.js";
 import { listIndexed, type IndexInfo } from "../local/thread-index.js";
 import { claimedWriter, markText, singleLine } from "../local/claims.js";
 import { agentIn, agentWriter, whoIsReading, whoIsWriting } from "../local/who-is-writing.js";
@@ -36,6 +36,52 @@ import { ackVerb, addVerb, hostedListPage, lifecycleVerb, HostedError, hostedFai
 
 /** How to answer an ask, and when one ends (protocol 0.35.0's one rule). */
 const ANSWER_LINE = "Answer with threads post <thread> --reply-to <post-id>: an ask stays open until you write in its Thread, the asker withdraws it, or the Thread closes.";
+
+const READ_LINE = "Read one with threads open <folder> --post <id>, and the Thread around it with threads open <folder> --depth children.";
+
+/** How many pointers of one kind a `since` line names before it counts the rest. */
+const SINCE_SHOWN = 3;
+const pointers = (posts: readonly SincePost[], label: string, own = false): string | undefined => {
+  if (!posts.length) return undefined;
+  const named = posts.slice(0, SINCE_SHOWN).map((post) => {
+    const what = [own ? "" : singleLine(post.writer ?? "no author claimed", 60), post.mark !== undefined ? `mark ${singleLine(post.mark, 30)}` : post.kind ? post.kind : ""].filter(Boolean).join(", ");
+    return what ? `${post.id} (${what})` : post.id;
+  });
+  return `${label} ${named.join(", ")}${posts.length > SINCE_SHOWN ? ` and ${posts.length - SINCE_SHOWN} more` : ""}`;
+};
+
+/** One ask's "since" line: pointers to what happened after it in its Thread, never a post's words. */
+export function sinceLine(since: AskSince): string {
+  const parts = [
+    pointers(since.replies, since.replies.length === 1 ? "reply" : "replies"),
+    pointers(since.yours, "you wrote", true),
+    pointers(since.corrections, "corrected by"),
+    // A writer fills `references` with a post's ancestors, so these are the rest of its branch: counted, not named.
+    since.references.length ? `${since.references.length} more below it` : undefined,
+    since.moved ? `the Thread moved under ${singleLine(since.moved.parent, 120)} (${since.moved.post})` : undefined,
+  ].filter((part): part is string => part !== undefined);
+  const later = since.later === 0 ? "nothing since" : `${since.later} later post${since.later === 1 ? "" : "s"}`;
+  return parts.length ? `${parts.join("; ")}; ${later}` : since.later === 0 ? later : `${later}, none on it`;
+}
+
+const age = (days: number | undefined) => days === undefined ? "no date" : days === 0 ? "today" : days === 1 ? "1 day" : `${days} days`;
+
+/** The asks, grouped by Thread: each Thread's name and folder, then each ask's whole id, age, writer, and what happened since. */
+export function inboxAskLines(asks: readonly InboxAsk[], groups: readonly InboxGroup[]): string[] {
+  if (!asks.length) return ["Nothing asks you."];
+  const byId = new Map(asks.map((ask) => [`${ask.thread}\u0000${ask.post.id}`, ask]));
+  const lines = [`Asks you (${asks.length}), in ${groups.length} Thread${groups.length === 1 ? "" : "s"}, oldest first:`];
+  for (const group of groups) {
+    lines.push("", `${singleLine(group.thread_name)} · ${group.asks.length} ask${group.asks.length === 1 ? "" : "s"}`, `  ${group.thread}`);
+    for (const id of group.asks) {
+      const ask = byId.get(`${group.thread}\u0000${id}`)!;
+      lines.push(`  ${ask.post.id} · ${age(ask.age_days)} · ${claimedWriter(ask.post)} · to ${ask.matched.join(", ")}`,
+        `    ${singleLine(ask.post.name ?? ask.post.excerpt, 200)}`,
+        ...(ask.since ? [`    since: ${sinceLine(ask.since)}`] : []));
+    }
+  }
+  return lines;
+}
 
 export { threadFlagError } from "./thread-flags.js";
 
@@ -366,7 +412,7 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads ack x_<id> --cursor <cursor from open>  # or --seq <n>; reading never acknowledges",
     "ideaspaces threads ack <slug|path> --through <post-id|latest> [--reader <name>]  # a local read position; other readers keep theirs",
     "ideaspaces threads open <slug|path> --depth full --limit 30 --order newer --ack-unread [--reader <name>]  # a page, and every post new since that reader looked marked seen, named in unseen; what an app does on open",
-    "ideaspaces threads inbox [--as <names>] [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, open until you write in that Thread, the asker withdraws it, or the Thread closes; then the Threads that moved since your position (as threads recent); --hosted adds the service's unread. Who you are is worked out: this Space's person is asked as human, and an agent in its own folder by its name; a post an agent wrote is that agent's, never its person's, except its done mark on your ask, which ticks it off. --as types other names, compared exactly",
+    "ideaspaces threads inbox [--as <names>] [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, open until you write in that Thread, the asker withdraws it, or the Thread closes, grouped by Thread, each with its age and what happened since as whole ids (replies, your later posts, corrections, a move); then the Threads that moved since your position (as threads recent), leaving out those only you wrote in; --hosted adds the service's unread. Who you are is worked out: this Space's person is asked as human, and an agent in its own folder by its name; a post an agent wrote is that agent's, never its person's, except its done mark on your ask, which ticks it off. --as types other names, compared exactly",
     "ideaspaces threads inbox --only-reader-ends lane,budget  # for a host: in these Threads, by folder name, only you end asks to you, and an agent's done mark ends nothing",
     "ideaspaces threads inbox --readers AX,Integrator|agent:n_…  # what asks each of several readers in one read, each listed apart; after | the other names a reader goes by, such as its address, which the host passes: none is taken from a post; no moved Threads",
     "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit 50]  # which local Threads moved, ids and counts only; --cursor writes nothing; a reader's first look stores a baseline; the host may name the reader with IDEASPACES_READER",
@@ -601,15 +647,15 @@ export const threadsCommand: CommandDef = {
           }
         }
         const lines = [
-          result.asks.length ? `Asks you (${result.asks.length}):` : "Nothing asks you.",
-          ...result.asks.map((ask) => `  ${ask.slug}  ${ask.post.id} · ${claimedWriter(ask.post)} · to ${ask.matched.join(", ")}\n    ${ask.post.name ?? ask.post.excerpt}`),
+          ...inboxAskLines(result.asks, result.by_thread),
           result.moved.baseline ? `Baseline set for ${reader}: later reads show what moved after this point.`
             : result.moved.threads.length ? `Moved (${result.moved.threads.length}${result.moved.moved > result.moved.threads.length ? ` of ${result.moved.moved}` : ""}):` : "Nothing moved.",
-          ...result.moved.threads.map((row) => `  ${row.slug}  ${row.new_thread ? `new Thread, ${row.new_posts} posts` : row.new_posts ? `${row.new_posts} new` : "changed"}${row.newest?.name ? ` · ${row.newest.name}` : ""}`),
+          ...result.moved.threads.map((row) => `  ${row.path}  ${row.new_thread ? `new Thread, ${row.new_posts} posts` : row.new_posts ? `${row.new_posts} new` : "changed"}${row.newest ? ` · newest ${row.newest.id}${row.newest.name ? ` · ${singleLine(row.newest.name)}` : ""}` : ""}`),
+          ...(result.moved.yours ? [`  (${result.moved.yours} more Thread${result.moved.yours === 1 ? "" : "s"} moved only by your own posts: not listed.)`] : []),
           ...hosted.map((row) => `  ${row.id}  ${row.unread_count} unread · ${row.name} · hosted`),
-          ...(result.asks.length ? [ANSWER_LINE] : []),
+          ...(result.asks.length ? ["", READ_LINE, ANSWER_LINE] : []),
         ];
-        output.result({ schema: "ideaspaces.threads.inbox.v1", reader, as: names, asks: result.asks, moved: result.moved,
+        output.result({ schema: "ideaspaces.threads.inbox.v1", reader, as: names, asks: result.asks, by_thread: result.by_thread, moved: result.moved,
           hosted: hostedState.state === "ok" ? hosted : [], sides: { local: { complete: result.warnings.length === 0, ...(result.warnings.length ? { warnings: result.warnings } : {}) }, hosted: hostedState }, index: result.index },
           lines.join("\n"));
         return 0;

@@ -18,10 +18,11 @@
  */
 import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { type Ask, type ThreadPost } from "@ideaspaces/protocol";
+import { basename } from "node:path";
+import { entryWriter, type Ask, type ThreadPost } from "@ideaspaces/protocol";
 import { askStates, type AskOptions } from "./ask-rule.js";
 export { askStates, type AskOptions } from "./ask-rule.js";
-import { loadThread, type LocalThread } from "./threads.js";
+import { attachmentText, loadThread, type LocalThread } from "./threads.js";
 import { recentForReader, type MovedThread } from "./thread-recent.js";
 import type { WrittenBy } from "./writer-identity.js";
 import { writtenBy } from "./who-is-writing.js";
@@ -36,6 +37,32 @@ export interface InboxAsk {
   to: string[];
   /** The reader's names this post names, in the post's order. */
   matched: string[];
+  /** Whole days since the ask's date, when it has one (`threads inbox` only). */
+  age_days?: number;
+  /** What happened in its Thread after it, as pointers (`threads inbox` only). */
+  since?: AskSince;
+}
+
+/** One post a pointer names: its whole id, who wrote it (a claim), and its kind or mark when it isn't a plain post. */
+export interface SincePost { id: string; writer: string | null; kind?: string; mark?: string }
+
+/**
+ * What happened in an ask's Thread after the ask, worked out from the Thread's files at each read; nothing is stored.
+ * Each list is in the Thread's order. It ends nothing: what ends an ask is the protocol's rule (`asksTo`).
+ */
+export interface AskSince {
+  /** Posts that name the ask in `in_reply_to`: replies and marks, by anyone. */
+  replies: SincePost[];
+  /** Posts the reader wrote after the ask that don't reply to it. */
+  yours: SincePost[];
+  /** Corrections that supersede the ask, by someone who can't withdraw it. */
+  corrections: SincePost[];
+  /** Posts that name the ask only in `references`. A writer fills `references` with a post's ancestors, so these are mostly the rest of its branch. */
+  references: SincePost[];
+  /** The Thread was moved under another post after the ask: the post that moved it, and where to. */
+  moved?: { post: string; parent: string };
+  /** Every readable post after the ask, marks included. */
+  later: number;
 }
 
 export interface InboxMoved extends MovedThread {
@@ -43,9 +70,15 @@ export interface InboxMoved extends MovedThread {
   newest?: { id: string; date: string | null; author: string | null; name?: string };
 }
 
+/** One Thread's open asks, for a reader working through them by Thread (the human, 2026-12-04, via d-pm's walk). */
+export interface InboxGroup { thread: string; slug: string; thread_name: string; asks: string[] }
+
 export interface InboxResult {
   asks: InboxAsk[];
-  moved: { baseline: boolean; threads: InboxMoved[]; moved: number; cursor: string };
+  /** The same asks grouped by Thread: Threads in the order of their oldest ask, each ask's id in order. */
+  by_thread: InboxGroup[];
+  /** `yours`: Threads that moved only by the reader's own posts, left out of `threads` and `moved`. */
+  moved: { baseline: boolean; threads: InboxMoved[]; moved: number; yours?: number; cursor: string };
   /** Threads that couldn't be read: they may hold an ask that isn't listed. */
   warnings: string[];
   /** How it was read: the index or the files (`--json` only). */
@@ -241,12 +274,86 @@ function readAsks(threadsDir: string, root: string, readers: ReadonlyArray<Reado
 
 const byDate = (a: InboxAsk, b: InboxAsk) => (a.post.date ?? "").localeCompare(b.post.date ?? "") || a.post.id.localeCompare(b.post.id);
 
-export function readInbox(root: string, threadsDir: string, names: readonly string[], reader: string, limit = 50, options: InboxOptions = {}): InboxResult {
+const DAY_MS = 86_400_000;
+const fileOrder = (a: ThreadPost, b: ThreadPost) => {
+  const x = basename(a.path), y = basename(b.path);
+  return x < y ? -1 : x > y ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+};
+const sincePost = (post: ThreadPost): SincePost => ({ id: post.id, writer: entryWriter(post) ?? null,
+  ...(post.kind !== "post" ? { kind: post.kind } : {}), ...(post.mark !== undefined ? { mark: post.mark } : {}) });
+
+/**
+ * What happened after one ask in its Thread, by the Thread's order (file names, then ids), the order the protocol's ask
+ * rule reads. A post that names the ask in `in_reply_to` is after it wherever its file sorts, as the rule says.
+ */
+export function askSince(thread: LocalThread, askId: string, names: ReadonlySet<string>): AskSince {
+  const posts = [...thread.allPosts].sort(fileOrder);
+  const at = posts.findIndex((post) => post.id === askId);
+  const since: AskSince = { replies: [], yours: [], corrections: [], references: [], later: 0 };
+  if (at < 0) return since;
+  const ask = posts[at]!;
+  const asker = entryWriter(ask);
+  for (const [n, post] of posts.entries()) {
+    if (n === at) continue;
+    const reply = post.inReplyTo.includes(askId);
+    if (n < at && !reply) continue;
+    since.later++;
+    const writer = entryWriter(post);
+    if (reply) since.replies.push(sincePost(post));
+    else if (post.kind === "correction" && post.supersedes === askId) { if (writer !== asker) since.corrections.push(sincePost(post)); }
+    else if (writer !== undefined && names.has(writer)) since.yours.push(sincePost(post));
+    else if (post.references.includes(askId)) since.references.push(sincePost(post));
+    if (post.parent && n > at) since.moved = { post: post.id, parent: attachmentText(post.parent) };
+  }
+  return since;
+}
+
+/** Each ask's age and what happened since, from its Thread's files, each Thread read once. */
+function withSince(asks: InboxAsk[], names: ReadonlySet<string>, warnings: string[], now: number): InboxAsk[] {
+  const threads = new Map<string, LocalThread | null>();
+  return asks.map((ask) => {
+    if (!threads.has(ask.thread)) {
+      try { threads.set(ask.thread, loadThread(ask.thread)); } catch (error) {
+        threads.set(ask.thread, null);
+        warnings.push(`Thread ${ask.slug} cannot be read for what happened since: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    const thread = threads.get(ask.thread);
+    const time = ask.post.date ? Date.parse(ask.post.date) : NaN;
+    return { ...ask, ...(Number.isFinite(time) ? { age_days: Math.max(0, Math.floor((now - time) / DAY_MS)) } : {}),
+      ...(thread ? { since: askSince(thread, ask.post.id, names) } : {}) };
+  });
+}
+
+/** Asks grouped by Thread, the Threads in the order of their oldest ask. */
+export function groupByThread(asks: readonly InboxAsk[]): InboxGroup[] {
+  const groups = new Map<string, InboxGroup>();
+  for (const ask of asks) {
+    const group = groups.get(ask.thread) ?? { thread: ask.thread, slug: ask.slug, thread_name: ask.thread_name, asks: [] };
+    group.asks.push(ask.post.id);
+    groups.set(ask.thread, group);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * The posts a moved row counts, by the Thread's file order: the newest `count`. A merge can bring in a post whose file
+ * sorts before an older one, so this is the best the position (a count and a fingerprint, never a list) can say.
+ */
+function onlyYours(thread: LocalThread, count: number, names: ReadonlySet<string>): boolean {
+  if (count <= 0) return false;
+  const newest = [...thread.allPosts].sort(fileOrder).slice(-count);
+  return newest.length === count && newest.every((post) => { const writer = entryWriter(post); return writer !== undefined && names.has(writer); });
+}
+
+export function readInbox(root: string, threadsDir: string, names: readonly string[], reader: string, limit = 50, options: InboxOptions & { now?: number } = {}): InboxResult {
   const read = readAsks(threadsDir, root, [new Set(names)], true, options);
-  const asks = read.asks[0]!.sort(byDate);
   const warnings = read.warnings;
+  const asks = withSince(read.asks[0]!.sort(byDate), new Set(names), warnings, options.now ?? Date.now());
   const recent = recentForReader(root, threadsDir, reader, limit);
-  const threads = recent.threads.map((row): InboxMoved => {
+  const readerNames = new Set(names);
+  let yours = 0;
+  const threads = recent.threads.flatMap((row): InboxMoved[] => {
     const path = join(threadsDir, row.slug);
     try {
       let thread: LocalThread | undefined;
@@ -273,14 +380,20 @@ export function readInbox(root: string, threadsDir: string, names: readonly stri
         thread = loadThread(path);
         newest = thread.posts.at(-1);
       }
-      return { ...row, path: thread.path, name: thread.name, ...(newest ? { newest: newestOf(newest) } : {}) };
+      // A Thread where only the reader wrote since its position isn't news to them (d-pm's walk, item 4). The cursor still
+      // covers it, so acknowledging what was shown moves past it too.
+      // A row from the index is read again from the files before it hides a Thread: a planted row must not hide one (I1).
+      if (!row.new_thread && !row.changed && onlyYours(thread, row.new_posts, readerNames)
+        && (!read.handle || onlyYours(loadThread(path), row.new_posts, readerNames))) { yours++; return []; }
+      return [{ ...row, path: thread.path, name: thread.name, ...(newest ? { newest: newestOf(newest) } : {}) }];
     } catch (error) {
       warnings.push(`Thread ${row.slug} cannot be read: ${error instanceof Error ? error.message : String(error)}`);
-      return { ...row, path, name: row.slug };
+      return [{ ...row, path, name: row.slug }];
     }
   });
   read.handle?.close();
-  return { asks, moved: { baseline: recent.baseline, threads, moved: recent.moved, cursor: recent.cursor }, warnings, index: read.index };
+  return { asks, by_thread: groupByThread(asks),
+    moved: { baseline: recent.baseline, threads, moved: recent.moved - yours, ...(yours ? { yours } : {}), cursor: recent.cursor }, warnings, index: read.index };
 }
 
 function newestOf(post: ThreadPost): NonNullable<InboxMoved["newest"]> {
