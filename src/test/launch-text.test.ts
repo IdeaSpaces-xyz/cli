@@ -9,7 +9,7 @@ import { threadsCommand } from "../commands/threads.js";
 import { claudeConversationOps } from "../claude/local-conversation-ops.js";
 import { localConversationOps as piConversationOps } from "../pi/local-conversation-ops.js";
 import { composeLocalConversationOps } from "../local/runtime.js";
-import { assembleLaunchText, LaunchSizeError, loadLaunchMap, MAX_ORIENTATION_BYTES, renderPovOrientation } from "../local/launch-text.js";
+import { agreementAgentName, assembleLaunchText, LaunchSizeError, loadLaunchMap, MAX_ORIENTATION_BYTES, renderPovOrientation } from "../local/launch-text.js";
 import { AGREEMENT_AIM_BYTES, agreementSizeLine, holdsIt } from "../local/launch-point.js";
 import { NoMapBlockError } from "../local/map-note.js";
 import { prepareThreadLaunch } from "../local/thread-launch.js";
@@ -464,6 +464,11 @@ describe("threads launch-text", () => {
     expect(agreementSizeLine(over, { kind: "thread" })).toBe("(This Agreement is 10,241 bytes, past the 10,240 (10 KB) an Agreement aims for. Loaded whole.)");
     expect(agreementSizeLine(over, { kind: "own" })).toMatch(/Loaded whole\. Changes go to the human: propose what to close in a post\.\)$/);
     expect(holdsIt("d-pmx", "d-pm")).toBe(false);
+    // The name an Agreement gives its agent, quoted or not, one word or several.
+    expect(agreementAgentName('---\nname: "Agreement — Protocol guardian"\nsummary: x\n---\n')).toBe("Protocol guardian");
+    expect(agreementAgentName("---\nname: Agreement — UI/UX\n---\n")).toBe("UI/UX");
+    expect(agreementAgentName("---\nname: 'Agreement - d-pm'\n---\n")).toBe("d-pm");
+    expect(agreementAgentName("---\nsummary: none\n---\nname: not in the frontmatter\n")).toBeUndefined();
   });
 
   it("gives way the cap, never the Agreement of the one launching or the Note, when they alone pass it", async () => {

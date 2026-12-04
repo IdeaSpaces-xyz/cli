@@ -25,7 +25,6 @@ import { loadThread, resolveLocalThread, threadBase } from "./threads.js";
  * together. Both runtimes receive it through `--append-system-prompt`; the message is separate.
  */
 export const MAX_ORIENTATION_BYTES = 16 * 1024;
-const MAX_LAUNCH_BYTES = MAX_ORIENTATION_BYTES;
 /**
  * When the core alone (the Agreement of the one who launches, the Thread's Agreement, the Note) passes the cap, the cap
  * gives way instead of the core: the Map gets this much room past the core, as a pointer at least (v26 V3; the cap bounds
@@ -97,11 +96,11 @@ export async function loadLaunchMap(
   context: string,
   parts: { pov?: string; frame: string; loadedAsNote?: MapBlock; budget?: number; max?: number },
 ): Promise<MapOrientationResult> {
-  const MAX_ORIENTATION_BYTES = parts.max ?? MAX_LAUNCH_BYTES;
+  const cap = parts.max ?? MAX_ORIENTATION_BYTES;
   const alone = launchSizes({ pov: parts.pov, frame: parts.frame });
-  const refusal = launchSizeError(alone, MAX_ORIENTATION_BYTES);
+  const refusal = launchSizeError(alone, cap);
   if (refusal) throw new LaunchSizeError(refusal, alone);
-  const room = MAX_ORIENTATION_BYTES - Buffer.byteLength([parts.pov, parts.frame].filter(Boolean).join("\n\n")) - 2;
+  const room = cap - Buffer.byteLength([parts.pov, parts.frame].filter(Boolean).join("\n\n")) - 2;
   let limit = Math.min(parts.budget ?? MAP_ORIENTATION_BUDGET, room);
   // The budget counts characters and the cap counts bytes. A read that comes out over the room by `over`
   // bytes is read again with its character limit lowered by `over`: every byte over is at least one
@@ -114,13 +113,13 @@ export async function loadLaunchMap(
     } catch (error) {
       // Only a size failure is about the room; a Map that cannot be read says what it says.
       if (!(error instanceof MapBudgetError)) throw error;
-      throw new MapBudgetError(`${error.message} The Agreement and the Thread frame leave ${room} of ${MAX_ORIENTATION_BYTES} bytes for the Map.`);
+      throw new MapBudgetError(`${error.message} The Agreement and the Thread frame leave ${room} of ${cap} bytes for the Map.`);
     }
     const over = Buffer.byteLength(loaded.text) - room;
     if (over <= 0) return loaded;
     limit = Math.min(limit, loaded.text.length) - over;
   }
-  throw new MapBudgetError(`The Map does not fit in the ${room} of ${MAX_ORIENTATION_BYTES} bytes the Agreement and the Thread frame leave, not even as a pointer to it.`);
+  throw new MapBudgetError(`The Map does not fit in the ${room} of ${cap} bytes the Agreement and the Thread frame leave, not even as a pointer to it.`);
 }
 
 /** A Map member read at a lower depth than declared. */
@@ -146,7 +145,6 @@ export interface CutPosts {
   omitted: number;
   reason: string;
 }
-
 
 export interface LaunchText {
   schema: "ideaspaces.threads.launch-text.v1";
