@@ -33,6 +33,22 @@ export const MAX_ORIENTATION_BYTES = 16 * 1024;
 const MAP_ROOM_PAST_CORE = [4096, 8192] as const;
 
 /**
+ * The bound no launch passes: both runtimes take the orientation on their command line, whose room the OS bounds. Past it a
+ * launch can't start at all, so it is refused with the sizes; it is a limit of the runtime, never a cut of the core.
+ */
+export const MAX_LAUNCH_BYTES = 256 * 1024;
+
+/**
+ * The cap a launch's Map is held to, for both routes (`threads launch-text`, `agent run`): 16 KiB, unless the core alone (the
+ * Agreement of the one who launches, and the Thread frame with its Agreement and Note) passes it, when the cap gives way to the
+ * core and `room` past it. The core is never cut (the human, 2026-12-04, v26 V3).
+ */
+export function capFor(core: { pov?: string; frame?: string }, room: number = MAP_ROOM_PAST_CORE[0]): number {
+  const bytes = Buffer.byteLength([core.pov, core.frame].filter(Boolean).join("\n\n"));
+  return bytes + 2 + room <= MAX_ORIENTATION_BYTES ? MAX_ORIENTATION_BYTES : Math.max(MAX_ORIENTATION_BYTES, bytes + 2 + room);
+}
+
+/**
  * The selected Agreement as `agent run` appends it, so the two routes cannot drift. It always comes whole; past the size an
  * Agreement aims for, one line on its header says so, and that only the human changes it (AX, msg_47c0d917 §2).
  */
@@ -75,6 +91,7 @@ export class LaunchSizeError extends Error {
 /** The one refusal for a launch that does not fit, naming each part so the person can see what to shorten. */
 export function launchSizeError(sizes: LaunchSizes, max = MAX_ORIENTATION_BYTES): string | undefined {
   if (sizes.total <= max) return undefined;
+  if (max > MAX_ORIENTATION_BYTES) return `The Agreement and the Thread orientation come to ${sizes.total} bytes, past the ${max} a runtime takes on its command line; it can't start. Close what is settled in the Agreement to one line and a link, then launch again.`;
   const parts = [
     sizes.map ? `Map ${sizes.map}` : undefined,
     sizes.pov ? `Agreement ${sizes.pov}` : undefined,

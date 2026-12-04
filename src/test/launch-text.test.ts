@@ -312,7 +312,7 @@ describe("threads launch-text", () => {
     expect(map.budget).toBeLessThan(12_000);
   }, 30_000);
 
-  it.skipIf(process.platform === "win32")("agent run refuses a launch whose Agreement and frame alone pass the cap, and starts nothing", async () => {
+  it.skipIf(process.platform === "win32")("agent run launches when its Agreement and frame alone pass the cap, both whole; only the runtime's bound refuses", async () => {
     // The Note's Thread Agreement is whole in agent run's frame; with the selected Agreement it is over 16 KiB.
     const f = fixture({ agreement: `---\nname: Agreement\n---\n${"A clause. ".repeat(900)}\n` });
     writeFileSync(join(f.pov, "_agent", "agreement.md"), `---\nname: Agreement — Reader\n---\n${"Reads first. ".repeat(800)}\n`);
@@ -320,17 +320,21 @@ describe("threads launch-text", () => {
     const agentCmd = makeAgentCommand(composeLocalConversationOps({ pi: piConversationOps, claude: claudeConversationOps }));
     process.chdir(f.root);
     const flags = { runtime: "claude", "claude-bin": bin, message: "State the goal.", thread: f.note.dir, "thread-map": f.launch.file, "thread-member": "0" };
-    // Without a Map, and with one: the same sentence, naming each part's bytes.
+    // Without a Map, and with one: it starts, with both Agreements whole, past 16 KiB (v26 V3: the cap gives way, not the core).
     for (const extra of [{}, { map: f.launch.file }]) {
       err = [];
-      expect(await agentCmd.run(["run", f.pov], { ...flags, ...extra }, JSON_GLOBAL)).toBe(1);
-      expect(stderr()).toMatch(/exceeds 16 KiB: \d+ bytes \(.*Agreement \d+, Thread frame \d+\)/);
+      expect(await agentCmd.run(["run", f.pov], { ...flags, ...extra }, JSON_GLOBAL), stderr()).toBe(0);
+      const appended = readFileSync(capture, "utf8");
+      expect(appended).toContain("Reads first. ".repeat(800).trim());
+      expect(appended).toContain("A clause. ".repeat(900).trim());
+      expect(Buffer.byteLength(appended)).toBeGreaterThan(MAX_ORIENTATION_BYTES);
     }
-    // A selected Agreement over the cap on its own is refused before anything is read.
-    writeFileSync(join(f.pov, "_agent", "agreement.md"), `---\nname: Agreement — Reader\n---\n${"x".repeat(17_000)}\n`);
+    // Only an Agreement past what a runtime takes on its command line is refused, before anything is read.
+    writeFileSync(join(f.pov, "_agent", "agreement.md"), `---\nname: Agreement — Reader\n---\n${"x".repeat(270_000)}\n`);
     err = [];
+    rmSync(capture, { force: true });
     expect(await agentCmd.run(["run", f.pov], flags, JSON_GLOBAL)).toBe(1);
-    expect(stderr()).toContain("Selected POV Agreement exceeds 16 KiB");
+    expect(stderr()).toContain("a runtime takes on its command line; it can't start");
     expect(existsSync(capture)).toBe(false);
   }, 30_000);
 
@@ -368,8 +372,10 @@ describe("threads launch-text", () => {
   }, 30_000);
 
   it("drops members from the last up when even names do not fit, and says which and where to read them", async () => {
-    // Ten members with long authored summaries, and an Agreement that leaves little room: the old launch refused here.
-    const f = fixture({ extra: 10, longSummaries: true, launchAgreement: `---\nname: Agreement\n---\n${"A clause. ".repeat(1060)}\n` });
+    // Ten members with long authored summaries, and an Agreement that leaves little room: the old launch refused here. It stays
+    // just under the 10,240 bytes an Agreement aims for, so no size line takes room (Windows' longer paths dropped Doc 0 at 10,6 KB).
+    const f = fixture({ extra: 10, longSummaries: true, launchAgreement: `---\nname: Agreement\n---\n${"A clause. ".repeat(1020)}\n` });
+    expect(Buffer.byteLength(readFileSync(join(f.launch.dir, "_agent", "agreement.md")))).toBeLessThanOrEqual(10_240);
     const result = await assembleLaunchText({ thread: f.launch.dir, post: f.launch.id, cwd: f.root });
     expect(result.bytes).toBeLessThanOrEqual(MAX_ORIENTATION_BYTES);
     expect(result.dropped.length).toBeGreaterThan(0);
