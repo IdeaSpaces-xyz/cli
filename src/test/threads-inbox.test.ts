@@ -149,6 +149,16 @@ describe("threads inbox", () => {
     expect(text).not.toContain("Blue, says UI/UX.");
   });
 
+  it("says no date for an ask whose post and file name carry none", async () => {
+    const dir = space();
+    await threads(dir, ["new", "lane"], { about: "Lane" });
+    writeFileSync(join(dir, "_threads", "lane", "zz-undated.md"), "---\nid: msg_undated\nauthor: d-pm\nto: human\n---\nWhich colour?\n");
+    const undated = (await inbox(dir)).asks.find((row: any) => row.post.id === "msg_undated");
+    expect(undated).toBeDefined();
+    expect(undated.age_days).toBeUndefined();
+    expect((await threads(dir, ["inbox"], { as: "human,er" }, false)).out).toContain("msg_undated \u00b7 no date \u00b7");
+  });
+
   it("leaves out of Moved a Thread where only you wrote since your position", async () => {
     const dir = space();
     await threads(dir, ["new", "lane"], { about: "Lane" });

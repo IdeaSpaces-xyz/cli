@@ -17,8 +17,7 @@
  * except the baseline `threads recent` stores on a reader's first look; no post is marked read.
  */
 import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 import { entryWriter, type Ask, type ThreadPost } from "@ideaspaces/protocol";
 import { askStates, type AskOptions } from "./ask-rule.js";
 export { askStates, type AskOptions } from "./ask-rule.js";

@@ -121,7 +121,7 @@ describe("who is writing a post", { timeout: 20_000 }, () => {
   });
 
   it("an agent posts from its own folder into a Thread named by its absolute folder, and is signed (d-pm's walk, item 3)", async () => {
-    const { dir, lane } = await space();
+    const { dir } = await space();
     const legacy = join(dir, "agents", "d-pm");
     const absolute = join(dir, "_threads", "lane");
     const posted = await run(threadsCommand, legacy, ["post", absolute], { message: "From my own folder." });
@@ -131,7 +131,13 @@ describe("who is writing a post", { timeout: 20_000 }, () => {
     // A relative path still means this folder's own Threads, and a folder that isn't a Thread is refused, nothing written.
     expect((await run(threadsCommand, legacy, ["post", join(dir, "agents")], { message: "No." })).err).toContain("is not an immediate child of a _threads/ folder");
     expect((await run(threadsCommand, legacy, ["open", absolute], { depth: "name" })).code).toBe(0);
-    void lane;
+    // A Thread-shaped folder with no Space Agreement above it is refused too, and nothing is written.
+    const loose = join(dir, "loose");
+    mkdirSync(join(loose, "_threads", "t"), { recursive: true });
+    writeFileSync(join(loose, "_threads", "t", "README.md"), "---\nname: t\n---\n");
+    const refused = await run(threadsCommand, legacy, ["post", join(loose, "_threads", "t")], { message: "No." });
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("No Space Agreement above this Thread");
   });
 
   it("an agent with nobody to write beside is written alone", async () => {
