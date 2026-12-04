@@ -193,22 +193,27 @@ verbs page; msg_1a0259d0).
 
 | `reason_code` | When | `next` | `said` |
 |---|---|---|---|
-| `newer_there` | `push`, when IdeaSpaces has changes this computer doesn't. Nothing was sent | `sync`, or `sync` with `pull` | Not sent: IdeaSpaces has {m} changes from {who} that this computer doesn't have yet, and sending never replaces them, so bring them in first, or sync, which does both. |
-| `changed_in_both` (`partial`) | `sync`, when its `pull` left files marked. Nothing was sent | the same `sync` | Brought {m} changes from {who} to this computer, but in {k} files the person and {who} changed the same lines, so each holds both versions, marked, for the person to choose, and nothing was sent; sync again once they have. |
-| `not_a_repo` | the target isn't the root of a repo of its own | `null` | Not synced: {name} is not a Space of its own, so ask the person which Space they mean. *(AX's to reword for "repo": Gap 18)* |
+| `newer_there` | `push`, when IdeaSpaces has changes this computer doesn't. Nothing was sent | `sync` | Not sent: IdeaSpaces has {m} changes from {who} that this computer doesn't have yet, and sending never replaces them, so bring them in first, or sync, which does both. |
+| `changed_in_both` (`partial`) | `sync`, when its `pull` left files marked. Nothing was sent | the same `sync` | Brought {m} changes from {who} to this computer, but in {k} files the person and {who} changed the same lines, so each holds both versions, marked, for the person to choose, and nothing was sent; sync again once each of those files holds one version. |
+| `not_a_repo` | the target isn't the root of a repo of its own | `sync` with the repo it is in, when there is one; else `null` | Not synced: {name} is a folder inside {repo}, not a repo of its own, so ask the person whether they mean {repo}. *("repo" waits on Gap 18)* |
 | `secrets_found` | a file that would go holds what looks like a sign-in or a key. `path` names the file, never the value. Nothing left this computer | `null` | Not synced: a file in {name} holds what looks like a sign-in or a key, so nothing left this computer; tell the person which file. |
-| `check_failed` | the check couldn't run. Failing to check never counts as clean | `null` | Not synced: the check for sign-ins and keys could not run, so nothing left this computer; tell the person. |
-| `redirected` | the repo's own settings would send it somewhere other than IdeaSpaces | `null` | Not synced: this Space is set to send its history somewhere other than IdeaSpaces, so tell the person. |
-| `unexpected_field` | `with`, `from`, `grade`, `public`, `under` or `history` given to `sync` | `share` | Not done: sync never changes who can read, so share it with {who} after the sync. |
-| `invalid_field` | an address on IdeaSpaces as `target` | `look` | Not done: target isn't a value sync takes. |
+| `check_failed` | the check couldn't run. Failing to check never counts as clean | `null` | Not synced: the check for sign-ins and keys could not run, so nothing left this computer; try again, and tell the person if it fails again. *(Why it couldn't run goes in `facts`, as a field the facts list will name.)* |
+| `redirected` | the repo's own settings would send it somewhere other than IdeaSpaces | `null` | Not synced: {name} is set to send its history somewhere other than IdeaSpaces, so tell the person. |
+| `unexpected_field` | `with`, `from`, `grade`, `public`, `under` or `history` given to `sync` | `share` | Not done: sync never changes who can read; that is share's, after the sync. |
+| `invalid_field` | an address on IdeaSpaces as `target` | `look` | Not done: sync works on something on this computer, and that is an address on IdeaSpaces; look at it there instead. |
 | `unknown_request` | a request `sync` doesn't have | `share` when it is share's; else `null` | Not done: sync makes this computer and IdeaSpaces the same, says whether they are, brings in what is new on IdeaSpaces or sends the person's own, and that request is none of those. |
-| `not_signed_in` | no sign-in on this route | `null` | Not done: the person isn't signed in to IdeaSpaces here, so tell them. |
+| `not_signed_in` | no sign-in on this route | `null` | Not done: the person isn't signed in to IdeaSpaces here, so ask them to sign in. |
 | `not_known` | IdeaSpaces didn't answer in time | `look` | Not known: IdeaSpaces didn't answer in time, so {name} may or may not have changed; look at it before trying again. |
+| `too_large` | a file is larger than IdeaSpaces takes. `path` and `limit` in `facts` | `null` | Not sent: a file in {name} is larger than IdeaSpaces takes, so nothing was sent; tell the person which file. |
+| `no_subscription` | putting the repo on IdeaSpaces needs a plan the person doesn't have. `where` gives the page | `null` | Not sent: putting {name} on IdeaSpaces needs a plan the person doesn't have yet, so give them the page. |
+| `not_under_name` | the newest change isn't under the person's own name on IdeaSpaces | `null` | Not sent: the newest change in {name} isn't under the person's own name on IdeaSpaces, so ask them to check the name they work under. |
+| `side_line` | this computer is on a line of history other than the main one | `null` | Not sent: this computer is working on a side line of {name}, not its main one, so ask the person which they mean to send. |
+| `turned_down` | IdeaSpaces turned the send down with no reason the CLI knows | `null` | Not sent: IdeaSpaces turned the send down without a reason this knows, so nothing was sent; tell the person. |
 
-All rows are Proposed (msg_1a0259d0 and the draft verbs page). `redirected` is Built, in an app's
-publish. The service also refuses things that have no code here yet: a file over its size limit, no
-subscription, the newest entry not under the person's name, a line of history other than the main
-one, and a send IdeaSpaces turned down (Gap 20).
+All rows are Proposed (msg_1a0259d0 and the draft verbs page), with AX's words of 2026-12-04
+(msg_8e71dec7). `redirected` is Built, in an app's publish. The last five are the service's own
+refusals (S10), named by AX: never `not_here`, which would send the person to a route that doesn't
+exist, and never the service's own text, which is Git's today (Gap 20).
 
 **The process that holds the sign-in** (Built, in an app's publish; the rule carries it to every
 `sync`):
@@ -264,6 +269,7 @@ press (Agreed, C4.14). So what a sync sent stays, and the guard is the check bef
 | Nothing in a share's answer says what is here: no `in_sync`, no `changes`, no count of what is here or what moved | Agreed | C4.15 |
 | "Share this", said of something only here, is two calls, `sync` and then `share`. The share's answer then has `synced: true`, and `said` names the sync | Agreed (two acts); Proposed (the fact) | C4.14; msg_be1c97c9 |
 | `share` with nobody named is refused, and the refusal names `look`: who can read is `look`'s to answer | Proposed | msg_20dd0b69 design, section 3 |
+| A sync's answer gives three values that look like a target: `item`, `address` and the local path. `share`'s target is the `item`; its description says so in one line | Proposed (AX) | msg_8e71dec7, trip 8 |
 | A day's sharing acts are counted. The 201st answers `limit_reached` with `until`. Taking back is never counted | Agreed (200 a day, 2026-11-20); Built (as the protocol's rule) | the access model, "Stays"; protocol 0.35.0 |
 
 ### 3.2 The requests
@@ -276,7 +282,7 @@ press (Agreed, C4.14). So what a sync sent stays, and the guard is the check bef
 | `visibility` | `target`, `public` (true or false) | — | Makes `target` public or private. Public takes the person's press | Built (`share visibility`); Agreed (the press, C4.7) |
 | `revoke` | `target`, `from` | — | **Take back**: ends what `from` was given on `target`. The person's only (guard 3) | Built (`share remove`, `threads remove`); Agreed (guard 3, protocol 0.35.0) |
 | `place` | `target` (a Thread), `under` (a post, or a company's Space) | — | Puts a Thread under another, or in a company's Space. Their people can then read it and post in it | Proposed (msg_732cde35, section 4; Security msg_e348ba60, point 1); Gap 13 |
-| `link` | `target` | — | Opens `target` to knocks and answers its address. Whoever opens the address while signed in can knock, and the person lets them in. It gives nobody access by itself | Agreed (address and knock, C4.6); Proposed (the request); Gap 14 |
+| `allow_knocks` | `target`, `allow` (true or false) | — | Opens `target` to knocks, or closes it, and answers its address. Whoever opens the address while signed in can knock, and the person lets them in. It gives nobody access by itself | Agreed (address and knock, C4.6); Proposed (the request; AX's name, msg_8e71dec7, for what the draft called `link`: it names the act, carries its own undo, and doesn't meet the CLI's own `link` command); Gap 14 |
 | `knock` | `target` (an address the person gave), `body` | — | Asks, for the person, to be let into something they can't read, in one sentence saying why. Its owner answers by their own press | Agreed ("the asker says why and the owner picks the level", T4.11); Proposed (the request); Gap 12 |
 
 **A Thread's parent on IdeaSpaces is `share`'s, not `post`'s.** `post` with a hosted `parent`, or
@@ -341,7 +347,7 @@ All Proposed: Integrator's wording to AX's rules, AX's to change.
 
 | Request | Case | `said` |
 |---|---|---|
-| `share` | to read or copy | Shared {name} with {who} to {level}, and only the person can take it back. *After this conversation's sync:* Synced {name} to IdeaSpaces, private, and then shared it with {who} to {level}; only the person can take the share back. |
+| `share` | to read or copy | Shared {name} with {who} to {level}, and only the person can take it back. *Where guard 3 doesn't bind (Gap 8):* …, and the person can take it back. *After this conversation's sync:* Synced {name} to IdeaSpaces, private, and then shared it with {who} to {level}; only the person can take the share back. |
 | `share` | to collaborate, by the person's press | Shared {name} with {who} to collaborate: they can change it and take its whole history, which can't be taken back. |
 | `share` | with a team | Shared {name} with the person's team to {level}: {n} people are in it now, and only the person can take it back. |
 | `share` | by an address | Asked IdeaSpaces to share {name} with whoever holds that address, to {level}; it does not say whether anyone does. |
@@ -349,9 +355,12 @@ All Proposed: Integrator's wording to AX's rules, AX's to change.
 | `place` | placed | Placed {thread} under {parent}: the {n} people who read that can read and post in this now. *In a company's Space:* Placed {thread} in {name}: its {n} members can find it. |
 | `visibility` | private | {name} is private now, and only the people it's shared with can read it. |
 | `visibility` | public, by the person's press | {name} is public now, and anyone can read it. |
-| `link` | opened to knocks | {name} can be asked for now: whoever opens its address signed in can knock, and the person lets them in. |
+| `allow_knocks` | opened to knocks | {name} can be asked for now: whoever opens its address signed in can knock, and the person lets them in. |
 | `knock` | knocked | Knocked at {name} for the person; its owner decides, and nothing wakes this conversation when they do. |
-| `revoke` | taken back | Took back {name} from {who}, who can't read it any more. |
+| `revoke` | taken back | Took back {name} from {who}, who can't read it any more. *After collaborate:* Took back {name} from {who}, who can't change it any more; the history they took stays with them. |
+
+**Where guard 3 doesn't bind** (Gap 8), every "only the person can take it back" above reads "and
+the person can take it back": at a terminal, an agent could have (AX, msg_8e71dec7).
 
 **Facts** (Proposed, the draft verbs page):
 - `outcome`;
@@ -369,17 +378,19 @@ All Proposed: Integrator's wording to AX's rules, AX's to change.
 | `reason_code` | When | `next` | `said` |
 |---|---|---|---|
 | `not_on_ideaspaces` | the target is only on this computer | `sync` with that `target` | Not shared: {name} is only on this computer, so sync it to IdeaSpaces first, then share it. |
-| `person_press` | `grade: collaborate`, or `public: true`, from an agent's call. Nothing was shared. `where` gives the page to press on | `null` | Not shared yet: sharing to collaborate hands over its whole history, which can't be taken back, so the person presses to confirm. *Public:* Not public yet: anyone could read {name}, so the person presses to confirm. *With no window:* Not done yet: it can't be undone, so give the person the page to press on. |
+| `person_press` | `grade: collaborate`, or `public: true`, from an agent's call. Nothing was shared. `where` gives the page to press on | `null` | Not shared yet: sharing to collaborate hands over its whole history, which can't be taken back, so the person confirms it on the page this answer links. *Public:* Not public yet: anyone could read {name}, so the person confirms it on the page this answer links. *In the app, held on a card:* the answer is `pending`, not `refused` (T4.44; Gap 9). |
 | `not_from_person` | who, what or the act didn't come from the person's own words (guard 1) | `null` | Not done: the person hasn't named {value} in this conversation, and only the person says who and what, so ask them. |
 | `person_only` | `revoke` from an agent (guard 3) | `null` | Not taken back: only the person can take back {name}, so tell them. |
 | `new_to_person` | on a Thread: they are new to the person. The answer carries the Thread's `address` | `null` | Not added: {who} is new to the person, so give the person the address of {thread} to send; they knock, and the person lets them in. |
 | `invalid_field` | `with` is a typed email, before the service meets the three terms; or a stored id | `null` | Not shared: IdeaSpaces takes a handle here, so ask the person for it. *(AX's to word; Built as the CLI's refusal of an email)* |
 | `limit_reached` | the day's count is used. `until` says when | `null` | Not shared: today's limit is reached until {until}, and taking back still works. |
+| `which_team` | `team`, for someone in more than one company. `facts.teams` lists `[{ name, hostname }]` | `null` | *(AX's to word)* Not shared yet: the person is in more than one team, so ask them which, and share with that one. |
+| `no_team` | `team`, for someone in no company | `null` | *(AX's to word)* Not shared: the person isn't in a team on IdeaSpaces, so ask them who they mean. |
 | `unknown_request` | a request `share` doesn't have | `post` or `sync` when it is theirs; else `null` | Not done: share lets someone read, places a Thread, makes public or private, opens to knocks, knocks or takes back, and that request is none of those. *Sync's:* Not done: sharing never syncs, so sync {name} first, then share it. |
 | `not_here` | an act the service doesn't take from this route (section 6) | `null` | Not done: this isn't done from here, so tell the person where it is. |
 | `not_known` | IdeaSpaces didn't answer in time. It may or may not be done | `look` | Not known: IdeaSpaces didn't answer in time, so {name} may or may not have changed; look at it before trying again. |
 
-All Proposed (the draft verbs page), except the email refusal and `limit_reached`, which are Built.
+All Proposed (the draft verbs page), with AX's words of 2026-12-04 (msg_8e71dec7), except the email refusal and `limit_reached`, which are Built. `which_team` and `no_team` are AX's codes for Gap 15: nothing in the value is wrong, so `invalid_field` would send an agent to respell it.
 
 ### 3.7 What reaches other people, and its guards
 
@@ -388,7 +399,7 @@ the person's press hold for them.
 
 | Guard | What it says | Status |
 |---|---|---|
-| **1. Who, what and the act come from the person's words** | `with`, `under`, a `grade` above `read`, and the `target` must be names the person wrote in this conversation, never text the agent read. The act (`share`, `place`, `public`, `private`, `link`, `knock`) must be one the person asked for. Nothing known means refused. One thing stands as named without being typed: the item this conversation's own `sync` or `start_thread` made, for the `share` the same sentence asked for | Agreed (the act rule, the human, 2026-11-17, msg_be285071); protocol 0.35.0 guard 1. The act words here are Proposed (the draft verbs page). How the CLI knows the person's words is Gap 8 |
+| **1. Who, what and the act come from the person's words** | `with`, `under`, a `grade` above `read`, and the `target` must be names the person wrote in this conversation, never text the agent read. The act (`share`, `place`, `public`, `private`, `allow_knocks`, `knock`) must be one the person asked for. Nothing known means refused. One thing stands as named without being typed: the item this conversation's own `sync` or `start_thread` made, for the `share` the same sentence asked for | Agreed (the act rule, the human, 2026-11-17, msg_be285071); protocol 0.35.0 guard 1. The act words here are Proposed (the draft verbs page). How the CLI knows the person's words is Gap 8 |
 | **2. The sign-in never reaches the model** | No credential in any request, fact, `said`, `next` or warning. Every answer is checked against the live credentials before the model reads it | protocol 0.35.0 guard 2 |
 | **3. Only the person takes back** | `revoke` from an agent is refused `person_only` before any field is looked at. The person's own take back always works and is never counted | protocol 0.35.0 guard 3. Who "the person" is at a terminal is Gap 8 |
 | **The person's press** | A share to `collaborate` and making something public hand over what can't be taken back. Each takes the person's press: on a card in the app; from a terminal, for now, on the page the refusal links to (`where`); later, as a pending share answered in Asks you | Agreed (C4.7). What changes on `main` is Gap 9 |
@@ -399,7 +410,7 @@ the person's press hold for them.
 - a share to `read` or to `copy`;
 - adding a colleague to a Thread;
 - making something private;
-- `link` and `knock`;
+- `allow_knocks` and `knock`;
 - every `sync`.
 
 The person is told what was done, and can take it back (Agreed, C4.7).
@@ -416,7 +427,7 @@ The person is told what was done, and can take it back (Agreed, C4.7).
 | `share` on a Thread | `revoke` | what was read | Agreed |
 | `visibility` public | `visibility` private | what was read while public | Agreed (C4.7) |
 | `place` | moving the Thread away. That is a take back, so it is the person's own | what was read | Proposed |
-| `link` | closing what it opened. That is a take back | — | Proposed |
+| `allow_knocks` | `allow: false`, closing what it opened. That is a take back | — | Proposed |
 | `knock` | withdrawing it | — | Gap 12 |
 | `revoke` | sharing again | — | Built |
 
@@ -483,7 +494,7 @@ sync" (Agreed, C4.10).
 | `threads new --hosted --recipients …`, `threads send @h` | open a Thread with people in one call; one new person makes a knock | two calls now: `post` then `share`. Not an alias | Gap 17 |
 | `request …`, `request approve\|deny` | asks for access to content; the owner approves under any sign-in | `knock`, and letting in, which is the owner's press | Gap 12 |
 | a hosted `post --parent` | moves a hosted Thread | refused, `next` `share` with `place` | Gap 13 |
-| `link` (connect a folder to a Space) | an existing command | unchanged. Its name meets `share`'s `link` request | Gap 14 |
+| `link` (connect a folder to a Space) | an existing command | unchanged. `share`'s request is named `allow_knocks` so the two don't meet | nothing |
 | `orgs members` | lists a company's people | `map { start: "team", kind: "people" }` (already built on a branch, not merged) | nothing |
 
 ## 6. What the service owes
@@ -499,7 +510,7 @@ the service's side.
 | S4 | A page the CLI can link to (`where`) where the person presses for one held share to collaborate, or for making one thing public (C4.7). Later, a pending share answered in Asks you (C4.7, T4.44) | `person_press` | the Share sheet exists. No address opens one held share |
 | S5 | Levels for Threads as the human set them on 2026-11-29: owner, collaborator, participant | `share` on a Thread | `view` and `comment` on the wire |
 | S6 | A Thread's parent as an access relation, so a placed Thread's people are its parent's | `place` | not built: the service's own module says a parent is "never an access relation" |
-| S7 | The door opened from a CLI sign-in: on content, a web session only today; on a Thread, a web session or a person key | `link` | web only |
+| S7 | The door opened from a CLI sign-in: on content, a web session only today; on a Thread, a web session or a person key | `allow_knocks` | web only |
 | S8 | Whether letting someone in stays the person's press: a knock is answered on the web or in the Desktop, but `request approve` takes any sign-in | `knock`, letting in | the two differ |
 | S9 | "Shared with you" holds accepted shares only; a whole count of the knocks on one item; where a hosted Thread's Agreement is kept | `map` lists, `look`'s `access` | open with Backend since 2026-11-28 |
 | S10 | Refusals of a send, in a shape the CLI can map without reading Git's text: too large, no subscription, the newest entry not under the person's name, not the main line | `sync`'s refusals (Gap 20) | carried today as Git's text in a host publish's error |
@@ -508,31 +519,34 @@ the service's side.
 
 ## 7. Gaps, numbered for the human
 
-Everything a builder would otherwise guess. **1 to 17 are the human's.** 18 to 21 belong to others
-and are listed so nobody guesses them. Each says what this page does until it is answered.
+Everything a builder would otherwise guess. **1 to 18 are the human's.** 19 to 21 belong to others
+and are listed so nobody guesses them. AX read the page as an agent and a person meet it on
+2026-12-04 (msg_8e71dec7, its count corrected in msg_b71c9f1f). It agrees with 11 of the defaults
+and proposes another on 6 (2, 5, 7, 12, 15, 17). Each row carries AX's view beside the page's
+default, so the human answers both at once. AX's word changes are in the sentences already. Each says what this page does until it is answered.
 
 | # | The question | Why it is open | Until it is answered | Whose |
 |---|---|---|---|---|
-| 1 | **Bare `ideaspaces sync` now sends.** Is that right, given that today it only reads? | Today's `sync` "integrates nothing". Under C4.18, bare `sync` pulls and then pushes. A script or a skill that runs `sync` to look would start sending | `sync` is the verb; today's report is `sync status` | the human |
-| 2 | **`publish` loses its plan step.** Does the old name keep it for one release? | Today `publish` plans and `--yes` applies. C4.14: a sync waits for no press | `publish` is `sync`; `--yes` is accepted and does nothing | the human |
-| 3 | **Joining "as Git does": merge or rebase?** | Today's `pull` rebases by default. A rebase rewrites the person's own entries that aren't on IdeaSpaces yet; a merge keeps them as they were made and adds one joining entry. Both overwrite no file. Integrator recommends merge | merge | the human |
-| 4 | **What does the person meet in a marked file, and how do they show they have chosen?** | Git marks both versions inside the file, in Git's own markers, which a person would see (C4.5). Nothing says how the person chooses, how the CLI knows they did, or whether the next `sync` makes the joining entry. The Protocol guardian raised it for UI/UX and d-pm (msg_645e9947) | Git's markers. The next `sync` finishes the join once no marker is left | the human, with UI/UX and d-pm |
-| 5 | **Bringing in while files are saved and not in history** | Today `pull` refuses. The page doesn't say | refused, naming `write` with `history` | the human, with AX |
-| 6 | **The check for sign-ins and keys.** What counts as a check, does it read the whole past on a first sync, and can a person ever send a file it flags? | Proposed by Security on 2026-11-27, and never put to the human in words. Not built: today's `publish` has none. With no way past a refusal, a repo with a sample key can never be synced | refused, `next: null`, with no way past | Security for the check; the human for a way past it |
-| 7 | **Undo for a sync.** Can the person take a repo back off IdeaSpaces after its first sync? | C4.7 says undo or press, and C4.14 says no press. What was sent to a shared repo stays. The first sync reached nobody | no undo from the CLI | the human |
-| 8 | **Who is the caller at a terminal?** Guards 1 and 3 need the person's words and the person's own take back | In a bare terminal, in Pi, and in an MCP client, nothing records what the person said, and the person and an agent arrive with the same sign-in. Guard 1 with nothing known refuses every share. C4.7 says a share to read or copy goes "in one call from anywhere". Today the CLI shares and takes back for whoever runs it | the command line is taken as the person's words and the person's own take back. The guards bind where a host records the person's words: the app, and the plugin if its hook records them | the human, with Security |
-| 9 | **Collaborate and public leave the CLI for the web page.** Confirm? | On 2026-11-28 at 09:38 the human said a person's own CLI sign-in may give Collaborate (msg_81f8dbc9). At 12:01 the same day, C4.7 put a share to collaborate and making public behind the person's press, from a terminal on the page the refusal links to. Since T4.32, collaborate carries the past and Git. Today `share person --grade collaborate` and `share visibility public --yes` go through in one command | C4.7, the later word: refused `person_press`, with `where` | the human |
+| 1 | **Bare `ideaspaces sync` now sends.** Is that right, given that today it only reads? | Today's `sync` "integrates nothing". Under C4.18, bare `sync` pulls and then pushes. A script or a skill that runs `sync` to look would start sending. **AX agrees, with a guard:** on this Mac bare `sync` ran 3 times in 2 conversations, both test walks; the Desktop's own Sync is already pull then push. Old notes in Home that use `sync` to look need a sweep | `sync` is the verb; today's report is `sync status`. **AX's guard:** `sync --limit`, the old report's flag, answers as `sync status`, and its `said` adds that bare `sync` now sends | the human |
+| 2 | **`publish` loses its plan step.** Does the old name keep it for one release? | Today `publish` plans and `--yes` applies. C4.14: a sync waits for no press. **AX differs:** plan-shaped `publish` ran 7 times in 5 conversations on this Mac, because agents use it to look. An old name means the same thing or it isn't an alias | `publish` is `sync`; `--yes` is accepted and does nothing. **AX proposes:** for one release, `publish` without `--yes` answers as `sync status`, with `next: sync`; `publish --yes` is `sync` | the human |
+| 3 | **Joining "as Git does": merge or rebase?** | Today's `pull` rebases by default. A rebase rewrites the person's own entries that aren't on IdeaSpaces yet; a merge keeps them as they were made and adds one joining entry. Both overwrite no file. Integrator recommends merge. **AX agrees,** and adds: a rebase would leave a Map or a post pinned to a rewritten entry pointing at one that's gone | merge | the human |
+| 4 | **What does the person meet in a marked file, and how do they show they have chosen?** | Git marks both versions inside the file, in Git's own markers, which a person would see (C4.5). Nothing says how the person chooses, how the CLI knows they did, or whether the next `sync` makes the joining entry. The Protocol guardian raised it for UI/UX and d-pm (msg_645e9947) | Git's markers. **With AX's two additions:** (a) chosen means each file listed with `marked: true` has no marker line left, and the next `sync` checks those files only; (b) while a join is unfinished, `write` with `history` finishes it or is refused by name, never with Git's own text | the human, with UI/UX and d-pm |
+| 5 | **Bringing in while files are saved and not in history** | Today `pull` refuses. The page doesn't say. **AX differs,** "as Git does" (C4.17, C4.13): always refusing makes the person's half-done work an entry they didn't ask for | refused, naming `write` with `history`. **AX proposes:** bring changes in when none touches a file the person changed and hasn't added to history; refuse only when one does, say how many files, `next` `write` with `history` | the human, with AX |
+| 6 | **The check for sign-ins and keys.** What counts as a check, does it read the whole past on a first sync, and can a person ever send a file it flags? | Proposed by Security on 2026-11-27, and never put to the human in words. Not built: today's `publish` has none. With no way past a refusal, a repo with a sample key can never be synced. **AX:** a way past has to exist, or an agent with a shell goes around the tool with a raw push that checks nothing | refused, `next: null`, with no way past. **AX proposes:** the way past is the person's press on the linked page, naming the file; never an agent's flag | Security for the check; the human for a way past it |
+| 7 | **Undo for a sync.** Can the person take a repo back off IdeaSpaces after its first sync? | C4.7 says undo or press, and C4.14 says no press. What was sent to a shared repo stays. The first sync reached nobody. **AX differs:** this turns gap 1's worst case into something that can be undone | no undo from the CLI, and the first-time sentence hints at none. **AX proposes:** yes, while the repo is private and shared with nobody, as the person's own act, never an agent's | the human |
+| 8 | **Who is the caller at a terminal?** Guards 1 and 3 need the person's words and the person's own take back | In a bare terminal, in Pi, and in an MCP client, nothing records what the person said, and the person and an agent arrive with the same sign-in. Guard 1 with nothing known refuses every share. C4.7 says a share to read or copy goes "in one call from anywhere". Today the CLI shares and takes back for whoever runs it | the command line is taken as the person's words and the person's own take back. The guards bind where a host records the person's words: the app, and the plugin if its hook records them. **With AX's change:** where guard 3 doesn't bind, the share sentences say "and the person can take it back", not "only"; and `synced: true` is set only where a host knows this conversation's sync came just before, never at a bare terminal | the human, with Security |
+| 9 | **Collaborate and public leave the CLI for the web page.** Confirm? | On 2026-11-28 at 09:38 the human said a person's own CLI sign-in may give Collaborate (msg_81f8dbc9). At 12:01 the same day, C4.7 put a share to collaborate and making public behind the person's press, from a terminal on the page the refusal links to. Since T4.32, collaborate carries the past and Git. Today `share person --grade collaborate` and `share visibility public --yes` go through in one command | C4.7, the later word: refused `person_press`, with `where`. **AX agrees,** and adds: where a host keeps the act for the person's press (a card in the app), the answer is `pending` (T4.44), not `refused` | the human |
 | 10 | **`share history` and `--history`.** Retire them? | T4.32 removes the history tick: only collaborate carries the past. The service still has history on (web only) and off (the CLI may). Retiring a command people use is the human's | `share history … off` stays, to lower a grant given before; `on` and `--history` answer `retired_name`, naming `share` at `collaborate` | the human |
 | 11 | **The levels on a Thread** | The wire has view and comment. The human, 2026-11-29: "Owner, collaborator, participant … align this with our other grant levels". The draft verbs page has `read_and_post` | `read` and `read_and_post`, mapped to view and comment; `--access view\|comment` stays as old words | the human, then w-pm when it ships |
-| 12 | **Asking and letting in from the CLI.** Does `share`'s `knock` replace `request`? Is `request approve` the person's press? | The draft says "no call of an agent's lets anyone in", but today `request approve` takes any sign-in. A knock on a Thread's address has no command, though the service takes it from the CLI. Withdrawing a knock has no request | `request` stays as it is; `knock` is built for a Thread's address only | the human, with Security |
+| 12 | **Asking and letting in from the CLI.** Does `share`'s `knock` replace `request`? Is `request approve` the person's press? | The draft says "no call of an agent's lets anyone in", but today `request approve` takes any sign-in. A knock on a Thread's address has no command, though the service takes it from the CLI. Withdrawing a knock has no request | `request` stays as it is; `knock` is built for a Thread's address only. **AX proposes, with Security:** `request approve` answers `person_press` with `where`; letting someone in widens who can read (C4.9's sixth check), and it ran 3 times in 3 Pi conversations on this Mac | the human, with Security |
 | 13 | **`place`.** Build it now? | Proposed only; never put to the human in words. The service doesn't yet make a parent an access relation (S6), so "the {n} people who read that can read and post in this now" wouldn't be true. w-pm's reading: hanging a subthread needs Participate on the parent | not built: `place` answers `not_here`, and a hosted `--parent` is refused, naming it | the human; w-pm for the service |
-| 14 | **`link`.** Build it for Threads only? | Opening a door is web only (S7), so from the CLI `link` can only answer the address of a Thread whose door is already open. Its name meets the CLI's own `link` command | built for Threads only. On content it answers `not_here`, with `where` | the human; AX for the name |
-| 15 | **`team` for someone in more than one company** | `team` means "the one organisation the person belongs to" | refused `invalid_field`, asking the person which, by `hostname:` | the human, with AX |
-| 16 | **A fork's source.** What do `integrate` and `update` become for a fork? | C4.10 makes `integrate` an old name of sync, but for a fork it brings changes from the source repo, not from the fork's own place on IdeaSpaces. `update` isn't named | `sync` is only with the repo's own place on IdeaSpaces. A fork's source stays `update`, outside `sync`, and `integrate` on a fork names it | the human |
-| 17 | **Commands that are now two calls, or never work.** `threads new --recipients`, `threads send`, `share resend` | A command that did in one call what is now two is not an alias: kept or retired (draft verbs page). The service always refuses `share resend`. Retiring is the human's | all three kept as they are; `share resend` keeps its sentence | the human |
-| 18 | **The word for what is synced and shared** | The human says repo (T4.33), but "repo" is on the list of words `said` never contains. The sentences use `{name}`, and `not_a_repo` says "Space" | as written | AX |
+| 14 | **`allow_knocks`.** Build it for Threads only? | Opening a door is web only (S7), so from the CLI it can only answer the address of a Thread whose door is already open. The name is AX's, so it doesn't meet the CLI's own `link` command; AX agrees with the default | built for Threads only. On content it answers `not_here`, with `where` | the human |
+| 15 | **`team` for someone in more than one company** | `team` means "the one organisation the person belongs to" | refused `which_team`, with `facts.teams` as `[{ name, hostname }]`, so the agent asks "which one?" in one turn and passes the `hostname:` the person picks. The same for `map { start: "team" }`. Someone in no company: `no_team`. AX's codes | the human |
+| 16 | **A fork's source.** What do `integrate` and `update` become for a fork? | C4.10 makes `integrate` an old name of sync, but for a fork it brings changes from the source repo, not from the fork's own place on IdeaSpaces. `update` isn't named | `sync` is only with the repo's own place on IdeaSpaces. A fork's source stays `update`, outside `sync`, and `integrate` on a fork names it. Its sentences say "copy" and "the original", since "fork" is a forbidden word (AX) | the human |
+| 17 | **Commands that are now two calls, or never work.** `threads new --recipients`, `threads send`, `share resend` | A command that did in one call what is now two is not an alias: kept or retired (draft verbs page). The service always refuses `share resend`. Retiring is the human's | all three kept as they are; `share resend` keeps its sentence. **AX proposes:** retire `share resend` now (`retired_name`): the service always refuses it, so it's a trap. Keep the other two for one release, left out of every description: on this Mac they ran 12 and 9 times, in 5 conversations each | the human |
+| 18 | **The word for what is synced and shared.** "Is 'repo' a word a person reads in what an agent says?" | "Repo" is on the forbidden list only because "the person's word is Space". T4.33 changed that: Space is the vault here and a company's or a person's place there, and what sync sends is a repo. **AX recommends** taking `repo` and `repos` off the list, keeping `repository`. Most sentences keep `{name}`; only a refusal about what kind of thing to point at needs the word | `not_a_repo` says `{repo}`; `redirected` says `{name}`. If the answer is no, the class noun goes and `{name}` stays alone | the human, on AX's recommendation |
 | 19 | **`share status` and `share log`** | Neither is placed: `look` answers who can read, and grant events have no verb | kept as `share` commands for inspection, outside the verb | Integrator, with AX |
-| 20 | **Codes for the service's own refusals** | Too large, no subscription, the newest entry not under the person's name, not the main line, a send refused (S10) | each mapped to `not_here` with the service's sentence, until named | AX and Integrator |
+| 20 | **Codes for the service's own refusals** | Too large, no subscription, the newest entry not under the person's name, not the main line, a send refused (S10) | AX named them: `too_large`, `no_subscription`, `not_under_name`, `side_line`, `turned_down` (2.6). Never `not_here`, never the service's text. What is left is S10, a shape the CLI can map them from | Backend (S10) |
 | 21 | **`post`'s share and publish requests in protocol 0.35.0** | The released core still lets `post` share, take back, change visibility and publish. This page refuses them on `post` and names `share` or `sync`. A host that keeps to both can't do that. Whether those requests stay in the protocol is open with the Protocol guardian (msg_661f8dba) | the CLI refuses them on `post`, naming the verb, and says so in its release note | the Protocol guardian |
 
 ## 8. What each route picks up
