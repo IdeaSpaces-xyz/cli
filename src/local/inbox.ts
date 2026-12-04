@@ -32,7 +32,11 @@ export const EXCERPT_CHARS = 280;
 export interface InboxAsk {
   thread: string; slug: string; thread_name: string;
   /** `written_by` is the parsed claim of the agent that wrote it, beside the person in `author`. */
-  post: { id: string; date: string | null; author: string | null; written_by?: WrittenBy; name?: string; summary?: string; excerpt: string };
+  post: { id: string; date: string | null; author: string | null; written_by?: WrittenBy; name?: string; summary?: string; excerpt: string;
+    /** Its place in the Thread's folder: the index of its file among the post files, by name. */
+    seq?: number;
+    /** Its tags as written, one line each, at most 20. */
+    tags?: string[] };
   to: string[];
   /** The reader's names this post names, in the post's order. */
   matched: string[];
@@ -64,6 +68,24 @@ export interface AskSince {
   later: number;
 }
 
+/**
+ * An ask to the reader that is no longer open, by the same rule and in the same read as the open ones (`--ended-days`):
+ * the host's Ended shows these without reading the Threads again (Performance msg_c74db4f4).
+ */
+export interface InboxEnded extends InboxAsk {
+  /** Where the protocol's rule left it: answered (the reader wrote, or a tick), withdrawn by its asker, or its Thread closed. */
+  state: "answered" | "withdrawn" | "closed";
+  /** The firefly that ticked it off, as `written_by.agent`, when a tick ended it. */
+  agent?: string;
+  /** When it ended: the ending's date, else the ask's. */
+  at: string | null;
+  /** The entry that ended it, read from its own file: the answer, the withdrawing correction, or the closing. */
+  ending?: { id: string; date: string | null; author: string | null; written_by?: WrittenBy; kind: string; mark?: string; in_reply_to: string[];
+    body: string; cut?: true };
+}
+/** The most of an ending's body a row carries, as the Inbox's panel shows it. */
+export const ENDING_BODY_BYTES = 32 * 1024;
+
 export interface InboxMoved extends MovedThread {
   path: string; name: string;
   newest?: { id: string; date: string | null; author: string | null; name?: string };
@@ -76,6 +98,8 @@ export interface InboxResult {
   asks: InboxAsk[];
   /** The same asks grouped by Thread: Threads in the order of their oldest ask, each ask's id in order. */
   by_thread: InboxGroup[];
+  /** With `endedSince`: the reader's asks that ended at or after it, newest first. */
+  ended?: InboxEnded[];
   /** `yours`: Threads that moved only by the reader's own posts, left out of `threads` and `moved`. */
   moved: { baseline: boolean; threads: InboxMoved[]; moved: number; yours?: number; cursor: string };
   /** Threads that couldn't be read: they may hold an ask that isn't listed. */
@@ -110,17 +134,72 @@ export function threadAsks(thread: LocalThread, names: ReadonlySet<string>, opti
   return toRows(thread, askStates(thread, names, options), new Map(thread.allPosts.map((post) => [post.id, post])));
 }
 
+/** A post's tags as written: one line each, at most 20 of at most 100 characters. */
+function tagsOf(value: unknown): string[] | undefined {
+  const list = (Array.isArray(value) ? value : typeof value === "string" ? value.split(",") : []).filter((tag): tag is string => typeof tag === "string")
+    .map((tag) => tag.trim()).filter((tag) => tag && tag.length <= 100 && !/[\r\n]/.test(tag));
+  return list.length ? list.slice(0, 20) : undefined;
+}
+
+/** Each post file's place in its Thread's folder, by name, as a host lists the folder: every `.md` file but the README. */
+function folderPlaces(dir: string): Map<string, number> {
+  let names: string[] = [];
+  try { names = readdirSync(dir).filter((name) => name.endsWith(".md") && name !== "README.md").sort(); } catch { /* none */ }
+  return new Map(names.map((name, at) => [name, at]));
+}
+
+/** One ask as a row: its post's facts, its place in the folder and its tags. */
+function askRow(thread: LocalThread, ask: Ask, post: ThreadPost, places: () => Map<string, number>): InboxAsk {
+  const seq = places().get(basename(post.path));
+  const tags = tagsOf((post.frontmatter as Record<string, unknown>).tags);
+  return { thread: thread.path, slug: thread.slug, thread_name: thread.name,
+    post: { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null,
+      ...(writtenBy(post.frontmatter) ? { written_by: writtenBy(post.frontmatter)! } : {}),
+      ...(post.frontmatter.name ? { name: post.frontmatter.name } : {}), ...(post.frontmatter.summary ? { summary: post.frontmatter.summary } : {}),
+      excerpt: plain(post.body), ...(seq !== undefined ? { seq } : {}), ...(tags ? { tags } : {}) },
+    to: post.to!, matched: ask.matched };
+}
+
+const lazy = <T>(make: () => T) => { let value: T | undefined; return () => (value ??= make()); };
+
 /** The open ones of these asks, as the inbox lists them. */
 function toRows(thread: LocalThread, asks: readonly Ask[], byId: ReadonlyMap<string, ThreadPost>): InboxAsk[] {
+  const places = lazy(() => folderPlaces(thread.path));
   return asks.flatMap((ask) => {
     const post = byId.get(ask.id);
     if (ask.state !== "open" || !post) return [];
-    return [{ thread: thread.path, slug: thread.slug, thread_name: thread.name,
-      post: { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null,
-        ...(writtenBy(post.frontmatter) ? { written_by: writtenBy(post.frontmatter)! } : {}),
-        ...(post.frontmatter.name ? { name: post.frontmatter.name } : {}), ...(post.frontmatter.summary ? { summary: post.frontmatter.summary } : {}),
-        excerpt: plain(post.body) },
-      to: post.to!, matched: ask.matched }];
+    return [askRow(thread, ask, post, places)];
+  });
+}
+
+/**
+ * The ones that aren't open and ended at or after `since` (ms), each with the entry that ended it. `byId` holds every post
+ * the rule read; `whole` the asks' and endings' posts read whole from their files, whose words are shown. A withdrawal's
+ * ending is the first correction in the folder's order that supersedes the ask on its sign-in.
+ */
+function toEnded(thread: LocalThread, asks: readonly Ask[], byId: ReadonlyMap<string, ThreadPost>, whole: ReadonlyMap<string, ThreadPost>, since: number): InboxEnded[] {
+  const places = lazy(() => folderPlaces(thread.path));
+  const sorted = lazy(() => [...byId.values()].sort((a, b) => (basename(a.path) < basename(b.path) ? -1 : basename(a.path) > basename(b.path) ? 1 : a.id < b.id ? -1 : 1)));
+  return asks.flatMap((ask): InboxEnded[] => {
+    if (ask.state === "open") return [];
+    const post = whole.get(ask.id) ?? byId.get(ask.id);
+    if (!post) return [];
+    const endingId = ask.state === "answered" ? ask.answer : ask.state === "closed" ? ask.closed
+      : sorted().find((other) => other.kind === "correction" && other.supersedes === ask.id && other.frontmatter.author === post.frontmatter.author)?.id;
+    const ending = endingId ? whole.get(endingId) ?? byId.get(endingId) : undefined;
+    const authored = (entry: ThreadPost) => typeof entry.frontmatter.date === "string" && entry.frontmatter.date ? entry.frontmatter.date : entry.date ?? null;
+    const at = (ending && authored(ending)) ?? authored(post);
+    if (!at || !(Date.parse(at) >= since)) return [];
+    let body: string | undefined, cut = false;
+    if (ending) {
+      const bytes = Buffer.from(ending.body ?? "", "utf8");
+      cut = bytes.length > ENDING_BODY_BYTES;
+      body = (cut ? bytes.subarray(0, ENDING_BODY_BYTES).toString("utf8").replace(/\uFFFD+$/u, "") : bytes.toString("utf8")).trim();
+    }
+    return [{ ...askRow(thread, ask, post, places), state: ask.state, ...(ask.agent ? { agent: ask.agent } : {}), at,
+      ...(ending ? { ending: { id: ending.id, date: authored(ending), author: ending.frontmatter.author ?? null,
+        ...(writtenBy(ending.frontmatter) ? { written_by: writtenBy(ending.frontmatter)! } : {}), kind: ending.kind ?? "post",
+        ...(ending.mark !== undefined ? { mark: ending.mark } : {}), in_reply_to: [...ending.inReplyTo], body: body!, ...(cut ? { cut: true as const } : {}) } } : {}) }];
   });
 }
 
@@ -154,13 +233,14 @@ const unreadableWarning = (slug: string, count: number) =>
  * `facts`: each Thread the read parsed for its asks, by folder, as the ask rule read it (the files, or the index's checked rows):
  * what happened since an ask is worked out from these, with no second read (Desktop Bugs msg_3e3ebcf8).
  */
-interface AsksRead { asks: InboxAsk[][]; warnings: string[]; index: IndexInfo; scans?: Map<string, ThreadScan>; start?: bigint; handle?: ThreadIndex; facts: Map<string, LocalThread> }
+interface AsksRead { asks: InboxAsk[][]; ended: InboxEnded[][]; warnings: string[]; index: IndexInfo; scans?: Map<string, ThreadScan>; start?: bigint; handle?: ThreadIndex; facts: Map<string, LocalThread> }
 
 /**
- * What the host passes for a read: the Threads, by folder name, where only the reader ends asks (`onlyReaderEnds`), and the
- * instant before which asks read by the earlier rule (`cutover`, default `ASK_RULE_CUTOVER`; `null` for none).
+ * What the host passes for a read: the Threads, by folder name, where only the reader ends asks (`onlyReaderEnds`), the
+ * instant before which asks read by the earlier rule (`cutover`, default `ASK_RULE_CUTOVER`; `null` for none), and, for
+ * Ended, the moment (ms) from which asks that ended are listed too (`endedSince`).
  */
-export interface InboxOptions { onlyReaderEnds?: ReadonlySet<string>; cutover?: string | null }
+export interface InboxOptions { onlyReaderEnds?: ReadonlySet<string>; cutover?: string | null; endedSince?: number }
 const askOptions = (options: InboxOptions, slug: string): AskOptions => ({
   ...(options.onlyReaderEnds?.has(slug) ? { onlyReaderEnds: true } : {}), ...(options.cutover !== undefined ? { cutover: options.cutover } : {}) });
 
@@ -169,6 +249,7 @@ function asksFromFiles(threadsDir: string, slugs: readonly string[], readers: Re
   const warnings: string[] = [];
   const asks: InboxAsk[][] = readers.map(() => []);
   const facts = new Map<string, LocalThread>();
+  const ended: InboxEnded[][] = readers.map(() => []);
   for (const slug of slugs) {
     const dir = join(threadsDir, slug);
     try {
@@ -178,12 +259,17 @@ function asksFromFiles(threadsDir: string, slugs: readonly string[], readers: Re
       index.parsed++;
       // A post that can't be read may be an ask, or its answer: say so, so the inbox is never complete by mistake.
       if (thread.unreadablePosts.length) warnings.push(unreadableWarning(slug, thread.unreadablePosts.length));
-      readers.forEach((names, n) => asks[n]!.push(...threadAsks(thread, names, askOptions(options, slug))));
+      readers.forEach((names, n) => {
+        const states = askStates(thread, names, askOptions(options, slug));
+        const byId = new Map(thread.allPosts.map((post) => [post.id, post]));
+        asks[n]!.push(...toRows(thread, states, byId));
+        if (options.endedSince !== undefined) ended[n]!.push(...toEnded(thread, states, byId, byId, options.endedSince));
+      });
     } catch (error) {
       warnings.push(`Thread ${slug} cannot be read: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
-  return { asks, warnings, index, facts };
+  return { asks, ended, warnings, index, facts };
 }
 
 /**
@@ -195,7 +281,7 @@ function asksFromFiles(threadsDir: string, slugs: readonly string[], readers: Re
  * A row with no file, or one that disagrees, is a control failure (I2): the Thread is re-derived from its files and the
  * answer is theirs.
  */
-function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, readers: ReadonlyArray<ReadonlySet<string>>, union: readonly string[], options: AskOptions): { asks: InboxAsk[][]; unreadable: number; facts: LocalThread } | { warning: string } | { thread: LocalThread } {
+function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, readers: ReadonlyArray<ReadonlySet<string>>, union: readonly string[], options: AskOptions, endedSince?: number): { asks: InboxAsk[][]; ended: InboxEnded[][]; unreadable: number; facts: LocalThread } | { warning: string } | { thread: LocalThread } {
   // What the read prints of the Thread (its name, its unreadable posts) comes from its files, never a row (IX1-A).
   const checked = index.checked(scan, start);
   const answer = (rec: ThreadRecord) => "error" in rec.state ? { warning: `Thread ${scan.slug} cannot be read: ${rec.state.error}` } : { thread: rec.thread! };
@@ -220,7 +306,7 @@ function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, read
     if (row.ord < 0) return disagree("ask out of the timeline", file);
     if (asks) asking.set(file, { ...post, path: file });
   }
-  if (!asking.size) return { asks: readers.map(() => []), unreadable: state.unreadablePosts.length, facts: state as LocalThread };
+  if (!asking.size) return { asks: readers.map(() => []), ended: readers.map(() => []), unreadable: state.unreadablePosts.length, facts: state as LocalThread };
   // The rows' facts, with each ask's own post read whole from its file (its words are shown).
   const lite = { ...state, allPosts: state.allPosts.map((post) => asking.get(post.path) ?? post) } as LocalThread;
   const states = readers.map((names) => askStates(lite, names, options));
@@ -242,6 +328,8 @@ function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, read
     const claims = [post.writtenBy?.agent, post.writtenBy?.name, raw && typeof raw === "object" ? raw.agent : undefined, raw && typeof raw === "object" ? raw.name : undefined];
     if (claims.some((name) => typeof name === "string" && wanted.has(name.trim()))) ending.add(post.path);
   }
+  // Each ending's file, read here to check it, is kept whole: Ended shows its words.
+  const whole = new Map([...asking.values()].map((post) => [post.id, post]));
   for (const file of [...ending].sort()) {
     if (asking.has(file)) continue;
     const row = index.post(scan.slug, file);
@@ -249,9 +337,11 @@ function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, read
     if (post === "missing") return disagree("ending without a file", file);
     if (post === "invalid") return disagree("ending that doesn't parse", file);
     if (!row || !sameFacts(row.post, post)) return disagree("ending facts", file);
+    whole.set(post.id, { ...post, path: file });
   }
   const shown = new Map(lite.allPosts.map((post) => [post.id, post]));
-  return { asks: states.map((list) => toRows(lite, list, shown)), unreadable: state.unreadablePosts.length, facts: lite };
+  return { asks: states.map((list) => toRows(lite, list, shown)),
+    ended: states.map((list) => endedSince === undefined ? [] : toEnded(lite, list, shown, whole, endedSince)), unreadable: state.unreadablePosts.length, facts: lite };
 }
 
 function readAsks(threadsDir: string, root: string, readers: ReadonlyArray<ReadonlySet<string>>, keep = false, options: InboxOptions = {}): AsksRead {
@@ -262,6 +352,7 @@ function readAsks(threadsDir: string, root: string, readers: ReadonlyArray<Reado
   const union = [...new Set(readers.flatMap((names) => [...names]))];
   const warnings: string[] = [];
   const asks: InboxAsk[][] = readers.map(() => []);
+  const ended: InboxEnded[][] = readers.map(() => []);
   const scans = new Map<string, ThreadScan>();
   const facts = new Map<string, LocalThread>();
   const start = ThreadIndex.now();
@@ -271,20 +362,27 @@ function readAsks(threadsDir: string, root: string, readers: ReadonlyArray<Reado
       scans.set(slug, scan);
       if (scan.error) { warnings.push(`Thread ${slug} cannot be read: ${scan.error}`); continue; }
       if (!scan.entries.some((entry) => entry.head !== undefined && headMayAsk(entry.head))) continue;
-      const found = asksFromIndex(index, scan, start, readers, union, askOptions(options, slug));
+      const found = asksFromIndex(index, scan, start, readers, union, askOptions(options, slug), options.endedSince);
       if ("warning" in found) { warnings.push(found.warning); continue; }
       const read = "thread" in found ? found.thread : found.facts;
       facts.set(read.path, read);
       const unreadable = "thread" in found ? found.thread.unreadablePosts.length : found.unreadable;
       if (unreadable) warnings.push(unreadableWarning(slug, unreadable));
-      readers.forEach((names, n) => asks[n]!.push(...("thread" in found ? threadAsks(found.thread, names, askOptions(options, slug)) : found.asks[n]!)));
+      readers.forEach((names, n) => {
+        if (!("thread" in found)) { asks[n]!.push(...found.asks[n]!); ended[n]!.push(...found.ended[n]!); return; }
+        // Read from its files: every post whole.
+        const states = askStates(found.thread, names, askOptions(options, slug));
+        const byId = new Map(found.thread.allPosts.map((post) => [post.id, post]));
+        asks[n]!.push(...toRows(found.thread, states, byId));
+        if (options.endedSince !== undefined) ended[n]!.push(...toEnded(found.thread, states, byId, byId, options.endedSince));
+      });
     }
   } catch (error) {
     index.close();
     throw error;
   }
   if (!keep) index.close();
-  return { asks, warnings, index: index.info, scans, start, facts, ...(keep ? { handle: index } : {}) };
+  return { asks, ended, warnings, index: index.info, scans, start, facts, ...(keep ? { handle: index } : {}) };
 }
 
 const byDate = (a: InboxAsk, b: InboxAsk) => (a.post.date ?? "").localeCompare(b.post.date ?? "") || a.post.id.localeCompare(b.post.id);
@@ -374,6 +472,8 @@ function onlyYours(thread: LocalThread, count: number, names: ReadonlySet<string
 
 export function readInbox(root: string, threadsDir: string, names: readonly string[], reader: string, limit = 50, options: InboxOptions & { now?: number } = {}): InboxResult {
   const read = readAsks(threadsDir, root, [new Set(names)], true, options);
+  const ended = options.endedSince === undefined ? undefined
+    : read.ended[0]!.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? "") || a.post.id.localeCompare(b.post.id));
   const warnings = read.warnings;
   const asks = withSince(read.asks[0]!.sort(byDate), new Set(names), warnings, options.now ?? Date.now(), read.facts);
   const recent = recentForReader(root, threadsDir, reader, limit);
@@ -418,7 +518,7 @@ export function readInbox(root: string, threadsDir: string, names: readonly stri
     }
   });
   read.handle?.close();
-  return { asks, by_thread: groupByThread(asks),
+  return { asks, by_thread: groupByThread(asks), ...(ended ? { ended } : {}),
     moved: { baseline: recent.baseline, threads, moved: recent.moved - yours, ...(yours ? { yours } : {}), cursor: recent.cursor }, warnings, index: read.index };
 }
 
