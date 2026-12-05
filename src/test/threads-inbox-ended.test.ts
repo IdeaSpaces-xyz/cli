@@ -55,7 +55,8 @@ async function ended(dir: string) {
   const replied = post(dir, "lane", { body: "Blue or green?", author: "d-pm", to: ["human"], name: "Colour", tags: ["decision", "ui"] });
   post(dir, "lane", { body: "Green, please.\nWith a border.", author: "er", replyTo: [replied.id] });
   const withdrawn = post(dir, "lane", { body: "Ship it today?", author: "d-pm", to: ["human"] });
-  const correction = post(dir, "lane", { body: "Not today: wrong ask.", author: "d-pm", kind: "correction", supersedes: withdrawn.id, replyTo: [withdrawn.id] });
+  // Since protocol 0.36.0 an asker withdraws an ask with a withdrawn mark on it; a correction keeps the ask.
+  const correction = post(dir, "lane", { body: "Not today: wrong ask.", author: "d-pm", kind: "mark", mark: "withdrawn", replyTo: [withdrawn.id] });
   const ticked = post(dir, "lane", { body: "Merge the branch?", author: "Integrator", to: ["human"] });
   const tick = post(dir, "lane", { body: "Merged, for the person.", author: "er", writtenBy: { agent: "agent:n_aaaaaaaaaaaaaaaaaaaaaaaa", name: "Helper" }, kind: "mark", mark: "done", replyTo: [ticked.id] });
   const open = post(dir, "lane", { body: "And the icon?", author: "d-pm", to: ["human"], tags: ["ui"] });
@@ -80,7 +81,7 @@ for (const mode of ["index", "files"] as const) {
       expect(byId.get(p.replied.id)).toMatchObject({ state: "answered", slug: "lane", thread_name: "Lane", matched: ["human"],
         post: { author: "d-pm", name: "Colour", excerpt: "Blue or green?", tags: ["decision", "ui"] },
         ending: { author: "er", kind: "post", in_reply_to: [p.replied.id], body: "Green, please.\nWith a border." } });
-      expect(byId.get(p.withdrawn.id)).toMatchObject({ state: "withdrawn", ending: { id: p.correction.id, kind: "correction", body: "Not today: wrong ask." } });
+      expect(byId.get(p.withdrawn.id)).toMatchObject({ state: "withdrawn", ending: { id: p.correction.id, kind: "mark", mark: "withdrawn", body: "Not today: wrong ask." } });
       expect(byId.get(p.ticked.id)).toMatchObject({ state: "answered", agent: "agent:n_aaaaaaaaaaaaaaaaaaaaaaaa",
         ending: { id: p.tick.id, kind: "mark", mark: "done", written_by: { agent: "agent:n_aaaaaaaaaaaaaaaaaaaaaaaa", name: "Helper" } } });
       expect(byId.get(p.closedAsk.id)).toMatchObject({ state: "closed", slug: "shut", ending: { id: p.closing.id, kind: "closure" } });
@@ -109,6 +110,21 @@ for (const mode of ["index", "files"] as const) {
     });
   });
 }
+
+describe("threads inbox --ended-days, before the cut-over", () => {
+  it("an ask from before the host's cut-over was withdrawn by its asker's correction, and Ended shows that correction", async () => {
+    const dir = space();
+    await threads(dir, ["new", "old-rule"], { about: "Old rule" });
+    const ask = post(dir, "old-rule", { body: "Rename it?", author: "d-pm", to: ["human"] });
+    const correction = post(dir, "old-rule", { body: "Never mind.", author: "d-pm", kind: "correction", supersedes: ask.id, replyTo: [ask.id] });
+    // Every post here was written before this cut-over: protocol 0.35.0's rule reads them, under which a correction withdraws.
+    const cutover = new Date(Date.now() + 3_600_000).toISOString();
+    const read = (await threads(dir, ["inbox"], { as: "human,er", "ended-days": "30", cutover })).json;
+    expect(read.ended.map((row: any) => [row.post.id, row.state, row.ending?.id, row.ending?.kind])).toEqual([[ask.id, "withdrawn", correction.id, "correction"]]);
+    // By today's rule the same correction keeps the ask open.
+    expect((await threads(dir, ["inbox"], { as: "human,er", "ended-days": "30", cutover: "none" })).json.asks.map((row: any) => row.post.id)).toEqual([ask.id]);
+  });
+});
 
 describe("threads inbox --ended-days, its bounds", () => {
   it("leaves out an ask that ended before the window, and refuses a window it can't read", async () => {
