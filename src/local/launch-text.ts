@@ -46,8 +46,7 @@ export const MAX_LAUNCH_BYTES = process.platform === "win32" ? 28 * 1024 : 120 *
  * core and `room` past it. The core is never cut (the human, 2026-12-04, v26 V3).
  */
 export function capFor(core: { pov?: string; frame?: string }, room: number = MAP_ROOM_PAST_CORE[0]): number {
-  const bytes = Buffer.byteLength([core.pov, core.frame].filter(Boolean).join("\n\n"));
-  return bytes + 2 + room <= MAX_ORIENTATION_BYTES ? MAX_ORIENTATION_BYTES : Math.max(MAX_ORIENTATION_BYTES, bytes + 2 + room);
+  return Math.max(MAX_ORIENTATION_BYTES, Buffer.byteLength([core.pov, core.frame].filter(Boolean).join("\n\n")) + 2 + room);
 }
 
 /**
@@ -193,8 +192,14 @@ export interface LaunchText {
     | { kind: "post"; member: null; by: "started-from"; position: string; pin: string | null; thread: string; post: string; closed: boolean | "unknown" };
   /** How the launch Thread's own Agreement went in: always `whole` (it is never cut, v26 V3), or `none` when it has none. */
   agreement: "whole" | "none";
-  /** True when the core alone (both Agreements and the Note) passed `MAX_ORIENTATION_BYTES`: the cap gave way, not the core, and `max_bytes` says to what. */
+  /**
+   * True when the core alone (both Agreements and the Note) passed `MAX_ORIENTATION_BYTES`. The cap gave way, not the core, and
+   * `max_bytes` says to what. `max_bytes` can also pass the cap with the core under it, when what the core left wasn't room for
+   * even a pointer to the Map; then this is absent.
+   */
   core_over_cap?: true;
+  /** True when the text passes `MAX_LAUNCH_BYTES`, what a runtime takes on its command line here: `agent run` can't start it. */
+  over_runtime_bound?: true;
   map: { budget: number; chars: number };
   /** The Map's own record of members read at a lower depth than declared. `cut` carries the same members, each with the reason and where to read it. */
   lowered: MapOrientationLowered[];
@@ -341,6 +346,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   let map: MapOrientationResult | undefined;
   let failure: unknown;
   let max = MAX_ORIENTATION_BYTES;
+  let coreBytes = 0;
   const attempt = async (step: { sinceMax: number; caps: HereCaps }, cap: number) => {
     frame = frameOf(step.sinceMax, step.caps);
     try {
@@ -358,8 +364,9 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   for (const step of steps) if ((fitted = await attempt(step, MAX_ORIENTATION_BYTES))) break;
   if (!fitted) {
     const smallest = steps.at(-1)!;
-    const core = Buffer.byteLength([pov?.text, frameOf(smallest.sinceMax, smallest.caps).text].filter(Boolean).join("\n\n"));
-    for (const room of MAP_ROOM_PAST_CORE) if (await attempt(smallest, Math.max(MAX_ORIENTATION_BYTES, core + 2 + room))) break;
+    const core = { pov: pov?.text, frame: frameOf(smallest.sinceMax, smallest.caps).text };
+    coreBytes = Buffer.byteLength([core.pov, core.frame].filter(Boolean).join("\n\n"));
+    for (const room of MAP_ROOM_PAST_CORE) if (await attempt(smallest, capFor(core, room))) break;
   }
   if (!map || !frame) {
     const sizes = launchSizes({ pov: pov?.text, frame: frame?.text });
@@ -386,7 +393,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
       ...entry,
       reason: `over the Map's ${budget}-character budget even at name; read it at ${readAt(entry)}`,
     })),
-    ...(map.legendOmitted ? [{ kind: "legend" as const, reason: `over the Map's ${map.budget}-character budget; the legend is in ${basename(source.file)}` }] : []),
+    ...(map.legendOmitted ? [{ kind: "legend" as const, reason: `over the Map's ${budget}-character budget; the legend is in ${basename(source.file)}` }] : []),
     ...(frame.omittedSince ? [{
       kind: "posts" as const,
       omitted: frame.omittedSince,
@@ -400,7 +407,8 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     chars: text.length,
     bytes: sizes.total,
     max_bytes: max,
-    ...(max > MAX_ORIENTATION_BYTES ? { core_over_cap: true as const } : {}),
+    ...(coreBytes > MAX_ORIENTATION_BYTES ? { core_over_cap: true as const } : {}),
+    ...(sizes.total > MAX_LAUNCH_BYTES ? { over_runtime_bound: true as const } : {}),
     thread: { slug: holder.slug, path: directory },
     post: { id: started.id, path: startedFile },
     map_post: { id: source.post.id, path: source.file, kind: source.post.kind, origin: source.origin },
