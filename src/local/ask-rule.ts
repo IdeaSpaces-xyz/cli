@@ -15,8 +15,8 @@ import type { LocalThread } from "./threads.js";
 /**
  * When the CLI changed rules (the human, 2026-12-04, v26 msg_fc8c454a, item 1, option b): an ask written before this instant,
  * by its file name, is read by protocol 0.35.0's rule, under which any later post of the reader's ended it. So the asks a reader
- * had ended by writing elsewhere stay ended, and only asks written since read by 0.36.0's rule. It is the day the release that
- * carries 0.36.0 is cut; if that release is cut later, this moves with it, in that release's PR.
+ * had ended by writing elsewhere stay ended, and only asks written since read by 0.36.0's rule. It is the day protocol 0.36.0
+ * was released, 2026-12-05; a host whose CLI took the rule later passes its own instant with `--cutover`.
  */
 export const ASK_RULE_CUTOVER = "2026-12-05T00:00:00.000Z";
 
