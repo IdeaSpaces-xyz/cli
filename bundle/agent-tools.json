@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.12.0",
-    "commit": "794a1d881391492cab0b7f59863e051e384aed17"
+    "commit": "7aa33c2b78928a2215c7aa58bb1894ac4a2d5940"
   },
   "protocol": {
     "version": "0.36.0",
     "commit": "7d4c0f793a5a47ceb00ceb46aa42730cc2c854c4"
   },
-  "digest": "sha256:17b273970b7c77fa4b270b6c031b1be7cd6fb1ac4dd774cfeb3979a76289786e",
+  "digest": "sha256:ecfbef3fb2b7dbc92b58e6c8d766f914fa71933d92d61e1bdaa960db1618354c",
   "groups": [
     {
       "id": "read",
@@ -7348,6 +7348,10 @@
             "enum": [
               "summary"
             ]
+          },
+          "package": {
+            "type": "boolean",
+            "description": "The Map is a package handed to this session (Continue from here): it gets its own budget past the Agreements and the Note."
           }
         },
         "required": [
@@ -7382,6 +7386,10 @@
           },
           "note_depth": {
             "flag": "--note-depth"
+          },
+          "package": {
+            "flag": "--package",
+            "boolean": "bare"
           }
         },
         "local_flags": [
@@ -7390,7 +7398,8 @@
           "pov",
           "budget",
           "facts",
-          "note-depth"
+          "note-depth",
+          "package"
         ]
       },
       "output": {
