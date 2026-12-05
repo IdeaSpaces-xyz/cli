@@ -182,7 +182,7 @@ export interface LaunchText {
   thread: { slug: string; path: string };
   /** The post the session starts from. */
   post: { id: string; path: string };
-  /** The post whose Map was read: the Thread's newest post that carries one, of any kind, else its opening post. */
+  /** The post whose Map was read: the post launched from when it carries one (`started`); else the Thread's newest post that carries one, of any kind (`post`), else its opening post (`opening`). */
   map_post: { id: string; path: string; kind: string; origin: "started" | "post" | "opening" };
   /** Posts written after the Map's post: how many, and how many the frame lists. */
   since: { total: number; listed: number };

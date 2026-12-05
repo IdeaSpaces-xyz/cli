@@ -21,8 +21,9 @@ export interface LaunchMapSource {
 }
 
 /**
- * The Thread's current Map, by the protocol's rule: the Map of the newest post that carries one,
- * whatever its kind, else the opening post's. Newest is filename order, whose stamp is the instant
+ * The Map a launch reads. The post launched from, when it carries a Map, launches with its own
+ * (`started`): a package is the Map its author chose. Otherwise the Thread's current Map, by the
+ * protocol's rule: the Map of the newest post that carries one, whatever its kind, else the opening post's. Newest is filename order, whose stamp is the instant
  * of writing. A Map that does not parse is passed over, as the protocol does. A launch reads it
  * whichever post it starts from, so a session started from a late post sees the Map as it stands,
  * not the day the Thread opened.
