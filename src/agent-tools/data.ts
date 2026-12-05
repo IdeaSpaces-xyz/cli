@@ -7414,6 +7414,10 @@ export const entries: Entry[] = [
           "type": "string",
           "description": "summary: a post Note without its body, and where to read it whole.",
           "enum": ["summary"]
+        },
+        "package": {
+          "type": "boolean",
+          "description": "The Map is a package handed to this session (Continue from here): it gets its own budget past the Agreements and the Note."
         }
       },
       "required": [
@@ -7448,6 +7452,10 @@ export const entries: Entry[] = [
         },
         "note_depth": {
           "flag": "--note-depth"
+        },
+        "package": {
+          "flag": "--package",
+          "boolean": "bare"
         }
       },
       "local_flags": [
@@ -7456,7 +7464,8 @@ export const entries: Entry[] = [
         "pov",
         "budget",
         "facts",
-        "note-depth"
+        "note-depth",
+        "package"
       ]
     },
     "output": {

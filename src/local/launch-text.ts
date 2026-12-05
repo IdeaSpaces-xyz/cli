@@ -31,6 +31,12 @@ export const MAX_ORIENTATION_BYTES = 16 * 1024;
  * only what can give way).
  */
 const MAP_ROOM_PAST_CORE = [4096, 8192] as const;
+/**
+ * The room past the core when the Map is the package (`package`, Continue from here). Then the Map is what
+ * the session was handed, not context beside it, so it gets its own budget's worth (12,000 characters, up to 3 bytes each),
+ * whole when it fits, before 4 KiB (v26, Continue from here: d-pm's 15 members all dropped at 4 KiB).
+ */
+const PACKAGE_ROOM_PAST_CORE = [3 * MAP_ORIENTATION_BUDGET, MAP_ORIENTATION_BUDGET + 4096, 8192, 4096] as const;
 
 /**
  * The bound no launch passes: both runtimes take the orientation as one `--append-system-prompt` argument, whose room the OS
@@ -176,8 +182,8 @@ export interface LaunchText {
   thread: { slug: string; path: string };
   /** The post the session starts from. */
   post: { id: string; path: string };
-  /** The post whose Map was read: the Thread's newest post that carries one, of any kind, else its opening post. */
-  map_post: { id: string; path: string; kind: string; origin: "post" | "opening" };
+  /** The post whose Map was read: the post launched from when it carries one (`started`); else the Thread's newest post that carries one, of any kind (`post`), else its opening post (`opening`). */
+  map_post: { id: string; path: string; kind: string; origin: "started" | "post" | "opening" };
   /** Posts written after the Map's post: how many, and how many the frame lists. */
   since: { total: number; listed: number };
   /**
@@ -232,6 +238,11 @@ export interface LaunchTextInput {
   facts?: HereFacts;
   /** `summary`: a post Note without its body, and where to read it whole. */
   noteDepth?: "summary";
+  /**
+   * The Map is a package, handed over to this session (v26, Continue from here): it gets its own budget past the core at
+   * every step, where a Map beside the core gets what 16 KiB leaves, then 4 KiB.
+   */
+  package?: boolean;
 }
 
 const POST_ID = /^msg_[0-9a-f-]+$/;
@@ -289,7 +300,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   if (!started) throw new Error(`Thread ${holder.slug} has no post ${input.post}. Run \`ideaspaces threads open ${holder.slug}\` to see its posts.`);
   const startedFile = join(directory, started.path);
 
-  const source = findLaunchMap(holder, directory);
+  const source = findLaunchMap(holder, directory, started);
   const note = loadMapNote(source.file, cwd);
   const base = threadBase(dirname(dirname(directory)));
   const about = { links: holder.about, localRoot: inspectLocalRootIdentity(base).root_node_id ?? undefined };
@@ -361,12 +372,15 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     }
   };
   let fitted = false;
-  for (const step of steps) if ((fitted = await attempt(step, MAX_ORIENTATION_BYTES))) break;
+  // A package launch gives its Map its whole budget past the core at every step; any other keeps 16 KiB first.
+  const stepCap = (step: { sinceMax: number; caps: HereCaps }) => input.package
+    ? capFor({ pov: pov?.text, frame: frameOf(step.sinceMax, step.caps).text }, PACKAGE_ROOM_PAST_CORE[0]) : MAX_ORIENTATION_BYTES;
+  for (const step of steps) if ((fitted = await attempt(step, stepCap(step)))) break;
   if (!fitted) {
     const smallest = steps.at(-1)!;
     const core = { pov: pov?.text, frame: frameOf(smallest.sinceMax, smallest.caps).text };
     coreBytes = Buffer.byteLength([core.pov, core.frame].filter(Boolean).join("\n\n"));
-    for (const room of MAP_ROOM_PAST_CORE) if (await attempt(smallest, capFor(core, room))) break;
+    for (const room of input.package ? PACKAGE_ROOM_PAST_CORE : MAP_ROOM_PAST_CORE) if (await attempt(smallest, capFor(core, room))) break;
   }
   if (!map || !frame) {
     const sizes = launchSizes({ pov: pov?.text, frame: frame?.text });
