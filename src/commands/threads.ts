@@ -374,7 +374,7 @@ export const threadsCommand: CommandDef = {
   usage: "ideaspaces threads <list|recent|open|read|new|post|send|reply|members|add|remove|ack|close|rename|locate|launch-text|here|attach|render|check|init|push|capabilities> ...",
   help: "For hosted new or send, --home map:<id> places the Thread in a hosted Space. Placement is not a grant and does not add a Map member. Local and remote Spaces remain independent; local Threads do not accept --home.\n\n" +
     "launch-text builds the text a session starts with when it is launched from a post of a local Thread. The frame is that Thread as it is now: its Agreement in full, its current Map (the Map of the newest post that carries one, of any kind, else the opening post's), and one line per post written since that Map. The Note is a member of the Map: the post launched from, the Map's own post, or a post either is attached to; else the Note the Thread is about (a Thread opened on a Note); else the post launched from, loaded whole (at HEAD when committed as it is on disk); --member <ordinal> names another. After the Thread comes its Here block (threads here); --facts <json> adds an app's own half. A post Note is loaded whole, pinned in its own Thread; a Note that is no post is read in the Map at its declared depth, and the frame says which member it is. Any other Thread's Agreement is one line and where to read it. " +
-    "A launch is never refused for size: Map members are lowered, then dropped from the last up, then the posts-since lines and the Here block's lists give way. Both Agreements and the Note never do: an Agreement past 10,240 bytes comes whole with one line that says so, and when they alone pass 16 KiB the cap gives way instead (core_over_cap). launch-text returns the text whatever its size; past what a runtime takes on its command line here (over_runtime_bound), agent run can't start it and says so. What did not arrive whole is named, with where to read it. --budget lowers the Map's character budget; the rest is held to 16 KiB in bytes. Reads the Note at its authored pin and writes nothing.",
+    "A launch is never refused for size: Map members are lowered, then dropped from the last up, then the posts-since lines and the Here block's lists give way. Both Agreements and the Note never do: an Agreement past 10,240 bytes comes whole with one line that says so, and when they alone pass 16 KiB the cap gives way instead (core_over_cap). With --package the Map is a package handed to the session (Continue from here): it gets its own budget past them, and a post that carries its own Map launches with it, not a later post's. launch-text returns the text whatever its size; past what a runtime takes on its command line here (over_runtime_bound), agent run can't start it and says so. What did not arrive whole is named, with where to read it. --budget lowers the Map's character budget; the rest is held to 16 KiB in bytes. Reads the Note at its authored pin and writes nothing.",
   subcommands: {
     capabilities: "ideaspaces threads capabilities --json",
     list: "ideaspaces threads list [<directory>] [--depth name|summary|full] [--new|--unread] [--hosted] [--limit <n>] [--cursor <cursor>] [--reader <name>]",
@@ -391,7 +391,7 @@ export const threadsCommand: CommandDef = {
     close: "ideaspaces threads close <slug|path> --message <text> [--reply-to <id>] [--author <name>] [--name <title>] [--summary <text>] [--map <file>] [--no-commit]\n       ideaspaces threads close x_<id> --message <text> [--post-id <id>] [--yes]",
     rename: "ideaspaces threads rename x_<id> --name <title> --summary <text> --message <text> [--post-id <id>]",
     locate: "ideaspaces threads locate <opening-id> <space-root> [<space-root> ...]",
-    "launch-text": "ideaspaces threads launch-text <slug|path> --post <id> [--member <n>] [--pov <agent-folder>] [--budget <chars>] [--facts <json>] [--note-depth summary] [--json]",
+    "launch-text": "ideaspaces threads launch-text <slug|path> --post <id> [--member <n>] [--pov <agent-folder>] [--budget <chars>] [--facts <json>] [--note-depth summary] [--package] [--json]",
     here: "ideaspaces threads here <slug|path> [--you <name>] [--before <id|moment>] [--facts <json>] [--agreement-above] [--json]",
     attach: "ideaspaces threads attach <slug|path> <post> --message <text> [--author <name>]",
     render: "ideaspaces threads render <slug|path>",
@@ -508,7 +508,8 @@ export const threadsCommand: CommandDef = {
         const facts = flags.facts === undefined ? undefined : parseHereFacts(str(flags, "facts") ?? "");
         const noteDepth = str(flags, "note-depth");
         if (flags["note-depth"] !== undefined && noteDepth !== "summary") throw new Error("--note-depth takes summary: a post Note without its body, and where to read it whole.");
-        const launch = await assembleLaunchText({ thread: rest[0], post, member: str(flags, "member"), pov: str(flags, "pov"), budget, ...(facts ? { facts } : {}), ...(noteDepth ? { noteDepth: "summary" as const } : {}) });
+        const launch = await assembleLaunchText({ thread: rest[0], post, member: str(flags, "member"), pov: str(flags, "pov"), budget, ...(facts ? { facts } : {}), ...(noteDepth ? { noteDepth: "summary" as const } : {}),
+          ...(yes(flags, "package") ? { package: true } : {}) });
         for (const entry of launch.cut) {
           output.log(entry.kind === "depth"
             ? `Lowered [${entry.index}] ${entry.address} ${entry.declared}→${entry.effective}: ${entry.reason}`

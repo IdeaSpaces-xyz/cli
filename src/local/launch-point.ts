@@ -12,8 +12,12 @@ type ThreadPost = LocalThread["posts"][number];
 export interface LaunchMapSource {
   post: ThreadPost;
   file: string;
-  /** `post`: the newest post that carries a valid Map, of any kind. `opening`: no later post does, so the opening post's. */
-  origin: "post" | "opening";
+  /**
+   * `started`: the post the launch starts from carries a Map of its own, and it is that Map: a package the post was written
+   * to hand over (v26, Continue from here). `post`: the newest post that carries a valid Map, of any kind. `opening`: no
+   * later post does, so the opening post's.
+   */
+  origin: "started" | "post" | "opening";
 }
 
 /**
@@ -23,8 +27,10 @@ export interface LaunchMapSource {
  * whichever post it starts from, so a session started from a late post sees the Map as it stands,
  * not the day the Thread opened.
  */
-export function findLaunchMap(holder: LocalThread, directory: string): LaunchMapSource {
+export function findLaunchMap(holder: LocalThread, directory: string, started?: ThreadPost): LaunchMapSource {
   const carries = (post: ThreadPost) => post.mapResult?.status === "valid";
+  // A post that carries its own Map launches with it, not a later post's (`started`); when it is the newest, as before.
+  const fromStarted: LaunchMapSource | undefined = started && carries(started) ? { post: started, file: join(directory, started.path), origin: "started" } : undefined;
   const opening = holder.allPosts.find((post) => post.id === holder.thread_id);
   // Newest by the filename's stamp, as the protocol orders them. Two posts written in the same
   // millisecond share a stamp, so the timeline decides between them rather than their random ids.
@@ -32,8 +38,10 @@ export function findLaunchMap(holder: LocalThread, directory: string): LaunchMap
   const newestFirst = holder.posts.map((post, index) => ({ post, index }))
     .sort((a, b) => (stamp(a.post) < stamp(b.post) ? 1 : stamp(a.post) > stamp(b.post) ? -1 : b.index - a.index)).map(({ post }) => post);
   for (const post of newestFirst) {
-    if (carries(post)) return { post, file: join(directory, post.path), origin: post.id === opening?.id ? "opening" : "post" };
+    if (carries(post)) return fromStarted && post.id !== fromStarted.post.id ? fromStarted
+      : { post, file: join(directory, post.path), origin: post.id === opening?.id ? "opening" : "post" };
   }
+  if (fromStarted) return fromStarted;
   if (opening && opening.mapResult !== undefined && opening.mapResult.status !== "absent") return { post: opening, file: join(directory, opening.path), origin: "opening" };
   throw new NoMapBlockError(
     `Thread ${holder.slug} has no Map to launch from: no post carries one and ${opening ? `its opening post ${opening.id}` : "it has no opening post"} has none. ` +
@@ -310,7 +318,9 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   const owner = input.holderName;
   const sizeLine = agreementBytes === undefined ? undefined
     : agreementSizeLine(agreementBytes, { kind: "thread", holder: owner, yours: holdsIt(owner, input.you) });
-  const mapWhere = map.origin === "post"
+  const mapWhere = map.origin === "started"
+    ? `the Map of the post this launch started from, ${map.post.id} (${map.post.date ?? "undated"}): its package`
+    : map.origin === "post"
     ? `the newest post that carries one, ${map.post.id}${map.post.kind && map.post.kind !== "post" ? ` (${map.post.kind}, ${map.post.date ?? "undated"})` : ` (${map.post.date ?? "undated"})`}`
     : `the opening post's, ${map.post.id} (${map.post.date ?? "undated"}); no later post carries a Map`;
   // A listed line marks the post the launch started from; the line below is for when it is not on a line.

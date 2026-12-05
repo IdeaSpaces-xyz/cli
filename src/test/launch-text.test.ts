@@ -215,6 +215,34 @@ describe("threads launch-text", () => {
     expect(snap.post.id).not.toBe(newer.post.id);
   });
 
+  it("a post that carries its own Map launches with it, not the Thread's newest (v26, Continue from here)", async () => {
+    const f = fixture();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const pkg = snapshot(f, [{ root: 0, position: "docs/n0.md", depth: "summary", summary: "PACKAGE-SUMMARY" }], "My package.");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    snapshot(f, [{ root: 0, position: "docs/n1.md", depth: "summary", summary: "LATER-MAP-SUMMARY" }], "A later Map.");
+    const result = await assembleLaunchText({ thread: f.launch.dir, post: pkg.post.id, member: "0", cwd: f.root });
+    expect(result.map_post).toMatchObject({ id: pkg.post.id, origin: "started" });
+    expect(result.text).toContain("PACKAGE-SUMMARY");
+    expect(result.text).not.toContain("LATER-MAP-SUMMARY");
+    expect(result.text).toContain(`the Map of the post this launch started from, ${pkg.post.id}`);
+    // From a post with no Map of its own, the Thread's newest Map as before.
+    const plain = appendPost(f.launch.dir, { body: "No Map here.", author: "Scout" }).post;
+    expect((await assembleLaunchText({ thread: f.launch.dir, post: plain.id, member: "0", cwd: f.root })).map_post.origin).toBe("post");
+  });
+
+  it("a package launch (--package) gives its Map its own budget past the core, where any other gets 4 KiB", async () => {
+    // A launch Thread whose Agreement passes 16 KiB on its own, and a Map of ten members with long summaries.
+    const big = `---\nname: Big\nsummary: Terms that fill the launch\n---\n${"A clause of the terms. ".repeat(800)}\n`;
+    const f = fixture({ extra: 10, longSummaries: true, launchAgreement: big });
+    const pkg = await assembleLaunchText({ thread: f.launch.dir, post: f.launch.id, cwd: f.root, package: true });
+    expect(pkg.dropped).toEqual([]);
+    expect(pkg.map.budget).toBeGreaterThan(4096);
+    // The same launch, its Map beside the core: 4 KiB past it, and members drop.
+    const beside = await assembleLaunchText({ thread: f.launch.dir, post: f.launch.id, cwd: f.root });
+    expect(beside.dropped.length).toBeGreaterThan(0);
+  });
+
   it("starts from any post: the Thread's newest snapshot with a Map, and a line for each post since it", async () => {
     const f = fixture();
     // Past the opening's millisecond: a post that ties with it on the stamp would order by id and could be the opening.
