@@ -3241,6 +3241,12 @@ export const entries: Entry[] = [
         "cutover": {
           "type": "string",
           "description": "The host's own change of rules: an instant (ISO 8601) before which asks, by their file name, read by the earlier rule, under which any later post of the reader's ended them; or none. Default: the CLI's own."
+        },
+        "ended_days": {
+          "type": "integer",
+          "description": "For a host's Ended: also list the asks to the reader that ended in these last days, by the same rule in the same read, each with the entry that ended it. Not with readers.",
+          "minimum": 1,
+          "maximum": 90
         }
       },
       "required": [],
@@ -3277,6 +3283,9 @@ export const entries: Entry[] = [
         },
         "cutover": {
           "flag": "--cutover"
+        },
+        "ended_days": {
+          "flag": "--ended-days"
         }
       },
       "local_flags": [
@@ -3286,7 +3295,8 @@ export const entries: Entry[] = [
         "hosted",
         "readers",
         "only-reader-ends",
-        "cutover"
+        "cutover",
+        "ended-days"
       ]
     },
     "output": {
@@ -3295,6 +3305,7 @@ export const entries: Entry[] = [
         "reader",
         "as",
         "asks",
+        "ended",
         "moved",
         "hosted",
         "sides",

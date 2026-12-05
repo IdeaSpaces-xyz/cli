@@ -379,7 +379,7 @@ export const threadsCommand: CommandDef = {
     capabilities: "ideaspaces threads capabilities --json",
     list: "ideaspaces threads list [<directory>] [--depth name|summary|full] [--new|--unread] [--hosted] [--limit <n>] [--cursor <cursor>] [--reader <name>]",
     recent: "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit <n>]",
-    inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted] [--only-reader-ends <thread>,…] [--cutover <instant|none>] | --readers <name>[|<address>],<name>… [--cutover <instant|none>]",
+    inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted] [--only-reader-ends <thread>,…] [--cutover <instant|none>] [--ended-days <n>] | --readers <name>[|<address>],<name>… [--cutover <instant|none>]",
     ...Object.fromEntries(["open", "read"].map((verb) => [verb,
       `ideaspaces threads ${verb} <slug|path> [--depth name|summary|children|surface|full] [--post <id>] [--since <date|activity-id>] [--limit <n>] [--order older|newer] [--new] [--ack | --ack-unread] [--reader <name>] [--agreement summary|full] [--map <file> --member <n> [--checkout <root>]] [--pin <sha> --position <path>]\n       ideaspaces threads ${verb} x_<id> [--limit <n>] [--cursor <cursor>]`])),
     new: "ideaspaces threads new <slug> --about <title> [--summary <line>] [--attached-to <post>] [--link <type>:<id>[,…]] [--map <file>]\n       ideaspaces threads new <slug> --from-note <note.md> [--about <title>] [--attached-to <post>] [--link <type>:<id>[,…]]\n       ideaspaces threads new --hosted --name <title> --summary <text> --message <text> [--home map:<id>] [--recipients <handles-or-emails>] [--map <file>] [--tags <labels>] [--post-id <id>]",
@@ -417,6 +417,7 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads post <slug|path> --kind mark --mark done --reply-to <post-id> --message 'Done: …'  # a mark folds onto the one post it names (done, claimed, declined, any one line); a reader shows it on that post, not as a new line in the Thread. A path may be the Thread's absolute folder, from any folder",
     "ideaspaces threads inbox --cutover 2026-12-05T00:00:00.000Z  # for a host: asks written before this instant (by their file name) read by the earlier rule, under which any later post of yours ended them; the default is the CLI's own change of rules, and none reads every ask by today's",
     "ideaspaces threads inbox --only-reader-ends lane,budget  # for a host: in these Threads, by folder name, only you end asks to you, and an agent's done mark ends nothing",
+    "ideaspaces threads inbox --ended-days 30 --json  # for a host's Ended: also the asks to you that ended in the last 30 days, by the same rule in the same read, each with the entry that ended it",
     "ideaspaces threads inbox --readers AX,Integrator|agent:n_…  # what asks each of several readers in one read, each listed apart; after | the other names a reader goes by, such as its address, which the host passes: none is taken from a post; no moved Threads",
     "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit 50]  # which local Threads moved, ids and counts only; --cursor writes nothing; a reader's first look stores a baseline; the host may name the reader with IDEASPACES_READER",
     "ideaspaces threads ack --recent <cursor> [--reader <name>]  # move a reader's recent position; a look never does",
@@ -577,7 +578,7 @@ export const threadsCommand: CommandDef = {
       }
       if (sub === "inbox") {
         if (rest.length) throw new Error("Usage: threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted], or threads inbox --readers <name>,<name>…");
-        for (const flag of ["as", "reader", "limit", "readers", "only-reader-ends", "cutover"]) if (flags[flag] === true) throw new Error(`--${flag} requires a value.`);
+        for (const flag of ["as", "reader", "limit", "readers", "only-reader-ends", "cutover", "ended-days"]) if (flags[flag] === true) throw new Error(`--${flag} requires a value.`);
         // The instant before which asks read by protocol 0.35.0's rule: the CLI's own by default, else the host's, or none.
         let cutover: string | null | undefined;
         if (flags.cutover !== undefined) {
@@ -589,7 +590,7 @@ export const threadsCommand: CommandDef = {
         if (flags.readers !== undefined) {
           // Several readers, one name each, in one read: each list kept apart (AX, v24 msg_409f891d). For an app that
           // asks for each of its agents; one reader's many names stay --as.
-          for (const flag of ["as", "reader", "limit", "hosted", "only-reader-ends"]) if (flags[flag] !== undefined) throw new Error(`--readers reads only asks, one name per reader; it takes no --${flag}. For one reader's names, moved Threads or the service, use --as.`);
+          for (const flag of ["as", "reader", "limit", "hosted", "only-reader-ends", "ended-days"]) if (flags[flag] !== undefined) throw new Error(`--readers reads only asks, one name per reader; it takes no --${flag}. For one reader's names, moved Threads or the service, use --as.`);
           // Each reader is its name, then any other name it goes by after a |: an agent's address, which only the host knows
           // (its record, or the Agreement's id). None is worked out from a post (Security's AR-A, v24 msg_3630df5c).
           const READERS_HOW = "--readers takes 1 to 50 readers, comma-separated, each a name and, after |, the other names it goes by, such as Scout|agent:n_…; names are compared exactly.";
@@ -630,7 +631,14 @@ export const threadsCommand: CommandDef = {
           if (!slugs.length || slugs.some((slug) => !slug || slug.startsWith(".") || /[\\/]/.test(slug))) throw new Error("--only-reader-ends takes the folder names of this Space's Threads, comma-separated, such as lane,budget: in those, only you end asks to you.");
           onlyReaderEnds = new Set(slugs);
         }
-        const result = readInbox(threadBase(), threadsDirectory(), names, reader, limit, { ...(onlyReaderEnds ? { onlyReaderEnds } : {}), ...(cutover !== undefined ? { cutover } : {}) });
+        // Ended (a host's): the asks that ended in these last days, read with the open ones.
+        let endedSince: number | undefined;
+        if (flags["ended-days"] !== undefined) {
+          const days = Number(flags["ended-days"]);
+          if (!Number.isInteger(days) || days < 1 || days > 90) throw new Error("--ended-days must be a whole number of days from 1 to 90.");
+          endedSince = Date.now() - days * 86_400_000;
+        }
+        const result = readInbox(threadBase(), threadsDirectory(), names, reader, limit, { ...(onlyReaderEnds ? { onlyReaderEnds } : {}), ...(cutover !== undefined ? { cutover } : {}), ...(endedSince !== undefined ? { endedSince } : {}) });
         indexOff(result.index);
         for (const warning of result.warnings) output.log(warning);
         // Hosted: what's new on the service's read positions. Its posts don't carry to yet, so no hosted asks.
@@ -667,8 +675,9 @@ export const threadsCommand: CommandDef = {
           ...(result.moved.yours ? [`  (${result.moved.yours} more Thread${result.moved.yours === 1 ? "" : "s"} moved only by your own posts: not listed.)`] : []),
           ...hosted.map((row) => `  ${row.id}  ${row.unread_count} unread · ${row.name} · hosted`),
           ...(result.asks.length ? ["", READ_LINE, ANSWER_LINE] : []),
+          ...(result.ended ? [`Ended in the last ${String(flags["ended-days"])} days: ${result.ended.length}.`] : []),
         ];
-        output.result({ schema: "ideaspaces.threads.inbox.v1", reader, as: names, asks: result.asks, by_thread: result.by_thread, moved: result.moved,
+        output.result({ schema: "ideaspaces.threads.inbox.v1", reader, as: names, asks: result.asks, by_thread: result.by_thread, ...(result.ended ? { ended: result.ended } : {}), moved: result.moved,
           hosted: hostedState.state === "ok" ? hosted : [], sides: { local: { complete: result.warnings.length === 0, ...(result.warnings.length ? { warnings: result.warnings } : {}) }, hosted: hostedState }, index: result.index },
           lines.join("\n"));
         return 0;
