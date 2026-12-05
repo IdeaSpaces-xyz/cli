@@ -9,6 +9,9 @@
  *   `threads ack` doesn't end it (the human, 2026-11-21, v23 msg_ef8b252e).
  * - **Moved:** the Threads that moved since this reader's held position, as `threads recent --reader`
  *   reads them (a reader's first look stores a baseline), each with its newest post.
+ * - **Replies:** of those new posts, the ones that reply (`in_reply_to`) to a post the reader wrote, by someone else
+ *   (v26, AX msg_2970effd). They clear when the reader's position passes them, as `moved` does, not when the reader writes
+ *   (that is what ends an ask). Nothing here wakes anyone: it is a read.
  *
  * Who wrote a post is the agent its `written_by` names, when it names one, else its author: a post an
  * agent wrote beside its person is the agent's, never the person's, and a post nobody signed is nobody's.
@@ -91,6 +94,20 @@ export interface InboxMoved extends MovedThread {
   newest?: { id: string; date: string | null; author: string | null; name?: string };
 }
 
+/**
+ * A new post, by someone else, that replies to a post the reader wrote: "replied to you". A mark replies too; its `kind` and
+ * `mark` are said, so a host can read a `done` mark as "marked your post done". Read from the post's own file.
+ */
+export interface InboxReply {
+  thread: string; slug: string; thread_name: string;
+  post: { id: string; date: string | null; author: string | null; written_by?: WrittenBy; name?: string; summary?: string; kind?: string; mark?: string; excerpt: string };
+  /** Who wrote it, by the protocol's rule (`entryWriter`): the agent `written_by` names, else its author; null when nobody signed it. */
+  writer: string | null;
+  /** The reader's post it replies to; the first, in the reply's own order, when it names several. */
+  replying_to: string;
+  reason: "replied";
+}
+
 /** One Thread's open asks, for a reader working through them by Thread (the human, 2026-12-04, via d-pm's walk). */
 export interface InboxGroup { thread: string; slug: string; thread_name: string; asks: string[] }
 
@@ -100,6 +117,8 @@ export interface InboxResult {
   by_thread: InboxGroup[];
   /** With `endedSince`: the reader's asks that ended at or after it, newest first. */
   ended?: InboxEnded[];
+  /** New posts by others that reply to the reader's posts, in the Threads that moved: oldest first. They clear with the position. */
+  replies: InboxReply[];
   /** `yours`: Threads that moved only by the reader's own posts, left out of `threads` and `moved`. */
   moved: { baseline: boolean; threads: InboxMoved[]; moved: number; yours?: number; cursor: string };
   /** Threads that couldn't be read: they may hold an ask that isn't listed. */
@@ -488,6 +507,30 @@ function onlyYours(thread: LocalThread, count: number, names: ReadonlySet<string
   return newest.length === count && newest.every((post) => { const writer = entryWriter(post); return writer !== undefined && names.has(writer); });
 }
 
+/**
+ * "Replied to you": of the Thread's newest `count` posts (the ones its position counts as new, as `onlyYours` takes them),
+ * those that name in `in_reply_to` a post the reader wrote, written by someone who is not the reader. Who wrote a post is
+ * `entryWriter`'s: an agent's post on the person's sign-in is the agent's, so a reply to it is not a reply to the person.
+ * Names are claims, compared exactly. A reply to a post nobody signed is no one's.
+ */
+export function repliesTo(thread: LocalThread, count: number, names: ReadonlySet<string>): InboxReply[] {
+  if (count <= 0) return [];
+  const byId = new Map(thread.allPosts.map((post) => [post.id, post]));
+  const places = lazy(() => folderPlaces(thread.path));
+  return [...thread.allPosts].sort(fileOrder).slice(-count).flatMap((post): InboxReply[] => {
+    const writer = entryWriter(post);
+    if (writer !== undefined && names.has(writer)) return [];
+    const mine = post.inReplyTo.find((id) => { const parent = byId.get(id); const by = parent && entryWriter(parent); return by !== undefined && names.has(by); });
+    if (mine === undefined) return [];
+    const written = writtenBy(post.frontmatter);
+    return [{ thread: thread.path, slug: thread.slug, thread_name: thread.name,
+      post: { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null, ...(written ? { written_by: written } : {}),
+        ...(post.frontmatter.name ? { name: post.frontmatter.name } : {}), ...(post.frontmatter.summary ? { summary: post.frontmatter.summary } : {}),
+        ...(post.kind !== "post" ? { kind: post.kind } : {}), ...(post.mark !== undefined ? { mark: post.mark } : {}), excerpt: plain(post.body) },
+      writer: writer ?? null, replying_to: mine, reason: "replied" }];
+  });
+}
+
 export function readInbox(root: string, threadsDir: string, names: readonly string[], reader: string, limit = 50, options: InboxOptions & { now?: number } = {}): InboxResult {
   const read = readAsks(threadsDir, root, [new Set(names)], true, options);
   const ended = options.endedSince === undefined ? undefined
@@ -498,6 +541,7 @@ export function readInbox(root: string, threadsDir: string, names: readonly stri
   const recent = recentForReader(root, threadsDir, reader, limit);
   const readerNames = new Set(names);
   let yours = 0;
+  const replies: InboxReply[] = [];
   const threads = recent.threads.flatMap((row): InboxMoved[] => {
     const path = join(threadsDir, row.slug);
     try {
@@ -525,6 +569,11 @@ export function readInbox(root: string, threadsDir: string, names: readonly stri
         thread = loadThread(path);
         newest = thread.posts.at(-1);
       }
+      // Replies to the reader's posts. A row from the index may only be asked for candidates: each is read again from the
+      // files, whole, before it is shown, so a planted row can't make one (and the words shown are the file's).
+      let found = repliesTo(thread, row.new_posts, readerNames);
+      if (found.length && read.handle) found = repliesTo(loadThread(path), row.new_posts, readerNames);
+      replies.push(...found);
       // A Thread where only the reader wrote since its position isn't news to them (d-pm's walk, item 4). The cursor still
       // covers it, so acknowledging what was shown moves past it too.
       // A row from the index is read again from the files before it hides a Thread: a planted row must not hide one (I1).
@@ -537,7 +586,8 @@ export function readInbox(root: string, threadsDir: string, names: readonly stri
     }
   });
   read.handle?.close();
-  return { asks, by_thread: groupByThread(asks), ...(ended ? { ended } : {}),
+  replies.sort((a, b) => (a.post.date ?? "").localeCompare(b.post.date ?? "") || a.post.id.localeCompare(b.post.id));
+  return { asks, by_thread: groupByThread(asks), ...(ended ? { ended } : {}), replies,
     moved: { baseline: recent.baseline, threads, moved: recent.moved - yours, ...(yours ? { yours } : {}), cursor: recent.cursor }, warnings, index: read.index };
 }
 
