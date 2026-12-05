@@ -9,7 +9,7 @@ import { threadsCommand } from "../commands/threads.js";
 import { claudeConversationOps } from "../claude/local-conversation-ops.js";
 import { localConversationOps as piConversationOps } from "../pi/local-conversation-ops.js";
 import { composeLocalConversationOps } from "../local/runtime.js";
-import { agreementAgentName, assembleLaunchText, LaunchSizeError, loadLaunchMap, MAX_LAUNCH_BYTES, MAX_ORIENTATION_BYTES, renderPovOrientation } from "../local/launch-text.js";
+import { agreementAgentName, assembleLaunchText, capFor, LaunchSizeError, loadLaunchMap, MAX_LAUNCH_BYTES, MAX_ORIENTATION_BYTES, renderPovOrientation } from "../local/launch-text.js";
 import { AGREEMENT_AIM_BYTES, agreementSizeLine, holdsIt } from "../local/launch-point.js";
 import { NoMapBlockError } from "../local/map-note.js";
 import { prepareThreadLaunch } from "../local/thread-launch.js";
@@ -462,6 +462,15 @@ describe("threads launch-text", () => {
     expect(result.core_over_cap).toBe(true);
     expect(result.max_bytes).toBeGreaterThan(MAX_ORIENTATION_BYTES);
     expect(result.bytes).toBeLessThanOrEqual(result.max_bytes);
+    expect(result.over_runtime_bound).toBeUndefined();
+    // One rule for both routes: 16 KiB, or the core and the Map's room past it.
+    expect(capFor({ pov: "x".repeat(1000), frame: "y".repeat(1000) })).toBe(MAX_ORIENTATION_BYTES);
+    expect(capFor({ pov: "x".repeat(20_000), frame: "y".repeat(1000) }, 4096)).toBe(20_000 + 2 + 1000 + 2 + 4096);
+    // A launch with a small core never says its core passed the cap.
+    const quiet = fixture();
+    const plain = await assembleLaunchText({ thread: quiet.launch.dir, post: quiet.launch.id, cwd: quiet.root });
+    expect(plain.core_over_cap).toBeUndefined();
+    expect(plain.max_bytes).toBe(MAX_ORIENTATION_BYTES);
   });
 
   it("says nothing about size at or under 10 KB, and who holds it when past (AX, msg_47c0d917 §2)", () => {
