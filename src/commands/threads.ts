@@ -22,7 +22,7 @@ import {
 } from "../local/threads.js";
 import { LINE_LIMIT, commitBlocker, placeLine } from "../local/first-thread.js";
 import { aboutLinkProblem } from "../local/about-links.js";
-import { readInbox, readInboxReaders, type AskSince, type InboxAsk, type InboxGroup, type SincePost } from "../local/inbox.js";
+import { readInbox, readInboxReaders, type AskSince, type InboxAsk, type InboxGroup, type InboxReply, type SincePost } from "../local/inbox.js";
 import { ASK_RULE_CUTOVER } from "../local/ask-rule.js";
 import { listIndexed, type IndexInfo } from "../local/thread-index.js";
 import { claimedWriter, markText, singleLine } from "../local/claims.js";
@@ -81,6 +81,20 @@ export function inboxAskLines(asks: readonly InboxAsk[], groups: readonly InboxG
         ...(ask.since ? [`    since: ${sinceLine(ask.since)}`] : []));
     }
   }
+  return lines;
+}
+
+/** "Replied to you": one line a reply, with what it is when it isn't a plain post, and how it clears. */
+export function inboxReplyLines(replies: readonly InboxReply[], cursor: string): string[] {
+  if (!replies.length) return [];
+  const lines = ["", `Replied to you (${replies.length}), oldest first:`];
+  for (const reply of replies) {
+    const what = reply.post.kind === "mark" && reply.post.mark ? `marked your post ${singleLine(reply.post.mark, 40)} (${reply.replying_to})`
+      : reply.post.kind && reply.post.kind !== "post" ? `${reply.post.kind} on your post ${reply.replying_to}` : `replying to ${reply.replying_to}`;
+    lines.push(`  ${reply.slug}  ${reply.post.id} · ${reply.writer ? singleLine(reply.writer, 60) : "unsigned"} · ${what}`,
+      `    ${singleLine(reply.post.name ?? reply.post.excerpt, 200)}`);
+  }
+  lines.push("", `They clear when you read past them: threads ack --recent ${cursor}. Reading them wakes no one and ends no ask.`);
   return lines;
 }
 
@@ -669,6 +683,7 @@ export const threadsCommand: CommandDef = {
         }
         const lines = [
           ...inboxAskLines(result.asks, result.by_thread),
+          ...inboxReplyLines(result.replies, result.moved.cursor),
           result.moved.baseline ? `Baseline set for ${reader}: later reads show what moved after this point.`
             : result.moved.threads.length ? `Moved (${result.moved.threads.length}${result.moved.moved > result.moved.threads.length ? ` of ${result.moved.moved}` : ""}):` : "Nothing moved.",
           ...result.moved.threads.map((row) => `  ${row.path}  ${row.new_thread ? `new Thread, ${row.new_posts} posts` : row.new_posts ? `${row.new_posts} new` : "changed"}${row.newest ? ` · newest ${row.newest.id}${row.newest.name ? ` · ${singleLine(row.newest.name)}` : ""}` : ""}`),
@@ -677,7 +692,7 @@ export const threadsCommand: CommandDef = {
           ...(result.asks.length ? ["", READ_LINE, ANSWER_LINE] : []),
           ...(result.ended ? [`Ended in the last ${String(flags["ended-days"])} days: ${result.ended.length}.`] : []),
         ];
-        output.result({ schema: "ideaspaces.threads.inbox.v1", reader, as: names, asks: result.asks, by_thread: result.by_thread, ...(result.ended ? { ended: result.ended } : {}), moved: result.moved,
+        output.result({ schema: "ideaspaces.threads.inbox.v1", reader, as: names, asks: result.asks, by_thread: result.by_thread, ...(result.ended ? { ended: result.ended } : {}), replies: result.replies, moved: result.moved,
           hosted: hostedState.state === "ok" ? hosted : [], sides: { local: { complete: result.warnings.length === 0, ...(result.warnings.length ? { warnings: result.warnings } : {}) }, hosted: hostedState }, index: result.index },
           lines.join("\n"));
         return 0;
