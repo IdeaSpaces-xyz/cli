@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.12.0",
-    "commit": "794a1d881391492cab0b7f59863e051e384aed17"
+    "commit": "ba874f45cc2ab7648d85316729efc07bf93bb9ec"
   },
   "protocol": {
     "version": "0.36.0",
     "commit": "7d4c0f793a5a47ceb00ceb46aa42730cc2c854c4"
   },
-  "digest": "sha256:17b273970b7c77fa4b270b6c031b1be7cd6fb1ac4dd774cfeb3979a76289786e",
+  "digest": "sha256:25d13b35b5e01f1e97591391544e1854a7144f666bd4cc8ab8356178a3ca19b3",
   "groups": [
     {
       "id": "read",
@@ -3189,6 +3189,12 @@
           "cutover": {
             "type": "string",
             "description": "The host's own change of rules: an instant (ISO 8601) before which asks, by their file name, read by the earlier rule, under which any later post of the reader's ended them; or none. Default: the CLI's own."
+          },
+          "ended_days": {
+            "type": "integer",
+            "description": "For a host's Ended: also list the asks to the reader that ended in these last days, by the same rule in the same read, each with the entry that ended it. Not with readers.",
+            "minimum": 1,
+            "maximum": 90
           }
         },
         "required": [],
@@ -3221,6 +3227,9 @@
           },
           "cutover": {
             "flag": "--cutover"
+          },
+          "ended_days": {
+            "flag": "--ended-days"
           }
         },
         "local_flags": [
@@ -3229,7 +3238,8 @@
           "hosted",
           "readers",
           "only-reader-ends",
-          "cutover"
+          "cutover",
+          "ended-days"
         ]
       },
       "output": {
@@ -3238,6 +3248,7 @@
           "reader",
           "as",
           "asks",
+          "ended",
           "moved",
           "hosted",
           "sides",
