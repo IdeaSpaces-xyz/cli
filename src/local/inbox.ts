@@ -172,10 +172,29 @@ function toRows(thread: LocalThread, asks: readonly Ask[], byId: ReadonlyMap<str
   });
 }
 
+/** Whose sign-in a post is on: its `author`, else a legacy `actor_ref` (the protocol's signer). */
+const signerOf = (post: ThreadPost): string | undefined => {
+  const fm = post.frontmatter as Record<string, unknown>;
+  return (typeof fm.author === "string" && fm.author) || (typeof fm.actor_ref === "string" && fm.actor_ref) || undefined;
+};
+
+/**
+ * What withdrew an ask, by the protocol's own test of the asker (on the ask's sign-in, written by the ask's writer or by
+ * the person who signed it): since 0.36.0 the asker's `withdrawn` mark on the ask or on the asker's correction of it; before
+ * the cut-over, the asker's correction. The mark first, then the correction, each the first in the folder's order.
+ */
+function withdrawing(ask: ThreadPost, sorted: readonly ThreadPost[]): ThreadPost | undefined {
+  const signer = signerOf(ask);
+  const asker = (other: ThreadPost) => { const by = entryWriter(other); return signer !== undefined && signerOf(other) === signer && (by === entryWriter(ask) || by === signer); };
+  const corrections = sorted.filter((other) => other.kind === "correction" && other.supersedes === ask.id && asker(other));
+  const targets = new Set([ask.id, ...corrections.map((other) => other.id)]);
+  const mark = sorted.find((other) => other.kind === "mark" && other.mark === "withdrawn" && other.inReplyTo.length === 1 && targets.has(other.inReplyTo[0]!) && asker(other));
+  return mark ?? corrections[0];
+}
+
 /**
  * The ones that aren't open and ended at or after `since` (ms), each with the entry that ended it. `byId` holds every post
- * the rule read; `whole` the asks' and endings' posts read whole from their files, whose words are shown. A withdrawal's
- * ending is the first correction in the folder's order that supersedes the ask on its sign-in.
+ * the rule read; `whole` the asks' and endings' posts read whole from their files, whose words are shown.
  */
 function toEnded(thread: LocalThread, asks: readonly Ask[], byId: ReadonlyMap<string, ThreadPost>, whole: ReadonlyMap<string, ThreadPost>, since: number): InboxEnded[] {
   const places = lazy(() => folderPlaces(thread.path));
@@ -184,8 +203,7 @@ function toEnded(thread: LocalThread, asks: readonly Ask[], byId: ReadonlyMap<st
     if (ask.state === "open") return [];
     const post = whole.get(ask.id) ?? byId.get(ask.id);
     if (!post) return [];
-    const endingId = ask.state === "answered" ? ask.answer : ask.state === "closed" ? ask.closed
-      : sorted().find((other) => other.kind === "correction" && other.supersedes === ask.id && other.frontmatter.author === post.frontmatter.author)?.id;
+    const endingId = ask.state === "answered" ? ask.answer : ask.state === "closed" ? ask.closed : withdrawing(post, sorted())?.id;
     const ending = endingId ? whole.get(endingId) ?? byId.get(endingId) : undefined;
     const authored = (entry: ThreadPost) => typeof entry.frontmatter.date === "string" && entry.frontmatter.date ? entry.frontmatter.date : entry.date ?? null;
     const at = (ending && authored(ending)) ?? authored(post);
@@ -473,7 +491,8 @@ function onlyYours(thread: LocalThread, count: number, names: ReadonlySet<string
 export function readInbox(root: string, threadsDir: string, names: readonly string[], reader: string, limit = 50, options: InboxOptions & { now?: number } = {}): InboxResult {
   const read = readAsks(threadsDir, root, [new Set(names)], true, options);
   const ended = options.endedSince === undefined ? undefined
-    : read.ended[0]!.sort((a, b) => (b.at ?? "").localeCompare(a.at ?? "") || a.post.id.localeCompare(b.post.id));
+    // By the instant, not the string: a date with an offset sorts with one in Z (SLC on #365).
+    : read.ended[0]!.sort((a, b) => (Date.parse(b.at ?? "") || 0) - (Date.parse(a.at ?? "") || 0) || a.post.id.localeCompare(b.post.id));
   const warnings = read.warnings;
   const asks = withSince(read.asks[0]!.sort(byDate), new Set(names), warnings, options.now ?? Date.now(), read.facts);
   const recent = recentForReader(root, threadsDir, reader, limit);
