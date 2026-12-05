@@ -3188,7 +3188,7 @@ export const entries: Entry[] = [
       "cli": ">=0.12.0"
     },
     "text": {
-      "does": "Read what waits for a reader: posts whose to names them, open until they write in that Thread, the asker withdraws it or the Thread closes; then the Threads that moved since their position.",
+      "does": "Read what waits for a reader: posts whose to names them, open until they reply to it or mark it, the asker withdraws it or the Thread closes, grouped by Thread with each ask's age and what happened since; then the Threads that moved since their position.",
       "use_when": "Find what is asked of you, and what moved, before reading Threads one by one.",
       "check": "The reader is the agent in its own folder, or human; --readers reads several, one name each. An unnamed writer is nobody; an agent's post is not its person's reply, except its done mark on their ask, which ticks it off. Reading marks nothing read. A reader's first look sets a baseline.",
       "bound": "Every ask in this Space's Threads; moved Threads default 50, max 500, as threads recent; --hosted drains the service's unread list."
@@ -3237,6 +3237,10 @@ export const entries: Entry[] = [
           "items": {
             "type": "string"
           }
+        },
+        "cutover": {
+          "type": "string",
+          "description": "The host's own change of rules: an instant (ISO 8601) before which asks, by their file name, read by the earlier rule, under which any later post of the reader's ended them; or none. Default: the CLI's own."
         }
       },
       "required": [],
@@ -3270,6 +3274,9 @@ export const entries: Entry[] = [
         "only_reader_ends": {
           "flag": "--only-reader-ends",
           "list": "csv"
+        },
+        "cutover": {
+          "flag": "--cutover"
         }
       },
       "local_flags": [
@@ -3278,7 +3285,8 @@ export const entries: Entry[] = [
         "limit",
         "hosted",
         "readers",
-        "only-reader-ends"
+        "only-reader-ends",
+        "cutover"
       ]
     },
     "output": {
