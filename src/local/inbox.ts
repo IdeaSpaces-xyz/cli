@@ -10,8 +10,9 @@
  * - **Moved:** the Threads that moved since this reader's held position, as `threads recent --reader`
  *   reads them (a reader's first look stores a baseline), each with its newest post.
  * - **Replies:** of those new posts, the ones that reply (`in_reply_to`) to a post the reader wrote, by someone else
- *   (v26, AX msg_2970effd). They clear when the reader's position passes them, as `moved` does, not when the reader writes
- *   (that is what ends an ask). Nothing here wakes anyone: it is a read.
+ *   (v26, AX msg_2970effd). One clears when the reader has seen its post, by the Thread's own seen set (`threads ack <thread>
+ *   --post` or `--through`, `threads open --ack`), or when the reader's position passes it, as `moved` does; not when the reader
+ *   writes (that is what ends an ask). Seeing one clears it and nothing else. Nothing here wakes anyone: it is a read.
  *
  * Who wrote a post is the agent its `written_by` names, when it names one, else its author: a post an
  * agent wrote beside its person is the agent's, never the person's, and a post nobody signed is nobody's.
@@ -24,7 +25,7 @@ import { basename, join } from "node:path";
 import { entryWriter, type Ask, type ThreadPost } from "@ideaspaces/protocol";
 import { askStates, type AskOptions } from "./ask-rule.js";
 export { askStates, ASK_RULE_CUTOVER, type AskOptions } from "./ask-rule.js";
-import { attachmentText, loadThread, type LocalThread } from "./threads.js";
+import { attachmentText, loadThread, readCursor, type LocalThread } from "./threads.js";
 import { recentForReader, type MovedThread } from "./thread-recent.js";
 import type { WrittenBy } from "./writer-identity.js";
 import { writtenBy } from "./who-is-writing.js";
@@ -117,7 +118,7 @@ export interface InboxResult {
   by_thread: InboxGroup[];
   /** With `endedSince`: the reader's asks that ended at or after it, newest first. */
   ended?: InboxEnded[];
-  /** New posts by others that reply to the reader's posts, in the Threads that moved: oldest first. They clear with the position. */
+  /** New posts by others that reply to the reader's posts, in the Threads that moved and not yet seen by the reader: oldest first. */
   replies: InboxReply[];
   /** `yours`: Threads that moved only by the reader's own posts, left out of `threads` and `moved`. */
   moved: { baseline: boolean; threads: InboxMoved[]; moved: number; yours?: number; cursor: string };
@@ -531,6 +532,21 @@ export function repliesTo(thread: LocalThread, count: number, names: ReadonlySet
   });
 }
 
+/**
+ * The replies whose post the reader hasn't seen, by the Thread's own seen set (the one `threads open --ack` and `threads ack`
+ * move). A seen set that can't be read hides nothing: the replies are listed, and a warning says why.
+ */
+function unseen(thread: LocalThread, replies: InboxReply[], reader: string, warnings: string[]): InboxReply[] {
+  if (!replies.length) return replies;
+  try {
+    const seen = readCursor(thread, reader);
+    return replies.filter((reply) => !seen.has(reply.post.id));
+  } catch (error) {
+    warnings.push(`Thread ${thread.slug}: what you have seen can't be read, so replies you saw may be listed: ${error instanceof Error ? error.message : String(error)}`);
+    return replies;
+  }
+}
+
 export function readInbox(root: string, threadsDir: string, names: readonly string[], reader: string, limit = 50, options: InboxOptions & { now?: number } = {}): InboxResult {
   const read = readAsks(threadsDir, root, [new Set(names)], true, options);
   const ended = options.endedSince === undefined ? undefined
@@ -573,7 +589,7 @@ export function readInbox(root: string, threadsDir: string, names: readonly stri
       // files, whole, before it is shown, so a planted row can't make one (and the words shown are the file's).
       let found = repliesTo(thread, row.new_posts, readerNames);
       if (found.length && read.handle) found = repliesTo(loadThread(path), row.new_posts, readerNames);
-      replies.push(...found);
+      replies.push(...unseen(thread, found, reader, warnings));
       // A Thread where only the reader wrote since its position isn't news to them (d-pm's walk, item 4). The cursor still
       // covers it, so acknowledging what was shown moves past it too.
       // A row from the index is read again from the files before it hides a Thread: a planted row must not hide one (I1).
