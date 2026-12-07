@@ -604,7 +604,8 @@ map:
     });
   });
 
-  describe("ideaspaces map --orientation", () => {
+  // Each case makes a Space with its own Git history: 3.8 to 4.5 s on Windows when it passes, past 5 s when it does not.
+  describe("ideaspaces map --orientation", { timeout: 20_000 }, () => {
     async function setupSpaceWithMap(): Promise<{ head: string }> {
       await fs.mkdir(join(root, "_agent"), { recursive: true });
       await fs.mkdir(join(root, "notes"), { recursive: true });
