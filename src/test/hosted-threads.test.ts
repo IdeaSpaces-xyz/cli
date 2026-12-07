@@ -601,7 +601,7 @@ describe("host mode: the token comes only from --token-fd", () => {
     expect(() => readHostToken(tokenFile("{}"))).toThrow(/read once/);
     forgetHostToken();
     const wrong = tokenFile("{}");
-    for (const command of ["login", "logout", "credential", "power"]) {
+    for (const command of ["login", "logout", "credential", "power", "clone", "pull", "push", "sync"]) {
       const refused = tokenFile("{}");
       expect(() => takeTokenFd(String(refused), command)).toThrow(new RegExp(`isn't taken by \`ideaspaces ${command}\``));
       expect(() => fstatSync(refused)).toThrow(/EBADF/);
