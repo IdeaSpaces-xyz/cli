@@ -24,7 +24,7 @@ import {
   type ProjectedContentTreeMember,
 } from "@ideaspaces/protocol";
 import { existsSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
+import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
 import { MAP_DEPTHS, type MapDepth } from "@ideaspaces/protocol";
 import { parseBool } from "../argv.js";
 import { inspectPortableLocalRoot } from "../local-map-root.js";
@@ -38,6 +38,7 @@ import { MAP_EDIT_USAGE, runMapEdit } from "./map-edit.js";
 import { folderKeeping, folderState } from "../local/folder-state.js";
 import { HOSTED_FORMS, hostedThreadId, isAddress, plainReason } from "../local/plain.js";
 import { hereFiles, threadOwner } from "../local/thread-here.js";
+import { threadSubtree } from "../local/thread-subtree.js";
 import { loadThread } from "../local/threads.js";
 import { mapThreadVerb } from "./hosted-threads.js";
 
@@ -124,8 +125,22 @@ async function runThreadTree(args: string[], flags: Record<string, string | bool
   }
 }
 
-/** `map` at a Thread folder: its current Map, who is here (what the posts claim) and its subthreads. */
-function runThreadMap(dir: string, output: Output): number {
+/** How far down a Thread is mapped: one level unless asked. */
+function parseLevels(value: string | boolean | undefined): number | "all" | null {
+  if (value === undefined) return 1;
+  if (value === "all") return "all";
+  const parsed = typeof value === "string" && /^[1-9][0-9]*$/.test(value) ? Number(value) : NaN;
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+/** `map` at a Thread folder: its current Map, who is here (what the posts claim) and what is under it. */
+function runThreadMap(dir: string, flags: Record<string, string | boolean>, output: Output): number {
+  const other = Object.keys(flags).find((flag) => flag !== "levels" && flag !== "with-closed");
+  const levels = parseLevels(flags.levels);
+  if (other || levels === null) {
+    output.error(`${other ? `--${other} doesn't apply to one Thread.` : "--levels takes a positive whole number, or all."} At a Thread, --levels says how far down its subthreads go and --with-closed lists the finished ones.`);
+    return 1;
+  }
   const thread = loadThread(dir);
   const state = folderState(dir);
   const owner = threadOwner(thread);
@@ -133,6 +148,11 @@ function runThreadMap(dir: string, output: Output): number {
   const post = state?.current_map.post;
   const block = post ? thread.posts.find((candidate) => candidate.id === post)?.frontmatter.map : undefined;
   const members = (block as { members?: Array<{ root?: number; position?: string; address?: string; depth?: string }> } | undefined)?.members ?? [];
+  const tree = threadSubtree(dir, { levels, withClosed: flags["with-closed"] !== undefined && parseBool(flags["with-closed"]) });
+  const shown = (path: string) => {
+    const near = relative(realpathSync(process.cwd()), path);
+    return near && !near.startsWith("..") && !isAbsolute(near) ? near : path;
+  };
   const lines = [
     `${here.thread.name} (a Thread on this computer)`,
     "",
@@ -142,13 +162,23 @@ function runThreadMap(dir: string, output: Output): number {
     "Who is here (as the posts say):",
     ...(here.who.length ? here.who.map((who) => `  ${who.name}${who.holds ? ", holds it" : ""}${who.asked.length ? `, asked ${who.asked.length}` : ""}`) : ["  nobody lately"]),
     "",
-    `Subthreads (${here.subthreads.length}):`,
-    ...here.subthreads.map((child) => `  ${child.name}${child.closed ? " · closed" : ""} · ${child.path}`),
+    tree.subthreads.length
+      ? `Subthreads, ${levels === "all" ? "all the way down" : `${levels} ${levels === 1 ? "level" : "levels"} down`}. Read one: ideaspaces look <path> · go down: ideaspaces map <path>`
+      : "Subthreads: none to list.",
+    ...tree.subthreads.flatMap((node) => {
+      const indent = "  ".repeat(node.level);
+      const facts = [node.closed === true ? "closed" : node.closed === false ? "open" : "state unknown",
+        node.newest ? `last post ${node.newest.slice(0, 10)}` : "no posts", ...(node.subthreads ? [`${node.subthreads} under`] : [])];
+      return [`${indent}${node.name} · ${facts.join(" · ")}`, ...(node.goal ? [`${indent}  ${node.goal}`] : []), `${indent}  ${shown(node.path)}`];
+    }),
+    ...(tree.closed_not_listed ? [`  ${tree.closed_not_listed} closed not listed (--with-closed lists ${tree.closed_not_listed === 1 ? "it" : "them"})`] : []),
   ];
+  for (const warning of tree.warnings) output.log(plainReason(warning, "Some Threads could not be read."));
   output.result({
     schema: "ideaspaces.thread.map.v1", kind: "thread-map", source: "local-working-tree",
     thread: { path: dir, name: here.thread.name, closed: here.thread.closed },
-    current_map: post ? { post, map: block } : null, who: here.who, subthreads: here.subthreads,
+    current_map: post ? { post, map: block } : null, who: here.who,
+    levels, subthreads: tree.subthreads, closed_not_listed: tree.closed_not_listed,
   }, lines.join("\n"));
   return 0;
 }
@@ -156,9 +186,9 @@ function runThreadMap(dir: string, output: Output): number {
 export const mapCommand: CommandDef = {
   name: "map",
   description: "See what is where: a folder, a Map, a Thread, or the tree of Threads",
-  usage: `ideaspaces map [<folder|map-note>] [--depth <1..4|full>] [--json]\n       ideaspaces map <thread folder | x_id | thread:x_id | link> [--json]\n       ideaspaces map [<start>] --kind threads [--levels <n|all>] [--depth name|summary|children|surface|full] [--where open|closed|holder:<name>|no-holder|stale:<date>] [--problems] [--since <date|id|file>] [--as-of <date|id|file>] [--json]\n       ideaspaces map <map-note> --orientation [--budget <chars>] [--json]\n       ${MAP_EDIT_USAGE}\n       ${MAP_SELECT_USAGE}`,
+  usage: `ideaspaces map [<folder|map-note>] [--depth <1..4|full>] [--json]\n       ideaspaces map <thread folder> [--levels <n|all>] [--with-closed] [--json]\n       ideaspaces map <x_id | thread:x_id | link> [--json]\n       ideaspaces map [<start>] --kind threads [--levels <n|all>] [--depth name|summary|children|surface|full] [--where open|closed|holder:<name>|no-holder|stale:<date>] [--problems] [--since <date|id|file>] [--as-of <date|id|file>] [--json]\n       ideaspaces map <map-note> --orientation [--budget <chars>] [--json]\n       ${MAP_EDIT_USAGE}\n       ${MAP_SELECT_USAGE}`,
   help: "--kind threads maps the Thread tree: every _threads/ in the start and in the Spaces and folders with their own history within two levels of it (Home keeps them in agents/, knowledge/, clients/), each Thread by the protocol's state rule (its name from the newest reframe, else the opening post; its parent from the newest post that set one, else the Agreement, else the opening), parents resolved across all of those roots. --levels bounds how far down the tree (default all); --depth is the rung per member (default name; summary adds the summary, holder, about and current Map; children adds the child slugs; surface and full add the five newest posts as lines). --where lists only matching Threads, flat, with each one's parent; stale:<date> is an open Thread with no post since that date. --since lists the Threads with a post after the cursor, with the count; --as-of reads every Thread as it stood at the cursor. A cursor is an ISO date or instant, an entry id, or an entry's filename.\n\n" +
-    `--problems names what is wrong, each defined in one line, over the whole tree before any filter:\n${PROBLEM_CODES.map((code) => `  ${problemLabel(code)}: ${PROBLEM_DEFINITIONS[code]}`).join("\n")}\n\nAt a Thread, map answers its current Map, who is here and its subthreads; a hosted Thread lists who is in it by handle. The answer of the tree is a Map: each root pinned to its latest point in history, with the files not yet in history counted, members at the rung, and \`map\` portable only when every root is identified and pinned. Nothing is written.`,
+    `--problems names what is wrong, each defined in one line, over the whole tree before any filter:\n${PROBLEM_CODES.map((code) => `  ${problemLabel(code)}: ${PROBLEM_DEFINITIONS[code]}`).join("\n")}\n\nAt a Thread on this computer, map answers its current Map, who is here and its subthreads, one level down unless --levels says further: each with its name, goal, state and folder, to open with look or to go down with map. A finished subthread is counted rather than listed unless something under it is open; --with-closed lists them all. A hosted Thread lists who is in it by handle; its subthreads are not listed yet. The answer of the tree is a Map: each root pinned to its latest point in history, with the files not yet in history counted, members at the rung, and \`map\` portable only when every root is identified and pinned. Nothing is written.`,
   subcommands: {
     ...Object.fromEntries(["create", "add", "remove"].map((verb) => [verb,
       MAP_EDIT_USAGE.split("\n").map((line) => line.trim()).filter((line) => line.startsWith(`ideaspaces map ${verb} `)).join("\n       ")])),
@@ -168,6 +198,7 @@ export const mapCommand: CommandDef = {
   examples: [
     "ideaspaces map . --json",
     "ideaspaces map _threads/2026-11-17-a-topic  # its current Map, who is here and its subthreads",
+    "ideaspaces map _threads/2026-11-17-a-topic --levels all  # everything under it",
     "ideaspaces map thread:x_0123456789abcdef01234567",
     "ideaspaces map . --kind threads --levels all --depth name --problems  # the Thread tree of the Space, one call, with what is wrong named",
     "ideaspaces map . --kind threads --where stale:2026-11-01 --depth summary  # open Threads with no post since that date, flat, with their parents",
@@ -199,6 +230,10 @@ export const mapCommand: CommandDef = {
       return mapThreadVerb(output, global.json, hosted);
     }
     if (flags.kind !== undefined) return runThreadTree(args, flags, output);
+    if (named && existsSync(resolve(named)) && statSync(resolve(named)).isDirectory() && folderKeeping(resolve(named)) === "placement") {
+      try { return runThreadMap(resolve(named), flags, output); }
+      catch (error) { output.error(plainReason(error instanceof Error ? error.message : String(error), `Could not map ${named}.`)); return 1; }
+    }
     for (const flag of TREE_FLAGS) {
       if (flags[flag] !== undefined) {
         output.error(`--${flag} belongs to --kind threads (the Thread tree); add --kind threads, or omit it for a content Map.`);
@@ -209,12 +244,6 @@ export const mapCommand: CommandDef = {
     if (depth === null) {
       output.error("Map depth must be 1, 2, 3, 4, or full: --depth <1..4|full>");
       return 1;
-    }
-
-    if (named && flags.orientation === undefined && flags.budget === undefined && flags.depth === undefined
-      && existsSync(resolve(named)) && statSync(resolve(named)).isDirectory() && folderKeeping(resolve(named)) === "placement") {
-      try { return runThreadMap(resolve(named), output); }
-      catch (error) { output.error(plainReason(error instanceof Error ? error.message : String(error), `Could not map ${named}.`)); return 1; }
     }
 
     const orientation = flags.orientation !== undefined && parseBool(flags.orientation);
