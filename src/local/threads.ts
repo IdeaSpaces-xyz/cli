@@ -263,7 +263,8 @@ export function agreementLinkedTerms(agreementFile: string, agreementText: strin
   try { root = realpathSync(spaceRoot); } catch { return { terms, skipped }; }
   for (const match of agreementText.matchAll(/\]\(([^)\s#]+\.md)(?:#[^)\s]*)?\)/g)) {
     const link = match[1]!;
-    if (/^[a-z][a-z0-9+.-]*:/i.test(link)) continue;
+    // A URL is no file here; a Windows drive letter (C:\\ or C:/) is a path, not a scheme.
+    if (/^[a-z][a-z0-9+.-]*:/i.test(link) && !/^[a-z]:[\\/]/i.test(link)) continue;
     let decoded: string;
     try { decoded = decodeURI(link); } catch { skipped.push({ link, why: "not a path" }); continue; }
     const target = resolve(dirname(agreementFile), decoded);
