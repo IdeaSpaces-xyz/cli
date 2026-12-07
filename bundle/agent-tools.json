@@ -2,8 +2,8 @@
   "schema": "ideaspaces.agent-tools",
   "version": 1,
   "cli": {
-    "version": "0.12.0",
-    "commit": "2b89f386c72a06c974839bbf654c204089925592"
+    "version": "0.13.0",
+    "commit": "0664bf4b9194708adb3b5dcd75088d51d7f1c35d"
   },
   "protocol": {
     "version": "0.36.0",
