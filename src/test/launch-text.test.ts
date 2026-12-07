@@ -236,6 +236,14 @@ describe("threads launch-text", () => {
     expect(handed.text.indexOf("PACKAGE-SUMMARY")).toBeGreaterThan(handed.text.indexOf("[End Note]"));
     expect(handed.text.indexOf("PACKAGE-SUMMARY")).toBeLessThan(handed.text.indexOf("[Part 4 of 4: Subthreads]"));
     expect(handed.text).toContain("The rest: the Map is the package above, under the card.");
+    // A package's tail keeps its 8 KiB too: the posts' lines give way, the package doesn't.
+    for (let i = 0; i < 70; i++) appendPost(f.launch.dir, { body: `Post ${i}`, name: `Update number ${i}`, summary: "An authored line for the update. ".repeat(4), author: "Scout" });
+    const busy = await assembleLaunchText({ thread: f.launch.dir, post: pkg.post.id, cwd: f.root, package: true });
+    expect(busy.text).toContain("PACKAGE-SUMMARY");
+    expect(busy.since.listed).toBeLessThan(busy.since.total);
+    const tail = busy.text.slice(busy.text.indexOf("[Part 3 of 4"));
+    const handedOver = tail.slice(tail.indexOf("The card this launch started from:"), tail.indexOf("Since the snapshot, "));
+    expect(Buffer.byteLength(tail) - Buffer.byteLength(handedOver)).toBeLessThanOrEqual(8 * 1024);
     // From a post with no Map of its own, the Thread's newest Map as before.
     const plain = appendPost(f.launch.dir, { body: "No Map here.", author: "Scout" }).post;
     expect((await assembleLaunchText({ thread: f.launch.dir, post: plain.id, member: "0", cwd: f.root })).map_post.origin).toBe("post");

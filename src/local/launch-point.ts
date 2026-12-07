@@ -383,24 +383,17 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     files, facts,
   }), "[End launch]"];
 
-  // The tail is everything after the head except the card and a Map under it, which never give way.
-  const tailLines = [heading("happens"), ...forYou, sinceHead, ...kept.lines, ...sinceFold, ...working, ...subthreads, ...rest];
-  const happens = [
-    "", heading("happens"),
-    ...forYou,
-    "The card this launch started from:",
-    ...noteFrame,
-    ...(input.mapText !== undefined ? [input.mapText] : []),
-    sinceHead, ...kept.lines, ...sinceFold,
-    ...working,
-  ];
+  // The tail is everything after the head except the card and a Map under it, which never give way: counted from the same lines.
+  const forYouPart = ["", heading("happens"), ...forYou];
+  const cardPart = ["The card this launch started from:", ...noteFrame, ...(input.mapText !== undefined ? [input.mapText] : [])];
+  const afterCard = [sinceHead, ...kept.lines, ...sinceFold, ...working];
   return {
-    text: [...preamble, ...about, ...who, ...happens, ...subthreads, ...rest].join("\n"),
+    text: [...preamble, ...about, ...who, ...forYouPart, ...cardPart, ...afterCard, ...subthreads, ...rest].join("\n"),
     listed: kept.lines.length,
     omittedSince: kept.omitted,
     agreement: agreementText === null ? "none" : "whole",
     ...(agreementBytes !== undefined ? { agreementBytes } : {}),
-    tailBytes: Buffer.byteLength(tailLines.join("\n")),
+    tailBytes: Buffer.byteLength([...forYouPart, ...afterCard, ...subthreads, ...rest].join("\n")),
   };
 }
 

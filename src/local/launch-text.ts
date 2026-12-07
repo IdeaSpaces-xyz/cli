@@ -391,7 +391,9 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     };
     let fitted = false;
     const stepCap = (step: { sinceMax: number; caps: HereCaps }) => capFor({ pov: pov?.text, frame: frameOf(step.sinceMax, step.caps, "").text }, PACKAGE_ROOM_PAST_CORE[0]);
-    for (const step of steps) if ((fitted = await attempt(step, stepCap(step)))) break;
+    // The tail keeps its budget here too: the steps whose tail passes it are skipped, the smallest always tried.
+    const within = steps.filter((step, i) => i === steps.length - 1 || frameOf(step.sinceMax, step.caps, "").tailBytes <= TAIL_BYTES);
+    for (const step of within) if ((fitted = await attempt(step, stepCap(step)))) break;
     if (!fitted) {
       const smallest = steps.at(-1)!;
       const core = { pov: pov?.text, frame: frameOf(smallest.sinceMax, smallest.caps, "").text };
