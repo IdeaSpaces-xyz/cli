@@ -30,7 +30,8 @@ function space() {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "space-launch-"))); temp.push(dir);
   process.env.HOME = dir;
   mkdirSync(join(dir, "_agent", "skills"), { recursive: true });
-  writeFileSync(join(dir, "_agent", "agreement.md"), `---\nname: Agreement — Garden\nsummary: The garden's Space.\nroot_node_id: ${ROOT_ID}\n---\n# Garden\nSPACE-TERMS: we grow beans.\n`);
+  writeFileSync(join(dir, "_agent", "agreement.md"), `---\nname: Agreement — Garden\nsummary: The garden's Space.\nroot_node_id: ${ROOT_ID}\n---\n# Garden\nSPACE-TERMS: we grow beans. Words as [the words](words.md) say.\n`);
+  writeFileSync(join(dir, "_agent", "words.md"), "---\nname: Words\n---\nWORDS-BODY: a row is a row.\n");
   writeFileSync(join(dir, "_agent", "skills", "plant-a-row.md"), "---\nname: plant-a-row\ndescription: Use when planting. Dig, sow, water.\n---\nSKILL-BODY-NOT-LOADED\n");
   for (const name of ["AX", "Scout"]) {
     mkdirSync(join(dir, "agents", name.toLowerCase(), "_agent"), { recursive: true });
@@ -58,6 +59,11 @@ describe("a launch from a Space's home (threads home-text)", () => {
     expect(result.agreement).toBe("whole");
     expect(result.text).toContain(`- plant-a-row — "Use when planting. Dig, sow, water." (${join(s.dir, "_agent", "skills", "plant-a-row.md")})`);
     expect(result.text).not.toContain("SKILL-BODY-NOT-LOADED");
+    // A Note the Agreement links for its terms comes whole, right after it, and the head counts it.
+    expect(at("WORDS-BODY: a row is a row.")).toBeGreaterThan(at("SPACE-TERMS"));
+    expect(at("WORDS-BODY")).toBeLessThan(at("Skills (1)"));
+    expect(result.head.parts.map((part) => [part.kind, part.path])).toEqual([["agreement", join(s.dir, "_agent", "agreement.md")], ["linked", join(s.dir, "_agent", "words.md")]]);
+    expect(result.head.bytes).toBeGreaterThan(result.head.parts.reduce((sum, part) => sum + part.bytes, 0));
     // Who's here: the person, you, then the Space's agents by name.
     expect(result.text).toContain("- human: the person\n- AX: you\n- Scout");
     // For you: the ask to AX in beans, with its Thread.

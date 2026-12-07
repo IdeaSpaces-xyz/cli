@@ -248,6 +248,41 @@ export function threadSkillsContent(path: string): Array<{ file: string; text: s
     .map((name) => ({ file: join(skills, name), text: safeFile(join(skills, name)) }));
 }
 
+/**
+ * The Notes an Agreement takes its terms from by link: each Markdown link in it to a `.md` file directly in an `_agent/`
+ * folder of the same Space, other than an Agreement or a skill, whole, in the order first linked. v26's Agreement links Home's
+ * `_agent/how-a-thread-agreement-changes.md` for its §2 and §7 instead of copying them; a launch that loads the Agreement
+ * loads those terms with it, so "silence is not a yes" stays in view (d-pm, 2026-12-07). A link that leaves the Space, a
+ * symlink, or a file past `MAX_POST` is left out and named in `skipped`.
+ */
+export function agreementLinkedTerms(agreementFile: string, agreementText: string, spaceRoot: string): { terms: Array<{ file: string; text: string }>; skipped: Array<{ link: string; why: string }> } {
+  const terms: Array<{ file: string; text: string }> = [];
+  const skipped: Array<{ link: string; why: string }> = [];
+  const seen = new Set<string>();
+  let root: string;
+  try { root = realpathSync(spaceRoot); } catch { return { terms, skipped }; }
+  for (const match of agreementText.matchAll(/\]\(([^)\s#]+\.md)(?:#[^)\s]*)?\)/g)) {
+    const link = match[1]!;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(link)) continue;
+    let decoded: string;
+    try { decoded = decodeURI(link); } catch { skipped.push({ link, why: "not a path" }); continue; }
+    const target = resolve(dirname(agreementFile), decoded);
+    if (basename(dirname(target)) !== "_agent" || basename(target) === "agreement.md") continue;
+    if (seen.has(target)) continue;
+    seen.add(target);
+    let real: string;
+    try {
+      const stat = lstatSync(target);
+      if (stat.isSymbolicLink() || !stat.isFile()) { skipped.push({ link, why: "not a regular file" }); continue; }
+      if (stat.size > MAX_POST) { skipped.push({ link, why: `past ${MAX_POST} bytes` }); continue; }
+      real = realpathSync(target);
+    } catch { skipped.push({ link, why: "not found" }); continue; }
+    if (real !== root && !real.startsWith(`${root}/`) && !real.startsWith(`${root}\\`)) { skipped.push({ link, why: "outside this Space" }); continue; }
+    terms.push({ file: real, text: readFileSync(real, "utf8") });
+  }
+  return { terms, skipped };
+}
+
 function lexists(path: string): boolean {
   try { lstatSync(path); return true; }
   catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error; }

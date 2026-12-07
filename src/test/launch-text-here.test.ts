@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { assembleLaunchText, MAX_ORIENTATION_BYTES } from "../local/launch-text.js";
@@ -126,6 +126,39 @@ describe("the four parts in a launch (AX, v26 msg_d3dd2542)", () => {
     expect(at("Working now: the app knows, and this launch wasn't given its facts.")).toBeGreaterThan(at("Since the snapshot, "));
     expect(at("[Part 4 of 4: Subthreads]")).toBeGreaterThan(at("Working now"));
     expect(result.text).toContain("[Part 4 of 4: Subthreads]\nNone.");
+  });
+
+  it("loads the Notes the Agreement links for its terms whole, right after it, and counts them in the head", async () => {
+    const s = space();
+    writeFileSync(join(s.dir, "_agent", "how-a-thread-agreement-changes.md"), "---\nname: How a Thread Agreement changes\n---\nTERMS-BODY: Silence is not a yes.\n");
+    mkdirSync(join(s.dir, "_agent", "skills"), { recursive: true });
+    writeFileSync(join(s.dir, "_agent", "skills", "a-skill.md"), "---\nname: a-skill\n---\nHOME-SKILL-BODY\n");
+    const outside = realpathSync.native(mkdtempSync(join(tmpdir(), "lt-outside-"))); temp.push(outside);
+    mkdirSync(join(outside, "_agent")); writeFileSync(join(outside, "_agent", "terms.md"), "OUTSIDE-BODY\n");
+    const agreement = [
+      "---\nname: Agreement — Awareness\nsummary: Terms.\n---\n# Awareness",
+      "## 2. Words\nAs [How a Thread Agreement changes](../../../_agent/how-a-thread-agreement-changes.md) says, §2.",
+      "## 7. Changes\nAs [the same](../../../_agent/how-a-thread-agreement-changes.md#7) says, §7.",
+      "A skill is not terms: [a skill](../../../_agent/skills/a-skill.md); nor is another Agreement: [Home](../../../_agent/agreement.md).",
+      `Not here: [elsewhere](${join(outside, "_agent", "terms.md")}); [missing](../../../_agent/gone.md).`,
+    ].join("\n\n") + "\n";
+    writeFileSync(join(s.thread, "_agent", "agreement.md"), agreement);
+    const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir });
+    const at = (text: string) => result.text.indexOf(text);
+    const linked = join(s.dir, "_agent", "how-a-thread-agreement-changes.md");
+    // Once, whole, right after the Agreement and before who's here.
+    expect(result.text.split("TERMS-BODY: Silence is not a yes.").length - 1).toBe(1);
+    expect(at(`Linked from the Agreement for its terms, whole (${linked}):`)).toBeGreaterThan(at("Agreement, as it is now ("));
+    expect(at("TERMS-BODY")).toBeLessThan(at("[Part 2 of 4: Who's here]"));
+    // A skill and another Agreement are not its terms; a link that leaves the Space, or finds nothing, is named, not loaded.
+    expect(result.text).not.toContain("HOME-SKILL-BODY");
+    expect(result.text).not.toContain("OUTSIDE-BODY");
+    expect(result.text).toContain("Linked from the Agreement and not loaded (outside this Space):");
+    expect(result.text).toContain('Linked from the Agreement and not loaded (not found): "../../../_agent/gone.md".');
+    // The head counts it.
+    expect(result.head.parts.map((part) => part.kind)).toEqual(["agreement", "linked"]);
+    expect(result.head.parts[1]).toEqual({ kind: "linked", path: linked, bytes: Buffer.byteLength(readFileSync(linked)) });
+    expect(result.head.bytes).toBe(Buffer.byteLength(result.text.slice(at("\n[Part 1 of 4"), at("\n\n[Part 3 of 4"))));
   });
 
   it("says who you are isn't known when nobody names you, and nothing asks you when nothing does", async () => {

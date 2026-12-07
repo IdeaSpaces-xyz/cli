@@ -10,13 +10,13 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { validateAgentPov } from "./agent-pov.js";
-import { agreementSizeLine } from "./launch-point.js";
+import { agreementSizeLine, type HeadPart } from "./launch-point.js";
 import { agreementAgentName, MAX_LAUNCH_BYTES, renderPovOrientation } from "./launch-text.js";
 import { heading, TAIL_BYTES, workingNowLines } from "./launch-parts.js";
 import { readInbox, type InboxResult } from "./inbox.js";
 import { referenceBody } from "./thread-launch.js";
 import { cheapThreads, frontmatterHead, HERE_CAPS, HERE_CAPS_SMALL, HERE_DAYS, plain, shortWhen, shownFolder, stampAt, zoneOf, type HereCaps, type HereFacts, type HereFiles } from "./thread-here.js";
-import { threadBase } from "./threads.js";
+import { agreementLinkedTerms, threadBase } from "./threads.js";
 import { whoCanBeAsked } from "./who-can-be-asked.js";
 
 /** The Threads that moved: the landing page's window, two weeks. */
@@ -41,6 +41,8 @@ export interface SpaceLaunchText {
   space: { path: string };
   /** How the Space's Agreement went in: whole, or none when it has none. */
   agreement: "whole" | "none";
+  /** The head, parts 1 and 2, in bytes, and each file it carries whole: the Agreement and the Notes it links for its terms. */
+  head: { bytes: number; parts: HeadPart[] };
   for_you: { asks: number; replies: number } | null;
   threads: { total: number; moved: number; listed: number };
   over_runtime_bound?: true;
@@ -99,6 +101,7 @@ export function assembleSpaceLaunchText(input: SpaceLaunchInput = {}): SpaceLaun
   const agreementText = existsSync(agreementPath) ? readFileSync(agreementPath, "utf8") : null;
   // The name its Agreement gives it, without the word Agreement: "Agreement — Home" is Home.
   const spaceName = plain((agreementText ? agreementAgentName(agreementText) : undefined) ?? basename(root), 120) || basename(root);
+  const linked = agreementText === null ? { terms: [], skipped: [] } : agreementLinkedTerms(agreementPath, agreementText, root);
   const sizeLine = agreementText === null ? undefined : agreementSizeLine(Buffer.byteLength(agreementText), { kind: "thread", holder: "human" });
 
   // Who's here: the person, then you, then the Space's agents by name.
@@ -154,6 +157,8 @@ export function assembleSpaceLaunchText(input: SpaceLaunchInput = {}): SpaceLaun
     const about = ["", heading("about"),
       ...(agreementText === null ? ["Agreement: none (this Space has no _agent/agreement.md)."]
         : [`Agreement, as it is now (${agreementPath}):`, ...(sizeLine ? [sizeLine] : []), agreementText]),
+      ...linked.terms.flatMap((term) => [`Linked from the Agreement for its terms, whole (${term.file}):`, term.text]),
+      ...linked.skipped.map((skip) => `Linked from the Agreement and not loaded (${skip.why}): ${referenceBody(skip.link)}.`),
       ...skillLines(root)];
     const who = ["", heading("who"), ...whoLines(caps)];
     const tail = ["", heading("happens"), ...forYouRows(you, inbox, forYouMax), ...workingNowLines(filesFor, facts, caps),
@@ -162,7 +167,7 @@ export function assembleSpaceLaunchText(input: SpaceLaunchInput = {}): SpaceLaun
         `every Thread (${threads.length}): \`ideaspaces threads list\``,
         facts.conversations?.length ? `conversations here (${facts.conversations.length}): the app lists them` : undefined].filter(Boolean).join("; ")}.`,
       "[End launch]"];
-    return { text: [...preamble, ...about, ...who, ...tail].join("\n"), tailBytes: Buffer.byteLength(tail.join("\n")) };
+    return { text: [...preamble, ...about, ...who, ...tail].join("\n"), tailBytes: Buffer.byteLength(tail.join("\n")), headBytes: Buffer.byteLength([...about, ...who].join("\n")) };
   };
   // The tail gives way: For you's rows first, then the lists. The head never does.
   const steps: Array<[HereCaps, number]> = [[HERE_CAPS, HERE_CAPS.who], [HERE_CAPS, 4], [HERE_CAPS_SMALL, 4], [HERE_CAPS_SMALL, 2]];
@@ -177,6 +182,10 @@ export function assembleSpaceLaunchText(input: SpaceLaunchInput = {}): SpaceLaun
     text, bytes,
     space: { path: root },
     agreement: agreementText === null ? "none" : "whole",
+    head: { bytes: composed.headBytes, parts: [
+      ...(agreementText === null ? [] : [{ kind: "agreement" as const, path: agreementPath, bytes: Buffer.byteLength(agreementText) }]),
+      ...linked.terms.map((term) => ({ kind: "linked" as const, path: term.file, bytes: Buffer.byteLength(term.text) })),
+    ] },
     for_you: inbox ? { asks: inbox.asks.length, replies: inbox.replies.length } : null,
     threads: { total: threads.length, moved: moved.length, listed: Math.min(moved.length, used[0].subthreads * 2) },
     ...(bytes > MAX_LAUNCH_BYTES ? { over_runtime_bound: true as const } : {}),
