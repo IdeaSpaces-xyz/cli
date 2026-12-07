@@ -11,7 +11,7 @@ import { checkoutRootNodeId } from "../local/space-map.js";
 import { createOutput } from "../output.js";
 import type { CommandDef } from "../types.js";
 
-const USAGE = "ideaspaces map create <path.map.md|README.md> --name <name> --summary <summary>\n       ideaspaces map add <map-note> <address> [--depth name|summary] [--name <name>] [--summary <summary>] [--if-match <file_sha>]\n       ideaspaces map add <map-note> --position <path> [--depth <name|summary|surface|children|full>] (--root <index> | --root-node-id <id> [--sha <commit>] | --checkout <repo> [--sha <commit>])\n       ideaspaces map remove <map-note> <member-index> --if-match <file_sha>  # map <map-note> --json\n       ideaspaces map remove <map-note> <address|@root//position> [--if-match <file_sha>]\n       ideaspaces map remove <map-note> --root-node-id <id> --position <path>\n       ideaspaces map remove <map-note> --root-node-id <id>  # remove an empty root explicitly";
+const USAGE = "ideaspaces map create <path.map.md|README.md> --name <name> --summary <summary>\n       ideaspaces map add <map-note> <address> [--depth name|summary] [--name <name>] [--summary <summary>] [--if-match <id>]\n       ideaspaces map add <map-note> --position <path> [--depth <name|summary|surface|children|full>] (--root <index> | --root-node-id <id> [--pin <id>] | --folder <path> [--pin <id>])\n       ideaspaces map remove <map-note> <member-index> --if-match <id>  # map <map-note> --json\n       ideaspaces map remove <map-note> <address|@root//position> [--if-match <id>]\n       ideaspaces map remove <map-note> --root-node-id <id> --position <path>\n       ideaspaces map remove <map-note> --root-node-id <id>  # remove an empty root explicitly";
 
 function value(flags: Record<string, string | boolean>, key: string): string | undefined {
   const v = flags[key];
@@ -78,29 +78,29 @@ function memberFrom(args: string[], flags: Record<string, string | boolean>, roo
     const depth = value(flags, "depth");
     const existingRoot = value(flags, "root");
     const requestedId = value(flags, "root-node-id");
-    const sha = value(flags, "sha");
-    const checkout = value(flags, "checkout");
+    const sha = value(flags, "pin") ?? value(flags, "sha");
+    const checkout = value(flags, "folder") ?? value(flags, "checkout");
     if (existingRoot && (requestedId || sha || checkout)) {
-      throw new Error("Choose --root <index> or --checkout <repo> / --root-node-id <id>, not both.");
+      throw new Error("Choose --root <index> or --folder <path> / --root-node-id <id>, not both.");
     }
     let local: { path: string; id: string } | undefined;
     if (checkout) {
       let path: string;
       try { path = realpathSync.native(repoRoot(checkout)); }
-      catch { throw new Error(`--checkout ${checkout} must be a local Git checkout with a declared root identity.`); }
+      catch { throw new Error(`--folder ${checkout} must be a Space or folder with its own history and a declared root identity.`); }
       const id = checkoutRootNodeId(path);
-      if (!id) throw new Error(`Checkout ${path} has no valid repository root identity; declare a root_node_id in its Agreement or Foundation first.`);
-      if (requestedId && requestedId !== id) throw new Error(`--root-node-id ${requestedId} does not match checkout ${path} (${id}).`);
+      if (!id) throw new Error(`${path} has no valid root identity; declare a root_node_id in its Agreement or Foundation first.`);
+      if (requestedId && requestedId !== id) throw new Error(`--root-node-id ${requestedId} does not match ${path} (${id}).`);
       local = { path, id };
     }
     const id = requestedId ?? local?.id;
     if ((!existingRoot && !id) || (sha && !id)) {
-      throw new Error("Position needs --root <index>, --root-node-id <id>, or --checkout <repo> (optional --sha <commit>); --depth is optional on a Space Map.");
+      throw new Error("Position needs --root <index>, --root-node-id <id>, or --folder <path> (optional --pin <id>); --depth is optional on a Space Map.");
     }
     let root = existingRoot === undefined ? roots.length : Number(existingRoot);
     if (!Number.isInteger(root) || root < 0 || root > roots.length || (existingRoot !== undefined && root === roots.length)) {
       throw new Error(roots.length === 0
-        ? "Map has no roots. Supply --root-node-id <id> or --checkout <repo> to add one."
+        ? "Map has no roots. Supply --root-node-id <id> or --folder <path> to add one."
         : `Root index ${existingRoot} is not in this Map (0..${roots.length - 1}).`);
     }
     if (id) {
@@ -108,14 +108,14 @@ function memberFrom(args: string[], flags: Record<string, string | boolean>, roo
       if (matches.length > 1) throw new Error(`Root ${id} occurs more than once; reconcile this Map before adding another member.`);
       if (matches.length === 1) {
         root = matches[0];
-        if (roots[root].sha !== sha) throw new Error(`Root ${id} is ${roots[root].sha ? `pinned to ${roots[root].sha}` : "unpinned"}, but this add requested ${sha ?? "no pin"}. Select its existing index with --root or use a matching --sha.`);
+        if (roots[root].sha !== sha) throw new Error(`Root ${id} is ${roots[root].sha ? `pinned to ${roots[root].sha}` : "unpinned"}, but this add requested ${sha ?? "no pin"}. Select its existing index with --root or use a matching --pin.`);
       }
     }
     const member = { root, position, ...(depth ? { depth } : {}), ...(value(flags, "name") ? { name: value(flags, "name") } : {}),
       ...(value(flags, "summary") ? { summary: value(flags, "summary") } : {}) } as MapMember;
     return { member, ...(id && root === roots.length ? { root: { root_node_id: id, ...(sha ? { sha } : {}) } } : {}), ...(local ? { checkout: local } : {}) };
   }
-  if (!address || args.length !== 1 || flags.root !== undefined || flags["root-node-id"] !== undefined || flags.sha !== undefined || flags.checkout !== undefined) {
+  if (!address || args.length !== 1 || flags.root !== undefined || flags["root-node-id"] !== undefined || flags.sha !== undefined || flags.checkout !== undefined || flags.pin !== undefined || flags.folder !== undefined) {
     throw new Error("Address needs exactly one <address>; position members use --position and --root.");
   }
   return { member: { address, ...(value(flags, "depth") ? { depth: value(flags, "depth") } : {}),

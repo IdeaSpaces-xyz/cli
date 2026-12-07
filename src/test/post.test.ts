@@ -217,7 +217,8 @@ it("an unsigned post shows its signing sentence alone", async () => {
   for (const command of [postCommand, threadsCommand]) {
     const result = await run(command, command === postCommand ? ["unsigned"] : ["post", "unsigned"], { message: "Kept", author: "Tester" }, { ...JSON_FLAGS, json: false });
     expect(result.exit, result.err).toBe(0);
-    expect(result.text).toContain("Your changes aren't signed yet");
+    // The verb says it in the protocol's words (schema/verbs.md); `threads post` keeps its own sentence.
+    expect(result.text).toContain(command === postCommand ? "this Space doesn't have the person's name to save it under yet, so tell the person" : "Your changes aren't signed yet");
     expect(result.text).not.toMatch(/\b(git|commit(?:ted)?|push(?:ed)?)\b|\.\./i);
   }
 });

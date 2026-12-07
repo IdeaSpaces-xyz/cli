@@ -29,13 +29,16 @@ export const PROBLEM_CODES = ["open-under-closed", "extra-root", "parent-unresol
 export type ProblemCode = (typeof PROBLEM_CODES)[number];
 
 /** One line each: what a reader may script against. */
+/** The code as text shows it; `--json` keeps the code itself. */
+export const problemLabel = (code: ProblemCode): string => (code === "uncommitted" ? "not-in-history" : code);
+
 export const PROBLEM_DEFINITIONS: Record<ProblemCode, string> = {
   "open-under-closed": "an open Thread whose current parent is a post in a closed Thread",
   "extra-root": "an open Thread with no parent other than the first such Thread in slug order, which is the root",
   "parent-unresolved": "a Thread whose parent names a post that is not found, is ambiguous, or cannot be read (an unreadable opening)",
   "no-holder": "an open Thread whose README names nobody (owner:, holder:, \"Held by X\", a Holder: line) and whose opening post has no author",
   "moved-title": "a Thread named by a reframe that only moved it: the title starts with \"Moved under\" or \"Reattached under\", or the body says it reattached the Thread",
-  "uncommitted": "a Thread with files under _threads/<slug>/ that Git does not have committed (untracked, staged or modified)",
+  "uncommitted": "a Thread with files under _threads/<slug>/ that are not in history yet (new or changed)",
 };
 
 export type WhereFilter =
@@ -218,7 +221,7 @@ export function assembleThreadTree(start: string, options: ThreadTreeOptions): T
   const canonicalStart = realpathSync(start);
   const warnings: string[] = [];
   const rootPaths = findThreadRoots(canonicalStart);
-  if (!rootPaths.length) throw new Error(`No _threads/ under ${start}, in it or in a repository within ${THREAD_ROOT_SEARCH_DEPTH} levels of it.`);
+  if (!rootPaths.length) throw new Error(`No _threads/ under ${start}, in it or in a Space within ${THREAD_ROOT_SEARCH_DEPTH} levels of it.`);
 
   // Read every root's Threads first, so an id or filename cursor can be found before any as-of read.
   const loadAll = (asOf?: TimeCursor): Loaded[] => rootPaths.map((path, index) => {
@@ -321,7 +324,7 @@ export function assembleThreadTree(start: string, options: ThreadTreeOptions): T
   }
   for (const [key, files] of uncommittedBySlug) {
     const [root, slug] = key.split(":");
-    problems.push({ code: "uncommitted", root: Number(root), slug, detail: `${files.length} file${files.length === 1 ? "" : "s"} not committed: ${files.slice(0, 3).join(", ")}${files.length > 3 ? ", …" : ""}` });
+    problems.push({ code: "uncommitted", root: Number(root), slug, detail: `${files.length} file${files.length === 1 ? "" : "s"} not in history: ${files.slice(0, 3).join(", ")}${files.length > 3 ? ", …" : ""}` });
   }
   problems.sort((a, b) => PROBLEM_CODES.indexOf(a.code) - PROBLEM_CODES.indexOf(b.code) || (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
 
@@ -396,7 +399,7 @@ export function renderThreadTree(tree: ThreadTree): string {
   const scope = [tree.as_of ? `as of ${tree.as_of}` : "", tree.since ? `since ${tree.since}` : "", tree.where ? `where ${tree.where}` : ""].filter(Boolean).join(", ");
   lines.push(`Thread tree — ${tree.start} (${tree.counts.roots} root${tree.counts.roots === 1 ? "" : "s"}, ${tree.counts.threads} Threads, ${tree.counts.open} open; ${tree.counts.listed} listed at ${tree.depth}, levels ${tree.levels}${scope ? `; ${scope}` : ""})`);
   for (const root of tree.roots) {
-    lines.push(`[${root.root}] ${root.label}${root.root_node_id ? ` — ${root.root_node_id}` : ""}${root.sha ? ` @ ${root.sha.slice(0, 12)}` : " (no HEAD)"} — ${root.threads} Threads${root.uncommitted ? `, ${root.uncommitted} uncommitted file${root.uncommitted === 1 ? "" : "s"} under _threads/` : ""}${root.error ? ` — not read: ${root.error}` : ""}`);
+    lines.push(`[${root.root}] ${root.label}${root.root_node_id ? ` — ${root.root_node_id}` : ""}${root.sha ? ` @ ${root.sha.slice(0, 12)}` : " (nothing in history yet)"} — ${root.threads} Threads${root.uncommitted ? `, ${root.uncommitted} file${root.uncommitted === 1 ? "" : "s"} under _threads/ not in history` : ""}${root.error ? ` — not read: ${root.error}` : ""}`);
   }
   if (tree.members.length) lines.push("");
   const flat = Boolean(tree.where || tree.since);
@@ -407,7 +410,7 @@ export function renderThreadTree(tree: ThreadTree): string {
     const indent = flat ? "" : "  ".repeat(member.level - 1);
     const state = member.closed === "unknown" ? "closed: unknown" : member.closed ? "closed" : "open";
     const parent = flat && member.parent ? ` ← ${member.parent.slug}` : member.parent_status !== "resolved" && member.parent_status !== "none" ? ` ← parent ${member.parent_status}` : "";
-    const head = `${indent}${member.slug}  ${clip(member.name, tree.depth === "name" ? 60 : 120)} · ${state}${member.children ? ` · ${member.children} children` : ""}${member.newest_post_at ? ` · ${member.newest_post_at.slice(0, 10)}` : ""}${member.new_posts !== undefined ? ` · ${member.new_posts} new` : ""}${member.uncommitted.length ? ` · ${member.uncommitted.length} uncommitted` : ""}${where(member.root)}${parent}`;
+    const head = `${indent}${member.slug}  ${clip(member.name, tree.depth === "name" ? 60 : 120)} · ${state}${member.children ? ` · ${member.children} children` : ""}${member.newest_post_at ? ` · ${member.newest_post_at.slice(0, 10)}` : ""}${member.new_posts !== undefined ? ` · ${member.new_posts} new` : ""}${member.uncommitted.length ? ` · ${member.uncommitted.length} not in history` : ""}${where(member.root)}${parent}`;
     lines.push(head);
     if (member.summary !== undefined) lines.push(`${indent}  ${clip(member.summary, 200)}${member.holder ? ` · holder: ${member.holder}` : ""}${member.about?.length ? ` · about: ${member.about.join(", ")}` : ""}${member.current_map ? ` · Map: ${member.current_map.post ? `${member.current_map.members} members` : "none"}` : ""}`);
     if (member.child_slugs?.length && flat) lines.push(`${indent}  children: ${member.child_slugs.join(", ")}`);
@@ -418,7 +421,7 @@ export function renderThreadTree(tree: ThreadTree): string {
     for (const code of PROBLEM_CODES) {
       const of = tree.problems.filter((problem) => problem.code === code);
       if (!of.length) continue;
-      lines.push(`  ${code} (${of.length}): ${PROBLEM_DEFINITIONS[code]}`);
+      lines.push(`  ${problemLabel(code)} (${of.length}): ${PROBLEM_DEFINITIONS[code]}`);
       // One entry per Thread, the detail only where it says more than the slug does.
       const entries = of.map((problem) => {
         const slug = `${problem.slug}${where(problem.root)}`;
