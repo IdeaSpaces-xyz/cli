@@ -204,7 +204,8 @@ describe.skipIf(WINDOWS)("the Thread index: faster, never different", () => {
     expect(many.readers.map((row: any) => row.reader)).toEqual(readers);
     for (const [n, reader] of readers.entries()) {
       const one = (await threads(dir, ["inbox"], { as: reader, reader: `r${n}` })).json;
-      expect(many.readers[n].asks).toEqual(one.asks);
+      // The same asks; what happened since and the age are one reader's read (`--as`), not the host's many-reader count.
+      expect(many.readers[n].asks).toEqual(one.asks.map(({ age_days: _age, since: _since, ...row }: any) => row));
     }
     expect(many.sides.local).toEqual((await threads(dir, ["inbox"], { as: "human" })).json.sides.local);
     const text = await threads(dir, ["inbox"], { readers: "AX,Nobody" }, false);

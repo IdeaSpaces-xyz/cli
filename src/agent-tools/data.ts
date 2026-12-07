@@ -2751,7 +2751,7 @@ export const entries: Entry[] = [
     "text": {
       "does": "Explicitly acknowledge local or hosted Thread activity.",
       "use_when": "A person or reader explicitly chooses how far to mark read.",
-      "check": "Reading does not acknowledge. Supply through, recent, seq or cursor for the selected location.",
+      "check": "Reading does not acknowledge. Supply through, post, recent, seq or cursor for the selected location.",
       "bound": "One explicit read position; unseen posts remain unread."
     },
     "bound": "n/a",
@@ -2765,6 +2765,10 @@ export const entries: Entry[] = [
         "through": {
           "type": "string",
           "description": "Exact local post id or latest to acknowledge through."
+        },
+        "post": {
+          "type": "string",
+          "description": "One local post id to mark seen alone, such as a reply opened by itself; nothing before it. Not with through or recent."
         },
         "recent": {
           "type": "string",
@@ -2799,6 +2803,9 @@ export const entries: Entry[] = [
         "through": {
           "flag": "--through"
         },
+        "post": {
+          "flag": "--post"
+        },
         "recent": {
           "flag": "--recent"
         },
@@ -2814,6 +2821,7 @@ export const entries: Entry[] = [
       },
       "local_flags": [
         "through",
+        "post",
         "recent",
         "reader"
       ],
@@ -3188,9 +3196,9 @@ export const entries: Entry[] = [
       "cli": ">=0.12.0"
     },
     "text": {
-      "does": "Read what waits for a reader: posts whose to names them, open until they write in that Thread, the asker withdraws it or the Thread closes; then the Threads that moved since their position.",
+      "does": "Read what waits for a reader: posts whose to names them, open until they reply to it or mark it, the asker withdraws it or the Thread closes, grouped by Thread with each ask's age and since; then the Threads that moved since their position, and new posts there replying to the reader's own.",
       "use_when": "Find what is asked of you, and what moved, before reading Threads one by one.",
-      "check": "The reader is the agent in its own folder, or human; --readers reads several, one name each. An unnamed writer is nobody; an agent's post is not its person's reply, except its done mark on their ask, which ticks it off. Reading marks nothing read. A reader's first look sets a baseline.",
+      "check": "The reader is the agent in its own folder, or human; --readers reads several, one name each. An unnamed writer is nobody; an agent's post is not its person's reply, except its done mark on their ask, which ticks it off. Reading marks nothing read; a reply clears on ack. First look sets a baseline.",
       "bound": "Every ask in this Space's Threads; moved Threads default 50, max 500, as threads recent; --hosted drains the service's unread list."
     },
     "bound": {
@@ -3237,6 +3245,16 @@ export const entries: Entry[] = [
           "items": {
             "type": "string"
           }
+        },
+        "cutover": {
+          "type": "string",
+          "description": "The host's own change of rules: an instant (ISO 8601) before which asks, by their file name, read by the earlier rule, under which any later post of the reader's ended them; or none. Default: the CLI's own."
+        },
+        "ended_days": {
+          "type": "integer",
+          "description": "For a host's Ended: also list the asks to the reader that ended in these last days, by the same rule in the same read, each with the entry that ended it. Not with readers.",
+          "minimum": 1,
+          "maximum": 90
         }
       },
       "required": [],
@@ -3270,6 +3288,12 @@ export const entries: Entry[] = [
         "only_reader_ends": {
           "flag": "--only-reader-ends",
           "list": "csv"
+        },
+        "cutover": {
+          "flag": "--cutover"
+        },
+        "ended_days": {
+          "flag": "--ended-days"
         }
       },
       "local_flags": [
@@ -3278,7 +3302,9 @@ export const entries: Entry[] = [
         "limit",
         "hosted",
         "readers",
-        "only-reader-ends"
+        "only-reader-ends",
+        "cutover",
+        "ended-days"
       ]
     },
     "output": {
@@ -3287,6 +3313,7 @@ export const entries: Entry[] = [
         "reader",
         "as",
         "asks",
+        "ended",
         "moved",
         "hosted",
         "sides",
@@ -7356,10 +7383,10 @@ export const entries: Entry[] = [
       "cli": ">=0.9.0"
     },
     "text": {
-      "does": "Assemble bounded launch context from one local Thread post and its Map.",
+      "does": "Assemble the launch context from one local Thread post, in a home's four parts: what this place is about, who's here, what happens and what needs you, the subthreads; the Map as one pointer.",
       "use_when": "Start a session from an explicit post, not the latest by accident.",
       "check": "Read cut diagnostics; pinned Map members are reference, not added authority.",
-      "bound": "Launch capped at 16384 bytes; Map character budget can lower detail or drop members."
+      "bound": "The tail is held to 8 KiB (posts-since lines, then lists, give way); the head (Agreements, skills) and the card are never cut. With --package the Map comes whole, its character budget lowering detail or dropping members."
     },
     "bound": "n/a",
     "parameters": {
@@ -7395,6 +7422,10 @@ export const entries: Entry[] = [
           "type": "string",
           "description": "summary: a post Note without its body, and where to read it whole.",
           "enum": ["summary"]
+        },
+        "package": {
+          "type": "boolean",
+          "description": "The Map is a package handed to this session (Continue from here): it gets its own budget past the Agreements and the Note."
         }
       },
       "required": [
@@ -7429,6 +7460,10 @@ export const entries: Entry[] = [
         },
         "note_depth": {
           "flag": "--note-depth"
+        },
+        "package": {
+          "flag": "--package",
+          "boolean": "bare"
         }
       },
       "local_flags": [
@@ -7437,7 +7472,8 @@ export const entries: Entry[] = [
         "pov",
         "budget",
         "facts",
-        "note-depth"
+        "note-depth",
+        "package"
       ]
     },
     "output": {
@@ -7445,6 +7481,82 @@ export const entries: Entry[] = [
         "text",
         "cut",
         "merged"
+      ]
+    }
+  },
+  {
+    "id": "threads.home-text",
+    "owner": "cli",
+    "status": "active",
+    "job": "J11",
+    "effect": "read",
+    "reach": "local",
+    "confirm": "none",
+    "requires": {
+      "cli": ">=0.14.0"
+    },
+    "text": {
+      "does": "Assemble the launch context for a Space's home, with no Thread, in a home's four parts: the Space's Agreement and skills, who's here, For you across every Thread, the Threads that moved.",
+      "use_when": "Start a session on a Space rather than on one Thread.",
+      "check": "Who you are comes from --facts' you or --pov; without either, For you says so. Skills come one line each; read one whole on demand.",
+      "bound": "The tail is held to 8 KiB (For you rows, then lists, give way); the Agreement is never cut."
+    },
+    "bound": "n/a",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "space": {
+          "type": "string",
+          "description": "A folder of the Space; default the working directory."
+        },
+        "pov": {
+          "type": "string",
+          "description": "Local agent POV folder."
+        },
+        "facts": {
+          "type": "string",
+          "description": "An app's own facts, as a JSON object: who you are, its conversations, who listens."
+        },
+        "map": {
+          "type": "string",
+          "description": "The Space's Map file, named in the rest as a pointer."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "cli": {
+      "argv": [
+        "threads",
+        "home-text"
+      ],
+      "positional": [],
+      "flags": {
+        "space": {
+          "flag": "--space"
+        },
+        "pov": {
+          "flag": "--pov"
+        },
+        "facts": {
+          "flag": "--facts"
+        },
+        "map": {
+          "flag": "--map"
+        }
+      },
+      "local_flags": [
+        "space",
+        "pov",
+        "facts",
+        "map"
+      ]
+    },
+    "output": {
+      "json": [
+        "text",
+        "for_you",
+        "threads"
       ]
     }
   },

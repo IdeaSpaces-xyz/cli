@@ -4,7 +4,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { assembleContentReference, HOSTED_THREAD_ID, isPostReference, parseFrontmatter, parseThreadAttachment, parseThreadPost, renderContentFocus, THREAD_KINDS, type ContentFocusResult, type ContentRepresentation, type ThreadKind } from "@ideaspaces/protocol";
 import { agreementFlag, preferredContractSource } from "../contract-source.js";
 import { loadLocalThreadMap, selectPinnedThreadMember } from "../local/thread-map-member.js";
-import { assembleLaunchText } from "../local/launch-text.js";
+import { assembleLaunchText, MAX_LAUNCH_BYTES, MAX_ORIENTATION_BYTES } from "../local/launch-text.js";
+import { assembleSpaceLaunchText } from "../local/space-launch.js";
 import { hereFiles, parseHereFacts, renderHere, threadOwner } from "../local/thread-here.js";
 export { threadOwner };
 import { prepareNoteForThread } from "../local/thread-from-note.js";
@@ -22,7 +23,8 @@ import {
 } from "../local/threads.js";
 import { LINE_LIMIT, commitBlocker, placeLine } from "../local/first-thread.js";
 import { aboutLinkProblem } from "../local/about-links.js";
-import { readInbox, readInboxReaders } from "../local/inbox.js";
+import { readInbox, readInboxReaders, type AskSince, type InboxAsk, type InboxGroup, type InboxReply, type SincePost } from "../local/inbox.js";
+import { ASK_RULE_CUTOVER } from "../local/ask-rule.js";
 import { listIndexed, type IndexInfo } from "../local/thread-index.js";
 import { claimedWriter, markText, singleLine } from "../local/claims.js";
 import { agentIn, agentWriter, whoIsReading, whoIsWriting } from "../local/who-is-writing.js";
@@ -35,7 +37,67 @@ import { hostedVerbFlagError, threadFlagError, type Flags } from "./thread-flags
 import { ackVerb, addVerb, hostedListPage, lifecycleVerb, HostedError, hostedFailure, listVerb, membersVerb, NAMED_THREAD_HINT, newVerb, openVerb, postVerb, removeVerb, reportHostedRefusal } from "./hosted-threads.js";
 
 /** How to answer an ask, and when one ends (protocol 0.35.0's one rule). */
-const ANSWER_LINE = "Answer with threads post <thread> --reply-to <post-id>: an ask stays open until you write in its Thread, the asker withdraws it, or the Thread closes.";
+const ANSWER_LINE = "Answer with threads post <folder> --reply-to <post-id>, or end one with --kind mark --mark done --reply-to <post-id>: an ask stays open until you reply to it or mark it, the asker withdraws it, or the Thread closes. Writing elsewhere in its Thread ends nothing.";
+
+const READ_LINE = "Read one with threads open <folder> --post <id>, and the Thread around it with threads open <folder> --depth children.";
+
+/** How many pointers of one kind a `since` line names before it counts the rest. */
+const SINCE_SHOWN = 3;
+const pointers = (posts: readonly SincePost[], label: string, own = false): string | undefined => {
+  if (!posts.length) return undefined;
+  const named = posts.slice(0, SINCE_SHOWN).map((post) => {
+    const what = [own ? "" : singleLine(post.writer ?? "no author claimed", 60), post.mark !== undefined ? `mark ${singleLine(post.mark, 30)}` : post.kind ? post.kind : ""].filter(Boolean).join(", ");
+    return what ? `${post.id} (${what})` : post.id;
+  });
+  return `${label} ${named.join(", ")}${posts.length > SINCE_SHOWN ? ` and ${posts.length - SINCE_SHOWN} more` : ""}`;
+};
+
+/** One ask's "since" line: pointers to what happened after it in its Thread, never a post's words. */
+export function sinceLine(since: AskSince): string {
+  const parts = [
+    pointers(since.replies, since.replies.length === 1 ? "reply" : "replies"),
+    pointers(since.yours, "you wrote", true),
+    pointers(since.corrections, "corrected by"),
+    // The rest of its branch: counted, not named.
+    since.below.length ? `${since.below.length} more below it` : undefined,
+    since.moved ? `the Thread moved under ${singleLine(since.moved.parent, 120)} (${since.moved.post})` : undefined,
+  ].filter((part): part is string => part !== undefined);
+  const later = since.later === 0 ? "nothing since" : `${since.later} later post${since.later === 1 ? "" : "s"}`;
+  return parts.length ? `${parts.join("; ")}; ${later}` : since.later === 0 ? later : `${later}, none on it`;
+}
+
+const age = (days: number | undefined) => days === undefined ? "no date" : days === 0 ? "today" : days === 1 ? "1 day" : `${days} days`;
+
+/** The asks, grouped by Thread: each Thread's name and folder, then each ask's whole id, age, writer, and what happened since. */
+export function inboxAskLines(asks: readonly InboxAsk[], groups: readonly InboxGroup[]): string[] {
+  if (!asks.length) return ["Nothing asks you."];
+  const byId = new Map(asks.map((ask) => [`${ask.thread}\u0000${ask.post.id}`, ask]));
+  const lines = [`Asks you (${asks.length}), in ${groups.length} Thread${groups.length === 1 ? "" : "s"}, oldest first:`];
+  for (const group of groups) {
+    lines.push("", `${singleLine(group.thread_name)} · ${group.asks.length} ask${group.asks.length === 1 ? "" : "s"}`, `  ${group.thread}`);
+    for (const id of group.asks) {
+      const ask = byId.get(`${group.thread}\u0000${id}`)!;
+      lines.push(`  ${ask.post.id} · ${age(ask.age_days)} · ${claimedWriter(ask.post)} · to ${ask.matched.join(", ")}`,
+        `    ${singleLine(ask.post.name ?? ask.post.excerpt, 200)}`,
+        ...(ask.since ? [`    since: ${sinceLine(ask.since)}`] : []));
+    }
+  }
+  return lines;
+}
+
+/** "Replied to you": one line a reply, with what it is when it isn't a plain post, and how it clears. */
+export function inboxReplyLines(replies: readonly InboxReply[], cursor: string): string[] {
+  if (!replies.length) return [];
+  const lines = ["", `Replied to you (${replies.length}), oldest first:`];
+  for (const reply of replies) {
+    const what = reply.post.kind === "mark" && reply.post.mark ? `marked your post ${singleLine(reply.post.mark, 40)} (${reply.replying_to})`
+      : reply.post.kind && reply.post.kind !== "post" ? `${reply.post.kind} on your post ${reply.replying_to}` : `replying to ${reply.replying_to}`;
+    lines.push(`  ${reply.slug}  ${reply.post.id} · ${reply.writer ? singleLine(reply.writer, 60) : "unsigned"} · ${what}`,
+      `    ${singleLine(reply.post.name ?? reply.post.excerpt, 200)}`);
+  }
+  lines.push("", `One clears when you see it: threads ack <thread> --post <id> (or --through latest for a Thread's), or all with threads ack --recent ${cursor}. Reading them wakes no one and ends no ask.`);
+  return lines;
+}
 
 export { threadFlagError } from "./thread-flags.js";
 
@@ -324,15 +386,17 @@ function selectedWriter(): { name: string; address?: string } {
 export const threadsCommand: CommandDef = {
   name: "threads",
   description: "List, read and write local or hosted Threads (local posts stay in Git)",
-  usage: "ideaspaces threads <list|recent|open|read|new|post|send|reply|members|add|remove|ack|close|rename|locate|launch-text|here|attach|render|check|init|push|capabilities> ...",
+  usage: "ideaspaces threads <list|recent|open|read|new|post|send|reply|members|add|remove|ack|close|rename|locate|launch-text|home-text|here|attach|render|check|init|push|capabilities> ...",
   help: "For hosted new or send, --home map:<id> places the Thread in a hosted Space. Placement is not a grant and does not add a Map member. Local and remote Spaces remain independent; local Threads do not accept --home.\n\n" +
-    "launch-text builds the text a session starts with when it is launched from a post of a local Thread. The frame is that Thread as it is now: its Agreement in full, its current Map (the Map of the newest post that carries one, of any kind, else the opening post's), and one line per post written since that Map. The Note is a member of the Map: the post launched from, the Map's own post, or a post either is attached to; else the Note the Thread is about (a Thread opened on a Note); else the post launched from, loaded whole (at HEAD when committed as it is on disk); --member <ordinal> names another. After the Thread comes its Here block (threads here); --facts <json> adds an app's own half. A post Note is loaded whole, pinned in its own Thread; a Note that is no post is read in the Map at its declared depth, and the frame says which member it is. Any other Thread's Agreement is one line and where to read it. " +
-    "A launch is never refused for size: Map members are lowered, then dropped from the last up, and the posts-since lines, the Here block's lists and the Thread's Agreement give way before the Note does. What did not arrive whole is named, with where to read it. --budget lowers the Map's character budget; the whole text is still held to 16 KiB in bytes. Reads the Note at its authored pin and writes nothing.",
+    "launch-text builds the text a session starts with when it is launched from a post of a local Thread, in the four parts a home shows, in this order (AX, v26 msg_d3dd2542). Part 1, what this place is about: the Thread's Agreement in full, as it is now, each Note it links for its terms in full (a .md directly in an _agent/ folder of the Space, not an Agreement or a skill), its skills (_agent/skills/*.md) in full, and where it sits; --json's head counts them. Part 2, who's here: one line per actor and what they are to it (the person, you, who holds it, who listens). Part 3, what happens and what needs me: For you (open asks to you and replies to you since the snapshot), the card the launch started from, loaded whole, the snapshot in one line and the posts since it one line each, and who's working now and lately (the app's conversations here, with their titles). Part 4, the subthreads, one row each. Then the rest, one line of pointers: the Map, the older posts, the conversations. " +
+    "The snapshot is the post's own Map when the post launched from carries one; else the Thread's current Map (the newest post that carries one, of any kind, else the opening post's). The Map is not read: the rest names it, and look or map read opens it. The card is the post launched from, or the post the Map's member names: the Map's own post, a post either is attached to, else the Note the Thread is about (read alone in the Map at its declared depth); --member <ordinal> names another. Who you are comes from --facts' you or --pov; --facts <json> adds the app's half (its conversations, who's working, who listens). Any other Thread's Agreement is one line and where to read it. " +
+    "A launch is never refused for size. The tail (parts 3 and 4 and the rest, past the card) is held to 8 KiB: the posts-since lines give way first, oldest first, then the lists. The head and the card never do: an Agreement past 10,240 bytes comes whole with one line that says so, and when they pass 16 KiB the cap gives way instead (core_over_cap). With --package the Map is a package handed to the session (Continue from here): it is read whole under the card, with its own budget past the head; --budget lowers it. launch-text returns the text whatever its size; past what a runtime takes on its command line here (over_runtime_bound), agent run can't start it and says so. What did not arrive whole is named, with where to read it. Reads the card at its authored pin and writes nothing. " +
+    "home-text is the same four parts for a session launched from a Space's home, with no Thread: the Space's Agreement whole and its skills one line each; the person and the Space's agents; For you across every Thread (the Inbox's open asks to you and replies you haven't seen) and who's working; the Threads that moved in the last 14 days, newest first; then the rest (the Space's Map with --map, every Thread). --space names a folder of the Space (default: here). It writes nothing.",
   subcommands: {
     capabilities: "ideaspaces threads capabilities --json",
     list: "ideaspaces threads list [<directory>] [--depth name|summary|full] [--new|--unread] [--hosted] [--limit <n>] [--cursor <cursor>] [--reader <name>]",
     recent: "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit <n>]",
-    inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted] [--only-reader-ends <thread>,…] | --readers <name>[|<address>],<name>…",
+    inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted] [--only-reader-ends <thread>,…] [--cutover <instant|none>] [--ended-days <n>] | --readers <name>[|<address>],<name>… [--cutover <instant|none>]",
     ...Object.fromEntries(["open", "read"].map((verb) => [verb,
       `ideaspaces threads ${verb} <slug|path> [--depth name|summary|children|surface|full] [--post <id>] [--since <date|activity-id>] [--limit <n>] [--order older|newer] [--new] [--ack | --ack-unread] [--reader <name>] [--agreement summary|full] [--map <file> --member <n> [--checkout <root>]] [--pin <sha> --position <path>]\n       ideaspaces threads ${verb} x_<id> [--limit <n>] [--cursor <cursor>]`])),
     new: "ideaspaces threads new <slug> --about <title> [--summary <line>] [--attached-to <post>] [--link <type>:<id>[,…]] [--map <file>]\n       ideaspaces threads new <slug> --from-note <note.md> [--about <title>] [--attached-to <post>] [--link <type>:<id>[,…]]\n       ideaspaces threads new --hosted --name <title> --summary <text> --message <text> [--home map:<id>] [--recipients <handles-or-emails>] [--map <file>] [--tags <labels>] [--post-id <id>]",
@@ -340,11 +404,12 @@ export const threadsCommand: CommandDef = {
     send: "ideaspaces threads send <@handle|email> --name <title> --summary <text> --message <text> [--home map:<id>] [--map <file>] [--tags <labels>] [--post-id <id>]",
     ...MEMBER_USAGE,
     reply: "ideaspaces threads reply x_<id> --reply-to <id> --message <text> [--name <title>] [--summary <text>] [--map <file>] [--tags <labels>] [--post-id <id>]",
-    ack: "ideaspaces threads ack <slug|path> --through <id|latest> [--reader <name>]\n       ideaspaces threads ack --recent <cursor> [--reader <name>]\n       ideaspaces threads ack x_<id> (--cursor <cursor>|--seq <n>)",
+    ack: "ideaspaces threads ack <slug|path> (--through <id|latest> | --post <id>) [--reader <name>]\n       ideaspaces threads ack --recent <cursor> [--reader <name>]\n       ideaspaces threads ack x_<id> (--cursor <cursor>|--seq <n>)",
     close: "ideaspaces threads close <slug|path> --message <text> [--reply-to <id>] [--author <name>] [--name <title>] [--summary <text>] [--map <file>] [--no-commit]\n       ideaspaces threads close x_<id> --message <text> [--post-id <id>] [--yes]",
     rename: "ideaspaces threads rename x_<id> --name <title> --summary <text> --message <text> [--post-id <id>]",
     locate: "ideaspaces threads locate <opening-id> <space-root> [<space-root> ...]",
-    "launch-text": "ideaspaces threads launch-text <slug|path> --post <id> [--member <n>] [--pov <agent-folder>] [--budget <chars>] [--facts <json>] [--note-depth summary] [--json]",
+    "launch-text": "ideaspaces threads launch-text <slug|path> --post <id> [--member <n>] [--pov <agent-folder>] [--budget <chars>] [--facts <json>] [--note-depth summary] [--package] [--json]",
+    "home-text": "ideaspaces threads home-text [--space <folder>] [--pov <agent-folder>] [--facts <json>] [--map <space-map>] [--json]",
     here: "ideaspaces threads here <slug|path> [--you <name>] [--before <id|moment>] [--facts <json>] [--agreement-above] [--json]",
     attach: "ideaspaces threads attach <slug|path> <post> --message <text> [--author <name>]",
     render: "ideaspaces threads render <slug|path>",
@@ -365,9 +430,13 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads reply x_<id> --reply-to msg_parent --message 'Reply' [--map context.map.md] [--tags label] [--post-id msg_id]  # alias of post; old n_ parents are not accepted",
     "ideaspaces threads ack x_<id> --cursor <cursor from open>  # or --seq <n>; reading never acknowledges",
     "ideaspaces threads ack <slug|path> --through <post-id|latest> [--reader <name>]  # a local read position; other readers keep theirs",
+    "ideaspaces threads ack <slug|path> --post <post-id> [--reader <name>]  # that one post seen, such as a reply opened alone; nothing before it",
     "ideaspaces threads open <slug|path> --depth full --limit 30 --order newer --ack-unread [--reader <name>]  # a page, and every post new since that reader looked marked seen, named in unseen; what an app does on open",
-    "ideaspaces threads inbox [--as <names>] [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, open until you write in that Thread, the asker withdraws it, or the Thread closes; then the Threads that moved since your position (as threads recent); --hosted adds the service's unread. Who you are is worked out: this Space's person is asked as human, and an agent in its own folder by its name; a post an agent wrote is that agent's, never its person's, except its done mark on your ask, which ticks it off. --as types other names, compared exactly",
+    "ideaspaces threads inbox [--as <names>] [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, open until you reply to it or mark it (a post with two parents answers both), the asker withdraws it, or the Thread closes, grouped by Thread, each with its age and what happened since as whole ids (replies, your later posts, corrections, a move); then the Threads that moved since your position (as threads recent), leaving out those only you wrote in; --hosted adds the service's unread. Who you are is worked out: this Space's person is asked as human, and an agent in its own folder by its name; a post an agent wrote is that agent's, never its person's, except its done mark on your ask, which ticks it off. --as types other names, compared exactly",
+    "ideaspaces threads post <slug|path> --kind mark --mark done --reply-to <post-id> --message 'Done: …'  # a mark folds onto the one post it names (done, claimed, declined, any one line); a reader shows it on that post, not as a new line in the Thread. A path may be the Thread's absolute folder, from any folder",
+    "ideaspaces threads inbox --cutover 2026-12-05T00:00:00.000Z  # for a host: asks written before this instant (by their file name) read by the earlier rule, under which any later post of yours ended them; the default is the CLI's own change of rules, and none reads every ask by today's",
     "ideaspaces threads inbox --only-reader-ends lane,budget  # for a host: in these Threads, by folder name, only you end asks to you, and an agent's done mark ends nothing",
+    "ideaspaces threads inbox --ended-days 30 --json  # for a host's Ended: also the asks to you that ended in the last 30 days, by the same rule in the same read, each with the entry that ended it",
     "ideaspaces threads inbox --readers AX,Integrator|agent:n_…  # what asks each of several readers in one read, each listed apart; after | the other names a reader goes by, such as its address, which the host passes: none is taken from a post; no moved Threads",
     "ideaspaces threads recent [--cursor <cursor>] [--reader <name>] [--limit 50]  # which local Threads moved, ids and counts only; --cursor writes nothing; a reader's first look stores a baseline; the host may name the reader with IDEASPACES_READER",
     "ideaspaces threads ack --recent <cursor> [--reader <name>]  # move a reader's recent position; a look never does",
@@ -443,6 +512,20 @@ export const threadsCommand: CommandDef = {
       const flagError = threadFlagError(sub ?? "", flags);
       if (flagError) throw new Error(flagError);
       if (sub === "read") return threadsCommand.run(["open", ...rest], flags, global);
+      if (sub === "home-text") {
+        // A Space's home, with no Thread: the same four parts a Thread's launch reads, from the Space (AX, v26 msg_d3dd2542).
+        if (rest.length) throw new Error("threads home-text reads the Space you are in and takes no Thread: run it from a folder of the Space, or give one with --space <folder>. For a Thread's launch, threads launch-text <thread> --post <id>.");
+        if (flags.space === true) throw new Error("--space requires a folder of the Space.");
+        if (flags.pov !== undefined && !str(flags, "pov")) throw new Error("--pov requires an agent folder.");
+        if (flags.map !== undefined && !str(flags, "map")) throw new Error("--map requires the Space's Map file.");
+        const facts = flags.facts === undefined ? undefined : parseHereFacts(str(flags, "facts") ?? "");
+        const where = str(flags, "space");
+        const launch = assembleSpaceLaunchText({ ...(where ? { cwd: where } : {}), pov: str(flags, "pov"), ...(facts ? { facts } : {}), map: str(flags, "map") });
+        for (const warning of launch.warnings) output.log(warning);
+        if (launch.over_runtime_bound) output.log(`This launch is ${launch.bytes} bytes, past the ${MAX_LAUNCH_BYTES} a runtime takes on its command line on this system: agent run can't start it. Close what is settled in the Agreement to one line and a link.`);
+        output.result(launch, launch.text);
+        return 0;
+      }
       if (sub === "launch-text") {
         if (rest.length !== 1) throw new Error("Usage: threads launch-text <slug|path> --post <msg_id> [--member <ordinal>] [--pov <agent-folder>] [--budget <chars>] [--facts <json>] [--json]");
         if (isHostedThreadTarget(rest[0])) throw new Error("threads launch-text reads a local Thread; a hosted x_ Thread has no pinned Map to launch from.");
@@ -451,7 +534,7 @@ export const threadsCommand: CommandDef = {
         let budget: number | undefined;
         if (flags.budget !== undefined) {
           const raw = str(flags, "budget") ?? "";
-          if (!/^[1-9][0-9]*$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw new Error("--budget must be a positive integer number of characters (the Map's budget; the whole launch is capped at 16 KiB in bytes).");
+          if (!/^[1-9][0-9]*$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw new Error("--budget must be a positive integer number of characters (a package's Map budget, with --package).");
           budget = Number(raw);
         }
         if (flags.member !== undefined && !str(flags, "member")) throw new Error("--member requires a zero-based ordinal of the post's Map.");
@@ -459,7 +542,8 @@ export const threadsCommand: CommandDef = {
         const facts = flags.facts === undefined ? undefined : parseHereFacts(str(flags, "facts") ?? "");
         const noteDepth = str(flags, "note-depth");
         if (flags["note-depth"] !== undefined && noteDepth !== "summary") throw new Error("--note-depth takes summary: a post Note without its body, and where to read it whole.");
-        const launch = await assembleLaunchText({ thread: rest[0], post, member: str(flags, "member"), pov: str(flags, "pov"), budget, ...(facts ? { facts } : {}), ...(noteDepth ? { noteDepth: "summary" as const } : {}) });
+        const launch = await assembleLaunchText({ thread: rest[0], post, member: str(flags, "member"), pov: str(flags, "pov"), budget, ...(facts ? { facts } : {}), ...(noteDepth ? { noteDepth: "summary" as const } : {}),
+          ...(yes(flags, "package") ? { package: true } : {}) });
         for (const entry of launch.cut) {
           output.log(entry.kind === "depth"
             ? `Lowered [${entry.index}] ${entry.address} ${entry.declared}→${entry.effective}: ${entry.reason}`
@@ -467,10 +551,13 @@ export const threadsCommand: CommandDef = {
               ? `Dropped [${entry.index}] ${entry.address} (declared ${entry.declared}): ${entry.reason}`
               : entry.kind === "legend"
                 ? `Legend left out: ${entry.reason}`
-                : entry.kind === "posts"
-                  ? `Posts not listed (${entry.omitted}): ${entry.reason}`
-                  : `Agreement as a line: ${entry.reason}`);
+                : `Posts not listed (${entry.omitted}): ${entry.reason}`);
         }
+        if (launch.over_runtime_bound) output.log(`This launch is ${launch.bytes} bytes, past the ${MAX_LAUNCH_BYTES} a runtime takes on its command line on this system: agent run can't start it. Close what is settled in the Agreement to one line and a link.`);
+        if (launch.core_over_cap) output.log(yes(flags, "package")
+          ? `The head (the Agreements and skills) and the card alone pass ${MAX_ORIENTATION_BYTES} bytes, so the cap gave way to ${launch.max_bytes}: they are never cut, and the package's Map got its room past them.`
+          : `The head (the Agreements and skills) and the card come to more than ${MAX_ORIENTATION_BYTES} bytes (${launch.bytes} in all): they are never cut. Only the tail gives way, to its 8 KiB.`);
+        else if (launch.max_bytes > MAX_ORIENTATION_BYTES) output.log(`The head and the card left the package's Map no room for even a pointer in ${MAX_ORIENTATION_BYTES} bytes, so the cap gave way to ${launch.max_bytes}: they are never cut.`);
         for (const entry of launch.merged) output.log(`Not repeated ${entry.address} [${entry.index}]: it is this launch's Note`);
         output.result(launch, launch.text);
         return 0;
@@ -526,11 +613,19 @@ export const threadsCommand: CommandDef = {
       }
       if (sub === "inbox") {
         if (rest.length) throw new Error("Usage: threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted], or threads inbox --readers <name>,<name>…");
-        for (const flag of ["as", "reader", "limit", "readers", "only-reader-ends"]) if (flags[flag] === true) throw new Error(`--${flag} requires a value.`);
+        for (const flag of ["as", "reader", "limit", "readers", "only-reader-ends", "cutover", "ended-days"]) if (flags[flag] === true) throw new Error(`--${flag} requires a value.`);
+        // The instant before which asks read by protocol 0.35.0's rule: the CLI's own by default, else the host's, or none.
+        let cutover: string | null | undefined;
+        if (flags.cutover !== undefined) {
+          const value = String(flags.cutover).trim();
+          if (value === "none") cutover = null;
+          else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/.test(value) && !Number.isNaN(Date.parse(value))) cutover = new Date(value).toISOString();
+          else throw new Error(`--cutover takes an instant, such as ${ASK_RULE_CUTOVER}, or none: asks written before it read by the earlier rule, under which any later post of yours ended them.`);
+        }
         if (flags.readers !== undefined) {
           // Several readers, one name each, in one read: each list kept apart (AX, v24 msg_409f891d). For an app that
           // asks for each of its agents; one reader's many names stay --as.
-          for (const flag of ["as", "reader", "limit", "hosted", "only-reader-ends"]) if (flags[flag] !== undefined) throw new Error(`--readers reads only asks, one name per reader; it takes no --${flag}. For one reader's names, moved Threads or the service, use --as.`);
+          for (const flag of ["as", "reader", "limit", "hosted", "only-reader-ends", "ended-days"]) if (flags[flag] !== undefined) throw new Error(`--readers reads only asks, one name per reader; it takes no --${flag}. For one reader's names, moved Threads or the service, use --as.`);
           // Each reader is its name, then any other name it goes by after a |: an agent's address, which only the host knows
           // (its record, or the Agreement's id). None is worked out from a post (Security's AR-A, v24 msg_3630df5c).
           const READERS_HOW = "--readers takes 1 to 50 readers, comma-separated, each a name and, after |, the other names it goes by, such as Scout|agent:n_…; names are compared exactly.";
@@ -544,7 +639,7 @@ export const threadsCommand: CommandDef = {
             readers.push([...new Set(names)]);
           }
           if (!readers.length || readers.length > 50) throw new Error(READERS_HOW);
-          const result = readInboxReaders(threadBase(), threadsDirectory(), readers);
+          const result = readInboxReaders(threadBase(), threadsDirectory(), readers, cutover !== undefined ? { cutover } : {});
           indexOff(result.index);
           for (const warning of result.warnings) output.log(warning);
           const lines = result.readers.flatMap((row) => [
@@ -571,7 +666,14 @@ export const threadsCommand: CommandDef = {
           if (!slugs.length || slugs.some((slug) => !slug || slug.startsWith(".") || /[\\/]/.test(slug))) throw new Error("--only-reader-ends takes the folder names of this Space's Threads, comma-separated, such as lane,budget: in those, only you end asks to you.");
           onlyReaderEnds = new Set(slugs);
         }
-        const result = readInbox(threadBase(), threadsDirectory(), names, reader, limit, onlyReaderEnds ? { onlyReaderEnds } : {});
+        // Ended (a host's): the asks that ended in these last days, read with the open ones.
+        let endedSince: number | undefined;
+        if (flags["ended-days"] !== undefined) {
+          const days = Number(flags["ended-days"]);
+          if (!Number.isInteger(days) || days < 1 || days > 90) throw new Error("--ended-days must be a whole number of days from 1 to 90.");
+          endedSince = Date.now() - days * 86_400_000;
+        }
+        const result = readInbox(threadBase(), threadsDirectory(), names, reader, limit, { ...(onlyReaderEnds ? { onlyReaderEnds } : {}), ...(cutover !== undefined ? { cutover } : {}), ...(endedSince !== undefined ? { endedSince } : {}) });
         indexOff(result.index);
         for (const warning of result.warnings) output.log(warning);
         // Hosted: what's new on the service's read positions. Its posts don't carry to yet, so no hosted asks.
@@ -601,37 +703,49 @@ export const threadsCommand: CommandDef = {
           }
         }
         const lines = [
-          result.asks.length ? `Asks you (${result.asks.length}):` : "Nothing asks you.",
-          ...result.asks.map((ask) => `  ${ask.slug}  ${ask.post.id} · ${claimedWriter(ask.post)} · to ${ask.matched.join(", ")}\n    ${ask.post.name ?? ask.post.excerpt}`),
+          ...inboxAskLines(result.asks, result.by_thread),
+          ...inboxReplyLines(result.replies, result.moved.cursor),
           result.moved.baseline ? `Baseline set for ${reader}: later reads show what moved after this point.`
             : result.moved.threads.length ? `Moved (${result.moved.threads.length}${result.moved.moved > result.moved.threads.length ? ` of ${result.moved.moved}` : ""}):` : "Nothing moved.",
-          ...result.moved.threads.map((row) => `  ${row.slug}  ${row.new_thread ? `new Thread, ${row.new_posts} posts` : row.new_posts ? `${row.new_posts} new` : "changed"}${row.newest?.name ? ` · ${row.newest.name}` : ""}`),
+          ...result.moved.threads.map((row) => `  ${row.path}  ${row.new_thread ? `new Thread, ${row.new_posts} posts` : row.new_posts ? `${row.new_posts} new` : "changed"}${row.newest ? ` · newest ${row.newest.id}${row.newest.name ? ` · ${singleLine(row.newest.name)}` : ""}` : ""}`),
+          ...(result.moved.yours ? [`  (${result.moved.yours} more Thread${result.moved.yours === 1 ? "" : "s"} moved only by your own posts: not listed.)`] : []),
           ...hosted.map((row) => `  ${row.id}  ${row.unread_count} unread · ${row.name} · hosted`),
-          ...(result.asks.length ? [ANSWER_LINE] : []),
+          ...(result.asks.length ? ["", READ_LINE, ANSWER_LINE] : []),
+          ...(result.ended ? [`Ended in the last ${String(flags["ended-days"])} days: ${result.ended.length}.`] : []),
         ];
-        output.result({ schema: "ideaspaces.threads.inbox.v1", reader, as: names, asks: result.asks, moved: result.moved,
+        output.result({ schema: "ideaspaces.threads.inbox.v1", reader, as: names, asks: result.asks, by_thread: result.by_thread, ...(result.ended ? { ended: result.ended } : {}), replies: result.replies, moved: result.moved,
           hosted: hostedState.state === "ok" ? hosted : [], sides: { local: { complete: result.warnings.length === 0, ...(result.warnings.length ? { warnings: result.warnings } : {}) }, hosted: hostedState }, index: result.index },
           lines.join("\n"));
         return 0;
       }
       if (sub === "ack") {
-        for (const flag of ["through", "recent", "reader"]) if (flags[flag] === true) throw new Error(`--${flag} requires a value.`);
+        for (const flag of ["through", "recent", "reader", "post"]) if (flags[flag] === true) throw new Error(`--${flag} requires a value.`);
         const reader = readerName(str(flags, "reader"));
         if (flags.recent !== undefined) {
-          if (rest.length || flags.through !== undefined) throw new Error("Usage: threads ack --recent <cursor> [--reader <name>]");
+          if (rest.length || flags.through !== undefined || flags.post !== undefined) throw new Error("Usage: threads ack --recent <cursor> [--reader <name>]");
           acknowledgeRecent(threadBase(), reader, str(flags, "recent")!);
           output.result({ schema: "ideaspaces.threads.recent-ack.v1", reader, cursor: str(flags, "recent") }, `Moved ${reader}'s recent position.`);
           return 0;
         }
-        const usage = "Usage: threads ack <slug|path> --through <post-id|latest> [--reader <name>]";
+        const usage = "Usage: threads ack <slug|path> (--through <post-id|latest> | --post <post-id>) [--reader <name>]";
         if (rest.length !== 1) throw new Error(usage);
         const through = str(flags, "through");
-        if (!through) throw new Error(`Say how far you read, so nothing unseen is marked read. ${usage}`);
+        const one = str(flags, "post");
+        if (through !== undefined && one !== undefined) throw new Error(`--through marks every post up to one; --post marks one alone. Say one of them. ${usage}`);
+        if (!through && !one) throw new Error(`Say how far you read, so nothing unseen is marked read. ${usage}`);
         const thread = loadThread(resolveLocalThread(rest[0]));
+        if (one !== undefined) {
+          // One post alone, a mark among them: a reply opened by itself is seen without the posts before it.
+          if (!thread.allPosts.some((post) => post.id === one)) throw new Error(`Post ${one} is not in this Thread.`);
+          acknowledge(thread, [{ id: one }], reader);
+          output.result({ schema: "ideaspaces.local-thread.ack.v1", path: thread.path, reader, position: one, acknowledged: 1 }, `Marked ${one} read for ${reader}.`);
+          return 0;
+        }
         const at = through === "latest" ? thread.posts.length - 1 : thread.posts.findIndex((post) => post.id === through);
         if (at < 0) throw new Error(through === "latest" ? "This Thread has no posts to acknowledge." : `Post ${through} is not in this Thread's timeline.`);
         const posts = thread.posts.slice(0, at + 1);
-        acknowledge(thread, posts, reader);
+        // The marks folded on those posts are read with them, as a read that acknowledges marks them.
+        acknowledge(thread, [...posts, ...posts.flatMap((post) => post.marks ?? [])], reader);
         output.result({ schema: "ideaspaces.local-thread.ack.v1", path: thread.path, reader, position: posts[at].id, acknowledged: posts.length },
           `Marked ${posts.length} posts read for ${reader}, through ${posts[at].id}.`);
         return 0;

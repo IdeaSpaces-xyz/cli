@@ -113,7 +113,7 @@ export interface HereFiles {
   subthreads: HereSubthread[];
 }
 
-const plain = (value: unknown, cap: number) => singleLine(typeof value === "string" ? value.replace(/\p{Cf}/gu, "") : "", cap);
+export const plain = (value: unknown, cap: number) => singleLine(typeof value === "string" ? value.replace(/\p{Cf}/gu, "") : "", cap);
 const postId = (ref: string | undefined) => /\b(msg_[0-9A-Za-z_-]+)/.exec(ref ?? "")?.[1];
 
 /** A file's frontmatter head, read from its first bytes only. */
@@ -189,6 +189,34 @@ export function cheapSubthreads(thread: LocalThread): { children: HereSubthread[
   children.sort((a, b) => (b.newest ?? "").localeCompare(a.newest ?? "") || a.path.localeCompare(b.path));
   return { children, folders };
 }
+
+/**
+ * Every Thread of a Space, newest first, from each folder's file names and first bytes only (as `cheapSubthreads`): what a
+ * Space-level launch lists as the Threads that moved. Folder names outside <date>-<slug> are kept; the reader hides them.
+ */
+export function cheapThreads(threadsDir: string): HereSubthread[] {
+  let names: string[] = [];
+  try { names = readdirSync(threadsDir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name); } catch { return []; }
+  const rows: HereSubthread[] = [];
+  for (const name of names) {
+    const dir = join(threadsDir, name);
+    let files: string[];
+    try { files = postFiles(dir); } catch { continue; }
+    if (!files.length) continue;
+    const readme = head(join(dir, "README.md"));
+    const newestFile = files.at(-1)!;
+    let closed = false;
+    try {
+      const parsed = parseThreadPost(readFileSync(join(dir, newestFile), "utf8"), newestFile);
+      closed = parsed.status === "valid" && parsed.post.closed === true;
+    } catch { /* unreadable: open, as far as a pointer says */ }
+    rows.push({ path: dir, name: plain(readme?.name ?? name, SUBTHREAD_NAME_CHARS) || name, closed, count: files.length, newest: stampOf(newestFile) });
+  }
+  return rows.sort((a, b) => (b.newest ?? "").localeCompare(a.newest ?? "") || a.path.localeCompare(b.path));
+}
+
+/** A file's frontmatter head, from its first bytes: a skill's name and what it is for, without reading it whole. */
+export function frontmatterHead(path: string): Record<string, unknown> | undefined { return head(path); }
 
 /**
  * Whether a parent reference names a post of `thread`: by its id (`post:msg_…`, `msg_…`), or by the post's path

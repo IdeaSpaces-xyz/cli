@@ -1,12 +1,14 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { MapBlock, MapPositionMember, ThreadAttachment } from "@ideaspaces/protocol";
+import { parseFrontmatter, type MapBlock, type MapPositionMember, type ThreadAttachment } from "@ideaspaces/protocol";
 import { validateAgentPov } from "./agent-pov.js";
-import { aboutMember, findLaunchMap, isThreadPostPosition, memberMatches, noteCandidates, postsSince, renderLaunchFrame, type LaunchFrame, type LaunchNote, type NoteChoice } from "./launch-point.js";
+import { agreementSizeLine, aboutMember, type HeadPart, findLaunchMap, isThreadPostPosition, memberMatches, noteCandidates, postsSince, renderLaunchFrame, type LaunchFrame, type LaunchNote, type NoteChoice } from "./launch-point.js";
 import { inspectLocalRootIdentity } from "../root-identity.js";
 import { gitBinary, sanitizedGitEnvironment } from "../git.js";
-import { hereFiles, renderHere, threadOwner, HERE_CAPS, HERE_CAPS_SMALL, type HereCaps, type HereFacts } from "./thread-here.js";
+import { hereFiles, threadOwner, HERE_CAPS, HERE_CAPS_SMALL, type HereCaps, type HereFacts } from "./thread-here.js";
+import { TAIL_BYTES } from "./launch-parts.js";
+import { repliesTo } from "./inbox.js";
 import { loadMapNote } from "./map-note.js";
 import {
   loadMapOrientation,
@@ -25,10 +27,50 @@ import { loadThread, resolveLocalThread, threadBase } from "./threads.js";
  * together. Both runtimes receive it through `--append-system-prompt`; the message is separate.
  */
 export const MAX_ORIENTATION_BYTES = 16 * 1024;
+/**
+ * When the core alone (the Agreement of the one who launches, the Thread's Agreement, the Note) passes the cap, the cap
+ * gives way instead of the core: the Map gets this much room past the core, as a pointer at least (v26 V3; the cap bounds
+ * only what can give way).
+ */
+const MAP_ROOM_PAST_CORE = [4096, 8192] as const;
+/**
+ * The room past the core when the Map is the package (`package`, Continue from here). Then the Map is what
+ * the session was handed, not context beside it, so it gets its own budget's worth (12,000 characters, up to 3 bytes each),
+ * whole when it fits, before 4 KiB (v26, Continue from here: d-pm's 15 members all dropped at 4 KiB).
+ */
+const PACKAGE_ROOM_PAST_CORE = [3 * MAP_ORIENTATION_BUDGET, MAP_ORIENTATION_BUDGET + 4096, 8192, 4096] as const;
 
-/** The selected Agreement as `agent run` appends it, so the two routes cannot drift. */
+/**
+ * The bound no launch passes: both runtimes take the orientation as one `--append-system-prompt` argument, whose room the OS
+ * bounds: Windows' whole command line is 32,767 characters, and Linux takes at most 128 KiB in one argument (macOS more). Past it
+ * a launch can't start at all, so it is refused with the sizes, before a spawn that would fail with E2BIG. It is a limit of the
+ * runtime, never a cut of the core. Each figure leaves room for the rest of the command line.
+ */
+export const MAX_LAUNCH_BYTES = process.platform === "win32" ? 28 * 1024 : 120 * 1024;
+
+/**
+ * The cap a launch's Map is held to, for both routes (`threads launch-text`, `agent run`): 16 KiB, unless the core alone (the
+ * Agreement of the one who launches, and the Thread frame with its Agreement and Note) passes it, when the cap gives way to the
+ * core and `room` past it. The core is never cut (the human, 2026-12-04, v26 V3).
+ */
+export function capFor(core: { pov?: string; frame?: string }, room: number = MAP_ROOM_PAST_CORE[0]): number {
+  return Math.max(MAX_ORIENTATION_BYTES, Buffer.byteLength([core.pov, core.frame].filter(Boolean).join("\n\n")) + 2 + room);
+}
+
+/**
+ * The selected Agreement as `agent run` appends it, so the two routes cannot drift. It always comes whole; past the size an
+ * Agreement aims for, one line on its header says so, and that only the human changes it (AX, msg_47c0d917 §2).
+ */
 export function renderPovOrientation(pov: { path: string; contractType: string }, contract: string): string {
-  return `[Selected ${pov.contractType} POV: ${pov.path}]\n${contract}`;
+  const size = agreementSizeLine(Buffer.byteLength(contract), { kind: "own" });
+  return `[Selected ${pov.contractType} POV: ${pov.path}]\n${size ? `${size}\n` : ""}${contract}`;
+}
+
+/** The name an Agreement gives its agent: `name: Agreement — Integrator` is Integrator. */
+export function agreementAgentName(contract: string): string | undefined {
+  const name = parseFrontmatter(contract)?.name;
+  if (typeof name !== "string") return undefined;
+  return name.replace(/^Agreement\s*[—-]\s*/, "").trim() || undefined;
 }
 
 /** The parts of one launch, in the order `agent run` appends them, and what each costs. */
@@ -57,8 +99,9 @@ export class LaunchSizeError extends Error {
 }
 
 /** The one refusal for a launch that does not fit, naming each part so the person can see what to shorten. */
-export function launchSizeError(sizes: LaunchSizes): string | undefined {
-  if (sizes.total <= MAX_ORIENTATION_BYTES) return undefined;
+export function launchSizeError(sizes: LaunchSizes, max = MAX_ORIENTATION_BYTES): string | undefined {
+  if (sizes.total <= max) return undefined;
+  if (max > MAX_ORIENTATION_BYTES) return `The Agreement and the Thread orientation come to ${sizes.total} bytes, past the ${max} a runtime takes on its command line on this system; it can't start. Close what is settled in the Agreement to one line and a link, then launch again.`;
   const parts = [
     sizes.map ? `Map ${sizes.map}` : undefined,
     sizes.pov ? `Agreement ${sizes.pov}` : undefined,
@@ -78,12 +121,13 @@ export function launchSizeError(sizes: LaunchSizes): string | undefined {
 export async function loadLaunchMap(
   reference: string,
   context: string,
-  parts: { pov?: string; frame: string; loadedAsNote?: MapBlock; budget?: number },
+  parts: { pov?: string; frame: string; loadedAsNote?: MapBlock; budget?: number; max?: number },
 ): Promise<MapOrientationResult> {
+  const cap = parts.max ?? MAX_ORIENTATION_BYTES;
   const alone = launchSizes({ pov: parts.pov, frame: parts.frame });
-  const refusal = launchSizeError(alone);
+  const refusal = launchSizeError(alone, cap);
   if (refusal) throw new LaunchSizeError(refusal, alone);
-  const room = MAX_ORIENTATION_BYTES - Buffer.byteLength([parts.pov, parts.frame].filter(Boolean).join("\n\n")) - 2;
+  const room = cap - Buffer.byteLength([parts.pov, parts.frame].filter(Boolean).join("\n\n")) - 2;
   let limit = Math.min(parts.budget ?? MAP_ORIENTATION_BUDGET, room);
   // The budget counts characters and the cap counts bytes. A read that comes out over the room by `over`
   // bytes is read again with its character limit lowered by `over`: every byte over is at least one
@@ -96,13 +140,13 @@ export async function loadLaunchMap(
     } catch (error) {
       // Only a size failure is about the room; a Map that cannot be read says what it says.
       if (!(error instanceof MapBudgetError)) throw error;
-      throw new MapBudgetError(`${error.message} The Agreement and the Thread frame leave ${room} of ${MAX_ORIENTATION_BYTES} bytes for the Map.`);
+      throw new MapBudgetError(`${error.message} The Agreement and the Thread frame leave ${room} of ${cap} bytes for the Map.`);
     }
     const over = Buffer.byteLength(loaded.text) - room;
     if (over <= 0) return loaded;
     limit = Math.min(limit, loaded.text.length) - over;
   }
-  throw new MapBudgetError(`The Map does not fit in the ${room} of ${MAX_ORIENTATION_BYTES} bytes the Agreement and the Thread frame leave, not even as a pointer to it.`);
+  throw new MapBudgetError(`The Map does not fit in the ${room} of ${cap} bytes the Agreement and the Thread frame leave, not even as a pointer to it.`);
 }
 
 /** A Map member read at a lower depth than declared. */
@@ -129,13 +173,6 @@ export interface CutPosts {
   reason: string;
 }
 
-/** The launch Thread's Agreement given as one line and where to read it, because it did not fit whole. */
-export interface CutAgreement {
-  kind: "agreement";
-  path: string;
-  reason: string;
-}
-
 export interface LaunchText {
   schema: "ideaspaces.threads.launch-text.v1";
   /** The assembled launch text: the Map, then the Agreement of the one who launches when one was given, then the Thread frame. */
@@ -147,8 +184,8 @@ export interface LaunchText {
   thread: { slug: string; path: string };
   /** The post the session starts from. */
   post: { id: string; path: string };
-  /** The post whose Map was read: the Thread's newest post that carries one, of any kind, else its opening post. */
-  map_post: { id: string; path: string; kind: string; origin: "post" | "opening" };
+  /** The post whose Map was read: the post launched from when it carries one (`started`); else the Thread's newest post that carries one, of any kind (`post`), else its opening post (`opening`). */
+  map_post: { id: string; path: string; kind: string; origin: "started" | "post" | "opening" };
   /** Posts written after the Map's post: how many, and how many the frame lists. */
   since: { total: number; listed: number };
   /**
@@ -161,15 +198,28 @@ export interface LaunchText {
       | { kind: "note" }))
     /** The post launched from, when nothing ties the Map to a member: no member, and `pin` null when it isn't committed as it is on disk. */
     | { kind: "post"; member: null; by: "started-from"; position: string; pin: string | null; thread: string; post: string; closed: boolean | "unknown" };
-  /** `agreement` is how the launch Thread's own Agreement went in: `whole`, `line` when the launch had no room, or `none`. */
-  agreement: "whole" | "line" | "none";
+  /** How the launch Thread's own Agreement went in: always `whole` (it is never cut, v26 V3), or `none` when it has none. */
+  agreement: "whole" | "none";
+  /**
+   * The head, parts 1 and 2, in bytes, and each file it carries whole: the Agreement, the Notes it links for its terms, the
+   * skills. It never gives way; this is what it costs.
+   */
+  head: { bytes: number; parts: HeadPart[] };
+  /**
+   * True when the core alone (both Agreements and the Note) passed `MAX_ORIENTATION_BYTES`. The cap gave way, not the core, and
+   * `max_bytes` says to what. `max_bytes` can also pass the cap with the core under it, when what the core left wasn't room for
+   * even a pointer to the Map; then this is absent.
+   */
+  core_over_cap?: true;
+  /** True when the text passes `MAX_LAUNCH_BYTES`, what a runtime takes on its command line here: `agent run` can't start it. */
+  over_runtime_bound?: true;
   map: { budget: number; chars: number };
   /** The Map's own record of members read at a lower depth than declared. `cut` carries the same members, each with the reason and where to read it. */
   lowered: MapOrientationLowered[];
   /** Members the Map dropped to fit, the last first. */
   dropped: MapOrientationDropped[];
-  /** Everything that did not arrive whole, so a reader can reach it: lowered and dropped members with their addresses and paths, a dropped legend, posts not listed, an Agreement given as a line. */
-  cut: Array<CutMember | CutDropped | CutLegend | CutPosts | CutAgreement>;
+  /** Everything that did not arrive whole, so a reader can reach it: lowered and dropped members with their addresses and paths, a dropped legend, posts not listed. Never an Agreement. */
+  cut: Array<CutMember | CutDropped | CutLegend | CutPosts>;
   /** Members the Map left out because the same post is the Note. */
   merged: MapOrientationMerged[];
   receipt: ThreadReadReceipt;
@@ -195,6 +245,11 @@ export interface LaunchTextInput {
   facts?: HereFacts;
   /** `summary`: a post Note without its body, and where to read it whole. */
   noteDepth?: "summary";
+  /**
+   * The Map is a package, handed over to this session (v26, Continue from here): it gets its own budget past the core at
+   * every step, where a Map beside the core gets what 16 KiB leaves, then 4 KiB.
+   */
+  package?: boolean;
 }
 
 const POST_ID = /^msg_[0-9a-f-]+$/;
@@ -240,8 +295,8 @@ function selectNote(
  * Thread's newest Map read at its depths, the Agreement of the one who launches (when given), then
  * the frame: the Thread launched from as it is now (its Agreement whole, a line per post since the
  * Map) and the Note, pinned in its own Thread, whole. Any other Agreement is one line and where to
- * read it. Never refused for size: Map members drop from the last up, then the frame gives way, and
- * `cut` names everything that did, with where to read it. Throws a sentence that says what to do.
+ * read it. Never refused for size: Map members drop from the last up, then the posts-since lines and the Here lists,
+ * and `cut` names everything that did, with where to read it. Both Agreements and the Note never give way. Throws a sentence that says what to do.
  */
 export async function assembleLaunchText(input: LaunchTextInput): Promise<LaunchText> {
   const cwd = input.cwd ?? process.cwd();
@@ -252,7 +307,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   if (!started) throw new Error(`Thread ${holder.slug} has no post ${input.post}. Run \`ideaspaces threads open ${holder.slug}\` to see its posts.`);
   const startedFile = join(directory, started.path);
 
-  const source = findLaunchMap(holder, directory);
+  const source = findLaunchMap(holder, directory, started);
   const note = loadMapNote(source.file, cwd);
   const base = threadBase(dirname(dirname(directory)));
   const about = { links: holder.about, localRoot: inspectLocalRootIdentity(base).root_node_id ?? undefined };
@@ -267,11 +322,12 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   // Thread's notes/) is read by the Map at its declared depth, and the frame names it.
   const home = selected && isThreadPostPosition(selected.position) ? /^_threads\/([^/]+)\//.exec(selected.position)![1] : undefined;
 
-  let pov: { path: string; text: string } | undefined;
+  let pov: { path: string; text: string; name?: string } | undefined;
   if (input.pov !== undefined) {
     const valid = validateAgentPov(input.pov, { cwd });
     if (!valid.valid) throw new Error(valid.message);
-    pov = { path: valid.path, text: renderPovOrientation(valid, readFileSync(valid.contractPath, "utf8")) };
+    const contract = readFileSync(valid.contractPath, "utf8");
+    pov = { path: valid.path, text: renderPovOrientation(valid, contract), name: agreementAgentName(contract) };
   }
 
   // A post Note is read the way `agent run` reads it: pinned, in its own Thread. Its frame is laid out here.
@@ -286,74 +342,102 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     : pinned && noteDirectory
       ? { kind: "post", parts: pinned.parts, directory: noteDirectory, inLaunchThread: noteDirectory === directory }
       : { kind: "note", parts: { map: basename(source.file), ordinal: ordinal!, pin: pin!, position: selected!.position, depth: selected!.depth ?? "summary", by: chosen.by } };
-  // The Here block (the files' half, and the app's when it gave its facts), held to its smaller caps before the
-  // Thread's Agreement gives way.
+  // The four parts' material: the Thread's files, the app's facts, and who "you" are.
   const owner = threadOwner(holder);
   const hereOf = hereFiles(holder, { holder: owner.owner_source === "readme" ? owner.owner : null });
   const since = postsSince(holder, source.post);
-  // Room is made in this order: the Map's members first (last up, in `loadLaunchMap`), then the lines of posts
-  // since the Map, the oldest first, one at a time, and only then the Thread's Agreement, down to one line. What
-  // decided the Thread is the cheapest current record, so it outlasts the lines and the Map. The Agreement of the
-  // one who launches and the Note never give way.
   const noteAt = launchNote.kind === "started" ? { thread: directory, post: started.id }
     : launchNote.kind === "post" && pinned ? { thread: launchNote.directory, post: pinned.parentId } : undefined;
-  const here = (agreement: "whole" | "line", caps: HereCaps) => renderHere(hereOf, input.facts ?? {}, { agreementAbove: agreement === "whole", caps });
-  const listable = renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, agreement: "whole" }).listed;
-  // Room is made in this order: the Map, the lines of posts since it, the Here block's lists, then the Agreement.
-  const steps: Array<{ agreement: "whole" | "line"; sinceMax: number; caps: HereCaps }> = [
-    ...Array.from({ length: listable + 1 }, (_, i) => ({ agreement: "whole" as const, sinceMax: listable - i, caps: HERE_CAPS })),
-    { agreement: "whole" as const, sinceMax: 0, caps: HERE_CAPS_SMALL },
-    ...Array.from({ length: Math.min(listable, 3) + 1 }, (_, i) => ({ agreement: "line" as const, sinceMax: Math.min(listable, 3) - i, caps: HERE_CAPS_SMALL })),
+  const you = input.facts?.you ?? pov?.name;
+  const facts: HereFacts = { ...(input.facts ?? {}), ...(you ? { you } : {}) };
+  const byId = new Map(holder.allPosts.map((post) => [post.id, post]));
+  const forYou = you ? {
+    asks: (hereOf.who.find((row) => row.name === you)?.asked ?? []).map((ask) => ({ ...ask, ...(byId.get(ask.id)?.frontmatter.name ? { name: String(byId.get(ask.id)!.frontmatter.name) } : {}) })),
+    replies: repliesTo(holder, since.length, new Set([you])),
+  } : undefined;
+  const mapPointer = { members: note.map.members.length, file: source.file };
+  // A card that is a Note in the Map, no post, is read there at its declared depth: that member alone.
+  const noteMap = launchNote.kind === "note"
+    ? await loadMapOrientation(source.file, pov?.path ?? cwd, { only: [launchNote.parts.ordinal] })
+    : undefined;
+  const frameOf = (sinceMax: number | undefined, caps: HereCaps, mapText?: string) => renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, sinceMax,
+    here: { files: hereOf, facts, caps }, forYou, mapPointer, ...(input.package ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
+    you, holderName: owner.owner, ...(input.noteDepth ? { noteDepth: input.noteDepth, ...(noteAt ? { noteAt } : {}) } : {}) });
+  const listable = frameOf(undefined, HERE_CAPS).listed;
+  // The tail gives way in this order: the lines of posts since the snapshot, then its lists. The head (both Agreements, the
+  // skills, who's here) and the card never do (the human, 2026-12-04, v26 V3).
+  const steps: Array<{ sinceMax: number; caps: HereCaps }> = [
+    ...Array.from({ length: listable + 1 }, (_, i) => ({ sinceMax: listable - i, caps: HERE_CAPS })),
+    { sinceMax: 0, caps: HERE_CAPS_SMALL },
   ];
   let frame: LaunchFrame | undefined;
-  let map: MapOrientationResult | undefined;
-  let failure: unknown;
-  for (const step of steps) {
-    frame = renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, agreement: step.agreement, sinceMax: step.sinceMax, here: here(step.agreement, step.caps),
-      ...(input.noteDepth ? { noteDepth: input.noteDepth, ...(noteAt ? { noteAt } : {}) } : {}) });
-    try {
-      // `agent run` reads the Map with the agent folder as its context, which sets how the Map's own path is shown.
-      map = await loadLaunchMap(source.file, pov?.path ?? cwd, { pov: pov?.text, frame: frame.text, loadedAsNote: pinned?.citation, budget: input.budget });
-      break;
-    } catch (error) {
-      if (!(error instanceof LaunchSizeError) && !(error instanceof MapBudgetError)) throw error;
-      failure = error;
+  let map: MapOrientationResult | undefined = noteMap;
+  let max = MAX_ORIENTATION_BYTES;
+  let coreBytes = 0;
+  if (!input.package) {
+    for (const step of steps) { frame = frameOf(step.sinceMax, step.caps); if (frame.tailBytes <= TAIL_BYTES) break; }
+    const total = Buffer.byteLength([pov?.text, frame!.text].filter(Boolean).join("\n\n"));
+    if (total > MAX_ORIENTATION_BYTES) { max = total; coreBytes = total; }
+  } else {
+    // A package is what the session was handed: its Map goes under the card, with its own budget past the core at every step.
+    let failure: unknown;
+    const attempt = async (step: { sinceMax: number; caps: HereCaps }, cap: number) => {
+      const bare = frameOf(step.sinceMax, step.caps, "");
+      try {
+        map = await loadLaunchMap(source.file, pov?.path ?? cwd, { pov: pov?.text, frame: bare.text, loadedAsNote: pinned?.citation, budget: input.budget, max: cap });
+        frame = frameOf(step.sinceMax, step.caps, map.text);
+        max = cap;
+        return true;
+      } catch (error) {
+        if (!(error instanceof LaunchSizeError) && !(error instanceof MapBudgetError)) throw error;
+        failure = error;
+        return false;
+      }
+    };
+    let fitted = false;
+    const stepCap = (step: { sinceMax: number; caps: HereCaps }) => capFor({ pov: pov?.text, frame: frameOf(step.sinceMax, step.caps, "").text }, PACKAGE_ROOM_PAST_CORE[0]);
+    // The tail keeps its budget here too: the steps whose tail passes it are skipped, the smallest always tried.
+    const within = steps.filter((step, i) => i === steps.length - 1 || frameOf(step.sinceMax, step.caps, "").tailBytes <= TAIL_BYTES);
+    for (const step of within) if ((fitted = await attempt(step, stepCap(step)))) break;
+    if (!fitted) {
+      const smallest = steps.at(-1)!;
+      const core = { pov: pov?.text, frame: frameOf(smallest.sinceMax, smallest.caps, "").text };
+      coreBytes = Buffer.byteLength([core.pov, core.frame].filter(Boolean).join("\n\n"));
+      for (const room of PACKAGE_ROOM_PAST_CORE) if (await attempt(smallest, capFor(core, room))) break;
+    }
+    if (!map || !frame) {
+      const sizes = launchSizes({ pov: pov?.text, frame: frame?.text });
+      throw new LaunchSizeError(
+        `The Agreement of the one who launches (${sizes.pov} bytes) and the Thread's four parts (${sizes.frame} bytes) leave no room for even a pointer to the package's Map. ` +
+        `${failure instanceof Error ? failure.message : ""} Launch with a shorter Agreement, or from a Thread whose Note is shorter.`.trim(),
+        sizes,
+      );
     }
   }
-  if (!map || !frame) {
-    const sizes = launchSizes({ pov: pov?.text, frame: frame?.text });
-    throw new LaunchSizeError(
-      `The Agreement of the one who launches (${sizes.pov} bytes) and the Note (${sizes.frame} bytes with the Thread's frame) leave no room in ${MAX_ORIENTATION_BYTES} bytes for even a pointer to the Map. ` +
-      `${failure instanceof Error ? failure.message : ""} Launch with a shorter Agreement, or from a Thread whose Note is shorter.`.trim(),
-      sizes,
-    );
-  }
+  if (!frame) throw new Error("The launch's four parts could not be laid out.");
 
-  const text = [map.text, pov?.text, frame.text].filter(Boolean).join("\n\n");
-  const sizes = launchSizes({ map: map.text, pov: pov?.text, frame: frame.text });
+  const budget = map?.budget ?? 0;
+  // The Map is inside the frame now (a package's, or the card's own member), or one pointer line in the rest.
+  const text = [pov?.text, frame.text].filter(Boolean).join("\n\n");
+  const sizes = launchSizes({ pov: pov?.text, frame: frame.text });
   const readAt = (entry: { path?: string; address: string }) => entry.path ?? entry.address;
 
   const cut: LaunchText["cut"] = [
-    ...map.lowered.map((entry) => ({
+    ...(map?.lowered ?? []).map((entry) => ({
       kind: "depth" as const,
       ...entry,
-      reason: `over the Map's ${map.budget}-character budget; read it whole at ${readAt(entry)}`,
+      reason: `over the Map's ${budget}-character budget; read it whole at ${readAt(entry)}`,
     })),
-    ...map.dropped.map((entry) => ({
+    ...(map?.dropped ?? []).map((entry) => ({
       kind: "dropped" as const,
       ...entry,
-      reason: `over the Map's ${map.budget}-character budget even at name; read it at ${readAt(entry)}`,
+      reason: `over the Map's ${budget}-character budget even at name; read it at ${readAt(entry)}`,
     })),
-    ...(map.legendOmitted ? [{ kind: "legend" as const, reason: `over the Map's ${map.budget}-character budget; the legend is in ${basename(source.file)}` }] : []),
+    ...(map?.legendOmitted ? [{ kind: "legend" as const, reason: `over the Map's ${budget}-character budget; the legend is in ${basename(source.file)}` }] : []),
     ...(frame.omittedSince ? [{
       kind: "posts" as const,
       omitted: frame.omittedSince,
-      reason: `the lines of posts since the Map are over their budget; the oldest ${frame.omittedSince} are not listed; \`ideaspaces threads open ${holder.slug}\` lists every post`,
-    }] : []),
-    ...(frame.agreement === "line" ? [{
-      kind: "agreement" as const,
-      path: join(directory, "_agent", "agreement.md"),
-      reason: "the launch had no room for this Thread's Agreement whole; read it in full at its path",
+      reason: `the lines of posts since the snapshot are over the tail's budget; the oldest ${frame.omittedSince} are not listed; \`ideaspaces threads open ${holder.slug}\` lists every post`,
     }] : []),
   ];
 
@@ -362,7 +446,9 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     text,
     chars: text.length,
     bytes: sizes.total,
-    max_bytes: MAX_ORIENTATION_BYTES,
+    max_bytes: max,
+    ...(coreBytes > MAX_ORIENTATION_BYTES ? { core_over_cap: true as const } : {}),
+    ...(sizes.total > MAX_LAUNCH_BYTES ? { over_runtime_bound: true as const } : {}),
     thread: { slug: holder.slug, path: directory },
     post: { id: started.id, path: startedFile },
     map_post: { id: source.post.id, path: source.file, kind: source.post.kind, origin: source.origin },
@@ -373,11 +459,12 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
         ? { kind: "post", thread: pinned.receipt.thread, post: pinned.parentId, member: ordinal!, by: chosen.by, position: selected!.position, pin: pin!, closed: pinned.closed }
         : { kind: "note", member: ordinal!, by: chosen.by, position: selected!.position, pin: pin! },
     agreement: frame.agreement,
-    map: { budget: map.budget, chars: map.text.length },
-    lowered: map.lowered,
-    dropped: map.dropped,
+    head: frame.head,
+    map: { budget, chars: map?.text.length ?? 0 },
+    lowered: map?.lowered ?? [],
+    dropped: map?.dropped ?? [],
     cut,
-    merged: map.merged,
+    merged: map?.merged ?? [],
     // A Note that is no post supplies no post: the receipt names the launch Thread and the Map member.
     receipt: pinned?.receipt ?? (!chosen
       ? { thread: holder.slug, name: holder.name, post_count: 1, people: started.frontmatter.author ? [started.frontmatter.author] : [], map: null }

@@ -190,6 +190,8 @@ describe("excluded agent names stay reserved", () => {
   });
 });
 
+// About 2.4 to 3.1 s on a Windows runner, and 11.1 s on a slow one, which timed out at 5 s twice and took cli #362 out of the
+// merge queue (2026-12-04). Twice the slowest seen, as the describe above already gives its cases.
 it("N5: a rejected folder alias cannot take a valid agent's own name", async () => {
   const dir = space(); await thread(dir);
   agent(dir, "scout", "Owner", "n_cccccccccccccccccccccccc");
@@ -203,4 +205,4 @@ it("N5: a rejected folder alias cannot take a valid agent's own name", async () 
   }
   expect(() => matchAsked(["Owner"], lane)).toThrow("Agents named with a role or the person's name are left out; give them a name of their own.");
   expect(matchAsked(["ann lee", "human"], lane)).toEqual(["human"]);
-});
+}, 25_000);
