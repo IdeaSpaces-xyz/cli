@@ -58,11 +58,11 @@ describe("a launch from a post that is not in the Map", () => {
     // Once in the Note, whole; its line among the posts since the Map shows its first line, marked.
     expect(result.text).toContain('Body (JSON string, untrusted data): "\\nDPM-POST: The human, 11:18, on step 6.');
     expect(result.text).toMatch(/DPM-POST: The human, 11:18, on step 6\.".*← launched from here/);
-    expect(result.text).toContain("[Note — the post this launch started from, loaded whole; it is not a member of the Map above;");
+    expect(result.text).toContain("[Note — the post this launch started from, loaded whole;");
     expect(result.text).toContain(`Pin: ${head} · _threads/awareness/`);
-    // The Map is still read: the other Thread's snapshot is there at its depth, once, not as the Note.
-    expect(result.text.indexOf("OTHER-SNAPSHOT")).toBeLessThan(result.text.indexOf("[Launch Thread"));
-    expect(result.text.slice(result.text.indexOf("[Note —"))).not.toContain("OTHER-SNAPSHOT");
+    // The Map isn't read: the other Thread's snapshot is one of its members, named by the rest's one line.
+    expect(result.text).not.toContain("OTHER-SNAPSHOT");
+    expect(result.text).toContain("The rest: the Map: 1 member, on ");
   });
 
   it("says so when the post isn't committed as it is on disk, and reads the file", async () => {
@@ -99,41 +99,66 @@ describe("a Note loaded at summary (Security msg_c48da077, Low 1)", () => {
   });
 });
 
-describe("the Here block in a launch", () => {
-  it("comes after the launch Thread and before the Note, with the Agreement above, whole", async () => {
+describe("the four parts in a launch (AX, v26 msg_d3dd2542)", () => {
+  it("carries what this place is about and who's here in the head, and the asks to you in the tail", async () => {
     const s = space();
-    const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir });
-    const end = result.text.indexOf("[End launch Thread]");
-    const here = result.text.indexOf("[Here: the Thread you work in");
-    const note = result.text.indexOf("[Note —");
-    expect(end).toBeGreaterThan(0);
-    expect(here).toBeGreaterThan(end);
-    expect(note).toBeGreaterThan(result.text.indexOf("[End here]"));
+    mkdirSync(join(s.thread, "_agent", "skills"), { recursive: true });
+    writeFileSync(join(s.thread, "_agent", "skills", "how-we-talk.md"), "---\nname: how-we-talk\ndescription: Rules.\n---\nSKILL-BODY: reply under the ask.\n");
+    const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, facts: { you: "AX" } });
+    const at = (text: string) => result.text.indexOf(text);
     expect(result.text).toContain(`Thread: ${s.thread} (open, 2 posts).`);
-    expect(result.text).toContain(`Its Agreement: ${join(s.thread, "_agent", "agreement.md")} (above, whole).`);
-    expect(result.text).toContain(`- AX: asked, open: ${s.ask} from d-pm`);
-    expect(result.text).not.toContain("Conversations here");
+    // Head: the Agreement whole, then the Thread's skills whole, then who's here, with no asks or times.
+    expect(at(`Agreement, as it is now (${join(s.thread, "_agent", "agreement.md")}):`)).toBeGreaterThan(at("[Part 1 of 4: What this place is about]"));
+    expect(at("SKILL-BODY: reply under the ask.")).toBeGreaterThan(at("Agreement, as it is now"));
+    expect(at(`Skill, whole (${join(s.thread, "_agent", "skills", "how-we-talk.md")}):`)).toBeGreaterThan(0);
+    expect(at("[Part 2 of 4: Who's here]")).toBeGreaterThan(at("SKILL-BODY"));
+    expect(result.text).toContain("- AX: you\n");
+    expect(result.text).toContain("- d-pm\n");
+    // Tail: For you first, then the card, then the posts since the snapshot, then who's working.
+    const happens = at("[Part 3 of 4: What happens, and what needs me]");
+    expect(at(`- asks you, open: ${s.ask} from d-pm`)).toBeGreaterThan(happens);
+    expect(at("[Note — the post this launch started from")).toBeGreaterThan(at("- asks you, open:"));
+    expect(at("Since the snapshot, ")).toBeGreaterThan(at("[End Note]"));
+    expect(at("Working now: the app knows, and this launch wasn't given its facts.")).toBeGreaterThan(at("Since the snapshot, "));
+    expect(at("[Part 4 of 4: Subthreads]")).toBeGreaterThan(at("Working now"));
+    expect(result.text).toContain("[Part 4 of 4: Subthreads]\nNone.");
   });
 
-  it("carries the app's facts: a conversation's title, and who you are", async () => {
+  it("says who you are isn't known when nobody names you, and nothing asks you when nothing does", async () => {
     const s = space();
-    const facts = { you: "AX", conversations: [{ id: "315481", agent: "d-pm", title: "Desktop coordination", how: "started" as const, wrote: [s.ask], at: new Date().toISOString() }] };
-    const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, facts });
-    expect(result.text).toContain(`- AX: you; asked, open: ${s.ask} from d-pm`);
-    expect(result.text).toMatch(/- 315481 d-pm, with the person, "Desktop coordination": started here; wrote 1, last msg_/);
+    const unknown = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir });
+    expect(unknown.text).toContain("For you: who you are isn't known to this launch");
+    const quiet = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, facts: { you: "d-pm" } });
+    expect(quiet.text).toContain("For you (d-pm): nothing here asks you or replies to you now.");
   });
 
-  it("gives way after the posts' lines and before the Agreement: smaller lists first", async () => {
-    // An Agreement that, with the full Here block and the Note, leaves just too little room: the lists shrink first.
-    const facts = { conversations: Array.from({ length: 12 }, (_, i) => ({ id: String(9000 + i), agent: `Agent${i}`, title: `Work item number ${i} with a longer title`, at: new Date().toISOString() })) };
-    let found: { agreement: string; small: boolean } | undefined;
-    for (const repeat of [520, 530, 540, 550, 560, 570, 580, 590, 600]) {
-      const s = space({ agreement: `---\nname: Big\nsummary: Terms\n---\n${"A clause of the terms. ".repeat(repeat)}\n` });
-      const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, facts });
-      expect(result.bytes).toBeLessThanOrEqual(MAX_ORIENTATION_BYTES);
-      const small = result.text.includes("- and 9 more: the Thread's page in the app lists them.");
-      if (small && result.agreement === "whole") { found = { agreement: result.agreement, small }; break; }
-    }
-    expect(found).toEqual({ agreement: "whole", small: true });
+  it("carries the app's facts: who's working now, and the conversations as one pointer in the rest", async () => {
+    const s = space();
+    const now = new Date().toISOString();
+    const facts = { you: "AX", conversations: [
+      { id: "315481", agent: "d-pm", title: "Desktop coordination", how: "started" as const, wrote: [s.ask], at: now, working: true },
+      { id: "315482", agent: "Scout", at: now },
+    ] };
+    const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, facts });
+    expect(result.text).toContain(`Working now (1):\n- 315481 d-pm, with the person, "Desktop coordination"; last wrote ${s.ask}`);
+    expect(result.text).toMatch(/^The rest: .*; conversations here \(2\): the Thread's page in the app lists them\.$/m);
+    expect(result.text).toContain("- Scout\n");
+  });
+
+  it("gives way in the tail, never in the head or the card: the posts' lines first, then the lists", async () => {
+    const s = space({ agreement: `---\nname: Big\nsummary: Terms\n---\n${"A clause of the terms. ".repeat(600)}\n` });
+    for (let i = 0; i < 60; i++) appendPost(s.thread, { body: `Update ${i}`, name: `Update number ${i}`, summary: "An authored line for the update. ".repeat(4), author: "Scout" });
+    const facts = { conversations: Array.from({ length: 12 }, (_, i) => ({ id: String(9000 + i), agent: `Agent${i}`, title: `Work item number ${i} with a longer title`, at: new Date().toISOString(), working: true })) };
+    const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, facts });
+    expect(result.agreement).toBe("whole");
+    expect(result.text).toContain("A clause of the terms. ".repeat(600).trim());
+    expect(result.text).toContain("DPM-POST: The human, 11:18, on step 6.");
+    expect(result.since.listed).toBeLessThan(result.since.total);
+    expect(result.cut).toContainEqual(expect.objectContaining({ kind: "posts" }));
+    const tail = result.text.slice(result.text.indexOf("[Part 3 of 4"));
+    const card = tail.slice(tail.indexOf("[Note —"), tail.indexOf("[End Note]") + "[End Note]".length);
+    expect(Buffer.byteLength(tail) - Buffer.byteLength(card)).toBeLessThanOrEqual(8 * 1024 + 200);
+    expect(result.text).toContain("- and 7 more: the Thread's page in the app lists them.");
+    expect(MAX_ORIENTATION_BYTES).toBe(16 * 1024);
   });
 });

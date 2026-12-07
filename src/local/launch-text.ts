@@ -6,7 +6,9 @@ import { validateAgentPov } from "./agent-pov.js";
 import { agreementSizeLine, aboutMember, findLaunchMap, isThreadPostPosition, memberMatches, noteCandidates, postsSince, renderLaunchFrame, type LaunchFrame, type LaunchNote, type NoteChoice } from "./launch-point.js";
 import { inspectLocalRootIdentity } from "../root-identity.js";
 import { gitBinary, sanitizedGitEnvironment } from "../git.js";
-import { hereFiles, renderHere, threadOwner, HERE_CAPS, HERE_CAPS_SMALL, type HereCaps, type HereFacts } from "./thread-here.js";
+import { hereFiles, threadOwner, HERE_CAPS, HERE_CAPS_SMALL, type HereCaps, type HereFacts } from "./thread-here.js";
+import { TAIL_BYTES } from "./launch-parts.js";
+import { repliesTo } from "./inbox.js";
 import { loadMapNote } from "./map-note.js";
 import {
   loadMapOrientation,
@@ -335,83 +337,102 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     : pinned && noteDirectory
       ? { kind: "post", parts: pinned.parts, directory: noteDirectory, inLaunchThread: noteDirectory === directory }
       : { kind: "note", parts: { map: basename(source.file), ordinal: ordinal!, pin: pin!, position: selected!.position, depth: selected!.depth ?? "summary", by: chosen.by } };
-  // The Here block (the files' half, and the app's when it gave its facts), held to its smaller caps last.
+  // The four parts' material: the Thread's files, the app's facts, and who "you" are.
   const owner = threadOwner(holder);
   const hereOf = hereFiles(holder, { holder: owner.owner_source === "readme" ? owner.owner : null });
   const since = postsSince(holder, source.post);
   const noteAt = launchNote.kind === "started" ? { thread: directory, post: started.id }
     : launchNote.kind === "post" && pinned ? { thread: launchNote.directory, post: pinned.parentId } : undefined;
-  const here = (caps: HereCaps) => renderHere(hereOf, input.facts ?? {}, { agreementAbove: true, caps });
   const you = input.facts?.you ?? pov?.name;
-  const frameOf = (sinceMax: number | undefined, caps: HereCaps) => renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, sinceMax, here: here(caps),
+  const facts: HereFacts = { ...(input.facts ?? {}), ...(you ? { you } : {}) };
+  const byId = new Map(holder.allPosts.map((post) => [post.id, post]));
+  const forYou = you ? {
+    asks: (hereOf.who.find((row) => row.name === you)?.asked ?? []).map((ask) => ({ ...ask, ...(byId.get(ask.id)?.frontmatter.name ? { name: String(byId.get(ask.id)!.frontmatter.name) } : {}) })),
+    replies: repliesTo(holder, since.length, new Set([you])),
+  } : undefined;
+  const mapPointer = { members: note.map.members.length, file: source.file };
+  // A card that is a Note in the Map, no post, is read there at its declared depth: that member alone.
+  const noteMap = launchNote.kind === "note"
+    ? await loadMapOrientation(source.file, pov?.path ?? cwd, { only: [launchNote.parts.ordinal] })
+    : undefined;
+  const frameOf = (sinceMax: number | undefined, caps: HereCaps, mapText?: string) => renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, sinceMax,
+    here: { files: hereOf, facts, caps }, forYou, mapPointer, ...(input.package ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
     you, holderName: owner.owner, ...(input.noteDepth ? { noteDepth: input.noteDepth, ...(noteAt ? { noteAt } : {}) } : {}) });
   const listable = frameOf(undefined, HERE_CAPS).listed;
-  // Room is made in this order: the Map, the lines of posts since it, the Here block's lists. The core (the Agreement of
-  // the one who launches, the Thread's Agreement, the Note) never gives way (the human, 2026-12-04, v26 V3): when it alone
-  // passes the cap, the cap gives way, and the Map gets room past the core.
-  const steps: Array<{ sinceMax: number; caps: HereCaps; max?: number }> = [
+  // The tail gives way in this order: the lines of posts since the snapshot, then its lists. The head (both Agreements, the
+  // skills, who's here) and the card never do (the human, 2026-12-04, v26 V3).
+  const steps: Array<{ sinceMax: number; caps: HereCaps }> = [
     ...Array.from({ length: listable + 1 }, (_, i) => ({ sinceMax: listable - i, caps: HERE_CAPS })),
     { sinceMax: 0, caps: HERE_CAPS_SMALL },
   ];
   let frame: LaunchFrame | undefined;
-  let map: MapOrientationResult | undefined;
-  let failure: unknown;
+  let map: MapOrientationResult | undefined = noteMap;
   let max = MAX_ORIENTATION_BYTES;
   let coreBytes = 0;
-  const attempt = async (step: { sinceMax: number; caps: HereCaps }, cap: number) => {
-    frame = frameOf(step.sinceMax, step.caps);
-    try {
-      // `agent run` reads the Map with the agent folder as its context, which sets how the Map's own path is shown.
-      map = await loadLaunchMap(source.file, pov?.path ?? cwd, { pov: pov?.text, frame: frame!.text, loadedAsNote: pinned?.citation, budget: input.budget, max: cap });
-      max = cap;
-      return true;
-    } catch (error) {
-      if (!(error instanceof LaunchSizeError) && !(error instanceof MapBudgetError)) throw error;
-      failure = error;
-      return false;
+  if (!input.package) {
+    for (const step of steps) { frame = frameOf(step.sinceMax, step.caps); if (frame.tailBytes <= TAIL_BYTES) break; }
+    const total = Buffer.byteLength([pov?.text, frame!.text].filter(Boolean).join("\n\n"));
+    if (total > MAX_ORIENTATION_BYTES) { max = total; coreBytes = total; }
+  } else {
+    // A package is what the session was handed: its Map goes under the card, with its own budget past the core at every step.
+    let failure: unknown;
+    const attempt = async (step: { sinceMax: number; caps: HereCaps }, cap: number) => {
+      const bare = frameOf(step.sinceMax, step.caps, "");
+      try {
+        map = await loadLaunchMap(source.file, pov?.path ?? cwd, { pov: pov?.text, frame: bare.text, loadedAsNote: pinned?.citation, budget: input.budget, max: cap });
+        frame = frameOf(step.sinceMax, step.caps, map.text);
+        max = cap;
+        return true;
+      } catch (error) {
+        if (!(error instanceof LaunchSizeError) && !(error instanceof MapBudgetError)) throw error;
+        failure = error;
+        return false;
+      }
+    };
+    let fitted = false;
+    const stepCap = (step: { sinceMax: number; caps: HereCaps }) => capFor({ pov: pov?.text, frame: frameOf(step.sinceMax, step.caps, "").text }, PACKAGE_ROOM_PAST_CORE[0]);
+    // The tail keeps its budget here too: the steps whose tail passes it are skipped, the smallest always tried.
+    const within = steps.filter((step, i) => i === steps.length - 1 || frameOf(step.sinceMax, step.caps, "").tailBytes <= TAIL_BYTES);
+    for (const step of within) if ((fitted = await attempt(step, stepCap(step)))) break;
+    if (!fitted) {
+      const smallest = steps.at(-1)!;
+      const core = { pov: pov?.text, frame: frameOf(smallest.sinceMax, smallest.caps, "").text };
+      coreBytes = Buffer.byteLength([core.pov, core.frame].filter(Boolean).join("\n\n"));
+      for (const room of PACKAGE_ROOM_PAST_CORE) if (await attempt(smallest, capFor(core, room))) break;
     }
-  };
-  let fitted = false;
-  // A package launch gives its Map its whole budget past the core at every step; any other keeps 16 KiB first.
-  const stepCap = (step: { sinceMax: number; caps: HereCaps }) => input.package
-    ? capFor({ pov: pov?.text, frame: frameOf(step.sinceMax, step.caps).text }, PACKAGE_ROOM_PAST_CORE[0]) : MAX_ORIENTATION_BYTES;
-  for (const step of steps) if ((fitted = await attempt(step, stepCap(step)))) break;
-  if (!fitted) {
-    const smallest = steps.at(-1)!;
-    const core = { pov: pov?.text, frame: frameOf(smallest.sinceMax, smallest.caps).text };
-    coreBytes = Buffer.byteLength([core.pov, core.frame].filter(Boolean).join("\n\n"));
-    for (const room of input.package ? PACKAGE_ROOM_PAST_CORE : MAP_ROOM_PAST_CORE) if (await attempt(smallest, capFor(core, room))) break;
+    if (!map || !frame) {
+      const sizes = launchSizes({ pov: pov?.text, frame: frame?.text });
+      throw new LaunchSizeError(
+        `The Agreement of the one who launches (${sizes.pov} bytes) and the Thread's four parts (${sizes.frame} bytes) leave no room for even a pointer to the package's Map. ` +
+        `${failure instanceof Error ? failure.message : ""} Launch with a shorter Agreement, or from a Thread whose Note is shorter.`.trim(),
+        sizes,
+      );
+    }
   }
-  if (!map || !frame) {
-    const sizes = launchSizes({ pov: pov?.text, frame: frame?.text });
-    throw new LaunchSizeError(
-      `The Agreement of the one who launches (${sizes.pov} bytes) and the Note (${sizes.frame} bytes with the Thread's frame) leave no room in ${MAX_ORIENTATION_BYTES} bytes for even a pointer to the Map. ` +
-      `${failure instanceof Error ? failure.message : ""} Launch with a shorter Agreement, or from a Thread whose Note is shorter.`.trim(),
-      sizes,
-    );
-  }
+  if (!frame) throw new Error("The launch's four parts could not be laid out.");
 
-  const budget = map.budget;
-  const text = [map.text, pov?.text, frame.text].filter(Boolean).join("\n\n");
-  const sizes = launchSizes({ map: map.text, pov: pov?.text, frame: frame.text });
+  const budget = map?.budget ?? 0;
+  // The Map is inside the frame now (a package's, or the card's own member), or one pointer line in the rest.
+  const text = [pov?.text, frame.text].filter(Boolean).join("\n\n");
+  const sizes = launchSizes({ pov: pov?.text, frame: frame.text });
   const readAt = (entry: { path?: string; address: string }) => entry.path ?? entry.address;
 
   const cut: LaunchText["cut"] = [
-    ...map.lowered.map((entry) => ({
+    ...(map?.lowered ?? []).map((entry) => ({
       kind: "depth" as const,
       ...entry,
       reason: `over the Map's ${budget}-character budget; read it whole at ${readAt(entry)}`,
     })),
-    ...map.dropped.map((entry) => ({
+    ...(map?.dropped ?? []).map((entry) => ({
       kind: "dropped" as const,
       ...entry,
       reason: `over the Map's ${budget}-character budget even at name; read it at ${readAt(entry)}`,
     })),
-    ...(map.legendOmitted ? [{ kind: "legend" as const, reason: `over the Map's ${budget}-character budget; the legend is in ${basename(source.file)}` }] : []),
+    ...(map?.legendOmitted ? [{ kind: "legend" as const, reason: `over the Map's ${budget}-character budget; the legend is in ${basename(source.file)}` }] : []),
     ...(frame.omittedSince ? [{
       kind: "posts" as const,
       omitted: frame.omittedSince,
-      reason: `the lines of posts since the Map are over their budget; the oldest ${frame.omittedSince} are not listed; \`ideaspaces threads open ${holder.slug}\` lists every post`,
+      reason: `the lines of posts since the snapshot are over the tail's budget; the oldest ${frame.omittedSince} are not listed; \`ideaspaces threads open ${holder.slug}\` lists every post`,
     }] : []),
   ];
 
@@ -433,11 +454,11 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
         ? { kind: "post", thread: pinned.receipt.thread, post: pinned.parentId, member: ordinal!, by: chosen.by, position: selected!.position, pin: pin!, closed: pinned.closed }
         : { kind: "note", member: ordinal!, by: chosen.by, position: selected!.position, pin: pin! },
     agreement: frame.agreement,
-    map: { budget: map.budget, chars: map.text.length },
-    lowered: map.lowered,
-    dropped: map.dropped,
+    map: { budget, chars: map?.text.length ?? 0 },
+    lowered: map?.lowered ?? [],
+    dropped: map?.dropped ?? [],
     cut,
-    merged: map.merged,
+    merged: map?.merged ?? [],
     // A Note that is no post supplies no post: the receipt names the launch Thread and the Map member.
     receipt: pinned?.receipt ?? (!chosen
       ? { thread: holder.slug, name: holder.name, post_count: 1, people: started.frontmatter.author ? [started.frontmatter.author] : [], map: null }

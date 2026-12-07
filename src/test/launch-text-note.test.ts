@@ -81,7 +81,7 @@ describe("threads launch-text from a Thread whose Map names Notes", () => {
     const result = await assembleLaunchText({ thread, post: ask, cwd: dir });
     expect(result.note).toMatchObject({ kind: "note", member: 0, by: "about", position: "Ideas/letter.md" });
     expect(result.text.split("LETTER-BODY").length - 1).toBe(1);
-    expect(result.text).toContain("[Note — member [0] of the Map above");
+    expect(result.text).toContain("[Note — member [0] of the Thread's Map, read below at its pin");
     expect(result.text).toContain("[End Note]");
   });
 
@@ -100,7 +100,11 @@ describe("threads launch-text from a Thread whose Map names Notes", () => {
     const result = await assembleLaunchText({ thread, post: card.post.id, cwd: dir });
     expect(result.note).toMatchObject({ kind: "note", member: 0, by: "about", position: "Ideas/letter.md" });
     expect(result.text).toContain("LETTER-BODY");
-    expect(result.text).toContain("VESTULE-BODY");
+    // The other Note is material: the rest's one line names the Map, and it is read on demand.
+    expect(result.text).not.toContain("VESTULE-BODY");
+    expect(result.text).toContain("The rest: the Map: 2 members, on ");
+    // The card is that member alone, read in the Map: the Map's other member isn't shown there.
+    expect(result.text).toContain("Members (1 of 2; the others aren't read here):");
     // The refusal's way out works: a Note in the Thread's own notes/ is a Note, not a post.
     const asked = await assembleLaunchText({ thread, post: card.post.id, member: "1", cwd: dir });
     expect(asked.note).toMatchObject({ kind: "note", member: 1, by: "asked", position: "_threads/letter/notes/vestule.md" });
@@ -124,7 +128,9 @@ describe("threads launch-text from a Thread whose Map names Notes", () => {
     const ask = appendPost(thread, { body: "A local internal build.", author: "d-pm", replyTo: [review.post.id] });
     const result = await assembleLaunchText({ thread, post: ask.post.id, cwd: dir });
     expect(result.note).toMatchObject({ kind: "post", member: null, by: "started-from", post: ask.post.id });
-    expect(result.text).toContain("BACKLOG-BODY");
+    // The backlog at full is a member of the Map, which a launch names in one line, not reads (AX, v26 msg_d3dd2542).
+    expect(result.text).not.toContain("BACKLOG-BODY");
+    expect(result.text).toContain(`The rest: the Map: 2 members, on ${review.post.id}`);
   });
 
   it("launches when several Notes are at full and none is the Thread's about, the post as the Note, and --member works", async () => {
@@ -139,7 +145,7 @@ describe("threads launch-text from a Thread whose Map names Notes", () => {
     ] } });
     const started = await assembleLaunchText({ thread, post: opening.post.id, cwd: dir });
     expect(started.note).toMatchObject({ kind: "post", member: null, by: "started-from", post: opening.post.id });
-    expect(started.text).toContain("A-BODY");
+    expect(started.text).not.toContain("A-BODY");
     const asked = await assembleLaunchText({ thread, post: opening.post.id, member: "1", cwd: dir });
     expect(asked.note).toMatchObject({ kind: "note", member: 1, by: "asked", position: "docs/b.md" });
     expect(asked.text).toContain("B-BODY");

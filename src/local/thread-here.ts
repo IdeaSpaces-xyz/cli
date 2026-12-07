@@ -113,7 +113,7 @@ export interface HereFiles {
   subthreads: HereSubthread[];
 }
 
-const plain = (value: unknown, cap: number) => singleLine(typeof value === "string" ? value.replace(/\p{Cf}/gu, "") : "", cap);
+export const plain = (value: unknown, cap: number) => singleLine(typeof value === "string" ? value.replace(/\p{Cf}/gu, "") : "", cap);
 const postId = (ref: string | undefined) => /\b(msg_[0-9A-Za-z_-]+)/.exec(ref ?? "")?.[1];
 
 /** A file's frontmatter head, read from its first bytes only. */
