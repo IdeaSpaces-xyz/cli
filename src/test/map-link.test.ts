@@ -55,7 +55,7 @@ function plainly(text: string) {
 }
 
 beforeEach(() => {
-  space = realpathSync(mkdtempSync(join(tmpdir(), "is-link-")));
+  space = realpathSync.native(mkdtempSync(join(tmpdir(), "is-link-"))); // the spelling the resolver gives, on Windows too
   home = realpathSync(mkdtempSync(join(tmpdir(), "is-link-home-")));
   cwd = process.cwd();
   vi.stubEnv("HOME", home);
