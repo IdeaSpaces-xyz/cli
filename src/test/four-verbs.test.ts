@@ -161,7 +161,8 @@ describe("write", () => {
   it("refuses to change an entry of any folder that keeps time, naming the correction", async () => {
     mkdirSync(join(root, "memory", "_agent"), { recursive: true });
     writeFileSync(join(root, "memory", "_agent", "agreement.md"), "---\nname: Memory\nsummary: Lessons.\nkeeps_time: true\n---\n");
-    const entry = join(root, "memory", "2026-01-01T00-00-00-000Z-msg_lesson.md");
+    // As a person types it, from the Space: Windows spells a temp folder two ways, and Git only one.
+    const entry = join("memory", "2026-01-01T00-00-00-000Z-msg_lesson.md");
     const text = "---\nid: msg_lesson\ndate: 2026-01-01T00:00:00.000Z\nkind: post\n---\n\nA lesson.\n";
     writeFileSync(entry, text);
     const refused = await run(writeCommand, [entry], { content: "changed", force: true });
