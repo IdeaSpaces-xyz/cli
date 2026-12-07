@@ -39,6 +39,7 @@ import { folderKeeping, folderState } from "../local/folder-state.js";
 import { HOSTED_FORMS, hostedThreadId, isAddress, plainReason } from "../local/plain.js";
 import { hereFiles, threadOwner } from "../local/thread-here.js";
 import { threadSubtree } from "../local/thread-subtree.js";
+import { localCard, parseItemLink, renderCard } from "../local/link-card.js";
 import { loadThread } from "../local/threads.js";
 import { mapThreadVerb } from "./hosted-threads.js";
 
@@ -186,9 +187,9 @@ function runThreadMap(dir: string, flags: Record<string, string | boolean>, outp
 export const mapCommand: CommandDef = {
   name: "map",
   description: "See what is where: a folder, a Map, a Thread, or the tree of Threads",
-  usage: `ideaspaces map [<folder|map-note>] [--depth <1..4|full>] [--json]\n       ideaspaces map <thread folder> [--levels <n|all>] [--with-closed] [--json]\n       ideaspaces map <x_id | thread:x_id | link> [--json]\n       ideaspaces map [<start>] --kind threads [--levels <n|all>] [--depth name|summary|children|surface|full] [--where open|closed|holder:<name>|no-holder|stale:<date>] [--problems] [--since <date|id|file>] [--as-of <date|id|file>] [--json]\n       ideaspaces map <map-note> --orientation [--budget <chars>] [--json]\n       ${MAP_EDIT_USAGE}\n       ${MAP_SELECT_USAGE}`,
+  usage: `ideaspaces map [<folder|map-note>] [--depth <1..4|full>] [--json]\n       ideaspaces map <thread folder> [--levels <n|all>] [--with-closed] [--json]\n       ideaspaces map <x_id | thread:x_id | link> [--json]\n       ideaspaces map <@n_<id>//path | link> [--json]  # what it is, from the copy here\n       ideaspaces map [<start>] --kind threads [--levels <n|all>] [--depth name|summary|children|surface|full] [--where open|closed|holder:<name>|no-holder|stale:<date>] [--problems] [--since <date|id|file>] [--as-of <date|id|file>] [--json]\n       ideaspaces map <map-note> --orientation [--budget <chars>] [--json]\n       ${MAP_EDIT_USAGE}\n       ${MAP_SELECT_USAGE}`,
   help: "--kind threads maps the Thread tree: every _threads/ in the start and in the Spaces and folders with their own history within two levels of it (Home keeps them in agents/, knowledge/, clients/), each Thread by the protocol's state rule (its name from the newest reframe, else the opening post; its parent from the newest post that set one, else the Agreement, else the opening), parents resolved across all of those roots. --levels bounds how far down the tree (default all); --depth is the rung per member (default name; summary adds the summary, holder, about and current Map; children adds the child slugs; surface and full add the five newest posts as lines). --where lists only matching Threads, flat, with each one's parent; stale:<date> is an open Thread with no post since that date. --since lists the Threads with a post after the cursor, with the count; --as-of reads every Thread as it stood at the cursor. A cursor is an ISO date or instant, an entry id, or an entry's filename.\n\n" +
-    `--problems names what is wrong, each defined in one line, over the whole tree before any filter:\n${PROBLEM_CODES.map((code) => `  ${problemLabel(code)}: ${PROBLEM_DEFINITIONS[code]}`).join("\n")}\n\nAt a Thread on this computer, map answers its current Map, who is here and its subthreads, one level down unless --levels says further: each with its name, goal, state and folder, to open with look or to go down with map. A finished subthread is counted rather than listed unless something under it is open; --with-closed lists them all. A hosted Thread lists who is in it by handle; its subthreads are not listed yet. The answer of the tree is a Map: each root pinned to its latest point in history, with the files not yet in history counted, members at the rung, and \`map\` portable only when every root is identified and pinned. Nothing is written.`,
+    `--problems names what is wrong, each defined in one line, over the whole tree before any filter:\n${PROBLEM_CODES.map((code) => `  ${problemLabel(code)}: ${PROBLEM_DEFINITIONS[code]}`).join("\n")}\n\nAt a Thread on this computer, map answers its current Map, who is here and its subthreads, one level down unless --levels says further: each with its name, goal, state and folder, to open with look or to go down with map. A finished subthread is counted rather than listed unless something under it is open; --with-closed lists them all. A hosted Thread says what it is (summary, owner, your level, last change) and lists who is in it by handle; its subthreads are not listed yet. At a link to a Space or something in one (its web link or @n_<id>//path), map says what it is from the copy on this computer, found by its identity; what only IdeaSpaces knows, and anything with no copy here, comes back as can't say, with why. The answer of the tree is a Map: each root pinned to its latest point in history, with the files not yet in history counted, members at the rung, and \`map\` portable only when every root is identified and pinned. Nothing is written.`,
   subcommands: {
     ...Object.fromEntries(["create", "add", "remove"].map((verb) => [verb,
       MAP_EDIT_USAGE.split("\n").map((line) => line.trim()).filter((line) => line.startsWith(`ideaspaces map ${verb} `)).join("\n       ")])),
@@ -200,6 +201,7 @@ export const mapCommand: CommandDef = {
     "ideaspaces map _threads/2026-11-17-a-topic  # its current Map, who is here and its subthreads",
     "ideaspaces map _threads/2026-11-17-a-topic --levels all  # everything under it",
     "ideaspaces map thread:x_0123456789abcdef01234567",
+    "ideaspaces map https://ideaspaces.xyz/repos/n_0123456789abcdef01234567  # what a link is, and where its copy is",
     "ideaspaces map . --kind threads --levels all --depth name --problems  # the Thread tree of the Space, one call, with what is wrong named",
     "ideaspaces map . --kind threads --where stale:2026-11-01 --depth summary  # open Threads with no post since that date, flat, with their parents",
     "ideaspaces map . --kind threads --since 2026-11-14 --json  # the Threads that moved since, with how many posts",
@@ -222,6 +224,19 @@ export const mapCommand: CommandDef = {
       return runMapEdit(args, flags, global);
     }
     const named = args[0]?.trim();
+    const link = named ? parseItemLink(named) : undefined;
+    if (named && link) {
+      const flag = Object.keys(flags)[0];
+      if (flag) { output.error(`--${flag} doesn't apply to a link; map <link> takes no flags.`); return 1; }
+      const card = localCard(named, link);
+      output.result(card, renderCard(card));
+      return card.local ? 0 : 1;
+    }
+    // A person or an organisation: said so, never an empty answer or a file that isn't there.
+    if (named && (/^(?:person|hostname):/i.test(named) || (/^@[A-Za-z0-9_-]+$/.test(named) && !existsSync(named)))) {
+      output.error(`Can't say what ${named} is: reading a person or an organisation with map isn't built yet.`);
+      return 1;
+    }
     const hosted = named ? hostedThreadId(named) : undefined;
     if (hosted || (named && isAddress(named))) {
       if (!hosted) { output.error(`Not mapped: map can't open ${named} yet. It takes a folder, Map or Thread on this computer, or ${HOSTED_FORMS}.`); return 1; }
