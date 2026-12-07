@@ -2751,7 +2751,7 @@ export const entries: Entry[] = [
     "text": {
       "does": "Explicitly acknowledge local or hosted Thread activity.",
       "use_when": "A person or reader explicitly chooses how far to mark read.",
-      "check": "Reading does not acknowledge. Supply through, recent, seq or cursor for the selected location.",
+      "check": "Reading does not acknowledge. Supply through, post, recent, seq or cursor for the selected location.",
       "bound": "One explicit read position; unseen posts remain unread."
     },
     "bound": "n/a",
@@ -2765,6 +2765,10 @@ export const entries: Entry[] = [
         "through": {
           "type": "string",
           "description": "Exact local post id or latest to acknowledge through."
+        },
+        "post": {
+          "type": "string",
+          "description": "One local post id to mark seen alone, such as a reply opened by itself; nothing before it. Not with through or recent."
         },
         "recent": {
           "type": "string",
@@ -2799,6 +2803,9 @@ export const entries: Entry[] = [
         "through": {
           "flag": "--through"
         },
+        "post": {
+          "flag": "--post"
+        },
         "recent": {
           "flag": "--recent"
         },
@@ -2814,6 +2821,7 @@ export const entries: Entry[] = [
       },
       "local_flags": [
         "through",
+        "post",
         "recent",
         "reader"
       ],

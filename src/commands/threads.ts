@@ -94,7 +94,7 @@ export function inboxReplyLines(replies: readonly InboxReply[], cursor: string):
     lines.push(`  ${reply.slug}  ${reply.post.id} · ${reply.writer ? singleLine(reply.writer, 60) : "unsigned"} · ${what}`,
       `    ${singleLine(reply.post.name ?? reply.post.excerpt, 200)}`);
   }
-  lines.push("", `They clear when you read past them: threads ack --recent ${cursor}. Reading them wakes no one and ends no ask.`);
+  lines.push("", `One clears when you see it: threads ack <thread> --post <id> (or --through latest for a Thread's), or all with threads ack --recent ${cursor}. Reading them wakes no one and ends no ask.`);
   return lines;
 }
 
@@ -401,7 +401,7 @@ export const threadsCommand: CommandDef = {
     send: "ideaspaces threads send <@handle|email> --name <title> --summary <text> --message <text> [--home map:<id>] [--map <file>] [--tags <labels>] [--post-id <id>]",
     ...MEMBER_USAGE,
     reply: "ideaspaces threads reply x_<id> --reply-to <id> --message <text> [--name <title>] [--summary <text>] [--map <file>] [--tags <labels>] [--post-id <id>]",
-    ack: "ideaspaces threads ack <slug|path> --through <id|latest> [--reader <name>]\n       ideaspaces threads ack --recent <cursor> [--reader <name>]\n       ideaspaces threads ack x_<id> (--cursor <cursor>|--seq <n>)",
+    ack: "ideaspaces threads ack <slug|path> (--through <id|latest> | --post <id>) [--reader <name>]\n       ideaspaces threads ack --recent <cursor> [--reader <name>]\n       ideaspaces threads ack x_<id> (--cursor <cursor>|--seq <n>)",
     close: "ideaspaces threads close <slug|path> --message <text> [--reply-to <id>] [--author <name>] [--name <title>] [--summary <text>] [--map <file>] [--no-commit]\n       ideaspaces threads close x_<id> --message <text> [--post-id <id>] [--yes]",
     rename: "ideaspaces threads rename x_<id> --name <title> --summary <text> --message <text> [--post-id <id>]",
     locate: "ideaspaces threads locate <opening-id> <space-root> [<space-root> ...]",
@@ -426,6 +426,7 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads reply x_<id> --reply-to msg_parent --message 'Reply' [--map context.map.md] [--tags label] [--post-id msg_id]  # alias of post; old n_ parents are not accepted",
     "ideaspaces threads ack x_<id> --cursor <cursor from open>  # or --seq <n>; reading never acknowledges",
     "ideaspaces threads ack <slug|path> --through <post-id|latest> [--reader <name>]  # a local read position; other readers keep theirs",
+    "ideaspaces threads ack <slug|path> --post <post-id> [--reader <name>]  # that one post seen, such as a reply opened alone; nothing before it",
     "ideaspaces threads open <slug|path> --depth full --limit 30 --order newer --ack-unread [--reader <name>]  # a page, and every post new since that reader looked marked seen, named in unseen; what an app does on open",
     "ideaspaces threads inbox [--as <names>] [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, open until you reply to it or mark it (a post with two parents answers both), the asker withdraws it, or the Thread closes, grouped by Thread, each with its age and what happened since as whole ids (replies, your later posts, corrections, a move); then the Threads that moved since your position (as threads recent), leaving out those only you wrote in; --hosted adds the service's unread. Who you are is worked out: this Space's person is asked as human, and an agent in its own folder by its name; a post an agent wrote is that agent's, never its person's, except its done mark on your ask, which ticks it off. --as types other names, compared exactly",
     "ideaspaces threads post <slug|path> --kind mark --mark done --reply-to <post-id> --message 'Done: …'  # a mark folds onto the one post it names (done, claimed, declined, any one line); a reader shows it on that post, not as a new line in the Thread. A path may be the Thread's absolute folder, from any folder",
@@ -698,23 +699,33 @@ export const threadsCommand: CommandDef = {
         return 0;
       }
       if (sub === "ack") {
-        for (const flag of ["through", "recent", "reader"]) if (flags[flag] === true) throw new Error(`--${flag} requires a value.`);
+        for (const flag of ["through", "recent", "reader", "post"]) if (flags[flag] === true) throw new Error(`--${flag} requires a value.`);
         const reader = readerName(str(flags, "reader"));
         if (flags.recent !== undefined) {
-          if (rest.length || flags.through !== undefined) throw new Error("Usage: threads ack --recent <cursor> [--reader <name>]");
+          if (rest.length || flags.through !== undefined || flags.post !== undefined) throw new Error("Usage: threads ack --recent <cursor> [--reader <name>]");
           acknowledgeRecent(threadBase(), reader, str(flags, "recent")!);
           output.result({ schema: "ideaspaces.threads.recent-ack.v1", reader, cursor: str(flags, "recent") }, `Moved ${reader}'s recent position.`);
           return 0;
         }
-        const usage = "Usage: threads ack <slug|path> --through <post-id|latest> [--reader <name>]";
+        const usage = "Usage: threads ack <slug|path> (--through <post-id|latest> | --post <post-id>) [--reader <name>]";
         if (rest.length !== 1) throw new Error(usage);
         const through = str(flags, "through");
-        if (!through) throw new Error(`Say how far you read, so nothing unseen is marked read. ${usage}`);
+        const one = str(flags, "post");
+        if (through !== undefined && one !== undefined) throw new Error(`--through marks every post up to one; --post marks one alone. Say one of them. ${usage}`);
+        if (!through && !one) throw new Error(`Say how far you read, so nothing unseen is marked read. ${usage}`);
         const thread = loadThread(resolveLocalThread(rest[0]));
+        if (one !== undefined) {
+          // One post alone, a mark among them: a reply opened by itself is seen without the posts before it.
+          if (!thread.allPosts.some((post) => post.id === one)) throw new Error(`Post ${one} is not in this Thread.`);
+          acknowledge(thread, [{ id: one }], reader);
+          output.result({ schema: "ideaspaces.local-thread.ack.v1", path: thread.path, reader, position: one, acknowledged: 1 }, `Marked ${one} read for ${reader}.`);
+          return 0;
+        }
         const at = through === "latest" ? thread.posts.length - 1 : thread.posts.findIndex((post) => post.id === through);
         if (at < 0) throw new Error(through === "latest" ? "This Thread has no posts to acknowledge." : `Post ${through} is not in this Thread's timeline.`);
         const posts = thread.posts.slice(0, at + 1);
-        acknowledge(thread, posts, reader);
+        // The marks folded on those posts are read with them, as a read that acknowledges marks them.
+        acknowledge(thread, [...posts, ...posts.flatMap((post) => post.marks ?? [])], reader);
         output.result({ schema: "ideaspaces.local-thread.ack.v1", path: thread.path, reader, position: posts[at].id, acknowledged: posts.length },
           `Marked ${posts.length} posts read for ${reader}, through ${posts[at].id}.`);
         return 0;

@@ -128,6 +128,61 @@ for (const mode of WINDOWS ? ["files"] as const : ["index", "files"] as const) {
       expect((await inbox(p.dir)).replies.map((row: any) => row.post.id)).toEqual([later.id]);
     });
 
+    // UI/UX msg_2e4127b1, option B: a reply clears on its own when the reader has seen it, by the Thread's own seen set.
+    it("one reply clears when its post is marked seen, and nothing else goes with it", async () => {
+      const p = await moved();
+      const before = await inbox(p.dir);
+      expect(before.replies).toHaveLength(3);
+      const done = await threads(p.dir, ["ack", "lane"], { post: p.reply.id });
+      expect(done.json).toMatchObject({ position: p.reply.id, acknowledged: 1, reader: "person" });
+      const after = await inbox(p.dir);
+      expect(after.replies.map((row: any) => row.post.id).sort()).toEqual([p.tick.id, p.other.id].sort());
+      // What moved is as it was: only the reply left.
+      expect(after.moved.threads.map((row: any) => [row.slug, row.new_posts])).toEqual(before.moved.threads.map((row: any) => [row.slug, row.new_posts]));
+      expect(after.asks.map((ask: any) => ask.post.id)).toEqual([p.ask.id]);
+      // A done mark is a reply too, and clears the same way; marking twice is no error.
+      await threads(p.dir, ["ack", "lane"], { post: p.tick.id });
+      await threads(p.dir, ["ack", "lane"], { post: p.tick.id });
+      expect((await inbox(p.dir)).replies.map((row: any) => row.post.id)).toEqual([p.other.id]);
+      // One post only: the posts before it are still unseen.
+      const unseen = (await threads(p.dir, ["open", "lane"], { new: true, depth: "summary" })).json;
+      const ids = unseen.posts.map((one: any) => one.id);
+      expect(ids).toContain(p.mine.id);
+      expect(ids).not.toContain(p.reply.id);
+    });
+
+    it("a Thread's replies clear when its posts are seen, a done mark too, and another Thread's stay", async () => {
+      const p = await moved();
+      await inbox(p.dir);
+      await threads(p.dir, ["ack", "lane"], { through: "latest" });
+      expect((await inbox(p.dir)).replies.map((row: any) => row.post.id)).toEqual([p.other.id]);
+      // Opening a Thread the way an app does marks what is new, so its replies go too.
+      await threads(p.dir, ["open", "quiet"], { depth: "full", "ack-unread": true });
+      expect((await inbox(p.dir)).replies).toEqual([]);
+    });
+
+    it("another reader's seeing clears nothing of yours", async () => {
+      const p = await moved();
+      await inbox(p.dir);
+      await threads(p.dir, ["ack", "lane"], { through: "latest", reader: "scout" });
+      expect((await inbox(p.dir)).replies).toHaveLength(3);
+    });
+
+    it("refuses a post that isn't in the Thread, and --post with another way of saying how far", async () => {
+      const p = await moved();
+      await inbox(p.dir);
+      for (const [options, says] of [
+        [{ post: "msg_ffffffff-0000-0000-0000-000000000000" }, /not in this Thread/],
+        [{ post: p.reply.id, through: "latest" }, /Usage/],
+        [{ post: true }, /requires a value/],
+      ] as const) {
+        const refused = await threads(p.dir, ["ack", "lane"], options as Record<string, string | boolean>);
+        expect(refused.code).not.toBe(0);
+        expect(refused.err).toMatch(says);
+      }
+      expect((await inbox(p.dir)).replies).toHaveLength(3);
+    });
+
     it("wakes nothing and writes nothing: the read leaves the Threads as they were", async () => {
       const p = await moved();
       const before = files(p.dir).map((name) => [name, createHash("sha256").update(readFileSync(join(p.dir, "_threads", name), { flag: "r" }).toString()).digest("hex")]);
