@@ -1,6 +1,6 @@
 ---
 name: "When an ask ends, and the agent's done mark"
-summary: "A page of the CLI's contract. V2's rule for when an ask ends (open until the one asked answers it, the asker withdraws it, or the folder closes), the human's cut-over for asks from before the release, and AX's guard for the done mark an agent writes for its person. Each term says Agreed, Proposed or Built, with its source. Six gaps, one closed. Nothing here is built by this page."
+summary: "A page of the CLI's contract. V2's rule for when an ask ends (open until the one asked answers it, the asker withdraws it, or the folder closes), the human's cut-over for asks from before the release, and AX's guard for the done mark an agent writes for its person. Each term says Agreed, Proposed or Built, with its source. Six gaps, two closed. Nothing here is built by this page."
 status: draft
 date: 2026-12-04
 ---
@@ -35,7 +35,7 @@ cited as the [index](README.md) says.
 
 | State | When |
 |---|---|
-| `withdrawn` | the asker's readable `correction` supersedes it |
+| `withdrawn` | the asker marks it `withdrawn` |
 | `answered` | the reader answered it, or their agent ticked it off for them |
 | `closed` | the folder is closed |
 | `open` | none of these |
@@ -73,11 +73,12 @@ cited as the [index](README.md) says.
 Then a tick ends nothing (Agreed, Inbox and listening 4.16). Where that setting is kept is not part
 of the reading.
 
-**Withdrawing.**
-- Only the asker withdraws: a correction on the ask's sign-in, by the ask's own writer or by the
-  person who signed it.
-- One reader's correction never withdraws an ask for another.
-- Status: released in protocol 0.36.0.
+**Withdrawing, and correcting.**
+- Only the asker withdraws, with a `mark` whose value is `withdrawn` and whose one `in_reply_to` is
+  the ask: on the ask's sign-in, by the ask's own writer or by the person who signed it.
+- The asker's `correction` of an ask keeps it open. It fixes what the ask says and withdraws
+  nothing.
+- Status: released in protocol 0.36.0 (`schema/time.md`, which holds the rule whole).
 
 **Each reader on its own.** An ask to two ends for the one who wrote under it, and stays open for
 the other (as built).
@@ -102,7 +103,9 @@ release follow the old rule, by a cut-over date.
   reader can check (d-pm, msg_e569f21c).
 - **Where it lives:** in the CLI's reading, not the protocol. The protocol keeps one rule. Every
   reader the CLI serves carries the date (Proposed, msg_038b94e3).
-- **Not decided:** what the date is, and what "before" is measured by (Gap 4).
+- **The date: `2026-12-05T00:00:00.000Z`,** the day 0.36.0 was released, measured by the instant in
+  the ask's file name, else its `date`. Built (`ASK_RULE_CUTOVER`; a host passes its own with
+  `threads inbox --cutover`).
 
 ## 3. AX's guard for the done mark
 
@@ -146,8 +149,8 @@ which agent, with what reason, and how it is undone.
   > Clear an ask to your person only when you can name the post that settled it. For a question or a choice, that post holds their answer in their words, or shows the question no longer stands. Never clear one because it is old, because nobody answered, or on your own guess of what they would say. If you are unsure, leave it open and say why in one line.
 
 **3. The undo is a correction that supersedes the mark.**
-- A superseded mark ends nothing: ticks skip superseded ids. This fixes D, and meets section 1's
-  "a corrected answer does not reopen it" (Gap 3).
+- A superseded mark ends nothing: ticks skip superseded ids. This would fix D. **It is not what
+  protocol 0.36.0 does:** there a tick taken back still ended its ask (Gap 3).
 - The person may undo at any time, and so may the agent that wrote the mark. No other agent may.
 - An `--only-reader-ends` Topic (Inbox and listening 4.16) still holds: no agent's mark ends
   anything there.
@@ -186,7 +189,7 @@ which agent, with what reason, and how it is undone.
 |---|---|---|---|
 | 1 | **The sentence itself.** Closed 2026-12-05: released in protocol 0.36.0 on the human's go (msg_3c0eadc6) | closed | — |
 | 2 | **Who is own:** any agent of this Space, or only agents the person names as acting for them? AX recommends any agent of this Space; the other needs a setting and a place to keep it | any agent of this Space | the human |
-| 3 | **A corrected tick.** Section 1, as built, says a superseded answer still ended the ask. AX's undo needs a superseded mark to end nothing. The two disagree for marks | AX's: a superseded tick ends nothing; a superseded reply still ended it | the guardian, then the human |
-| 4 | **The cut-over date, and "before" by what:** the CLI's release, or a fixed day? By the post's file stamp, since an authored `date` never reorders? | the file stamp against the release that carries V2 | d-pm |
+| 3 | **A corrected tick.** Protocol 0.36.0 says a tick taken back still ended its ask. AX's undo needs a superseded mark to end nothing | the released rule: it still ended it | the guardian, then the human |
+| 4 | **The cut-over date.** Closed 2026-12-05: the release day, by the file name's instant (section 2) | closed | — |
 | 5 | **The field's name**, `settled_by` or another, and whether it is the protocol's or the CLI's | `settled_by`, the CLI's | the guardian |
 | 6 | **A local agent's address.** `threads inbox --as d-pm` compares names only, so it misses a mark the agent wrote with its `written_by` address. Taking the address from the Space's Agreements is a Security read (msg_038b94e3) | the host passes the address in `--as` | Security |
