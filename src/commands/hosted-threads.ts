@@ -520,7 +520,7 @@ function unreadThread(id: string, failure: HostedError): { data: unknown; text: 
       schema: "ideaspaces.hosted-thread.map.v1", kind: "thread-map", source: "ideaspaces", thread: { id }, state: failure.state,
       ...Object.fromEntries(facts.map((fact) => [fact, null])), cantSay: Object.fromEntries(facts.map((fact) => [fact, why])),
     },
-    text: `Can't say what thread:${id} is: ${why}`,
+    text: `Can't say what thread:${id} is: ${why}${HINTED.has(failure.state) ? `. ${NAMED_THREAD_HINT}` : ""}`,
   };
 }
 

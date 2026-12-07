@@ -296,5 +296,5 @@ describe("a Thread's own _assets/ folder", () => {
         expect.soft(also.json?.warnings, message).toEqual(["../../Ideas/_assets/garden.png: the app draws pictures only from this Thread's _assets/; this one shows as its name."]);
       }
     });
-  });
+  }, 20_000); // 2.6 to 4.0 s on Windows when it passes, past the 5 s default when it does not.
 });

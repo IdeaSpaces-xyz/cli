@@ -160,6 +160,7 @@ describe("map <link> to a hosted Thread", () => {
     expect(mapped.exit).toBe(1);
     expect(mapped.data.cantSay.name).toContain("no access, or no such Thread");
     neverEmpty(mapped.data);
+    expect((await run([`thread:${T}`])).out).toContain("for a local Thread, give its path");
   });
 
   it("says to sign in when signed out", async () => {
