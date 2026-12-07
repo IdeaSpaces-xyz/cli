@@ -72,6 +72,7 @@ describe("a launch from a Space's home (threads home-text)", () => {
 
   it("says who you are isn't known without facts or --pov, and names the Space's Map in the rest when given", () => {
     const s = space();
+    expect(() => assembleSpaceLaunchText({ cwd: join(s.dir, "nowhere") })).toThrow(`No folder at ${join(s.dir, "nowhere")}: --space names a folder of the Space`);
     const result = assembleSpaceLaunchText({ cwd: s.dir, map: join(s.dir, "home.map.md") });
     expect(result.text).toContain("For you: who you are isn't known to this launch");
     expect(result.for_you).toBeNull();

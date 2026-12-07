@@ -7,7 +7,7 @@
  * - Subthreads: the Threads that moved, newest first, as the landing page lists them.
  * Then the rest, one line of pointers. The tail is held to the same budget as a Thread's.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { validateAgentPov } from "./agent-pov.js";
 import { agreementSizeLine } from "./launch-point.js";
@@ -79,6 +79,7 @@ function forYouRows(you: string | undefined, inbox: InboxResult | undefined, max
 /** The text a session launched from a Space's home starts with, in the four parts. Reads only; never refused for size. */
 export function assembleSpaceLaunchText(input: SpaceLaunchInput = {}): SpaceLaunchText {
   const cwd = input.cwd ?? process.cwd();
+  if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new Error(`No folder at ${cwd}: --space names a folder of the Space, its root or any folder in it.`);
   const root = threadBase(cwd);
   const now = input.now ?? new Date();
   const threadsDir = join(root, "_threads");
