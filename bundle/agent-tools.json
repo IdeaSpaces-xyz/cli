@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.13.0",
-    "commit": "9912e9a00d8ec5e1dcc33aaff38850da1ba3aaf6"
+    "commit": "0f7850316bfa811fda24d69f4d744cc85334716a"
   },
   "protocol": {
     "version": "0.36.0",
     "commit": "7d4c0f793a5a47ceb00ceb46aa42730cc2c854c4"
   },
-  "digest": "sha256:7ad4115815c34b454286fb1096a99d7a12a9917078aee5b6ae103b2354692bbe",
+  "digest": "sha256:a0ff3c1aae3ef913f3bbdc80370385f9bdbb2c650ce0d2253502f90cc74bf987",
   "groups": [
     {
       "id": "read",
@@ -1306,7 +1306,7 @@
         "cli": ">=0.9.0"
       },
       "text": {
-        "does": "Create or update a local Note with frontmatter and optional staging.",
+        "does": "Create or update a Note on this computer with frontmatter, and add named files to history when asked.",
         "use_when": "Capture durable knowledge; use if_match when updating a prior revision.",
         "check": "Check frontmatter validation and returned sha; force bypasses revision checking.",
         "bound": "One Note per call; content is supplied explicitly or on stdin."
@@ -1353,6 +1353,18 @@
           "force": {
             "type": "boolean",
             "description": "Bypass existing revision/overwrite protection explicitly."
+          },
+          "history": {
+            "type": "boolean",
+            "description": "Add exactly the named files to history, and nothing else that is waiting. Nothing is shared."
+          },
+          "message": {
+            "type": "string",
+            "description": "With history: what the files were added for."
+          },
+          "conversation": {
+            "type": "string",
+            "description": "With history: the session id."
           },
           "stage": {
             "type": "boolean",
@@ -1402,6 +1414,16 @@
           "stage": {
             "flag": "--stage",
             "boolean": "bare"
+          },
+          "history": {
+            "flag": "--history",
+            "boolean": "bare"
+          },
+          "message": {
+            "flag": "--message"
+          },
+          "conversation": {
+            "flag": "--conversation"
           }
         }
       },
@@ -1409,7 +1431,10 @@
         "json": [
           "path",
           "sha",
-          "staged"
+          "staged",
+          "history",
+          "change",
+          "paths"
         ]
       }
     },
@@ -1736,6 +1761,9 @@
           },
           "no_commit": {
             "flag": "--no-commit",
+            "aliases": [
+              "--no-history"
+            ],
             "boolean": "bare"
           },
           "post_id": {
@@ -1758,7 +1786,8 @@
           "tags",
           "to",
           "no-check-links",
-          "no-commit"
+          "no-commit",
+          "no-history"
         ],
         "hosted_flags": [
           "reply-to",
@@ -3492,10 +3521,16 @@
             "flag": "--root-node-id"
           },
           "sha": {
-            "flag": "--sha"
+            "flag": "--sha",
+            "aliases": [
+              "--pin"
+            ]
           },
           "checkout": {
-            "flag": "--checkout"
+            "flag": "--checkout",
+            "aliases": [
+              "--folder"
+            ]
           },
           "if_match": {
             "flag": "--if-match"
