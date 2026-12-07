@@ -7485,6 +7485,82 @@ export const entries: Entry[] = [
     }
   },
   {
+    "id": "threads.home-text",
+    "owner": "cli",
+    "status": "active",
+    "job": "J11",
+    "effect": "read",
+    "reach": "local",
+    "confirm": "none",
+    "requires": {
+      "cli": ">=0.14.0"
+    },
+    "text": {
+      "does": "Assemble the launch context for a Space's home, with no Thread, in a home's four parts: the Space's Agreement and skills, who's here, For you across every Thread, the Threads that moved.",
+      "use_when": "Start a session on a Space rather than on one Thread.",
+      "check": "Who you are comes from --facts' you or --pov; without either, For you says so. Skills come one line each; read one whole on demand.",
+      "bound": "The tail is held to 8 KiB (For you rows, then lists, give way); the Agreement is never cut."
+    },
+    "bound": "n/a",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "space": {
+          "type": "string",
+          "description": "A folder of the Space; default the working directory."
+        },
+        "pov": {
+          "type": "string",
+          "description": "Local agent POV folder."
+        },
+        "facts": {
+          "type": "string",
+          "description": "An app's own facts, as a JSON object: who you are, its conversations, who listens."
+        },
+        "map": {
+          "type": "string",
+          "description": "The Space's Map file, named in the rest as a pointer."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "cli": {
+      "argv": [
+        "threads",
+        "home-text"
+      ],
+      "positional": [],
+      "flags": {
+        "space": {
+          "flag": "--space"
+        },
+        "pov": {
+          "flag": "--pov"
+        },
+        "facts": {
+          "flag": "--facts"
+        },
+        "map": {
+          "flag": "--map"
+        }
+      },
+      "local_flags": [
+        "space",
+        "pov",
+        "facts",
+        "map"
+      ]
+    },
+    "output": {
+      "json": [
+        "text",
+        "for_you",
+        "threads"
+      ]
+    }
+  },
+  {
     "id": "threads.here",
     "owner": "cli",
     "status": "active",
