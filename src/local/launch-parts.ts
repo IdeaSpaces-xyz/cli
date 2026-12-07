@@ -86,18 +86,31 @@ export function forYouLines(you: string | undefined, forYou: ForYou | undefined,
   ];
 }
 
-/** Who's working now: the app's conversations here that are running, never their words. */
-export function workingNowLines(facts: HereFacts, caps: HereCaps): string[] {
+/**
+ * Who's working now, and lately: the app's conversations here, the running ones first, then the newest, each with its agent
+ * and the person's title for it, never its words. A conversation's title is how an agent finds whom to ask about a piece
+ * of work without a look (the engine's "ask the right agent" check).
+ */
+export function workingNowLines(files: HereFiles, facts: HereFacts, caps: HereCaps): string[] {
   if (!facts.conversations) return ["Working now: the app knows, and this launch wasn't given its facts."];
-  const working = facts.conversations.filter((row) => row.working);
-  if (!working.length) return ["Working now: no conversation here."];
+  const now = new Date(files.as_of);
+  const from = Date.parse(files.window.from), to = Date.parse(files.window.to);
+  const rows = [...facts.conversations]
+    .filter((row) => row.working || (row.at !== undefined && Date.parse(row.at) >= from && Date.parse(row.at) <= to))
+    .sort((a, b) => (Number(!!b.working) - Number(!!a.working)) || (Date.parse(b.at ?? "") || 0) - (Date.parse(a.at ?? "") || 0));
+  const working = rows.filter((row) => row.working).length;
+  if (!rows.length) return ["Working now: no conversation here."];
   const line = (c: HereConversation) => {
     const withWhom = c.launchedBy ? `launched by ${c.launchedBy.id}${c.launchedBy.agent ? ` (${plain(c.launchedBy.agent, 80)})` : ""}` : "with the person";
     const title = c.title ? `, ${JSON.stringify(plain(c.title, 40))}` : "";
-    return `- ${c.id} ${plain(c.agent, 80)}, ${withWhom}${title}${c.wrote?.length ? `; last wrote ${c.wrote.at(-1)}` : ""}`;
+    const how = c.how === "started" ? "started here" : c.how === "moved" ? "moved here" : c.how === "launched" && c.from ? `launched from ${c.from}` : c.how === "launched" ? "launched here" : "";
+    const wrote = c.wrote?.length ? `wrote ${c.wrote.length}, last ${c.wrote.at(-1)}` : "";
+    const at = c.working ? "working now" : c.at ? shortWhen(c.at, now) : "";
+    return `- ${c.id} ${plain(c.agent, 80)}, ${withWhom}${title}: ${[how, wrote, at].filter(Boolean).join("; ")}`;
   };
-  return [`Working now (${working.length}):`, ...working.slice(0, caps.conversations).map(line),
-    ...(working.length > caps.conversations ? [`- and ${working.length - caps.conversations} more: the Thread's page in the app lists them.`] : [])];
+  return [`Working now (${working}), and lately: the app's conversations here, newest first. A row's agent is whom to ask about its work:`,
+    ...rows.slice(0, caps.conversations).map(line),
+    ...(rows.length > caps.conversations ? [`- and ${rows.length - caps.conversations} more: the Thread's page in the app lists them.`] : [])];
 }
 
 /** The subthreads, one row each: path, name, open or closed, how many posts, when the newest was. */
