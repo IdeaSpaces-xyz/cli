@@ -1,12 +1,13 @@
 /**
  * `ideaspaces post <target>` — append one entry to anything that keeps time (protocol 0.33.0): a
  * local Thread by slug or path, any folder whose Agreement says `keeps_time: true`, or a hosted
- * Thread by its `x_…` id. `post --new <slug>` opens a Thread.
+ * Thread by its `x_…` id, `thread:x_…` or link. `post --new <slug>` opens a Thread.
  *
  * The entry may set the folder's state: `--parent` (a post reference) moves a Thread, `--about`
  * says what it is about, `--closed true|false` closes or reopens, `--map` makes it the current
  * Map. A `reframe` carrying `--name`/`--summary` renames; one carrying only `--parent` moves and
- * leaves the name alone. A local entry is committed on its own, that one file, never pushed.
+ * leaves the name alone. A local entry is committed on its own, that one file, never pushed; the
+ * text says that in the protocol's words (schema/verbs.md, "The sentences").
  * `threads post`, `new`, `close` and `attach` stay as they are; this is the one verb over them.
  */
 import { existsSync, statSync, writeFileSync } from "node:fs";
@@ -16,13 +17,14 @@ import { isPostReference, parseThreadAttachment, type ThreadKind } from "@ideasp
 import { allowedFlags } from "../agent-tools/flags.js";
 import { commitPaths, GitError, UnsignedError } from "../git.js";
 import { appendEntry, folderPosition } from "../local/entry-writer.js";
-import { folderKeeping } from "../local/folder-state.js";
+import { folderKeeping, folderState } from "../local/folder-state.js";
 import { loadLocalThreadMap } from "../local/thread-map-member.js";
 import {
-  appendPost, commitPost, createThread, isHostedThreadTarget, KIND_HELP, NOT_IN_GIT_REPOSITORY, resolveLocalThread, validateThreadMomentMap,
+  appendPost, commitPost, createThread, KIND_HELP, NOT_IN_GIT_REPOSITORY, resolveLocalThread, validateThreadMomentMap,
   threadBase, validateAddressees, type PostCommit,
 } from "../local/threads.js";
 import { createOutput, type Output } from "../output.js";
+import { HOSTED_FORMS, hostedThreadId, isAddress, NO_NAME, plainReason } from "../local/plain.js";
 import type { CommandDef } from "../types.js";
 import { postVerb } from "./hosted-threads.js";
 import { matchAsked } from "../local/who-can-be-asked.js";
@@ -32,8 +34,8 @@ type Flags = Record<string, string | boolean>;
 const str = (flags: Flags, key: string): string | undefined => (typeof flags[key] === "string" ? flags[key] : undefined);
 const WRITER_KINDS = new Set(["post", "reframe", "correction", "mark", "snapshot", "closure"]);
 
-const USAGE = "ideaspaces post <thread|folder|x_id> --message <text> [--reply-to <id>[,<id>]] [--kind post|reframe|correction|mark] [--parent <post:msg_…>] [--about <type>:<id>[,…]] [--closed true|false] [--name <title>] [--summary <text>] [--map <note>] [--mark <value>] [--supersedes <id>] [--tags <labels>] [--to <names>] [--author <name>] [--no-check-links] [--no-commit]\n" +
-  "       ideaspaces post --new <slug> --name <title> [--summary <text>] [--message <opening>] [--parent <post:msg_…>] [--about <type>:<id>[,…]] [--map <note>] [--author <name>] [--no-commit]\n" +
+const USAGE = "ideaspaces post <thread|folder|x_id|thread:x_id|link> --message <text> [--reply-to <id>[,<id>]] [--kind post|reframe|correction|mark] [--parent <post:msg_…>] [--about <type>:<id>[,…]] [--closed true|false] [--name <title>] [--summary <text>] [--map <note>] [--mark <value>] [--supersedes <id>] [--tags <labels>] [--to <names>] [--author <name>] [--no-check-links] [--no-history]\n" +
+  "       ideaspaces post --new <slug> --name <title> [--summary <text>] [--message <opening>] [--parent <post:msg_…>] [--about <type>:<id>[,…]] [--map <note>] [--author <name>] [--no-history]\n" +
   "       ideaspaces post x_<id> --message <text> --reply-to <msg_id> [--name <title>] [--summary <text>] [--map <note>] [--tags <labels>] [--post-id <id>]";
 
 async function stdin(): Promise<string> {
@@ -43,12 +45,13 @@ async function stdin(): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-function commitLine(outcome: PostCommit, noCommit: boolean): string {
-  return outcome.committed ? `\nCommitted ${outcome.commit.slice(0, 12)}: only this entry's file. Not pushed; push it for anyone else to read it.`
-    : outcome.unsigned ? `\n${outcome.reason}`
-    : noCommit ? "\nState: local only. Written, not committed (--no-commit); commit and push it for anyone else to read it."
-    : outcome.reason === NOT_IN_GIT_REPOSITORY ? "\nState: local only. This folder is not in a Git repository, so there is nothing to commit or push here; the file is on this disk only."
-    : `\nState: local only. Written, not committed: ${outcome.reason}. The entry is on this disk; commit that file when you can.`;
+/** What happened to the entry, as the protocol's `said`: where it is, and what isn't done yet. */
+function said(did: string, outcome: PostCommit, skipped: boolean, path: string): string {
+  if (outcome.committed) return `${did} and added to history, not shared yet.`;
+  if (outcome.unsigned) return `${did} on this computer, not in history yet: ${NO_NAME}.`;
+  if (skipped) return `${did} on this computer, not in history yet.`;
+  if (outcome.reason === NOT_IN_GIT_REPOSITORY) return `${did} on this computer only: this folder keeps no history.`;
+  return `${did} on this computer, not in history yet: ${plainReason(outcome.reason, "adding it failed")}. Add it with: ideaspaces write ${path} --history`;
 }
 
 /** What an entry carries of its writer, with the line the caller is told when it carries no name (who-is-writing.ts). */
@@ -68,14 +71,14 @@ export const postCommand: CommandDef = {
   name: "post",
   description: "Append an entry to a Thread, a folder that keeps time, or a hosted Thread; --new opens a Thread",
   usage: USAGE,
-  help: "An entry is an immutable Markdown file with an id, a date and a kind, and it may set the folder's state (protocol 0.33.0): --parent (a post reference) moves a Thread; --about says what it is about, any typed links, an empty value clears; --closed true closes and --closed false reopens; --map makes the entry's Map the current one. A reframe that carries --name or --summary renames the Thread; one that carries only --parent moves it and leaves the name alone. --kind is one of " + KIND_HELP + ". The target is a Thread slug or path, any folder whose own _agent/agreement.md says keeps_time: true (files there without an id are Notes and are left alone; the entry answers nothing unless --reply-to says so), or a hosted x_ id (sent, never retried; --post-id for an exact resend). A local entry is committed on its own, that one file, never pushed, unless --no-commit. During the compatibility window a move also writes the Agreement's attached_to and a close also writes kind: closure, for readers before 0.33.0.",
+  help: "An entry is an immutable Markdown file with an id, a date and a kind, and it may set the folder's state (protocol 0.33.0): --parent (a post reference) moves a Thread; --about says what it is about, any typed links, an empty value clears; --closed true closes and --closed false reopens; --map makes the entry's Map the current one. A reframe that carries --name or --summary renames the Thread; one that carries only --parent moves it and leaves the name alone. --kind is one of " + KIND_HELP + ". The target is a Thread slug or path, any folder whose own _agent/agreement.md says keeps_time: true (files there without an id are Notes and are left alone; the entry answers nothing unless --reply-to says so), or a hosted Thread (its x_ id, thread:x_ or link; sent once, never retried; --post-id for an exact resend). A local entry is added to history on its own, that one file, unless --no-history; nobody else can read it until it is shared. During the compatibility window a move also writes the Agreement's attached_to and a close also writes kind: closure, for readers before 0.33.0.",
   examples: [
     "ideaspaces post 2026-11-16-protocol-revision --message 'PR 1 is open.' --reply-to msg_4eb28874 --author Integrator",
     "ideaspaces post 2026-11-16-protocol-revision --kind reframe --parent post:msg_c0946031 --message 'It belongs under the Spine now.'  # a move; the name stays",
     "ideaspaces post 2026-11-16-protocol-revision --kind reframe --name 'A wider title' --summary 'One line' --message 'Why'  # a rename",
     "ideaspaces post 2026-11-16-protocol-revision --closed true --message 'Done when held; closing.'",
-    "ideaspaces post memory --message 'A squash merge makes a new SHA.' --name 'Pin the protocol by commit' --author Integrator  # a folder whose Agreement says keeps_time: true",
-    "ideaspaces post memory --kind correction --supersedes msg_1b7f2056 --name 'Pin by tag' --message 'The tag resolves in the lock.'",
+    "ideaspaces post memory --message 'The first draft ran long.' --name 'Say the point first' --author Integrator  # a folder whose Agreement says keeps_time: true",
+    "ideaspaces post memory --kind correction --supersedes msg_1b7f2056 --name 'One point a page' --message 'A page holds one.'",
     "ideaspaces post --new 2026-11-17-a-topic --name 'A topic' --parent post:msg_c0946031 --about note:@home//notes/why.md --message 'Where this starts.'",
     "ideaspaces post x_0123456789abcdef01234567 --reply-to msg_parent --message 'Answer'  # hosted, through the service",
   ],
@@ -91,11 +94,13 @@ export const postCommand: CommandDef = {
     }
 
     // A hosted Thread: the service's writer, with the hosted subset of flags.
-    if (target && isHostedThreadTarget(target)) {
+    const hostedId = target ? hostedThreadId(target) : undefined;
+    if (target && !hostedId && isAddress(target)) { output.error(`Not posted: ${target} isn't something post takes. It takes a Thread or folder on this computer, or ${HOSTED_FORMS}.`); return 1; }
+    if (hostedId) {
       const hosted = allowedFlags("post", "hosted");
       const unknown = Object.keys(flags).find((flag) => !hosted.has(flag));
       if (unknown) { output.error(`--${unknown} is not supported for a hosted Thread; post x_<id> takes ${[...hosted].map((f) => `--${f}`).join(", ")}. A hosted post's kind comes from its verb; its parent and state are kept by the service.${unknown === "to" ? " The service doesn't keep who a post asks yet; --to is for local Threads." : ""}`); return 1; }
-      return postVerb(output, global.json, target, flags);
+      return postVerb(output, global.json, hostedId, flags);
     }
 
     try {
@@ -113,7 +118,7 @@ export const postCommand: CommandDef = {
       const parents = str(flags, "reply-to")?.split(",").map((id) => id.trim());
       if (parents?.some((id) => !id)) throw new Error("--reply-to must name non-empty entry ids, separated by commas.");
       const map = str(flags, "map") ? loadLocalThreadMap(str(flags, "map")!) : undefined;
-      const noCommit = flags["no-commit"] === true;
+      const noCommit = flags["no-commit"] === true || flags["no-history"] === true;
       if (kind === "snapshot") output.log("snapshot is a legacy kind: written as a post carrying the Map, which readers take as the folder's current Map.");
 
       if (newSlug) {
@@ -149,7 +154,7 @@ export const postCommand: CommandDef = {
         output.result({ path: thread.path, slug: thread.slug, thread_id: opening.post.id, opening_post_id: opening.post.id, date: opening.post.date, name, summary,
           ...(parentRef ? { parent: parentRef } : {}), ...(about !== undefined ? { about } : {}), ...(attachedTo ? { attached_to: attachedTo } : {}),
           committed: outcome.committed, ...(outcome.committed ? { commit: outcome.commit } : { reason: outcome.reason }) },
-          `Opened Thread ${thread.slug}: ${thread.path}${commitLine(outcome, noCommit).replace("only this entry's file", "the README, the Agreement and the opening post")}`);
+          `${said(`Opened the Thread ${name}`, outcome, noCommit, thread.path).replace("and added to history, not shared yet", "on this computer, not shared yet")}\nFolder: ${thread.path}\nOpening post: ${opening.post.id}`);
         return 0;
       }
 
@@ -183,10 +188,11 @@ export const postCommand: CommandDef = {
         folder: { position: keeping === "placement" ? `_threads/${basename(dir)}` : folderPosition(dir), keeping },
         ...(parentRef !== undefined ? { parent: parentRef } : {}), ...(about !== undefined ? { about } : {}), ...(closed !== undefined ? { closed } : {}),
         committed: outcome.committed, ...(outcome.committed ? { commit: outcome.commit } : { reason: outcome.reason }), ...(written.warnings.length ? { warnings: written.warnings } : {}) },
-        `Appended ${written.kind}: ${written.path}${commitLine(outcome, noCommit)}`);
+        `${said(`Posted to ${folderState(dir)?.name ?? basename(dir)}`, outcome, noCommit, written.path)}\nPost: ${written.id}\nFile: ${written.path}`);
       return 0;
     } catch (error) {
-      output.error(error instanceof Error ? error.message : String(error));
+      const message = error instanceof Error ? error.message : String(error);
+      output.error(global.json ? message : plainReason(message, "Not posted: this computer's history refused it. Run again with --json to see why."));
       return 1;
     }
   },

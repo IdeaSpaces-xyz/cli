@@ -7,6 +7,8 @@
  * session's launch Map, at a commit, with no filesystem path. `look <path>
  * --pin <sha>` reads the caller's own checkout at an authored commit.
  *
+ * `look <x_id | thread:x_id | link>` reads a hosted Thread at the same rungs.
+ *
  * The protocol owns all five Note/directory rung semantics and canonical text.
  * This adapter applies the CLI's Agreement-first selection policy and adds a
  * portable Map only when the local root is clean, pinned, and identified.
@@ -40,12 +42,15 @@ import { entriesAsOf, folderKeeping, folderState, renderFolderState, sinceCursor
 import { loadThread, parseTimeCursor } from "../local/threads.js";
 import { hereFiles, renderHere, threadOwner, type HereFiles } from "../local/thread-here.js";
 import type { CommandDef } from "../types.js";
+import { HOSTED_FORMS, hostedThreadId, isAddress, plainReason } from "../local/plain.js";
+import { lookVerb } from "./hosted-threads.js";
 import { allowedFlags } from "../agent-tools/flags.js";
 
 const DEPTHS = "<name|summary|surface|children|full>";
 const USAGE =
-  `ideaspaces look [<path>] [--depth ${DEPTHS}] [--contract <foundation|agreement>] [--agreement <summary|full>] [--limit <n>] [--since <child|id|date>] [--order older|newer] [--post msg_…] [--as-of <date|id|file>] [--pin <sha>] [--json]\n` +
-  `       ideaspaces look <@root//position | //position> [--map <note.md>] [--at <pin|head>] [--depth ${DEPTHS}] [--agreement <summary|full>] [--limit <n>] [--since <child>] [--order older|newer] [--post msg_…] [--json]`;
+  `ideaspaces look [<path>] [--depth ${DEPTHS}] [--contract <foundation|agreement>] [--agreement <summary|full>] [--limit <n>] [--since <child|id|date>] [--order older|newer] [--post msg_…] [--as-of <date|id|file>] [--pin <id>] [--json]\n` +
+  `       ideaspaces look <@root//position | //position> [--map <note.md>] [--at <pin|now>] [--depth ${DEPTHS}] [--agreement <summary|full>] [--limit <n>] [--since <child>] [--order older|newer] [--post msg_…] [--json]\n` +
+  `       ideaspaces look <x_id | thread:x_id | link> [--depth ${DEPTHS}] [--limit <n>] [--since <cursor>] [--json]`;
 
 interface PortableProjection {
   root: LocalProjectionRoot;
@@ -71,19 +76,15 @@ function parseLimit(value: string | boolean | undefined): number | null | undefi
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
 }
 
-function isRemoteAddress(value: string): boolean {
-  return /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
-}
-
 export const lookCommand: CommandDef = {
   name: "look",
-  description: "Read one local Note, Content directory or Thread folder at a progressive-disclosure rung",
+  description: "Read one Note, folder or Thread at the depth you ask for, on this computer or a Thread on IdeaSpaces",
   usage: USAGE,
   examples: [
     "ideaspaces look notes/decision.md",
     "ideaspaces look @notes//ideas --map space.map.md --depth children",
     "ideaspaces look @n_0123456789abcdef01234567//gaps/plan.md --at pin   # against the launch Map",
-    "ideaspaces look notes/decision.md --pin 0123456789abcdef0123456789abcdef01234567",
+    "ideaspaces look notes/decision.md --pin 0123456789abcdef0123456789abcdef01234567  # as it was at that point in history",
     "ideaspaces look notes/decision.md --depth children",
     "ideaspaces look research --depth full --json",
     "ideaspaces look _threads/decision --limit 50 --order newer  # paging implies --depth children; each post shows its id; continue with --since <nextCursor>",
@@ -94,6 +95,7 @@ export const lookCommand: CommandDef = {
     "ideaspaces look memory --depth children  # any folder whose Agreement says keeps_time: true reads the same way; files without an id are Notes",
     "ideaspaces look --post msg_75cc2f37 --depth summary  # searches only the current Space root (cwd)",
     "ideaspaces look @home//_threads/decision/msg_75cc2f37 --map thread.map.md --at pin --depth full",
+    "ideaspaces look thread:x_0123456789abcdef01234567 --depth children  # a hosted Thread, one line a post",
     "ideaspaces look . --contract foundation --depth summary",
     "ideaspaces look _threads/decision/2026-10-02T10-00-00Z-direction.md --agreement full  # the Thread's own Agreement in full; ancestors stay summary",
   ],
@@ -127,7 +129,7 @@ export const lookCommand: CommandDef = {
       return 1;
     }
     if (asOfRaw && (flags.pin !== undefined || flags.map !== undefined || flags.at !== undefined || postId)) {
-      output.error("--as-of reads a local folder that keeps time as it stood at a moment; it does not combine with --pin, --map, --at or --post (a commit is --pin; one entry is --post).");
+      output.error("--as-of reads a local folder that keeps time as it stood at a moment; it does not combine with --pin, --map, --at or --post (a point in history is --pin; one entry is --post).");
       return 1;
     }
     if (flags.post !== undefined && !postId) {
@@ -143,8 +145,9 @@ export const lookCommand: CommandDef = {
     if (postId && (flags.limit !== undefined || since || order)) {
       output.error("--post selects one id; omit limit, since and order, which page a directory."); return 1;
     }
-    if (isRemoteAddress(raw)) {
-      output.error("Remote look is not available yet; use a local path.");
+    const hosted = looksLikeMapAddress(raw) ? undefined : hostedThreadId(raw);
+    if (!hosted && !looksLikeMapAddress(raw) && isAddress(raw)) {
+      output.error(`Not read: look can't open ${raw} yet. It reads a path or Map address on this computer, or ${HOSTED_FORMS}.`);
       return 1;
     }
     // Without --depth, a paging flag asks for a page of children and --post for that post whole.
@@ -159,6 +162,15 @@ export const lookCommand: CommandDef = {
     if (limit === null) {
       output.error("--limit must be a non-negative integer");
       return 1;
+    }
+    if (hosted) {
+      const other = Object.keys(flags).find((flag) => !["depth", "limit", "since"].includes(flag));
+      if (other) {
+        output.error(other === "post" ? "Reading one post of a hosted Thread by its id isn't available yet; read its posts with --depth full."
+          : `--${other} is for reading on this computer; a hosted Thread takes --depth, --limit and --since.`);
+        return 1;
+      }
+      return lookVerb(output, global.json, hosted, flags.depth === undefined && (flags.limit !== undefined || since) ? "children" : depth, flags);
     }
     const selected = contractSourceFlag(flags.contract);
     if (selected.error) {
@@ -179,9 +191,9 @@ export const lookCommand: CommandDef = {
         output.error("--pin reads a path in this checkout; an address takes its pin from the Map. Use --at pin.");
         return 1;
       }
-      const at = parseReadAt(flags.at);
+      const at = parseReadAt(flags.at === "now" ? "head" : flags.at);
       if (at === null) {
-        output.error("--at must be pin or head");
+        output.error("--at must be pin or now");
         return 1;
       }
       let note;
@@ -220,7 +232,7 @@ export const lookCommand: CommandDef = {
     // entries at or before a cursor before the state and the page are derived.
     const keeping = existsSync(path) && statSync(path).isDirectory() ? folderKeeping(path) : null;
     if (asOfRaw && !keeping) {
-      output.error(`--as-of reads a folder that keeps time (a Thread, or one whose Agreement says keeps_time: true); ${raw} is not one. For a commit, use --pin <sha>.`);
+      output.error(`--as-of reads a folder that keeps time (a Thread, or one whose Agreement says keeps_time: true); ${raw} is not one. For a point in history, use --pin <id>.`);
       return 1;
     }
     const asOf = asOfRaw ? parseTimeCursor(asOfRaw) : undefined;
@@ -392,7 +404,7 @@ async function lookAtPin(
   options: Parameters<typeof lookAtCommit>[1],
 ): Promise<number> {
   if (typeof pin !== "string" || !FULL_SHA.test(pin)) {
-    output.error("--pin must be a full commit id (40 or 64 hex characters).");
+    output.error("--pin must be the full id of a point in history (40 or 64 hex characters).");
     return 1;
   }
   const path = resolve(raw);
@@ -403,18 +415,18 @@ async function lookAtPin(
     while (!existsSync(probe) || !statSync(probe).isDirectory()) probe = dirname(probe);
     checkout = repoRoot(probe);
   } catch {
-    output.error(`${path} is not inside a Git checkout; a pinned read needs one.`);
+    output.error(`${path} is not inside a Space that keeps history; a pinned read needs one.`);
     return 1;
   }
   const local = relative(checkout, path);
   if (local === ".." || local.startsWith(`..${sep}`)) {
-    output.error(`${path} is outside the checkout at ${checkout}.`);
+    output.error(`${path} is outside the Space at ${checkout}.`);
     return 1;
   }
   const position = local.split(sep).join("/") || ".";
   const found = readCheckoutAt(checkout, pin, position, 1);
   const kind = found.status === "read" ? found.kind : found.status === "too_large" ? "file" : undefined;
-  const header = `Pinned read: ${position}\n  checkout: ${checkout}\n  at: pin ${pin}`;
+  const header = `Pinned read: ${position}\n  in: ${checkout}\n  at: pin ${pin}`;
   if (!kind) {
     output.error(`${header}\n  status: ${found.status} — ${"reason" in found ? found.reason : ""}`);
     return 1;
@@ -541,16 +553,16 @@ function observedPaths(looked: ContentLookManifest): string[] {
 
 function portabilityLine(projection: PortableProjection): string {
   if (projection.portable) return `Map: portable at ${projection.root.sha}`;
-  if (projection.issue) return `Map: local projection only — ${projection.issue}`;
+  if (projection.issue) return `Map: this computer only — ${plainReason(projection.issue, "it could not be checked against history")}`;
   if (projection.mapIssues?.length) {
-    return "Map: local projection only — portable Map validation failed (run with --json for map_issues)";
+    return "Map: this computer only — it did not pass as a portable Map (run with --json for map_issues)";
   }
   if (projection.dirty) {
     return projection.localOnlyPaths.length
-      ? "Map: local projection only — observed Content is local-only or the working tree differs from HEAD"
-      : "Map: local projection only — working tree differs from HEAD";
+      ? "Map: this computer only — what was read isn't in history as it stands"
+      : "Map: this computer only — there are changes not yet in history";
   }
-  if (!projection.root.sha) return "Map: local projection only — the root has no committed pin";
-  if (!projection.root.root_node_id) return "Map: local projection only — the root has no portable identity";
-  return "Map: local projection only";
+  if (!projection.root.sha) return "Map: this computer only — nothing here is in history yet";
+  if (!projection.root.root_node_id) return "Map: this computer only — this Space has no portable identity";
+  return "Map: this computer only";
 }

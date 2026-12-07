@@ -497,7 +497,7 @@ describe("ideaspaces look", () => {
     expect(result.exit, result.stderr).toBe(0);
     expect(result.stdout).toContain("Look:\n  position: notes/decision.md");
     expect(result.stdout).toContain(
-      "Map: local projection only — working tree differs from HEAD",
+      "Map: this computer only — there are changes not yet in history",
     );
   });
 
@@ -531,7 +531,7 @@ describe("ideaspaces look", () => {
     expect((await runLook(["notes/decision.md"], { contract: "both" })).stderr)
       .toContain("--contract must be");
     expect((await runLook(["https://ideaspaces.xyz/repos/n_example"])).stderr)
-      .toContain("Remote look is not available yet");
+      .toContain("look can't open");
     expect((await runLook(["missing.md"])).stderr).toContain("No such path");
     await fs.writeFile(join(root, "data.txt"), "plain data");
     expect((await runLook(["data.txt"])).stderr).toContain("Not a Content target");
