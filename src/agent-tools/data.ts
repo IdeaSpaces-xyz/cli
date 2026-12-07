@@ -538,9 +538,13 @@ export const entries: Entry[] = [
             "threads"
           ]
         },
+        "with_closed": {
+          "type": "boolean",
+          "description": "At one Thread: list its finished subthreads too, not only count them."
+        },
         "levels": {
           "type": "string",
-          "description": "kind threads: how many tree levels below the roots, a positive whole number or all (default all)."
+          "description": "kind threads: how many tree levels below the roots, a positive whole number or all (default all). At one Thread: how far down its subthreads go (default 1)."
         },
         "where": {
           "type": "string",
@@ -582,6 +586,10 @@ export const entries: Entry[] = [
         },
         "kind": {
           "flag": "--kind"
+        },
+        "with_closed": {
+          "flag": "--with-closed",
+          "boolean": "bare"
         },
         "levels": {
           "flag": "--levels"

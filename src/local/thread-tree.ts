@@ -61,6 +61,8 @@ export interface ThreadTreeOptions {
   problems: boolean;
   since?: string;
   asOf?: string;
+  /** `false` skips what only a Map of the tree needs (each root's pin and the files not yet in history), and its cost. */
+  historyFacts?: boolean;
 }
 
 export interface ThreadTreeRoot {
@@ -227,8 +229,9 @@ export function assembleThreadTree(start: string, options: ThreadTreeOptions): T
   const loadAll = (asOf?: TimeCursor): Loaded[] => rootPaths.map((path, index) => {
     // The label is a Map-address name and a portable position: forward slashes on every platform.
     const label = path === canonicalStart ? "." : relative(canonicalStart, path).split("\\").join("/");
-    const uncommitted = uncommittedUnder(path);
-    const root: ThreadTreeRoot = { root: index, path, label, root_node_id: checkoutRootNodeId(path), sha: git(path, ["rev-parse", "--verify", "--quiet", "HEAD"])?.trim() ?? null, threads: 0, uncommitted: uncommitted.size };
+    const facts = options.historyFacts !== false;
+    const uncommitted = facts ? uncommittedUnder(path) : new Map<string, string>();
+    const root: ThreadTreeRoot = { root: index, path, label, root_node_id: checkoutRootNodeId(path), sha: facts ? git(path, ["rev-parse", "--verify", "--quiet", "HEAD"])?.trim() ?? null : null, threads: 0, uncommitted: uncommitted.size };
     let threads: LocalThread[] = [];
     try {
       threads = listLocal(path, (message) => warnings.push(`${label}: ${message}`), asOf ? { asOf } : {});
