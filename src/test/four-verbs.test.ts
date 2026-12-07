@@ -46,7 +46,7 @@ async function run(command: CommandDef, args: string[], flags: Record<string, st
 /** What a reader sees may name no part of what keeps the history underneath. Paths and ids are left out. */
 function plainly(text: string) {
   // A `repo:n_…` address is the service's own id for a thing, echoed back; not a word said about it.
-  const read = text.split(root).join("<space>").split(home).join("<home>").replace(/\brepo:n_[0-9a-f]+/g, "<address>");
+  const read = text.split(root).join("<space>").split(home).join("<home>").replace(/\brepo:n_[0-9a-f]+/g, "<address>").replace(/https:\/\/ideaspaces\.xyz\/repos\/n_[0-9a-f]+/g, "<address>");
   for (const word of SAID_FORBIDDEN_WORDS) {
     expect(read, `"${word}" in:\n${read}`).not.toMatch(new RegExp(`(?<![\\w-])${word}(?![\\w-])|--[\\w-]*${word}\\b`, "i"));
   }

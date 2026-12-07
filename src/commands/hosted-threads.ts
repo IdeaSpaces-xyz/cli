@@ -371,7 +371,7 @@ const AMBIGUOUS: ReadonlySet<HostedFailure> = new Set(["offline", "unavailable",
 export const NAMED_THREAD_HINT = "An x_ name with no folder in this Space's _threads/ is read as a hosted id; for a local Thread, give its path.";
 const HINTED: ReadonlySet<HostedFailure> = new Set(["not_found", "signed_out", "offline", "unavailable"]);
 
-async function runHosted(output: Output, json: boolean, what: string, subject: "thread" | "vaults", work: Run, { retry, namesThread = false }: { retry?: { postId: string; verb: string }; namesThread?: boolean } = {}): Promise<number> {
+async function runHosted(output: Output, json: boolean, what: string, subject: "thread" | "vaults", work: Run, { retry, namesThread = false, unread }: { retry?: { postId: string; verb: string }; namesThread?: boolean; unread?: (failure: HostedError) => { data: unknown; text: string } } = {}): Promise<number> {
   try {
     // Host mode without --token-fd: HostAuthRefusal, rethrown below as every remote command refuses.
     const config = hostedConfig(what);
@@ -381,6 +381,8 @@ async function runHosted(output: Output, json: boolean, what: string, subject: "
   } catch (error) {
     if (error instanceof HostAuthRefusal) throw error;
     const failure = failureOf(error, subject);
+    // A read that answers in its own shape why it couldn't (`map`'s `cantSay`).
+    if (unread) { const answer = unread(failure); output.result(answer.data, answer.text); return 1; }
     const resend = retry && AMBIGUOUS.has(failure.state) && !failure.settled
       ? ` The post may or may not have landed: resend with --post-id ${retry.postId}${retry.verb === "close" ? " --yes" : ""} and the same arguments; the service accepts an exact resend once.`
       : "";
@@ -509,6 +511,19 @@ export async function lookVerb(output: Output, json: boolean, id: string, depth:
   }, { namesThread: true });
 }
 
+/** `map` at a Thread that couldn't be read: every fact, with why. */
+function unreadThread(id: string, failure: HostedError): { data: unknown; text: string } {
+  const why = failure.state === "not_found" ? "no access, or no such Thread: IdeaSpaces answers both the same way" : failure.message;
+  const facts = ["name", "summary", "owner", "level", "last_change", "local"];
+  return {
+    data: {
+      schema: "ideaspaces.hosted-thread.map.v1", kind: "thread-map", source: "ideaspaces", thread: { id }, state: failure.state,
+      ...Object.fromEntries(facts.map((fact) => [fact, null])), cantSay: Object.fromEntries(facts.map((fact) => [fact, why])),
+    },
+    text: `Can't say what thread:${id} is: ${why}`,
+  };
+}
+
 /**
  * `map` at a hosted Thread: who is in it and its current Map. People are handles only and a pending
  * invitation is a count (protocol verbs.md, Lists 4): no email and no display name.
@@ -527,11 +542,28 @@ export async function mapThreadVerb(output: Output, json: boolean, id: string): 
     const rows = await posts(config, id, { limit: 200 });
     const carrier = [...rows].reverse().find((post) => post.fields.map !== undefined && post.fields.map !== null);
     const name = remoteLine(h.thread.name);
+    // What it is: each fact, or in `cantSay` why not. The owner is a handle or nothing.
+    const owning = (h.raw.participants as any[]).find((row) => typeof h.raw.owner === "string" && [row?.actor_ref, row?.principal_ref, row?.actor].includes(h.raw.owner));
+    const card = {
+      summary: remoteLine(h.raw.summary, 600) || null,
+      owner: handle(owning?.handle),
+      level: remoteLine(gradeLabel(h.thread.grade), 32) || null,
+      last_change: rows.at(-1)?.date ?? null,
+      local: "none",
+    };
+    const cantSay: Record<string, string> = {
+      ...(card.summary ? {} : { summary: "it declares none" }),
+      ...(card.owner ? {} : { owner: "IdeaSpaces didn't give the owner's handle" }),
+      ...(card.level ? {} : { level: "IdeaSpaces didn't give one" }),
+      ...(card.last_change ? {} : { last_change: "it has no posts" }),
+    };
+    const fact = (label: string, key: string, value: string | null) => `${label}: ${value ?? `can't say — ${cantSay[key]}`}`;
     const currentMap = carrier ? `Current Map, from ${carrier.id}:${mapText(carrier).replace(/^\n\n/, "\n")}`
       : rows.length && rows[0].seq > 1 ? "Current Map: none in the newest posts; an older post may carry one."
       : "Current Map: none.";
     const text = [
-      `${name} (a Thread on IdeaSpaces, thread:${id})`,
+      [`${name} (a Thread on IdeaSpaces, thread:${id})`, fact("summary", "summary", card.summary), fact("owner", "owner", card.owner),
+        fact("your level", "level", card.level), fact("last change", "last_change", card.last_change?.slice(0, 10) ?? null), "on this computer: none"].join("\n"),
       [`Who is in it:`, ...people.map((row) => `  ${row.who ?? "someone without an account"}  ${row.level}`.trimEnd()),
         ...agents.map((row: { agent: string; of: string | null }) => `  ${row.agent}${row.of ? `, added by ${row.of}` : ""}`),
         ...(pending ? [`  ${pending} ${pending === 1 ? "invitation" : "invitations"} not yet accepted`] : [])].join("\n"),
@@ -540,9 +572,10 @@ export async function mapThreadVerb(output: Output, json: boolean, id: string): 
     ].join("\n\n");
     return { data: {
       schema: "ideaspaces.hosted-thread.map.v1", kind: "thread-map", source: "ideaspaces", thread: { id, name: h.thread.name, closed: h.thread.closed },
+      name: h.thread.name, ...card, cantSay,
       people, agents, pending, current_map: carrier ? { post: carrier.id, map: carrier.fields.map } : null, subthreads: null,
     }, text };
-  }, { namesThread: true });
+  }, { unread: (failure) => unreadThread(id, failure) });
 }
 
 export async function postVerb(output: Output, json: boolean, id: string, flags: Record<string, string | boolean>): Promise<number> {
