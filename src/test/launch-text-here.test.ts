@@ -132,7 +132,7 @@ describe("the four parts in a launch (AX, v26 msg_d3dd2542)", () => {
     expect(quiet.text).toContain("For you (d-pm): nothing here asks you or replies to you now.");
   });
 
-  it("carries the app's facts: who's working now, and the conversations as one pointer in the rest", async () => {
+  it("carries the app's facts: who's working now and lately, each with its title, and the conversations' count in the rest", async () => {
     const s = space();
     const now = new Date().toISOString();
     const facts = { you: "AX", conversations: [
@@ -140,7 +140,7 @@ describe("the four parts in a launch (AX, v26 msg_d3dd2542)", () => {
       { id: "315482", agent: "Scout", at: now },
     ] };
     const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, facts });
-    expect(result.text).toContain(`Working now (1):\n- 315481 d-pm, with the person, "Desktop coordination"; last wrote ${s.ask}`);
+    expect(result.text).toContain(`Working now (1), and lately: the app's conversations here, newest first. A row's agent is whom to ask about its work:\n- 315481 d-pm, with the person, "Desktop coordination": started here; wrote 1, last ${s.ask}; working now\n- 315482 Scout, with the person: `);
     expect(result.text).toMatch(/^The rest: .*; conversations here \(2\): the Thread's page in the app lists them\.$/m);
     expect(result.text).toContain("- Scout\n");
   });

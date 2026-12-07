@@ -374,7 +374,7 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   const sinceFold = kept.omitted
     ? [`  … ${kept.lines.length ? `${kept.omitted} earlier post${kept.omitted === 1 ? "" : "s"} since the snapshot ${kept.omitted === 1 ? "is" : "are"}` : "they are"} not listed; \`ideaspaces threads open ${holder.slug}\` lists them`]
     : [];
-  const working = workingNowLines(facts, caps);
+  const working = workingNowLines(files, facts, caps);
   const subthreads = ["", heading("subthreads"), ...subthreadLines(files, caps)];
   const rest = ["", restLine({
     map: input.package && input.mapText !== undefined
