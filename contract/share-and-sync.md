@@ -9,7 +9,7 @@ date: 2026-12-04
 
 **Status: draft, written for review. None of it is built yet.** This page says how the CLI's
 `share` and `sync` work end to end. It is written against CLI `main` at `14d5da2` (0.12.0, with
-protocol 0.35.0). Section 7 numbers every point a builder would otherwise have to guess.
+protocol 0.35.0; `main` now pins 0.36.0, whose `schema/verbs.md` is the same). Section 7 numbers every point a builder would otherwise have to guess.
 
 **Who reads it before it changes:**
 - AX owns the words: every `said` sentence and every description.

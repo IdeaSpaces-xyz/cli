@@ -22,8 +22,8 @@ and how an agent's window is built.
 | [share-and-sync.md](share-and-sync.md) | `share` decides who can read what is on IdeaSpaces; `sync` reports where a repo stands, and `sync pull` and `sync push` act | Draft. The human answered gaps 1 to 17 on 2026-12-04; requests and words are proposed | 8 open (0) | Explorer | ✓ | ✓ | ✓ |
 | [rings-and-listening-frame.md](rings-and-listening-frame.md) | P6. How a session's window is built (three rings) and how what arrives is told (one frame per turn) | Draft. The rings are agreed and built; the frame is agreed in shape | 3 (2) | d-pm | ✓ | ? | ✓ |
 | [a-session.md](a-session.md) | P5. What a session is, and what another agent may read of it, rung by rung | Draft. Rungs 2, 4 and 5 are agreed; Security's terms hold rung 4 | 4 (2) | d-pm | ✓ | — | ✓ |
-| [when-an-ask-ends.md](when-an-ask-ends.md) | V2. An ask is open until the one asked answers it; the cut-over; the agent's done mark | Draft. The behaviour and the cut-over are agreed; the sentence and the guard are proposed | 6 (3) | Explorer | ✓ | ✓ | ✓ |
-| [agreement-size.md](agreement-size.md) | V3. An Agreement comes whole; past 10 KB one line says so; close by reference | Agreed, and built on cli#363, not merged | 2 (0) | d-pm | ✓ | — | ✓ |
+| [when-an-ask-ends.md](when-an-ask-ends.md) | V2. An ask is open until the one asked answers it; the cut-over; the agent's done mark | Draft. The behaviour and the cut-over are agreed, and the rule is released in protocol 0.36.0; the guard is proposed | 5 open (2) | Explorer | ✓ | ✓ | ✓ |
+| [agreement-size.md](agreement-size.md) | V3. An Agreement comes whole; past 10 KB one line says so; close by reference | Agreed, and built (cli#363) | 2 (0) | d-pm | ✓ | — | ✓ |
 | [who-is-writing.md](who-is-writing.md) | Who wrote a post, and for whom. Points at the identity contract | Stub. The identity contract is agreed and not built | 7 (6) | Explorer | ✓ | ✓ | ✓ |
 | [api-calls.json](api-calls.json) | Every call the CLI makes to the service, made by `scripts/api-calls.mjs` | Built | — | Integrator | | | |
 
@@ -63,7 +63,8 @@ plugin's next batch.
     5.8": a term of that discussion's Agreement.
   - **C4.n:** a term of the Agreement under which the connector's verbs were designed.
   - **T4.n:** a term of the product's cross-stack Agreement.
-  - **protocol 0.35.0:** the released `@ideaspaces/protocol`.
+  - **protocol 0.35.0** or **0.36.0:** that release of `@ideaspaces/protocol`. The CLI pins 0.36.0,
+    whose `schema/verbs.md` is the same as 0.35.0's.
 - **A page never states as decided what isn't.** A gap says what the page does until it is answered,
   and whose answer it waits on.
 - **Words are AX's.** A `said` sentence, a refusal, a description: a page proposes them, and AX

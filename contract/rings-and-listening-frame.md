@@ -78,7 +78,7 @@ A window is assembled in rings, inner first:
 |---|---|
 | The rings' content and order; what gives way; the size line; the selections that find asks, moves and mentions | The CLI's: `threads launch-text`, `threads here`, `threads inbox` |
 | The stream, the told sets, the frame's composition and placement, the close lever | The host's |
-| Entries, the state rule, the current Map, depths, `to`, when an ask is answered | The protocol's (protocol 0.36 for the ask rule, pending) |
+| Entries, the state rule, the current Map, depths, `to`, when an ask is answered | The protocol's (the ask rule since protocol 0.36.0) |
 
 ## 5. Open
 

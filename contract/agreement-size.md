@@ -1,6 +1,6 @@
 ---
 name: "An Agreement's size: whole, 10 KB, and the line"
-summary: "A page of the CLI's contract. V3 of the Awareness assembly: an Agreement always comes whole and is never cut; past 10,240 bytes of its file it carries one line saying so, worded by who may edit it; a holder closes what is settled by reference. Each term says Agreed, Proposed or Built. Built on cli#363, not merged. Two gaps."
+summary: "A page of the CLI's contract. V3 of the Awareness assembly: an Agreement always comes whole and is never cut; past 10,240 bytes of its file it carries one line saying so, worded by who may edit it; a holder closes what is settled by reference. Each term says Agreed, Proposed or Built. Built (cli#363). Two gaps."
 status: draft
 date: 2026-12-04
 ---
@@ -43,7 +43,7 @@ As built on `cli#363` (`src/local/launch-point.ts`, `agreementSizeLine`). `{n}` 
 - **It replaces** "Not loaded whole: the launch had no room for it."
 - **No cache churn.** The figure changes only when the file does, and a changed file already changes
   the prefix (AX, §2).
-- Words: AX's. Status: Proposed. Built on cli#363, not merged.
+- Words: AX's. Status: Proposed. Built (cli#363).
 
 ## 3. What "close by reference" means
 

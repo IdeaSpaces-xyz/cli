@@ -1,6 +1,6 @@
 ---
 name: "When an ask ends, and the agent's done mark"
-summary: "A page of the CLI's contract. V2's rule for when an ask ends (open until the one asked answers it, the asker withdraws it, or the folder closes), the human's cut-over for asks from before the release, and AX's guard for the done mark an agent writes for its person. Each term says Agreed, Proposed or Built, with its source. Six gaps. Nothing here is built by this page."
+summary: "A page of the CLI's contract. V2's rule for when an ask ends (open until the one asked answers it, the asker withdraws it, or the folder closes), the human's cut-over for asks from before the release, and AX's guard for the done mark an agent writes for its person. Each term says Agreed, Proposed or Built, with its source. Six gaps, one closed. Nothing here is built by this page."
 status: draft
 date: 2026-12-04
 ---
@@ -8,8 +8,8 @@ date: 2026-12-04
 # When an ask ends, and the agent's done mark
 
 **V2 of the Awareness assembly, moved here unchanged in substance from three places:**
-- the rule, as built on the protocol's unreleased branch `feat/answered-by-reply` (`2b86e02`,
-  `schema/time.md`, "When an ask is open"), on the Protocol guardian's read (msg_8c3c7763);
+- the rule, released in protocol 0.36.0 (`schema/time.md`, "When an ask is open"), on the
+  Protocol guardian's read (msg_8c3c7763);
 - the human's cut-over (msg_fc8c454a);
 - AX's guard for the done mark (msg_985b8a82).
 
@@ -20,12 +20,13 @@ cited as the [index](README.md) says.
 
 > **An ask is open until the one asked answers it, the asker withdraws it, or the folder closes.**
 
-- **Status: the behaviour is Agreed; the sentence is Proposed.**
+- **Status: Agreed and released in protocol 0.36.0.**
   - The human said yes to V2, "end one ask", in v26's scope ("V1 - v4 - yes", 2026-12-04 09:33,
     msg_e2c43644).
   - The sentence is the Protocol guardian's and Integrator's (msg_8c3c7763). It replaces the
     product's T4.16, the collapse the human agreed on 2026-11-27, and T4.18's first and fourth
-    readings. It goes to the human before the protocol's tag (Gap 1).
+    readings. The human's go for the tag that carries it: "yes, lets move on with protocol tag"
+    (2026-12-05 10:15, msg_3c0eadc6).
 - **It replaces protocol 0.35.0's rule,** under which an ask was open "until the one asked next
   writes in that folder". There, one entry ended every earlier ask the folder held for the reader,
   read or not. 0.35.0's cases were `ideaspaces-thread-asks/v2`; this rule's are `v3`.
@@ -76,7 +77,7 @@ of the reading.
 - Only the asker withdraws: a correction on the ask's sign-in, by the ask's own writer or by the
   person who signed it.
 - One reader's correction never withdraws an ask for another.
-- Status: Proposed, as built on `2b86e02`.
+- Status: released in protocol 0.36.0.
 
 **Each reader on its own.** An ask to two ends for the one who wrote under it, and stays open for
 the other (as built).
@@ -167,7 +168,7 @@ which agent, with what reason, and how it is undone.
 
 | Part | Whose |
 |---|---|
-| The rule, the four states, `asksTo`, the cases `ideaspaces-thread-asks/v3` | the protocol's, at 0.36.0 (built on `2b86e02`, not pushed) |
+| The rule, the four states, `asksTo`, the cases `ideaspaces-thread-asks/v3` | the protocol's, released in 0.36.0 |
 | The cut-over date, the reader's names, `--only-reader-ends`, who is own, `settled_by` at write time | the CLI's: `threads inbox`, `threads post --kind mark` |
 | The turn line's count of asks | the app's, through the CLI it vendors |
 | On IdeaSpaces: marks as entries | the service's. A hosted ask ends only by a reply or a closing until the service returns marks as entries |
@@ -183,7 +184,7 @@ which agent, with what reason, and how it is undone.
 
 | # | The question | Until it is answered | Whose |
 |---|---|---|---|
-| 1 | **The sentence itself.** It reverses T4.16 ("next writes in that topic"), which holds the human's "I agree on this collapse", and T4.18's first and fourth readings. The guardian asked for it to go to the human before the tag | not tagged; V2 stays unpushed | the human |
+| 1 | **The sentence itself.** Closed 2026-12-05: released in protocol 0.36.0 on the human's go (msg_3c0eadc6) | closed | — |
 | 2 | **Who is own:** any agent of this Space, or only agents the person names as acting for them? AX recommends any agent of this Space; the other needs a setting and a place to keep it | any agent of this Space | the human |
 | 3 | **A corrected tick.** Section 1, as built, says a superseded answer still ended the ask. AX's undo needs a superseded mark to end nothing. The two disagree for marks | AX's: a superseded tick ends nothing; a superseded reply still ended it | the guardian, then the human |
 | 4 | **The cut-over date, and "before" by what:** the CLI's release, or a fixed day? By the post's file stamp, since an authored `date` never reorders? | the file stamp against the release that carries V2 | d-pm |
