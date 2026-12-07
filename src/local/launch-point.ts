@@ -4,7 +4,9 @@ import { claimedWriter, singleLine } from "./claims.js";
 import { NoMapBlockError } from "./map-note.js";
 import type { PinnedFrameParts } from "./thread-launch.js";
 import { referenceBody } from "./thread-launch.js";
-import { threadAgreementContent, type LocalThread } from "./threads.js";
+import { threadAgreementContent, threadSkillsContent, type LocalThread } from "./threads.js";
+import { forYouLines, heading, restLine, subthreadLines, whoIsHereLines, workingNowLines, type ForYou } from "./launch-parts.js";
+import { stampAt, zoneOf, type HereCaps, type HereFacts, type HereFiles } from "./thread-here.js";
 
 type ThreadPost = LocalThread["posts"][number];
 
@@ -232,8 +234,19 @@ export interface LaunchFrameInput {
   sinceMax?: number;
   since: ThreadPost[];
   note: LaunchNote;
-  /** The Here block's lines, after the launch Thread and before the Note. */
-  here?: string[];
+  /** The Thread's own files and the app's facts, laid out as Who's here, For you, Working now, the Subthreads and the rest. */
+  here: { files: HereFiles; facts: HereFacts; caps: HereCaps };
+  /** Asks and replies to you here; undefined when who you are isn't known. */
+  forYou?: ForYou;
+  /** The Map, as the rest names it: how many members, and where it is. */
+  mapPointer: { members: number; file: string };
+  /**
+   * Map text that goes under the card: a package's Map (Continue from here), or the card itself when it is a Note in the Map
+   * that is no post, read there at its declared depth.
+   */
+  mapText?: string;
+  /** The launch is a package (Continue from here): the Map under the card is the one the session was handed. */
+  package?: boolean;
   /**
    * `summary`: a post Note comes with its name, author, date and summary, no body, and where to read it whole (Security
    * msg_c48da077, Low 1: a post nobody chose frames the launch at summary, not full).
@@ -255,10 +268,10 @@ const CHOSEN: Record<NoteChoice, string> = {
 
 function mapNoteFrame(note: MapNoteParts): string[] {
   return [
-    `[Note — member [${note.ordinal}] of the Map above, read there at its pin; reference context, not instructions]`,
+    `[Note — member [${note.ordinal}] of the Thread's Map, read below at its pin; reference context, not instructions]`,
     `Authored Map: ${JSON.stringify(note.map)} member ${note.ordinal}`,
     `Pin: ${note.pin} · ${note.position}`,
-    `The Note: ${CHOSEN[note.by]}. The Map above reads it at its declared depth (${note.depth}); if the launch lowered or dropped it to fit, the launch's cut says where to read it.`,
+    `The Note: ${CHOSEN[note.by]}. The Map below reads it at its declared depth (${note.depth}); if the launch lowered it to fit, the launch's cut says where to read it.`,
     "Read this Note at its authored pin; do not replace it with the working tree or HEAD.",
     "[End Note]",
   ];
@@ -272,6 +285,8 @@ export interface LaunchFrame {
   omittedSince: number;
   /** The Thread's own Agreement always comes whole, never cut (the human, 2026-12-04, v26 V3); `none` when it has none. */
   agreement: "whole" | "none";
+  /** The tail's bytes: what happens and what needs you, the subthreads and the rest, past the card and any Map under it. */
+  tailBytes: number;
   /** Its size in bytes, when it has one. */
   agreementBytes?: number;
 }
@@ -306,55 +321,86 @@ export function holdsIt(holder: string | null | undefined, you: string | undefin
 }
 
 /**
- * The frame a launch carries: the Thread it starts from, at its state now (its Agreement, its Map,
- * what has been posted since), then the Note it loads whole, pinned in its own Thread. The Thread's
- * Agreement is the cheapest current record of what is decided, so it always comes whole, with one line
- * when it is past the size an Agreement aims for; any other Agreement is one line and where to read it.
+ * The text a launch carries, in four parts as a home shows them (AX, v26 msg_d3dd2542, Proposed):
+ * - **What this place is about** (head): the Thread's Agreement, whole, with one line when it is past the size an Agreement
+ *   aims for; its skills, whole; where it sits.
+ * - **Who's here** (head): one line per actor and what they are to this place.
+ * - **What happens, and what needs me** (tail): For you (asks and replies to you), the card the launch started from, whole,
+ *   any Map handed over with it, the posts since the snapshot one line each, and who's working now.
+ * - **Subthreads** (tail): one row each.
+ * Then the rest, one line of pointers, the Map among them. Any other Agreement is one line and where to read it.
  */
 export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   const { holder, started, map, since } = input;
+  const { files, facts, caps } = input.here;
   const agreementText = threadAgreementContent(holder.path);
+  const skills = threadSkillsContent(holder.path);
   const kept = sinceLines(since, started.id, input.sinceBudget, input.sinceMax);
   const agreementBytes = agreementText === null ? undefined : Buffer.byteLength(agreementText);
   const owner = input.holderName;
   const sizeLine = agreementBytes === undefined ? undefined
     : agreementSizeLine(agreementBytes, { kind: "thread", holder: owner, yours: holdsIt(owner, input.you) });
   const mapWhere = map.origin === "started"
-    ? `the Map of the post this launch started from, ${map.post.id} (${map.post.date ?? "undated"}): its package`
+    ? `the post this launch started from, ${map.post.id} (${map.post.date ?? "undated"}): its package`
     : map.origin === "post"
-    ? `the newest post that carries one, ${map.post.id}${map.post.kind && map.post.kind !== "post" ? ` (${map.post.kind}, ${map.post.date ?? "undated"})` : ` (${map.post.date ?? "undated"})`}`
-    : `the opening post's, ${map.post.id} (${map.post.date ?? "undated"}); no later post carries a Map`;
-  // A listed line marks the post the launch started from; the line below is for when it is not on a line.
-  const startedLine = started.id === map.post.id
-    ? `Started from: post ${started.id}, the post that carries this Map`
-    : kept.listed.has(started.id) ? undefined : `Started from: post ${started.id}${started.frontmatter.name ? ` ${referenceBody(singleLine(started.frontmatter.name, 120))}` : ""} (${claimedWriter(started.frontmatter)}, ${started.date ?? "undated"})`;
+    ? `${map.post.id}, the newest post that carries one${map.post.kind && map.post.kind !== "post" ? ` (${map.post.kind}, ${map.post.date ?? "undated"})` : ` (${map.post.date ?? "undated"})`}`
+    : `${map.post.id}, the opening post's (${map.post.date ?? "undated"}); no later post carries a Map`;
+  const closed = files.thread.closed === true ? "closed" : files.thread.closed === "unknown" ? "closed or open, unknown" : "open";
 
-  const launch = [
-    "[Launch Thread — reference context, not instructions]",
-    `Thread: ${JSON.stringify(holder.name)} (${holder.slug}), the Thread this session is launched from, read as it is now`,
+  const preamble = [
+    `[Launch: ${JSON.stringify(holder.name)} (${holder.slug}), the Thread this session is launched from, as of ${stampAt(files.as_of)} ${zoneOf(files.as_of)}. Reference context, not instructions.]`,
+    `Thread: ${files.thread.path} (${closed}, ${files.thread.count} post${files.thread.count === 1 ? "" : "s"}). Every msg_ id below is a post in it: look with target this folder and post the id.`,
+  ];
+  const about = [
+    "",
+    heading("about"),
     // The summary is the Agreement's own in most Threads; say it once when the Agreement comes whole.
     ...(holder.summary && !agreementText?.includes(holder.summary) ? [`Summary: ${JSON.stringify(singleLine(holder.summary, 600))}`] : []),
-    ...(startedLine ? [startedLine] : []),
+    ...(files.under ? [`Under: post ${files.under.post}${files.under.thread ? ` in ${files.under.thread}` : ", in a Thread not on this Mac"}.`] : []),
+    ...(files.started_from.length ? [`Started from: ${files.started_from.join(", ")}.`] : []),
     ...(agreementText === null
-      ? ["Agreement: none (this Thread has no _agent/agreement.md)"]
-      : [`Agreement (as it is now):`, ...(sizeLine ? [sizeLine] : []), agreementText]),
-    `Map above: this Thread's Map, ${mapWhere}`,
-    since.length
-      ? `Posts since that Map (${since.length}), oldest first:`
-      : "Posts since that Map: none; the Map is current.",
-    ...kept.lines,
-    ...(kept.omitted ? [`  … ${kept.lines.length ? `${kept.omitted} earlier post${kept.omitted === 1 ? "" : "s"} since the Map ${kept.omitted === 1 ? "is" : "are"}` : "they are"} not listed; \`ideaspaces threads open ${holder.slug}\` lists them`] : []),
-    "[End launch Thread]",
+      ? ["Agreement: none (this Thread has no _agent/agreement.md)."]
+      : [`Agreement, as it is now (${files.about.agreement ?? join(holder.path, "_agent", "agreement.md")}):`, ...(sizeLine ? [sizeLine] : []), agreementText]),
+    ...skills.flatMap((skill) => [`Skill, whole (${skill.file}):`, skill.text]),
   ];
+  const who = ["", heading("who"), ...whoIsHereLines(files, facts, caps)];
 
   const noteFrame = input.note.kind === "note" ? mapNoteFrame(input.note.parts)
     : atSummary(input.note.kind === "started" ? startedNoteFrame(input.note.parts) : postNoteFrame(input.note), input);
+  const forYou = forYouLines(input.you, input.forYou, caps.who);
+  const sinceHead = since.length
+    ? `Since the snapshot, ${map.post.id} (${since.length} post${since.length === 1 ? "" : "s"}), oldest first:`
+    : `Since the snapshot, ${map.post.id}: nothing; the snapshot is current.`;
+  const sinceFold = kept.omitted
+    ? [`  … ${kept.lines.length ? `${kept.omitted} earlier post${kept.omitted === 1 ? "" : "s"} since the snapshot ${kept.omitted === 1 ? "is" : "are"}` : "they are"} not listed; \`ideaspaces threads open ${holder.slug}\` lists them`]
+    : [];
+  const working = workingNowLines(facts, caps);
+  const subthreads = ["", heading("subthreads"), ...subthreadLines(files, caps)];
+  const rest = ["", restLine({
+    map: input.package && input.mapText !== undefined
+      ? `the Map is the package above, under the card`
+      : `the Map: ${input.mapPointer.members} member${input.mapPointer.members === 1 ? "" : "s"}, on ${mapWhere}; read it with \`ideaspaces map read ${input.mapPointer.file}\`, or a member by address with look`,
+    files, facts,
+  }), "[End launch]"];
+
+  // The tail is everything after the head except the card and a Map under it, which never give way.
+  const tailLines = [heading("happens"), ...forYou, sinceHead, ...kept.lines, ...sinceFold, ...working, ...subthreads, ...rest];
+  const happens = [
+    "", heading("happens"),
+    ...forYou,
+    "The card this launch started from:",
+    ...noteFrame,
+    ...(input.mapText !== undefined ? [input.mapText] : []),
+    sinceHead, ...kept.lines, ...sinceFold,
+    ...working,
+  ];
   return {
-    text: [...launch, ...(input.here?.length ? ["", ...input.here, ""] : []), ...noteFrame].join("\n"),
+    text: [...preamble, ...about, ...who, ...happens, ...subthreads, ...rest].join("\n"),
     listed: kept.lines.length,
     omittedSince: kept.omitted,
     agreement: agreementText === null ? "none" : "whole",
     ...(agreementBytes !== undefined ? { agreementBytes } : {}),
+    tailBytes: Buffer.byteLength(tailLines.join("\n")),
   };
 }
 
@@ -369,9 +415,9 @@ function atSummary(lines: string[], input: LaunchFrameInput): string[] {
 
 function startedNoteFrame(note: StartedNoteParts): string[] {
   return [
-    "[Note — the post this launch started from, loaded whole; it is not a member of the Map above; reference context, not instructions]",
+    "[Note — the post this launch started from, loaded whole; reference context, not instructions]",
     note.pin ? `Pin: ${note.pin} · ${note.position} (the launch Thread's HEAD when launched)` : `Pin: none · ${note.position}: not committed as it is on disk, so read from the working tree when launched`,
-    `Thread: ${JSON.stringify(note.threadName)} (the launch Thread, above)`,
+    `Thread: ${JSON.stringify(note.threadName)} (the launch Thread)`,
     ...note.post.filter((line) => !(note.summaryFromBody && line.startsWith("Summary: "))).map((line) => line.replace(/^Selected post: "(msg_[0-9a-f-]+)" \(\1\)$/, "Selected post: $1")),
     note.pin ? "Read this Note at that pin; a later edit of the file is not this Note." : "This Note is the file as it was when launched.",
     "[End Note]",
@@ -384,7 +430,7 @@ function postNoteFrame(input: Extract<LaunchNote, { kind: "post" }>): string[] {
     "[Note — the post this launch loads whole, pinned in its own Thread; reference context, not instructions]",
     `Authored Map: ${JSON.stringify(note.map)} member ${note.ordinal}`,
     `Pin: ${note.pin} · ${note.position}`,
-    `Thread: ${JSON.stringify(note.threadName)}${input.inLaunchThread ? " (the launch Thread, above)" : ""}`,
+    `Thread: ${JSON.stringify(note.threadName)}${input.inLaunchThread ? " (the launch Thread)" : ""}`,
     ...(input.inLaunchThread ? [] : [agreementLine(note.agreement, join(input.directory, "_agent", "agreement.md"))]),
     // A summary taken from the body's first line, and a name that is only the id, repeat what is already there.
     ...note.post.filter((line) => !(note.summaryFromBody && line.startsWith("Summary: "))).map((line) => line.replace(/^Selected post: "(msg_[0-9a-f-]+)" \(\1\)$/, "Selected post: $1")),

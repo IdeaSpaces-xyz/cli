@@ -233,6 +233,21 @@ export function threadAgreementContent(path: string): string | null {
   return lexists(agreement) ? safeFile(agreement) : null;
 }
 
+/**
+ * A Thread's own skills, `_agent/skills/*.md`, whole, in name order: what a launch carries with the Agreement as what this
+ * place is about (AX, v26 msg_d3dd2542). Empty when the Thread has none. A symlinked folder or file is refused, as the
+ * Agreement's is.
+ */
+export function threadSkillsContent(path: string): Array<{ file: string; text: string }> {
+  const skills = join(path, "_agent", "skills");
+  if (!lexists(skills)) return [];
+  safeDirectory(skills);
+  return readdirSync(skills, { withFileTypes: true })
+    .filter((entry) => entry.name.endsWith(".md") && !entry.name.startsWith("."))
+    .map((entry) => entry.name).sort()
+    .map((name) => ({ file: join(skills, name), text: safeFile(join(skills, name)) }));
+}
+
 function lexists(path: string): boolean {
   try { lstatSync(path); return true; }
   catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error; }

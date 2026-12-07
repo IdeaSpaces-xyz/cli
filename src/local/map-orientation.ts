@@ -109,6 +109,8 @@ export interface MapOrientationOptions {
    * included). A member of this Map naming the same post at the same pin is not read again.
    */
   loadedAsNote?: MapBlock;
+  /** Read only these members, by ordinal; the others are left out, not counted as cut (a launch's card that is a Note in the Map). */
+  only?: readonly number[];
 }
 
 /**
@@ -142,6 +144,7 @@ export async function loadMapOrientation(
   const reads: MemberRead[] = [];
   for (const [index, member] of note.map.members.entries()) {
     if (isAddressMember(member)) continue;
+    if (options.only && !options.only.includes(index)) continue;
     const root = located[member.root];
     const prefix = `@${root?.name ?? note.map.roots[member.root]?.root_node_id ?? member.root}//`;
     const label = line(member.position === "." ? prefix : `${prefix}${member.position}`);
@@ -155,7 +158,7 @@ export async function loadMapOrientation(
   const effective = new Map<number, MapDepth>(reads.map((entry) => [entry.index, entry.declared]));
   const dropped = new Set<number>();
   let legend = true;
-  const shape = (): MapShape => ({ budget, legend, dropped });
+  const shape = (): MapShape => ({ budget, legend, dropped, ...(options.only ? { only: true } : {}) });
   const fits = async (): Promise<string | undefined> => {
     for (const entry of reads) if (!entry.merged && !dropped.has(entry.index)) await ensureLook(entry, effective.get(entry.index)!);
     const text = render(note, kind, at, located, reads, effective, shape(), agents);
@@ -325,6 +328,8 @@ interface MapShape {
   budget: number;
   legend: boolean;
   dropped: ReadonlySet<number>;
+  /** Only some members were read (`only`): the rest, address members too, aren't shown. */
+  only?: boolean;
 }
 
 /** A Map that cannot show even its header: where it is, how many members it has, and that none fit. */
@@ -392,13 +397,16 @@ function render(
     lines.push(`  [${index}] ${line(`@${found?.name ?? identity}`)} — ${line(identity)} — ${state_}`);
   }
 
-  lines.push(`Members (${note.map.members.length}, ordered):`);
+  const shownCount = note.map.members.filter((member, index) => (isAddressMember(member) && !state.only) || reads.some((entry) => entry.index === index)).length;
+  lines.push(shownCount === note.map.members.length ? `Members (${note.map.members.length}, ordered):` : `Members (${shownCount} of ${note.map.members.length}; the others aren't read here):`);
   if (kind === "space" && note.map.members.length === 0) {
     lines.push("  This Space has no selected members.");
   }
   const byIndex = new Map(reads.map((entry) => [entry.index, entry]));
   for (const [index, member] of note.map.members.entries()) {
     const entry = byIndex.get(index);
+    // A position member not read was left out of this read (`only`): it isn't shown here at all.
+    if (!entry && (state.only || !isAddressMember(member))) continue;
     if (!entry) {
       lines.push(`  [${index}] ${renderAddressMember(member as MapAddressMember, kind)}`);
       continue;

@@ -7383,10 +7383,10 @@ export const entries: Entry[] = [
       "cli": ">=0.9.0"
     },
     "text": {
-      "does": "Assemble bounded launch context from one local Thread post and its Map.",
+      "does": "Assemble the launch context from one local Thread post, in a home's four parts: what this place is about, who's here, what happens and what needs you, the subthreads; the Map as one pointer.",
       "use_when": "Start a session from an explicit post, not the latest by accident.",
       "check": "Read cut diagnostics; pinned Map members are reference, not added authority.",
-      "bound": "Launch capped at 16384 bytes, which gives way to the Agreements and the Note, never cut; Map character budget can lower detail or drop members."
+      "bound": "The tail is held to 8 KiB (posts-since lines, then lists, give way); the head (Agreements, skills) and the card are never cut. With --package the Map comes whole, its character budget lowering detail or dropping members."
     },
     "bound": "n/a",
     "parameters": {
