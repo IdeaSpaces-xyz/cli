@@ -1,10 +1,10 @@
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { parseFrontmatter, sameEntity, type MapBlock, type MapPositionMember, type ThreadAttachment } from "@ideaspaces/protocol";
 import { claimedWriter, singleLine } from "./claims.js";
 import { NoMapBlockError } from "./map-note.js";
 import type { PinnedFrameParts } from "./thread-launch.js";
 import { referenceBody } from "./thread-launch.js";
-import { threadAgreementContent, threadSkillsContent, type LocalThread } from "./threads.js";
+import { agreementLinkedTerms, threadAgreementContent, threadSkillsContent, type LocalThread } from "./threads.js";
 import { forYouLines, heading, restLine, subthreadLines, whoIsHereLines, workingNowLines, type ForYou } from "./launch-parts.js";
 import { stampAt, zoneOf, type HereCaps, type HereFacts, type HereFiles } from "./thread-here.js";
 
@@ -289,7 +289,12 @@ export interface LaunchFrame {
   tailBytes: number;
   /** Its size in bytes, when it has one. */
   agreementBytes?: number;
+  /** The head: parts 1 and 2 with their lines, in bytes, and what it carries whole. */
+  head: { bytes: number; parts: HeadPart[] };
 }
+
+/** One file the head carries whole: the Thread's Agreement, a Note it links for its terms, a skill. */
+export interface HeadPart { kind: "agreement" | "linked" | "skill"; path: string; bytes: number }
 
 /**
  * The size an Agreement aims for: 10,240 bytes of the file as it is on disk (the human, 2026-12-04 09:40, on AX's
@@ -335,6 +340,10 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   const { files, facts, caps } = input.here;
   const agreementText = threadAgreementContent(holder.path);
   const skills = threadSkillsContent(holder.path);
+  // The Notes the Agreement takes terms from by link (Home's how-a-thread-agreement-changes for v26's §2 and §7), whole,
+  // right after it: part of what the Agreement says.
+  const agreementFile = join(holder.path, "_agent", "agreement.md");
+  const linked = agreementText === null ? { terms: [], skipped: [] } : agreementLinkedTerms(agreementFile, agreementText, dirname(dirname(holder.path)));
   const kept = sinceLines(since, started.id, input.sinceBudget, input.sinceMax);
   const agreementBytes = agreementText === null ? undefined : Buffer.byteLength(agreementText);
   const owner = input.holderName;
@@ -360,8 +369,16 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     ...(files.started_from.length ? [`Started from: ${files.started_from.join(", ")}.`] : []),
     ...(agreementText === null
       ? ["Agreement: none (this Thread has no _agent/agreement.md)."]
-      : [`Agreement, as it is now (${files.about.agreement ?? join(holder.path, "_agent", "agreement.md")}):`, ...(sizeLine ? [sizeLine] : []), agreementText]),
+      : [`Agreement, as it is now (${files.about.agreement ?? agreementFile}):`, ...(sizeLine ? [sizeLine] : []), agreementText]),
+    ...linked.terms.flatMap((term) => [`Linked from the Agreement for its terms, whole (${term.file}):`, term.text]),
+    ...linked.skipped.map((skip) => `Linked from the Agreement and not loaded (${skip.why}): ${referenceBody(skip.link)}.`),
     ...skills.flatMap((skill) => [`Skill, whole (${skill.file}):`, skill.text]),
+  ];
+  // What the head carries, in bytes, each part with where it is: the size a heads-up and a reader count.
+  const headParts: HeadPart[] = [
+    ...(agreementText === null ? [] : [{ kind: "agreement" as const, path: agreementFile, bytes: agreementBytes! }]),
+    ...linked.terms.map((term) => ({ kind: "linked" as const, path: term.file, bytes: Buffer.byteLength(term.text) })),
+    ...skills.map((skill) => ({ kind: "skill" as const, path: skill.file, bytes: Buffer.byteLength(skill.text) })),
   ];
   const who = ["", heading("who"), ...whoIsHereLines(files, facts, caps)];
 
@@ -396,6 +413,7 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     agreement: agreementText === null ? "none" : "whole",
     ...(agreementBytes !== undefined ? { agreementBytes } : {}),
     tailBytes: Buffer.byteLength([...forYouPart, ...afterCard, ...subthreads, ...rest].join("\n")),
+    head: { bytes: Buffer.byteLength([...about, ...who].join("\n")), parts: headParts },
   };
 }
 

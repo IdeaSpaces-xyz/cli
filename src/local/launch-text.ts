@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { parseFrontmatter, type MapBlock, type MapPositionMember, type ThreadAttachment } from "@ideaspaces/protocol";
 import { validateAgentPov } from "./agent-pov.js";
-import { agreementSizeLine, aboutMember, findLaunchMap, isThreadPostPosition, memberMatches, noteCandidates, postsSince, renderLaunchFrame, type LaunchFrame, type LaunchNote, type NoteChoice } from "./launch-point.js";
+import { agreementSizeLine, aboutMember, type HeadPart, findLaunchMap, isThreadPostPosition, memberMatches, noteCandidates, postsSince, renderLaunchFrame, type LaunchFrame, type LaunchNote, type NoteChoice } from "./launch-point.js";
 import { inspectLocalRootIdentity } from "../root-identity.js";
 import { gitBinary, sanitizedGitEnvironment } from "../git.js";
 import { hereFiles, threadOwner, HERE_CAPS, HERE_CAPS_SMALL, type HereCaps, type HereFacts } from "./thread-here.js";
@@ -200,6 +200,11 @@ export interface LaunchText {
     | { kind: "post"; member: null; by: "started-from"; position: string; pin: string | null; thread: string; post: string; closed: boolean | "unknown" };
   /** How the launch Thread's own Agreement went in: always `whole` (it is never cut, v26 V3), or `none` when it has none. */
   agreement: "whole" | "none";
+  /**
+   * The head, parts 1 and 2, in bytes, and each file it carries whole: the Agreement, the Notes it links for its terms, the
+   * skills. It never gives way; this is what it costs.
+   */
+  head: { bytes: number; parts: HeadPart[] };
   /**
    * True when the core alone (both Agreements and the Note) passed `MAX_ORIENTATION_BYTES`. The cap gave way, not the core, and
    * `max_bytes` says to what. `max_bytes` can also pass the cap with the core under it, when what the core left wasn't room for
@@ -454,6 +459,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
         ? { kind: "post", thread: pinned.receipt.thread, post: pinned.parentId, member: ordinal!, by: chosen.by, position: selected!.position, pin: pin!, closed: pinned.closed }
         : { kind: "note", member: ordinal!, by: chosen.by, position: selected!.position, pin: pin! },
     agreement: frame.agreement,
+    head: frame.head,
     map: { budget, chars: map?.text.length ?? 0 },
     lowered: map?.lowered ?? [],
     dropped: map?.dropped ?? [],
