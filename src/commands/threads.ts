@@ -681,7 +681,7 @@ export const threadsCommand: CommandDef = {
         let hosted: HostedRow[] = [];
         let hostedState: { state: "ok" | "not_checked" | "unavailable"; message?: string } = { state: "not_checked" };
         const config = yes(flags, "hosted") ? peekConfig() : undefined;
-        if (yes(flags, "hosted") && !config) hostedState = { state: "unavailable", message: isHostAuth() ? "Remote work is coming through the IdeaSpaces tools." : "Not logged in; run ideaspaces login." };
+        if (yes(flags, "hosted") && !config) hostedState = { state: "unavailable", message: isHostAuth() ? "This call came without the app's sign-in (--token-fd); remote work runs on it." : "Not logged in; run ideaspaces login." };
         if (config) {
           try {
             let cursor: string | undefined;
@@ -834,7 +834,7 @@ export const threadsCommand: CommandDef = {
           return `${row.id}  ${row.name}${(row.closed === true ? " · closed" : "") + ("unread_count" in row && row.unread_count ? ` · ${row.unread_count} unread` : "")}${"closed" in row && row.closed === "unknown" ? " · closed: unknown" : ""}\n  ${"summary" in row ? row.summary : ""} · ${row.source}`;
         }).join("\n\n");
         const hint = !config && !rest.length ? isHostAuth()
-          ? "\nHosted Threads not checked: remote work is coming through the IdeaSpaces tools."
+          ? "\nHosted Threads not checked: this call came without the app's sign-in (--token-fd)."
           : "\nHosted Threads not checked (not logged in; run `ideaspaces login`)." : "";
         output.result({ schema: "ideaspaces.threads.list.v2", threads: rows, hosted_checked: hostedChecked, ...(hostedError ? { hosted_error: hostedError } : {}), local_complete: localWarnings === 0, ...(index ? { index } : {}) }, (text || "No local Threads here.") + (hostedError ? `\nHosted Threads unavailable: ${hostedError}` : "") + (localWarnings ? `\nLocal Thread listing incomplete: ${localWarnings} unreadable item(s).` : "") + hint);
         return newOnly && hostedError ? 1 : 0;

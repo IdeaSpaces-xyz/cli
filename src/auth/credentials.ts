@@ -5,11 +5,12 @@
  * owner-only ~/.ideaspaces/credentials.json. Session changes use withCredentialsLock.
  * Auth resolution: IS_API_KEY env var → stored credentials → not logged in.
  *
- * Host mode (IDEASPACES_AUTH=host): an app that holds its own sign-in runs this CLI
- * for local work. The process then never reads, locks, refreshes, writes or deletes
- * credentials.json, ignores IS_API_KEY, and refuses sign-in and every remote call
- * with HostAuthRefusal. It keeps the CLI from using the terminal's sign-in; it is not
- * a wall against a same-user process reading the file.
+ * Host mode (IDEASPACES_AUTH=host): an app that holds its own sign-in runs this CLI.
+ * The process then never reads, locks, refreshes, writes or deletes credentials.json,
+ * and ignores IS_API_KEY. Remote work runs on the app's sign-in only: the token the app
+ * passed on `--token-fd` for this one call (host-token.ts). Without one, remote calls
+ * and sign-in are refused with HostAuthRefusal. It keeps the CLI from using the
+ * terminal's sign-in; it is not a wall against a same-user process reading the file.
  */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
@@ -32,9 +33,9 @@ export function isHostAuth(): boolean {
   return process.env[HOST_AUTH_ENV] === "host";
 }
 
-/** The plain refusal a host-mode CLI gives for sign-in and remote work. */
+/** The plain refusal a host-mode CLI gives for sign-in, and for remote work the app passed no sign-in for. */
 export function hostAuthMessage(what = "Remote IdeaSpaces work"): string {
-  return `${what} isn't available from this \`ideaspaces\` command: it runs inside an app that holds its own sign-in (${HOST_AUTH_ENV}=host). Remote work is coming through the IdeaSpaces tools; local commands work here.`;
+  return `${what} isn't available from this \`ideaspaces\` command: it runs inside an app that holds its own sign-in (${HOST_AUTH_ENV}=host), and this call came without it. Remote work runs on the app's sign-in when the app hands it over (--token-fd); sign in under the app's Settings → Account, and run it from a session the app started. Local commands work here.`;
 }
 
 export class HostAuthRefusal extends Error {
@@ -167,7 +168,8 @@ export interface LoadedConfig {
  * not in this struct.
  */
 export function loadConfig(): LoadedConfig | null {
-  refuseInHostMode();
+  // Inside an app (host mode), only the app's sign-in for this call: never IS_API_KEY or credentials.json.
+  if (isHostAuth()) return hostConfig() ?? refuse();
   const envKey = process.env.IS_API_KEY;
   if (envKey) {
     return {
@@ -197,9 +199,22 @@ export function loadConfig(): LoadedConfig | null {
   return null;
 }
 
-/** For a local read that only asks whether a sign-in exists or which service: none in host mode. */
+/** For a local read that only asks whether a sign-in exists or which service: in host mode, the app's, when it passed one. */
 export function peekConfig(): LoadedConfig | null {
-  return isHostAuth() ? null : loadConfig();
+  return isHostAuth() ? hostConfig() : loadConfig();
+}
+
+/**
+ * The app's sign-in for this call, in host mode: the token read from `--token-fd`, marked `host` with no session, so it is
+ * spent as it was given (api.ts authHeaders) and never refreshed, written or kept. Null without one.
+ */
+function hostConfig(): HostedConfig | null {
+  const token = isHostAuth() ? hostToken() : null;
+  return token ? { apiUrl: token.apiUrl, apiKey: token.accessToken, host: true } : null;
+}
+
+function refuse(): never {
+  throw new HostAuthRefusal();
 }
 
 /** A hosted-verb config: the host's per-call token in host mode, marked so only these verbs spend it. */
@@ -215,9 +230,9 @@ export interface HostedConfig extends LoadedConfig { host?: true }
  */
 export function hostedConfig(what: string): HostedConfig {
   if (isHostAuth()) {
-    const token = hostToken();
-    if (!token) throw new HostAuthRefusal(what);
-    return { apiUrl: token.apiUrl, apiKey: token.accessToken, host: true };
+    const config = hostConfig();
+    if (!config) throw new HostAuthRefusal(what);
+    return config;
   }
   const config = loadConfig();
   if (!config) throw new Error(`Not logged in. Run \`ideaspaces login\` to use ${what.charAt(0).toLowerCase()}${what.slice(1)}.`);
