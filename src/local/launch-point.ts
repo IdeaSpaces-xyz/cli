@@ -368,6 +368,8 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   const noteFrame = input.note.kind === "note" ? mapNoteFrame(input.note.parts)
     : atSummary(input.note.kind === "started" ? startedNoteFrame(input.note.parts) : postNoteFrame(input.note), input);
   const forYou = forYouLines(input.you, input.forYou, caps.who);
+  // The snapshot itself, one line, so where things stand is said before what happened since; not when it is the card.
+  const snapshotLine = map.post.id === started.id ? [] : [`The snapshot:${postLine(map.post, started.id).replace(/^ {2}/, " ")}`];
   const sinceHead = since.length
     ? `Since the snapshot, ${map.post.id} (${since.length} post${since.length === 1 ? "" : "s"}), oldest first:`
     : `Since the snapshot, ${map.post.id}: nothing; the snapshot is current.`;
@@ -386,7 +388,7 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   // The tail is everything after the head except the card and a Map under it, which never give way: counted from the same lines.
   const forYouPart = ["", heading("happens"), ...forYou];
   const cardPart = ["The card this launch started from:", ...noteFrame, ...(input.mapText !== undefined ? [input.mapText] : [])];
-  const afterCard = [sinceHead, ...kept.lines, ...sinceFold, ...working];
+  const afterCard = [...snapshotLine, sinceHead, ...kept.lines, ...sinceFold, ...working];
   return {
     text: [...preamble, ...about, ...who, ...forYouPart, ...cardPart, ...afterCard, ...subthreads, ...rest].join("\n"),
     listed: kept.lines.length,

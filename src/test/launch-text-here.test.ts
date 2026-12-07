@@ -118,7 +118,11 @@ describe("the four parts in a launch (AX, v26 msg_d3dd2542)", () => {
     const happens = at("[Part 3 of 4: What happens, and what needs me]");
     expect(at(`- asks you, open: ${s.ask} from d-pm`)).toBeGreaterThan(happens);
     expect(at("[Note — the post this launch started from")).toBeGreaterThan(at("- asks you, open:"));
-    expect(at("Since the snapshot, ")).toBeGreaterThan(at("[End Note]"));
+    // Where things stand, one line, before what happened since: the snapshot, here the opening post that carries the Map.
+    expect(result.text).toContain(`\nThe snapshot: `);
+    expect(result.text).toMatch(new RegExp(`^The snapshot: \\S+ ${s.opening} \\(claimed by d-pm, post\\) — "Opening\\."$`, "m"));
+    expect(at("The snapshot: ")).toBeGreaterThan(at("[End Note]"));
+    expect(at("Since the snapshot, ")).toBeGreaterThan(at("The snapshot: "));
     expect(at("Working now: the app knows, and this launch wasn't given its facts.")).toBeGreaterThan(at("Since the snapshot, "));
     expect(at("[Part 4 of 4: Subthreads]")).toBeGreaterThan(at("Working now"));
     expect(result.text).toContain("[Part 4 of 4: Subthreads]\nNone.");
