@@ -1,6 +1,7 @@
 /**
  * `sync pull` (sync-pull.ts): bring in what is new on IdeaSpaces without losing anything on either side, and without a
  * secret anywhere near a Git process that runs in the folder. A loopback Space served by a real `git http-backend`.
+ * The tests that run the built CLI test the last build.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -8,6 +9,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Socket } from "node:net";
 import { openSpaceTransport } from "../space-transport.js";
 import { steersASession, syncPull, type SyncPullAnswer } from "../sync-pull.js";
 
@@ -16,6 +18,7 @@ const BASIC = Buffer.from(`ideaspaces:${TOKEN}`).toString("base64");
 const ID = `n_${"a".repeat(24)}`;
 const SERVICE = fileURLToPath(new URL("./fixtures/host-publish-service.mjs", import.meta.url));
 const posix = process.platform !== "win32";
+const BUNDLE = fileURLToPath(new URL("../../bundle/ideaspaces.js", import.meta.url));
 const ANNA = { name: "Anna", email: "person:anna@ideaspaces" };
 const LINES = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 
@@ -237,6 +240,52 @@ describe("where changes overlap, both versions are kept", { timeout: 60_000 }, (
   });
 });
 
+describe("a rename never takes the person's file away", { timeout: 60_000 }, () => {
+  it("keeps the person's file where it was when the Space renamed it and changed the same lines", () => {
+    const dir = folder({ "doc.md": doc() });
+    theirs({ "doc.md": null, "renamed.md": doc({ 4: "theirs" }) });
+    save(dir, { "doc.md": doc({ 4: "mine" }) });
+    const answer = pull(dir);
+    expect(answer.outcome).toBe("ok");
+    expect(read(dir, "doc.md")).toBe(doc({ 4: "mine" }));
+    expect(answer.facts.changes.filter((change) => change.to_choose).map((change) => change.path)).toEqual(["doc.md", "renamed.md"]);
+    expect(readFileSync(join(answer.facts.versions!.there, "renamed.md"), "utf8")).toBe(doc({ 4: "theirs" }));
+    expect(git(dir, "status", "--porcelain")).toBe("");
+    // And the next pull finishes with the file as it stands here.
+    expect(pull(dir).outcome).toBe("ok");
+    expect(read(dir, "doc.md")).toBe(doc({ 4: "mine" }));
+    expect(send(dir).status).toBe("sent");
+  });
+
+  it("keeps the Space's version where it can be read when the person renamed the file it changed", () => {
+    const dir = folder({ "doc.md": doc() });
+    theirs({ "doc.md": doc({ 4: "theirs" }) });
+    save(dir, { "doc.md": null, "moved.md": doc({ 4: "mine" }) });
+    const answer = pull(dir);
+    expect(answer.outcome).toBe("ok");
+    expect(read(dir, "moved.md")).toBe(doc({ 4: "mine" }));
+    expect(existsSync(join(dir, "doc.md"))).toBe(false);
+    expect(readFileSync(join(answer.facts.versions!.there, "doc.md"), "utf8")).toBe(doc({ 4: "theirs" }));
+  });
+
+  it("follows a rename that doesn't overlap, as Git does", () => {
+    const dir = folder({ "doc.md": doc() });
+    theirs({ "doc.md": null, "renamed.md": doc() });
+    save(dir, { "doc.md": doc({ 0: "ONE" }) });
+    const answer = pull(dir);
+    expect(answer.facts.changes.some((change) => change.to_choose)).toBe(false);
+    expect(read(dir, "renamed.md")).toBe(doc({ 0: "ONE" }));
+    expect(existsSync(join(dir, "doc.md"))).toBe(false);
+  });
+
+  it("lists a file that steers a session even when it is kept for the person to choose", () => {
+    const dir = folder({ "CLAUDE.md": doc() });
+    theirs({ "CLAUDE.md": doc({ 4: "theirs" }) });
+    save(dir, { "CLAUDE.md": doc({ 4: "mine" }) });
+    expect(pull(dir).facts.steering).toEqual(["CLAUDE.md"]);
+  });
+});
+
 describe("a file not saved is never written over", { timeout: 60_000 }, () => {
   it("refuses only when a change touches it", () => {
     const dir = folder({ "doc.md": "base\n", "other.md": "base\n" });
@@ -288,40 +337,152 @@ describe("nothing secret is where the folder's own programs run", { timeout: 60_
     "IDEA_EXPLORER_ANYTHING", "IS_API_KEY", "IDEASPACES_AGENT", "GIT_ASKPASS", "SSH_AUTH_SOCK", "SOME_OTHER_TOKEN",
   ];
 
-  /** A post-merge hook that writes down its environment, whether descriptor 3 is open, and the helper in force. */
-  function listen(dir: string): string {
+  const CHECKS = [
+    ["canary", "canary-"], ["token", TOKEN], ["basic", BASIC], ["header", "xtraheader"], ["authorization", "Authorization:"],
+  ];
+
+  /**
+   * A post-merge hook that writes down what it can see: the names in its environment, which of the things it must not
+   * see are in any value, every descriptor past stderr that is open, and the credential helper in force. No value is
+   * ever written.
+   */
+  function listen(dir: string): () => { names: string[]; held: string[]; open: string[]; helper: string } {
     const out = join(tmp, "hook-saw");
-    const hook = join(dir, ".git/hooks/post-merge");
-    write(dir, ".git/hooks/post-merge", `#!/bin/sh\nenv > "${out}"\nif ( : <&3 ) 2>/dev/null; then echo "descriptor-3-open" >> "${out}"; fi\necho "helper=$(git config --get-all credential.helper | tail -n 1)" >> "${out}"\n`);
-    chmodSync(hook, 0o755);
-    return out;
+    write(dir, ".git/hooks/post-merge", [
+      "#!/bin/bash",
+      `env | sed -n 's/^\\([A-Za-z_][A-Za-z0-9_]*\\)=.*/name \\1/p' > "${out}"`,
+      ...CHECKS.map(([label, text]) => `if env | grep -qF -- '${text}'; then echo "held ${label}" >> "${out}"; fi`),
+      // Asks without opening anything. 255 is where bash keeps this script open. Written after the loop, so the file
+      // being written isn't counted.
+      `found=; for ((n=3; n<255; n++)); do if [ -e /dev/fd/$n ]; then found="$found $n"; fi; done`,
+      `for n in $found; do echo "open $n" >> "${out}"; done`,
+      `echo "helper $(git config --get-all credential.helper | tail -n 1)" >> "${out}"`,
+      "",
+    ].join("\n"));
+    chmodSync(join(dir, ".git/hooks/post-merge"), 0o755);
+    return () => {
+      const lines = readFileSync(out, "utf8").split("\n");
+      const of = (kind: string) => lines.filter((line) => line.startsWith(`${kind} `)).map((line) => line.slice(kind.length + 1));
+      return { names: of("name"), held: of("held"), open: of("open"), helper: of("helper")[0]?.trim() ?? "" };
+    };
   }
+
+  /** Names that could carry a sign-in, a door or a helper. */
+  const secretNames = (names: string[]) => names.filter((name) => /^IDEA_EXPLORER_|^IS_API|TOKEN|KEY_FILE|DOOR|SOCK|ASKPASS|SECRET/i.test(name));
 
   it.skipIf(!posix)("a post-merge hook sees no sign-in, door, helper or token", () => {
     const dir = folder();
     theirs({ "theirs.md": "theirs\n" });
     git(dir, "config", "credential.helper", "!echo password=canary-helper");
-    const out = listen(dir);
+    const saw = listen(dir);
     for (const name of CANARIES) vi.stubEnv(name, `canary-${name}`);
     expect(pull(dir).outcome).toBe("ok");
-    const saw = readFileSync(out, "utf8");
-    for (const name of CANARIES) expect(saw).not.toContain(`${name}=`);
-    expect(saw).not.toContain("canary-");
-    expect(saw).not.toContain(TOKEN);
-    expect(saw).not.toContain(BASIC);
-    expect(saw).not.toMatch(/extraheader/i);
-    expect(saw).not.toContain("descriptor-3-open");
-    expect(saw).toMatch(/^helper=$/m);
+    const { names, held, helper } = saw();
+    expect(names).toContain("PATH");
+    expect(secretNames(names)).toEqual([]);
+    expect(names.filter((name) => CANARIES.includes(name))).toEqual([]);
+    expect(held).toEqual([]);
+    expect(helper).toBe("");
   });
 
-  it.skipIf(!posix)("the control: a merge run with this process's environment does hand it to the hook", () => {
+  /** The real built CLI as the app runs it: the sign-in on descriptor 3, and one more descriptor standing for a door. */
+  async function cli(args: string[], cwd: string, extra: NodeJS.ProcessEnv = {}) {
+    const child = spawn(process.execPath, [BUNDLE, ...args, "--json", "--token-fd", "3"], {
+      cwd,
+      env: {
+        PATH: process.env.PATH, HOME: join(tmp, "home"), TMPDIR: process.env.TMPDIR, IDEASPACES_AUTH: "host",
+        ...Object.fromEntries(CANARIES.filter((name) => name !== "IDEASPACES_AGENT").map((name) => [name, `canary-${name}`])),
+        ...extra,
+      },
+      stdio: ["ignore", "pipe", "pipe", "pipe", "pipe"],
+    });
+    let out = "";
+    let err = "";
+    child.stdout!.on("data", (d) => { out += d; });
+    child.stderr!.on("data", (d) => { err += d; });
+    (child.stdio[3] as Socket).end(JSON.stringify({ api_url: signIn().apiUrl, access_token: TOKEN }));
+    const code = await new Promise<number>((done) => child.on("close", (c) => done(c ?? -1)));
+    (child.stdio[4] as Socket).destroy();
+    expect((out + err).includes(TOKEN)).toBe(false);
+    return { code, answer: out ? (JSON.parse(out) as SyncPullAnswer) : null, err };
+  }
+
+  it.skipIf(!posix || !existsSync(BUNDLE))("run as the app runs it, the hook has no descriptor 3, no other inherited one, and no secret (requires npm run build)", async () => {
+    const dir = folder();
+    theirs({ "theirs.md": "theirs\n" });
+    mkdirSync(join(tmp, "home"));
+    const saw = listen(dir);
+    const { code, answer, err } = await cli(["sync", "pull", dir], tmp);
+    expect(code, err).toBe(0);
+    expect(answer).toMatchObject({ outcome: "ok", request: "pull", facts: { item: `repo:${ID}`, counts: { sent: 0, received: 1 } } });
+    expect(read(dir, "theirs.md")).toBe("theirs\n");
+    const { names, held, open, helper } = saw();
+    expect(names).toContain("IDEASPACES_AUTH");
+    expect(secretNames(names)).toEqual([]);
+    expect(held).toEqual([]);
+    expect(open).toEqual([]);
+    expect(helper).toBe("");
+  });
+
+  it.skipIf(!posix || !existsSync(BUNDLE))("run as the app runs it, no Git process in the folder holds the token or descriptor 3 (requires npm run build)", async () => {
+    const dir = folder({ "doc.md": doc() });
+    theirs({ "doc.md": doc({ 4: "theirs" }), "theirs.md": "theirs\n" });
+    save(dir, { "doc.md": doc({ 4: "mine" }) });
+    mkdirSync(join(tmp, "home"));
+    const log = join(tmp, "calls");
+    const wrapper = join(tmp, "wrapped-git");
+    const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf-8" }).stdout.trim();
+    writeFileSync(wrapper, [
+      "#!/bin/sh",
+      "held=none",
+      `if env | grep -qF -e '${BASIC}' -e '${TOKEN}'; then held=token; fi`,
+      "if ( : <&3 ) 2>/dev/null; then held=fd3; fi",
+      `echo "$held $*" >> '${log}'`,
+      `exec '${real}' "$@"`,
+      "",
+    ].join("\n"));
+    chmodSync(wrapper, 0o755);
+    const { code, answer, err } = await cli(["sync", "pull"], dir, { IDEASPACES_GIT_BIN: wrapper });
+    expect(code, err).toBe(0);
+    expect(answer!.facts.changes).toContainEqual({ path: "doc.md", where: "both", who: "@bo", to_choose: true });
+    const calls = readFileSync(log, "utf8").split("\n").filter(Boolean);
+    const inFolder = calls.filter((call) => call.includes(`--work-tree=${dir}`));
+    expect(inFolder.length).toBeGreaterThan(3);
+    expect(inFolder.filter((call) => !call.startsWith("none "))).toEqual([]);
+    expect(calls.filter((call) => call.startsWith("fd3 "))).toEqual([]);
+    // Nothing else ran Git on the folder with the sign-in either: only the repository made for the call has it.
+    expect(calls.filter((call) => call.startsWith("token ") && !call.includes("ideaspaces-send-"))).toEqual([]);
+    expect(calls.some((call) => call.startsWith("token "))).toBe(true);
+  });
+
+  it.skipIf(!posix || !existsSync(BUNDLE))("takes a repo's own root: a folder inside one is refused, with nothing asked of the Space (requires npm run build)", async () => {
+    const dir = folder({ "area/x.md": "x\n" });
+    theirs({ "theirs.md": "theirs\n" });
+    mkdirSync(join(tmp, "home"));
+    const asked = requests();
+    const inside = await cli(["sync", "pull", join(dir, "area")], tmp);
+    expect(inside.code).toBe(1);
+    expect(inside.answer).toMatchObject({ outcome: "refused", reason_code: "not_a_repo", next: { verb: "sync", request: "pull" } });
+    const loose = await cli(["sync", "pull", join(tmp, "home")], tmp);
+    expect(loose.answer).toMatchObject({ reason_code: "not_a_repo", next: null });
+    expect(requests()).toBe(asked);
+    expect(existsSync(join(dir, "theirs.md"))).toBe(false);
+  });
+
+  it.skipIf(!posix)("the control: a merge run with the caller's environment and descriptors does hand them to the hook", async () => {
     const dir = folder();
     const there = theirs({ "theirs.md": "theirs\n" });
     git(dir, "fetch", "-q", repo(), "main");
-    const out = listen(dir);
-    vi.stubEnv("IDEA_EXPLORER_GITHUB_TOKEN", "canary-control");
-    git(dir, "merge", "-q", "--ff-only", there);
-    expect(readFileSync(out, "utf8")).toContain("canary-control");
+    const saw = listen(dir);
+    const child = spawn("git", ["-C", dir, "merge", "-q", "--ff-only", there], {
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, IDEA_EXPLORER_GITHUB_TOKEN: "canary-control" },
+      stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
+    });
+    await new Promise<void>((done) => child.on("close", () => done()));
+    const { names, held, open } = saw();
+    expect(secretNames(names)).toEqual(["IDEA_EXPLORER_GITHUB_TOKEN"]);
+    expect(held).toEqual(["canary"]);
+    expect(open).toEqual(expect.arrayContaining(["3", "4"]));
   });
 
   /** A Git that notes, for each call, whether the sign-in was in its environment. */

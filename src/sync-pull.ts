@@ -56,7 +56,7 @@ export interface SyncPullAnswer {
   said: string;
   reason_code?:
     | "not_a_repo" | "side_line" | "no_identity" | "other_space" | "git_too_old" | "unfinished_here" | "not_saved"
-    | "different_history" | "not_signed_in" | "not_known" | "turned_down" | "join_failed";
+    | "different_history" | "not_signed_in" | "not_known" | "redirected" | "turned_down" | "join_failed" | "invalid_field" | "no_username";
   next?: { verb: "sync"; request: "pull" | "push" } | { verb: "write"; history: true } | null;
   facts: {
     item?: string;
@@ -76,8 +76,11 @@ export interface SyncPullAnswer {
 
 // ─── Git in the folder ─────────────────────────────────────────────
 
-/** The only variables a Git process in the folder gets from this one. Everything else is left behind. */
-const KEPT = /^(PATH|HOME|TMPDIR|TMP|TEMP|LANG|LANGUAGE|LC_[A-Z_]+|TZ|SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|PATHEXT|USERPROFILE|GIT_EXEC_PATH)$/i;
+/**
+ * The only variables a Git process in the folder gets from this one. Everything else is left behind. `IDEASPACES_AUTH`
+ * is no secret: kept so an `ideaspaces` that a hook starts still never reads the terminal's sign-in.
+ */
+const KEPT = /^(PATH|HOME|TMPDIR|TMP|TEMP|LANG|LANGUAGE|LC_[A-Z_]+|TZ|SYSTEMROOT|SYSTEMDRIVE|WINDIR|COMSPEC|PATHEXT|USERPROFILE|GIT_EXEC_PATH|IDEASPACES_AUTH)$/i;
 
 /**
  * The environment of a Git process in the folder, built from nothing: no sign-in, door key, helper or token of any
@@ -97,6 +100,8 @@ export function folderGitEnv(gitDir: string, extra: NodeJS.ProcessEnv = {}): Nod
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: "/dev/null",
     GIT_TERMINAL_PROMPT: "0",
+    // A partial clone must not fetch a missing object from its own remote in the middle of a join.
+    GIT_NO_LAZY_FETCH: "1",
     GIT_CONFIG_COUNT: String(pins.length),
     ...Object.fromEntries(pins.flatMap(([key, value], i) => [[`GIT_CONFIG_KEY_${i}`, key], [`GIT_CONFIG_VALUE_${i}`, value]])),
     ...extra,
@@ -177,6 +182,14 @@ function takeFrom(into: Tree, from: Tree, path: string): void {
     for (const parent of parentsOf(key)) into.delete(parent);
     into.set(key, entry);
   }
+}
+
+/** The files one side moved to another name since `base`, as `[from, to]`. */
+function renames(folder: Folder, base: string, side: string): Array<[string, string]> {
+  const parts = folder.must(["diff-tree", "-r", "-z", "-M", "-l0", "--name-status", "--diff-filter=R", base, side]).split("\0").filter(Boolean);
+  const pairs: Array<[string, string]> = [];
+  for (let i = 0; i + 2 < parts.length; i += 3) pairs.push([parts[i + 1], parts[i + 2]]);
+  return pairs;
 }
 
 const differs = (a: Tree, b: Tree): string[] => [...new Set([...a.keys(), ...b.keys()])].filter((path) => a.get(path) !== b.get(path)).sort();
@@ -291,6 +304,8 @@ function fromTransport(error: TransportError, name: string): SyncPullAnswer {
     case "no_identity": case "identity": return refused("no_identity", `Not brought in: ${name} doesn't say which one it is on IdeaSpaces, so ask the person.`);
     case "other_space": return refused("other_space", `Not brought in: ${name} is not the one that was checked, so ask the person.`);
     case "unauthorized": return refused("not_signed_in", "Not done: the person isn't signed in to IdeaSpaces here, so ask them to sign in.");
+    case "address": return refused("redirected", `Not brought in: ${error.message.replace(" Nothing was sent.", "")}`);
+    case "git": case "scratch": return refused("join_failed", `Not brought in: ${error.message}`);
     case "unreachable": return refused("not_known", `Not brought in: IdeaSpaces didn't answer, so try again.`, { verb: "sync", request: "pull" });
     default: return refused("turned_down", `Not brought in: IdeaSpaces turned the request down, so tell the person.`);
   }
@@ -381,15 +396,31 @@ function bringIn(folder: Folder, name: string, signIn: TransportSignIn, fetched:
       const aside = /^(.*)~[^/]*$/.exec(path)?.[1];
       if (aside && !H.has(path) && !T.has(path)) keep.add(aside);
     }
+    // Git reports an overlap in a moved file under one of its names. Both names are kept, so neither the person's file
+    // nor IdeaSpaces's version goes missing.
+    const theirMoves = renames(folder, baseCommit, there);
+    const moves = [...theirMoves, ...renames(folder, baseCommit, here)];
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [from, to] of moves) {
+        if (keep.has(from) === keep.has(to)) continue;
+        keep.add(from).add(to);
+        grew = true;
+      }
+    }
     // A file an earlier pull showed, unchanged on IdeaSpaces since, is finished with the version here.
     for (const [path, shown] of Object.entries(pending?.files ?? {})) {
       if ((T.get(path) ?? null) === shown) { keep.add(path); settled.add(path); }
     }
     for (const path of keep) takeFrom(F, H, path);
 
-    // No file of the person's goes unless IdeaSpaces itself removed it.
+    // No file of the person's goes unless IdeaSpaces itself removed it: and one the person changed goes only when
+    // their changes went with it to its new name.
+    const movedTo = new Map(theirMoves);
     for (const path of H.keys()) {
-      if (F.has(path) || keep.has(path) || (B.has(path) && !T.has(path))) continue;
+      if (F.has(path) || keep.has(path)) continue;
+      const to = movedTo.get(path);
+      if (B.has(path) && !T.has(path) && (H.get(path) === B.get(path) || (to !== undefined && F.has(to)))) continue;
       keep.add(path);
       takeFrom(F, H, path);
     }
@@ -462,22 +493,27 @@ function bringIn(folder: Folder, name: string, signIn: TransportSignIn, fetched:
 
   const open = [...toChoose].sort();
   if (open.length) {
-    const taken: Tree = new Map(T);
-    for (const path of open) takeFrom(taken, B, path);
-    const next: PendingJoin = {
-      base: commitTree(writeTree(folder, taken), []),
-      there,
-      here: target ?? here,
-      files: Object.fromEntries(open.map((path) => [path, T.get(path) ?? null])),
-    };
-    forget(folder);
-    folder.must(["update-ref", BASE_REF, next.base]);
-    folder.must(["update-ref", THERE_REF, there]);
-    for (const path of open) {
-      keepVersion(folder, "there", path, T.get(path));
-      keepVersion(folder, "before", path, B.get(path));
+    try {
+      const taken: Tree = new Map(T);
+      for (const path of open) takeFrom(taken, B, path);
+      const next: PendingJoin = {
+        base: commitTree(writeTree(folder, taken), []),
+        there,
+        here: target ?? here,
+        files: Object.fromEntries(open.map((path) => [path, T.get(path) ?? null])),
+      };
+      forget(folder);
+      folder.must(["update-ref", BASE_REF, next.base]);
+      folder.must(["update-ref", THERE_REF, there]);
+      for (const path of open) {
+        keepVersion(folder, "there", path, T.get(path));
+        keepVersion(folder, "before", path, B.get(path));
+      }
+      writeFileSync(inGitDir(folder.gitDir, ["ideaspaces", "join.json"]), `${JSON.stringify(next, null, 2)}\n`);
+    } catch {
+      // Files that didn't overlap may already be here, so this can't say nothing changed. The next pull asks again.
+      return refused("join_failed", "Not finished: IdeaSpaces's versions of the files changed in both places couldn't be kept here, so bring the changes in again; the person's own files are as they left them.", { verb: "sync", request: "pull" }, identity);
     }
-    writeFileSync(inGitDir(folder.gitDir, ["ideaspaces", "join.json"]), `${JSON.stringify(next, null, 2)}\n`);
   } else forget(folder);
 
   const spaceSide = new Set(differs(B, T));
@@ -494,7 +530,8 @@ function bringIn(folder: Folder, name: string, signIn: TransportSignIn, fetched:
     ...open.map((path) => row(path, "both", true)),
     ...keptHere.map((path) => row(path, "both")),
   ];
-  const steering = differs(H, F).filter(steersASession).map(clean);
+  // What changed here, and what waits to be chosen: both are text from someone else that a session may be shown.
+  const steering = [...new Set([...differs(H, F), ...open.filter((path) => T.get(path) !== B.get(path))])].filter(steersASession).sort().map(clean);
 
   const names = (who.all.length ? who.all : everyone.all).join(", ") || "someone else";
   const stayed = own ? `the person's own ${count(own, "change")} stayed here and ${own === 1 ? "was" : "were"} not sent` : "nothing was sent";

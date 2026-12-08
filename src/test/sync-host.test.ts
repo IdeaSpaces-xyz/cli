@@ -102,7 +102,7 @@ describe.skipIf(!existsSync(BUNDLE))("sync under an app's sign-in (requires npm 
     expect(readFileSync(config, "utf8")).toBe("[core]\n\tautocrlf = false\n");
   }, 30_000);
 
-  it.each(["push", "pull"])("answers `sync %s` not_yet, with nothing sent", async (word) => {
+  it.each(["push"])("answers `sync %s` not_yet, with nothing sent", async (word) => {
     const result = await sync([word]);
     expect(result.code).toBe(1);
     expect(JSON.parse(result.out).error.state).toBe("not_yet");
