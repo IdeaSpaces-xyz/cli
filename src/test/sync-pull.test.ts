@@ -391,6 +391,8 @@ describe("nothing secret is where the folder's own programs run", { timeout: 60_
       cwd,
       env: {
         PATH: process.env.PATH, HOME: join(tmp, "home"), TMPDIR: process.env.TMPDIR, IDEASPACES_AUTH: "host",
+        // An app's own Git needs this to find its parts; the app passes it.
+        ...(process.env.GIT_EXEC_PATH ? { GIT_EXEC_PATH: process.env.GIT_EXEC_PATH } : {}),
         ...Object.fromEntries(CANARIES.filter((name) => name !== "IDEASPACES_AGENT").map((name) => [name, `canary-${name}`])),
         ...extra,
       },
