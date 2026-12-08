@@ -46,7 +46,7 @@ import { resolveSpaceBinding } from "../auth/resolve-space.js";
 import { repoRoot } from "../git.js";
 import { parseRepoLocator } from "../repo-locator.js";
 import { createOutput, type Output } from "../output.js";
-import { personStandingGrade, removeCommand, teamUndo, undoText, type ShareUndo } from "../share-undo.js";
+import { personUndo, removeCommand, standingsOrUndefined, teamUndo, undoText, type ShareUndo } from "../share-undo.js";
 import type { CommandDef, GlobalFlags } from "../types.js";
 import { NODE_ID } from "./thread-flags.js";
 import { INVALID_GRADE, parseShareGrade, SHARE_GRADE_FLAG, SHARE_GRADE_HELP, shareGradeLabel } from "../share-grades.js";
@@ -144,6 +144,23 @@ function rejectLegacyShare(sub: string, output: Output): number {
 
 function recipientName(person: Pick<PersonShareStanding, "user_id" | "name" | "username" | "email">): string {
   return person.name ?? person.username ?? person.email ?? `user ${person.user_id}`;
+}
+
+/** Derive a product grade only from an exact direct bundle. */
+function personStandingGrade(standing: PersonShareStanding): ShareGrade | null {
+  const direct = new Set(standing.direct_capabilities);
+  const hasContent = direct.has("read") || direct.has("write");
+  const hasCopy = direct.has("space_copy");
+  const hasFetch = direct.has("git_fetch");
+  const hasPush = direct.has("git_push");
+  // Current Collaborate stores edit + snapshot copy, with either both Git
+  // rights or neither. Keep reading older content + Git bundles below; a
+  // partial Git bundle remains custom access, not an inferred grade.
+  if (direct.has("write") && hasCopy && hasFetch === hasPush) return "collaborate";
+  if (hasContent && hasCopy && !hasFetch && !hasPush) return "fork";
+  if (hasContent && !hasCopy && hasFetch && hasPush) return "collaborate";
+  if (hasContent && !hasCopy && !hasFetch && !hasPush) return "explore";
+  return null;
 }
 
 function invitationDeliverySummary(invite: {
@@ -346,14 +363,16 @@ async function shareWithPerson(
     // stays the server response, and today's server needs no new request field.
     output.error(COLLABORATE_HISTORY_WARNING);
   }
+  // A grade is set, not added, so what they hold now is read before it changes.
+  const before = await standingsOrUndefined(config, target);
   const result = await addPersonShare(config, target, {
     ...selector,
     grade,
     share_history: Boolean(flags.history),
   });
-  // Only what this call added is undone: removing after "already" would take away what stood before.
+  // "added" is any change, a higher or a lower grade included; the other answers changed nothing.
   const handle = result.relationship?.username ?? selector.username;
-  const undo: ShareUndo = result.status === "added" ? removeCommand(config, target, `@${handle}`)
+  const undo: ShareUndo = result.status === "added" ? personUndo(config, target, { userId: result.relationship?.user_id, handle }, before)
     : result.status === "invited" ? removeCommand(config, target, result.pending_invite?.invited_email ?? `@${handle}`)
     : { undo: [] };
   output.result({ ...result, ...undo }, describeShare(result, `${deriveWebBase(config.apiUrl)}/repos/${target}`) + undoText(undo));

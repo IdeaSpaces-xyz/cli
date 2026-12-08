@@ -305,8 +305,8 @@ describe("request approve names what takes it back", () => {
     expect((await approve([])).undo).toEqual([`ideaspaces share remove @bob ${REPO}`]);
   });
 
-  it("removes and shares again at the grade they had", async () => {
-    expect((await approve([row(["read"])])).undo).toEqual([`ideaspaces share remove @bob ${REPO}`, `ideaspaces share person @bob --grade explore ${REPO}`]);
+  it("shares again at the grade they had", async () => {
+    expect((await approve([row(["read"])])).undo).toEqual([`ideaspaces share person @bob --grade explore ${REPO}`]);
   });
 
   it("is nothing when the approval added nothing", async () => {

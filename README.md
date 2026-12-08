@@ -75,7 +75,7 @@ Anything that leaves your machine prints its plan and runs only with `--yes`.
 
 Neither inspection command changes access.
 
-`share person`, `share team` and `request approve` answer with the command that takes the change back (`undo` under `--json`, a list run in order): `share remove` where nothing stood before, the earlier grade where one did, an empty list when nothing changed, and `null` with `undo_note` when no command can be named. What someone already read or copied can't be taken back.
+`share person`, `share team` and `request approve` answer with the command that takes the change back (`undo` under `--json`, a list run in order): `share remove` where nothing stood before, sharing at the earlier grade where one did, an empty list when nothing changed, and `null` with `undo_note` when no command gives back exactly what stood before (version history or Git access held on their own, or custom access) or it couldn't be read. What someone already read or copied can't be taken back.
 
 Including version history for Collaborate (`share person … --grade collaborate --history` or `share history … on` for a Collaborator): **Including version history gives them a Git clone with the full history. A downloaded clone cannot be withdrawn.** Turning history off may also remove Git access; it cannot recall copies already downloaded. For a person without direct edit or Git access, history enables hosted browsing only.
 
