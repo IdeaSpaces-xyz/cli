@@ -77,7 +77,7 @@ export function inboxAskLines(asks: readonly InboxAsk[], groups: readonly InboxG
     lines.push("", `${singleLine(group.thread_name)} · ${group.asks.length} ask${group.asks.length === 1 ? "" : "s"}`, `  ${group.thread}`);
     for (const id of group.asks) {
       const ask = byId.get(`${group.thread}\u0000${id}`)!;
-      lines.push(`  ${ask.post.id} · ${age(ask.age_days)} · ${claimedWriter(ask.post)} · to ${ask.matched.join(", ")}`,
+      lines.push(`  ${ask.post.id} · ${age(ask.age_days)} · ${claimedWriter(ask.post)} · to ${ask.matched.join(", ")}${ask.asks_since ? ` · corrects ${ask.asks_since}` : ""}`,
         `    ${singleLine(ask.post.name ?? ask.post.excerpt, 200)}`,
         ...(ask.since ? [`    since: ${sinceLine(ask.since)}`] : []));
     }

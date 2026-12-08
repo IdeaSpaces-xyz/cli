@@ -67,7 +67,8 @@ async function listed(dir: string, options: Record<string, string | boolean>): P
   delete process.env.IDEASPACES_THREAD_INDEX;
   expect(onIndex.code, onIndex.err).toBe(0);
   expect(onFiles.code, onFiles.err).toBe(0);
-  const ids = (read: any) => read.asks.map((ask: any) => ask.post.id);
+  // The ask's own id: a corrected ask's row shows its correction as `post` and keeps the ask's in `asks_since`.
+  const ids = (read: any) => read.asks.map((ask: any) => ask.asks_since ?? ask.post.id);
   expect(ids(onIndex.json)).toEqual(ids(onFiles.json));
   return ids(onIndex.json);
 }
