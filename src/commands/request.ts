@@ -1,3 +1,4 @@
+import { answerKnock, knockId, readKnocks } from "./content-knocks.js";
 import {
   apiErrorDetail,
   approveAccessRequest,
@@ -8,7 +9,7 @@ import {
   listIncomingAccessRequests,
   UnauthorizedError,
 } from "../auth/api.js";
-import { loadConfig } from "../auth/credentials.js";
+import { hostedConfig, isHostAuth, loadConfig } from "../auth/credentials.js";
 import { createOutput, type Output } from "../output.js";
 import { INVALID_GRADE, parseShareGrade, SHARE_GRADE_FLAG, SHARE_GRADE_HELP, shareGradeLabel, type ShareGradeWord } from "../share-grades.js";
 import type { CommandDef, GlobalFlags } from "../types.js";
@@ -23,6 +24,7 @@ export const REQUEST_USAGE =
   "       ideaspaces request list [--incoming|--mine]\n" +
   `       ideaspaces request approve <request_id> [--grade ${SHARE_GRADE_FLAG}]\n` +
   "       ideaspaces request deny <request_id>  # or decline\n" +
+  "       ideaspaces request <approve|deny|undo> <knock_id>\n" +
   "       ideaspaces request cancel <request_id>";
 
 function flagString(flags: Flags, name: string): string | undefined {
@@ -39,8 +41,9 @@ export function parseGrade(grade?: string): ShareGradeWord | null {
 async function runAuthenticated(
   output: Output,
   operation: (config: NonNullable<ReturnType<typeof loadConfig>>) => Promise<number>,
+  knock = false,
 ): Promise<number> {
-  const config = loadConfig();
+  const config = knock && isHostAuth() ? hostedConfig("Content knocks") : loadConfig();
   if (!config) {
     output.error("Not logged in. Run `ideaspaces login`.");
     return 1;
@@ -102,13 +105,16 @@ async function list(args: string[], flags: Flags, output: Output): Promise<numbe
       return 0;
     }
 
-    const response = await listIncomingAccessRequests(config);
+    const response = isHostAuth() ? { requests: [] } : await listIncomingAccessRequests(config);
     const requests = response.requests;
-    if (!requests.length) {
-      output.result({ requests }, "No incoming access requests.");
-      return 0;
+    let inbox;
+    try {
+      inbox = await readKnocks(config);
+    } catch {
+      output.error("Knocks could not be listed. Check your sign-in and try again.");
+      return 1;
     }
-    const lines = [`Incoming access requests (${requests.length}):`, ""];
+    const lines = [requests.length ? `Incoming access requests (${requests.length}):` : "No incoming access requests.", ""];
     for (const req of requests) {
       lines.push(
         `${req.id}  Access request for ${req.target_node_id}`,
@@ -117,9 +123,13 @@ async function list(args: string[], flags: Flags, output: Output): Promise<numbe
       if (req.reason) lines.push(`  Reason: ${req.reason}`);
       lines.push("");
     }
-    output.result({ requests }, lines.join("\n").trimEnd());
+    for (const knock of inbox.knocks) {
+      lines.push(`${knock.id}  Content knock`, `  Other people's text: ${JSON.stringify(knock.other_peoples_text)}`);
+    }
+    if (inbox.incomplete) lines.push("Some knocks could not be listed.");
+    output.result({ requests, ...inbox }, lines.join("\n").trimEnd());
     return 0;
-  });
+  }, !mine);
 }
 
 async function approve(requestId: string, flags: Flags, output: Output): Promise<number> {
@@ -184,6 +194,7 @@ export const requestCommand: CommandDef = {
     approve: `ideaspaces request approve <request_id> [--grade ${SHARE_GRADE_FLAG}]`,
     deny: "ideaspaces request deny <request_id>",
     decline: "ideaspaces request decline <request_id>",
+    undo: "ideaspaces request undo <knock_id>",
     cancel: "ideaspaces request cancel <request_id>",
   },
   helpArgument: (word) => /^n_(?:[0-9a-f]{12}|[0-9a-f]{24})$/.test(word),
@@ -207,6 +218,13 @@ export const requestCommand: CommandDef = {
 
     if (sub === "list" || sub === "incoming") {
       return list(rest, flags, output);
+    }
+    if (["approve", "deny", "decline", "undo"].includes(sub) && (sub === "undo" || rest[0]?.startsWith("x_"))) {
+      if (!knockId.test(rest[0]) || rest.length !== 1 || flags.grade !== undefined) {
+        output.error("Expected one knock id from ideaspaces request list, without a grade.");
+        return 1;
+      }
+      return runAuthenticated(output, config => answerKnock(config, rest[0], sub === "approve" ? "let-in" : sub === "undo" ? "undo" : "decline", output), true);
     }
     if (sub === "approve") {
       return approve(rest[0], flags, output);

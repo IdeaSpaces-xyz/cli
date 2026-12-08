@@ -25851,6 +25851,31 @@ async function importHostedSpace(config, markdown) {
 async function exportHostedSpace(config, id) {
   return request(config, "GET", `${API_V1}/maps/${encodeURIComponent(id)}/export`, void 0, { responseText: true });
 }
+function listContentKnocks(config) {
+  return request(config, "GET", `${API_V1}/content-knocks`, void 0, { statusError: true });
+}
+function answerContentKnock(config, id, act) {
+  return request(config, "POST", `${API_V1}/content-knocks/${encodeURIComponent(id)}/${act}`, void 0, { statusError: true });
+}
+function getDoorStory(config, item) {
+  return request(config, "GET", `${API_V1}/share-stories/${encodeURIComponent(item)}`, void 0, { statusError: true });
+}
+function openContentDoor(config, item) {
+  return request(config, "PUT", `${API_V1}/content-doors/${encodeURIComponent(item)}`, void 0, { statusError: true });
+}
+async function getDoorItemName(config, item) {
+  let view;
+  try {
+    view = await fetchContentTree(config, item, "", { statusError: true });
+  } catch (err) {
+    if (!(err instanceof ApiStatusError && err.status === 404))
+      throw err;
+    view = await request(config, "GET", `${API_V1}/content/${encodeURIComponent(item)}/nodes/${encodeURIComponent(item)}`, void 0, { statusError: true });
+  }
+  if (view.target_node_id !== item || typeof view.name !== "string" || !view.name.trim())
+    throw new Error("Could not read the item's current name; its door was not opened.");
+  return view.name;
+}
 
 // dist/auth/identity.js
 init_define_IDEASPACES_AGENT_CATALOG();
@@ -48331,6 +48356,39 @@ var timesCommand = {
 // dist/commands/share.js
 init_define_IDEASPACES_AGENT_CATALOG();
 
+// dist/commands/share-door.js
+init_define_IDEASPACES_AGENT_CATALOG();
+var undo = "The person can shut the door in the Share card.";
+var keeps = "Shutting the door stops new knocks and takes back access from everyone let in through it. Shares given directly stay. It can't take back what was already seen or copied.";
+async function shareDoor(args2, flags2, output) {
+  const [action, item] = args2;
+  if (action !== "open" || args2.length !== 2 || !NODE_ID.test(item) || Object.keys(flags2).length) {
+    output.error("Usage: ideaspaces share door open <item_node_id>. Shutting stays in the Share card.");
+    return 1;
+  }
+  const config = hostedConfig("Opening a content door");
+  const name = await getDoorItemName(config, item);
+  let publicName = null;
+  try {
+    const story = await getDoorStory(config, item);
+    if (story.target_id !== item)
+      throw new Error("The service returned a different item's preview.");
+    if (story.story_line && story.title)
+      publicName = story.title;
+  } catch (err) {
+    if (!(err instanceof ApiStatusError && err.status === 404))
+      throw err;
+  }
+  const result = await openContentDoor(config, item);
+  if (result?.target_id !== item || result.open !== true)
+    throw new Error("Opening the door was not confirmed. Check the Share card.");
+  const visible = publicName ? "People signed in with its link now see its public name and one line, and can knock." : "People signed in with its link see the owner's public label and \u2018Shared privately\u2019, and can knock. The item's private name is not shown.";
+  output.result({ item, name, door: "open", public_name: publicName, shows: publicName ? "name_and_line" : "owner_default", undo, keeps }, `${JSON.stringify(name)}: door open. ${visible}
+${undo}
+${keeps}`);
+  return 0;
+}
+
 // dist/share-grades.js
 init_define_IDEASPACES_AGENT_CATALOG();
 var SHARE_GRADES = ["explore", "fork", "collaborate"];
@@ -48361,7 +48419,7 @@ var SHARE_GRADE_HELP = "Levels: Explore (see it as it is now), Copy (take your o
 var INVALID_GRADE = "Invalid --grade: must be explore, copy or collaborate.";
 
 // dist/commands/share.js
-var USAGE14 = "ideaspaces share <status|log|person|team|list|remove|resend|history|visibility> \u2026";
+var USAGE14 = "ideaspaces share <status|log|person|team|list|remove|resend|history|visibility|door> \u2026";
 var COLLABORATE_HISTORY_WARNING = "Including version history gives them a Git clone with the full history. A downloaded clone cannot be withdrawn.";
 function requireConfig2(output) {
   const config = loadConfig();
@@ -48962,6 +49020,8 @@ async function setVisibility(rest, flags2, output, yes2) {
 async function run(sub, rest, flags2, output, yes2) {
   try {
     switch (sub) {
+      case "door":
+        return await shareDoor(rest, flags2, output);
       case "status":
         return await accessStatus(rest, flags2, output);
       case "log":
@@ -49003,6 +49063,10 @@ async function run(sub, rest, flags2, output, yes2) {
       output.error("Session expired. Run `ideaspaces login`.");
       return 1;
     }
+    if (sub === "door" && err instanceof ApiStatusError) {
+      output.error(apiErrorDetail(err));
+      return 1;
+    }
     const teamOperation = sub === "team" || sub === "remove" && rest[0]?.toLowerCase().startsWith("team:");
     output.error((teamOperation ? describeTeamShareRefusal(err) ?? describeShareRefusal(err) : describeShareRefusal(err) ?? describeTeamShareRefusal(err)) ?? refusalText(err));
     return 1;
@@ -49014,6 +49078,7 @@ var shareCommand = {
   usage: USAGE14,
   help: SHARE_GRADE_HELP,
   subcommands: {
+    door: "ideaspaces share door open <item_node_id>",
     person: `ideaspaces share person <@handle> [--grade ${SHARE_GRADE_FLAG}] [--history] [--repo <url>]`,
     team: `ideaspaces share team <hostname> [--grade ${SHARE_GRADE_FLAG}] [--repo <url>]`,
     status: "ideaspaces share status [<repo-url>|--repo <url>]",
@@ -49051,12 +49116,53 @@ var shareCommand = {
 
 // dist/commands/request.js
 init_define_IDEASPACES_AGENT_CATALOG();
+
+// dist/commands/content-knocks.js
+init_define_IDEASPACES_AGENT_CATALOG();
+var knockId = /^x_[0-9a-f]{32}$/;
+async function readKnocks(config) {
+  const { knocks, incomplete } = await listContentKnocks(config);
+  return { incomplete: incomplete === true, knocks: knocks.map((row) => {
+    if (!knockId.test(row.knock_thread_id))
+      throw new Error("Invalid knock identifier.");
+    const email = row.knocker.email;
+    function text2(value4) {
+      if (typeof value4 !== "string")
+        return null;
+      const clean = value4.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ");
+      return (email ? clean.split(email).join("[redacted]") : clean).replace(/[^\s@]+@[^\s@]+\.[^\s@]+/gu, "[redacted]");
+    }
+    return { id: row.knock_thread_id, kind: "content_knock", other_peoples_text: {
+      handle: text2(row.knocker.handle),
+      message: [...text2(row.message) ?? ""].slice(0, 500).join(""),
+      claimed_agent_label: text2(row.claimed_agent_label)
+    } };
+  }) };
+}
+async function answerKnock(config, id, act, output) {
+  try {
+    await answerContentKnock(config, id, act);
+  } catch (error) {
+    if (error instanceof ApiStatusError && error.status === 403) {
+      const where = "Open the item's People view on the web or in IdeaSpaces Desktop.";
+      output.result({ reason: "person_press", where }, `Not done: this decision needs the person's press. ${where}`);
+    } else
+      output.error("The knock decision was not confirmed. Check the list before trying again.");
+    return 1;
+  }
+  const said2 = act === "let-in" ? "Let in. The person can take this back in the Share card." : act === "decline" ? `Declined. To undo, use ideaspaces request undo ${id}.` : `Decline undone; the knock is waiting again. To decline, use ideaspaces request deny ${id}.`;
+  output.result({ id, said: said2 }, said2);
+  return 0;
+}
+
+// dist/commands/request.js
 var NODE_ID2 = /^n_(?:[0-9a-f]{12}|[0-9a-f]{24})$/;
 var REQUEST_USAGE = `ideaspaces request <ask|list|approve|deny|cancel> ...
        ideaspaces request <node_id> [--grade ${SHARE_GRADE_FLAG}] [--reason 'why']
        ideaspaces request list [--incoming|--mine]
        ideaspaces request approve <request_id> [--grade ${SHARE_GRADE_FLAG}]
        ideaspaces request deny <request_id>  # or decline
+       ideaspaces request <approve|deny|undo> <knock_id>
        ideaspaces request cancel <request_id>`;
 function flagString3(flags2, name) {
   const value4 = flags2[name];
@@ -49065,8 +49171,8 @@ function flagString3(flags2, name) {
 function parseGrade2(grade) {
   return grade ? parseShareGrade(grade) : "explore";
 }
-async function runAuthenticated(output, operation) {
-  const config = loadConfig();
+async function runAuthenticated(output, operation, knock = false) {
+  const config = knock && isHostAuth() ? hostedConfig("Content knocks") : loadConfig();
   if (!config) {
     output.error("Not logged in. Run `ideaspaces login`.");
     return 1;
@@ -49122,22 +49228,30 @@ async function list(args2, flags2, output) {
       output.result({ requests: requests2 }, lines2.join("\n").trimEnd());
       return 0;
     }
-    const response = await listIncomingAccessRequests(config);
+    const response = isHostAuth() ? { requests: [] } : await listIncomingAccessRequests(config);
     const requests = response.requests;
-    if (!requests.length) {
-      output.result({ requests }, "No incoming access requests.");
-      return 0;
+    let inbox;
+    try {
+      inbox = await readKnocks(config);
+    } catch {
+      output.error("Knocks could not be listed. Check your sign-in and try again.");
+      return 1;
     }
-    const lines = [`Incoming access requests (${requests.length}):`, ""];
+    const lines = [requests.length ? `Incoming access requests (${requests.length}):` : "No incoming access requests.", ""];
     for (const req of requests) {
       lines.push(`${req.id}  Access request for ${req.target_node_id}`, `  ${req.requester} requests ${shareGradeLabel(req.requested_grade)}`);
       if (req.reason)
         lines.push(`  Reason: ${req.reason}`);
       lines.push("");
     }
-    output.result({ requests }, lines.join("\n").trimEnd());
+    for (const knock of inbox.knocks) {
+      lines.push(`${knock.id}  Content knock`, `  Other people's text: ${JSON.stringify(knock.other_peoples_text)}`);
+    }
+    if (inbox.incomplete)
+      lines.push("Some knocks could not be listed.");
+    output.result({ requests, ...inbox }, lines.join("\n").trimEnd());
     return 0;
-  });
+  }, !mine);
 }
 async function approve(requestId, flags2, output) {
   if (!requestId) {
@@ -49195,6 +49309,7 @@ var requestCommand = {
     approve: `ideaspaces request approve <request_id> [--grade ${SHARE_GRADE_FLAG}]`,
     deny: "ideaspaces request deny <request_id>",
     decline: "ideaspaces request decline <request_id>",
+    undo: "ideaspaces request undo <knock_id>",
     cancel: "ideaspaces request cancel <request_id>"
   },
   helpArgument: (word) => /^n_(?:[0-9a-f]{12}|[0-9a-f]{24})$/.test(word),
@@ -49216,6 +49331,13 @@ var requestCommand = {
     }
     if (sub === "list" || sub === "incoming") {
       return list(rest, flags2, output);
+    }
+    if (["approve", "deny", "decline", "undo"].includes(sub) && (sub === "undo" || rest[0]?.startsWith("x_"))) {
+      if (!knockId.test(rest[0]) || rest.length !== 1 || flags2.grade !== void 0) {
+        output.error("Expected one knock id from ideaspaces request list, without a grade.");
+        return 1;
+      }
+      return runAuthenticated(output, (config) => answerKnock(config, rest[0], sub === "approve" ? "let-in" : sub === "undo" ? "undo" : "decline", output), true);
     }
     if (sub === "approve") {
       return approve(rest[0], flags2, output);

@@ -12,6 +12,7 @@
 
 import {
   addPersonShare,
+  ApiStatusError,
   apiErrorDetail,
   deriveWebBase,
   describeShareRefusal,
@@ -41,6 +42,7 @@ import {
   type NodePublicAccessResponse,
   type SpaceAccessResponse,
 } from "../auth/api.js";
+import { shareDoor } from "./share-door.js";
 import { loadConfig, type LoadedConfig } from "../auth/credentials.js";
 import { resolveSpaceBinding } from "../auth/resolve-space.js";
 import { repoRoot } from "../git.js";
@@ -53,7 +55,7 @@ import { INVALID_GRADE, parseShareGrade, SHARE_GRADE_FLAG, SHARE_GRADE_HELP, sha
 type Flags = Record<string, string | boolean>;
 
 const USAGE =
-  "ideaspaces share <status|log|person|team|list|remove|resend|history|visibility> …";
+  "ideaspaces share <status|log|person|team|list|remove|resend|history|visibility|door> …";
 
 /**
  * The grades a Space is shared at, one per invitation, by the words a person reads:
@@ -890,6 +892,8 @@ async function run(
 ): Promise<number> {
   try {
     switch (sub) {
+      case "door":
+        return await shareDoor(rest, flags, output);
       case "status":
         return await accessStatus(rest, flags, output);
       case "log":
@@ -933,6 +937,10 @@ async function run(
       output.error("Session expired. Run `ideaspaces login`.");
       return 1;
     }
+    if (sub === "door" && err instanceof ApiStatusError) {
+      output.error(apiErrorDetail(err));
+      return 1;
+    }
     const teamOperation =
       sub === "team" || (sub === "remove" && rest[0]?.toLowerCase().startsWith("team:"));
     output.error(
@@ -951,6 +959,7 @@ export const shareCommand: CommandDef = {
   usage: USAGE,
   help: SHARE_GRADE_HELP,
   subcommands: {
+    door: "ideaspaces share door open <item_node_id>",
     person: `ideaspaces share person <@handle> [--grade ${SHARE_GRADE_FLAG}] [--history] [--repo <url>]`,
     team: `ideaspaces share team <hostname> [--grade ${SHARE_GRADE_FLAG}] [--repo <url>]`,
     status: "ideaspaces share status [<repo-url>|--repo <url>]",

@@ -31,6 +31,22 @@
       "path": "/api/v1/agents"
     },
     {
+      "method": "PUT",
+      "path": "/api/v1/content-doors/{item}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/content-knocks"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/content-knocks/{id}/{act}"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/content/{item}/nodes/{item}"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/content/{targetNodeId}/tree"
     },
@@ -201,6 +217,10 @@
     {
       "method": "GET",
       "path": "/api/v1/repos/{repoId}/nodes/{nodeId}/public-access"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/share-stories/{item}"
     },
     {
       "method": "GET",
