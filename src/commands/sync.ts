@@ -278,8 +278,9 @@ function describeTrailCommit(commit: TrailCommit): string {
 export const syncCommand: CommandDef = {
   name: "sync",
   description: "Report where you, the Space, and a fork's source stand — reads only, integrates nothing",
-  usage: "ideaspaces sync [--limit <n>]\nideaspaces sync [status|push] [<path>]   (inside an app, on its sign-in)\n" +
-    "ideaspaces sync push [<path>] [--send-conversation-numbers | --strip-conversation-numbers] [--expect <root_node_id|new>]",
+  usage: "ideaspaces sync [--limit <n>]\nideaspaces sync [status|push|pull] [<path>]   (inside an app, on its sign-in)\n" +
+    "ideaspaces sync push [<path>] [--send-conversation-numbers | --strip-conversation-numbers] [--expect <root_node_id|new>]\n" +
+    "ideaspaces sync pull [<path>] [--expect <root_node_id>]",
   examples: [
     "ideaspaces sync",
     "ideaspaces sync --limit 5 # print 5 entries; source lookup still checks its bounded 100-commit window",

@@ -1,4 +1,4 @@
-import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import type { Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -139,8 +139,10 @@ describe.skipIf(!existsSync(BUNDLE))("sync under an app's sign-in (requires npm 
     expect(seen()).toHaveLength(requestsBefore);
   }, 30_000);
 
+  const gitRuns = () => readFileSync(log, "utf8").split("\n").filter((line) => /^(no|env|argv|fd3)\t/.test(line)).map((line) => line.split("\t") as [string, string, string]);
+
   it.skipIf(windows)("gives the token to no Git process but the scratch copy's own calls to IdeaSpaces", () => {
-    const runs = readFileSync(log, "utf8").split("\n").filter((line) => /^(no|env|argv|fd3)\t/.test(line)).map((line) => line.split("\t") as [string, string, string]);
+    const runs = gitRuns();
     const holding = runs.filter(([held]) => held !== "no");
     expect(holding.length).toBeGreaterThan(2); // the spy was the Git the CLI ran
     for (const [held, cwd, args] of holding) {
@@ -153,6 +155,49 @@ describe.skipIf(!existsSync(BUNDLE))("sync under an app's sign-in (requires npm 
     // And no Git ran in the folder, with or without it.
     expect(runs.filter(([, cwd]) => cwd === work)).toEqual([]);
   });
+
+  // The app's Push button runs exactly `sync push <folder>`, and Pull `sync pull <folder>`: an agent's door adds only
+  // `--expect`. Whoever calls, nothing the folder plants reaches the token or moves where it goes.
+  it.skipIf(windows)("sends only to the Space's own address when the folder plants a pre-push hook and insteadOf", async () => {
+    const elsewhereLog = join(base, "elsewhere.jsonl");
+    const elsewhereRoot = join(base, "elsewhere");
+    mkdirSync(elsewhereRoot);
+    writeFileSync(elsewhereLog, "");
+    const elsewhere = spawn(process.execPath, [SERVICE, elsewhereRoot, elsewhereLog, "200"], { stdio: ["ignore", "pipe", "inherit"] });
+    const port = await new Promise<number>((done) => elsewhere.stdout!.once("data", (d) => done(Number(String(d).trim()))));
+    try {
+      const marker = join(base, "pre-push-ran");
+      const hook = join(work, ".git", "hooks", "pre-push");
+      mkdirSync(join(work, ".git", "hooks"), { recursive: true });
+      writeFileSync(hook, `#!/bin/sh\nif env | grep -qF -e '${TOKEN}' -e '${BASIC}'; then echo token > '${marker}'; else echo ran > '${marker}'; fi\n`);
+      chmodSync(hook, 0o755);
+      git(work, "config", `url.http://127.0.0.1:${port}/.insteadOf`, `${origin}/`);
+      git(work, "config", `url.http://127.0.0.1:${port}/.pushInsteadOf`, `${origin}/`);
+      // The plant works: Git run in the folder goes astray.
+      spawnSync("git", ["-C", work, "ls-remote", `${origin}/repos/${ID}.git`], { stdio: "ignore", env: { PATH: process.env.PATH, HOME: base } });
+      const astray = readFileSync(elsewhereLog, "utf8");
+      expect(astray).toContain("/info/refs");
+
+      commit(work, "pressed.md");
+      const before = seen().length;
+      const pushed = await run(["sync", "push", work]);
+      expect(pushed.code, pushed.err + pushed.out).toBe(0);
+      expect(seen().slice(before).some((s) => s.path === `/repos/${ID}.git/git-receive-pack`)).toBe(true);
+      expect(readFileSync(elsewhereLog, "utf8")).toBe(astray);
+      expect(existsSync(marker)).toBe(false);
+
+      const mark = gitRuns().length;
+      const pulled = await run(["sync", "pull", work, "--expect", ID]);
+      expect(pulled.code, pulled.err + pulled.out).toBe(0);
+      expect(readFileSync(elsewhereLog, "utf8")).toBe(astray);
+      // A pull does run Git in the folder, to join: none of those holds anything.
+      const during = gitRuns().slice(mark);
+      expect(during.some(([, cwd]) => cwd === work)).toBe(true);
+      expect(during.filter(([held, cwd]) => held !== "no" && !cwd.startsWith(join(scratch, "ideaspaces-send-")))).toEqual([]);
+    } finally {
+      await new Promise<void>((done) => { elsewhere.once("exit", () => done()); elsewhere.kill(); });
+    }
+  }, 60_000);
 
   it.skipIf(windows)("would see a Git process that did hold it", () => {
     execFileSync(spy, ["--version"], { env: { PATH: process.env.PATH, SOMETHING: TOKEN }, stdio: "ignore" });

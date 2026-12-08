@@ -1,5 +1,6 @@
 import { resolveSessionConfig, refuseSession, SessionAuthError } from "./client-session.js";
 import { HostAuthRefusal, isHostAuth } from "./credentials.js";
+import { noteSignInNeeded, noteSignInRefused } from "../host-signal.js";
 import { hostToken } from "./host-token.js";
 import { outOfDateMessage } from "../update-check.js";
 
@@ -280,6 +281,7 @@ async function authHeaders(config: PublicApiConfig, extra?: Record<string, strin
   if (isHostAuth()) {
     const token = hostToken();
     if (!(config.host && token && config.apiKey === token.accessToken && config.apiUrl === token.apiUrl && !config.sessionId)) {
+      if (!token) noteSignInNeeded();
       throw new HostAuthRefusal();
     }
   }
@@ -332,6 +334,8 @@ async function request<T>(
       if (!r.ok) {
         const text = await r.text();
         if (r.status === 401) {
+          // In host mode every request carries the app's token (authHeaders), so this refusal is of that.
+          if (isHostAuth()) noteSignInRefused();
           if (config.sessionId && !authRetried) {
             authRetried = true;
             await renewRefusedAccess(config, headers.Authorization?.slice(7));
@@ -1695,6 +1699,7 @@ export async function* streamConversationMessage(
   if (!r.ok) {
     const text = await r.text().catch(() => "");
     if (r.status === 401) {
+      if (isHostAuth()) noteSignInRefused();
       if (config.sessionId) {
         await renewRefusedAccess(config, headers.Authorization?.slice(7));
         throw new UnauthorizedError("Your sign-in was renewed. Retry this command; the streamed write was not replayed.");

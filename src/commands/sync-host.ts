@@ -6,7 +6,9 @@ import { existsSync } from "node:fs";
 import { hostedConfig } from "../auth/credentials.js";
 import { createOutput } from "../output.js";
 import { asText, refused, syncTarget, type SyncAnswer, type SyncRequest } from "../sync-answer.js";
+import { syncPull } from "../sync-pull.js";
 import { syncPush } from "../sync-push.js";
+import { person } from "../sync-space.js";
 import { syncStatus } from "../sync-status.js";
 import type { GlobalFlags } from "../types.js";
 
@@ -46,16 +48,21 @@ async function answerFor(args: string[], flags: Record<string, string | boolean>
   if ((request !== "push" && numbers.length) || (request === "status" && expect !== undefined))
     return refused(request, "unexpected_field", "Not done: that choice belongs to sending, so use it with sync push.");
   if (numbers.length > 1) return refused(request, "invalid_field", "Not done: send the conversation numbers or take them out, not both.");
-  if (expect !== undefined && !(typeof expect === "string" && (expect === "new" || ROOT_ID.test(expect))))
-    return refused(request, "invalid_field", "Not done: --expect takes a root id or `new`.");
+  // Never run without the check that was asked for.
+  if (expect !== undefined && !(typeof expect === "string" && (ROOT_ID.test(expect) || (request === "push" && expect === "new"))))
+    return refused(request, "invalid_field", request === "push" ? "Not done: --expect takes a root id or `new`." : "Not done: --expect takes the root id of the repo that was checked.");
 
   const target = syncTarget(request, paths[0]);
   if ("outcome" in target) return target;
-  if (request === "pull")
-    return refused("pull", "invalid_field", "Not yet in this app: sync pull isn't built into this version, so nothing was brought in.");
   // Without the app's token this refuses, as every remote command does.
-  const signIn = hostedConfig(request === "push" ? "Sending" : "Asking where things stand");
+  const signIn = hostedConfig(request === "push" ? "Sending" : request === "pull" ? "Bringing changes in" : "Asking where things stand");
   if (request === "status") return syncStatus({ root: target.root, within: target.within, signIn });
+  if (request === "pull") {
+    // The one change a join saves is signed as the person.
+    const who = await person("pull", signIn, target.name);
+    if ("outcome" in who) return who;
+    return syncPull({ root: target.root, signIn, author: who.author, ...(typeof expect === "string" ? { expect } : {}) });
+  }
   return syncPush({
     root: target.root,
     signIn,

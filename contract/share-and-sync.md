@@ -1,6 +1,6 @@
 ---
 name: "share and sync: the CLI's two verbs, end to end"
-summary: "How the CLI's share and sync work, request by request: what each asks and answers, its sentence, its refusals, what reaches other people and its guard, and how it is undone. Each rule carries its source and says whether it is agreed, proposed, built, or a gap. A draft for review. An app's sync and sync push are built."
+summary: "How the CLI's share and sync work, request by request: what each asks and answers, its sentence, its refusals, what reaches other people and its guard, and how it is undone. Each rule carries its source and says whether it is agreed, proposed, built, or a gap. A draft for review. An app's sync, sync push and sync pull are built."
 status: draft
 date: 2026-12-04
 ---
@@ -8,7 +8,7 @@ date: 2026-12-04
 # `share` and `sync`: the CLI's two verbs, end to end
 
 **Status: draft, written for review.** `share` as this page describes it is not built. Of `sync`,
-an app's bare `sync` and `sync push` are built (2.9). This page says how the CLI's
+an app's `sync`, `sync push` and `sync pull` are built (2.9). This page says how the CLI's
 `share` and `sync` work end to end. It is written against CLI `main` at `14d5da2` (0.12.0, with
 protocol 0.35.0; `main` now pins 0.36.0, whose `schema/verbs.md` is the same). Section 7 numbers every point a builder would otherwise have to guess.
 
@@ -170,7 +170,7 @@ walking up to `.git`, never by asking Git.
 
 | Flag | What it does | Whose |
 |---|---|---|
-| `--expect <root_node_id>` | refused `other_space` when the folder declares another | the app's, set from the yes it checked |
+| `--expect <root_node_id>` | refused `other_space` when the folder declares another. `sync pull` takes it too, and refuses before anything is fetched | the app's, set from the yes it checked |
 | `--expect new` | covers only a send that makes the Space: a folder whose Space is already there is refused `other_space` | the app's, for a yes given by folder path |
 | `--send-conversation-numbers` | sends commits that carry a `Conversation:` line as they are, and says how many went | **the person's** |
 | `--strip-conversation-numbers` | takes those lines out of the commits IdeaSpaces doesn't have, keeping each tree, author, committer, date and the rest of the message, then sends. A signature on a rewritten commit can't be kept, and the answer says how many. A commit IdeaSpaces has is never rewritten. `refs/ideaspaces/before-strip` keeps what was there | **the person's** |
@@ -340,6 +340,26 @@ exist, and never the service's own text, which is Git's today (Gap 20).
   - `http.followRedirects=false`;
   - `GIT_TERMINAL_PROMPT=0`;
   - no `GIT_TRACE*` or `GIT_CURL_VERBOSE`.
+**What the sign-in's rule does not stop** (accepted, Security 2026-12-08). While a send or a bring
+in runs, the token is in the environment of the scratch transport's Git and its `git-remote-https`
+(the header above), where another process of the same user can read it. If it ever needs closing: a
+one-shot credential helper on an inherited pipe.
+
+**A pull's own refusals** (Built, `src/sync-pull.ts`):
+
+| `reason_code` | When |
+|---|---|
+| `unfinished_here` | the folder is in the middle of another join |
+| `git_too_old` | Git is older than 2.38 |
+| `different_history` | the two share no past |
+| `join_failed` | the two couldn't be put together; the person's files are as they were |
+| `not_saved` | a change would touch a file edited and not saved; `unsaved` counts them, `next` is `write` with `history` |
+
+Its answer also carries `steering` (changed files that steer an agent's session) and, for files to
+choose, `versions`, the folders under `.git/ideaspaces/versions/` holding IdeaSpaces's version and
+the one both started from. **Not built yet:** `look` reading those versions (2.4), and `who` as the
+one who made a change rather than the handle it is signed with.
+
 **Size** (Built): a file over the limit in the newest version is `too_large`, before anything is made
 or sent. The service measures the newest version only, so a large file the past holds goes with it.
 

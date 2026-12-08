@@ -33,7 +33,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { isHostAuth } from "./auth/credentials.js";
 import { gitBinary, NEVER_GUESS, sanitizedGitEnvironment } from "./git.js";
+import { noteSignInRefused } from "./host-signal.js";
 import { canonicalGitUrl, rootNodeIdFromGitUrl } from "./repo-locator.js";
 import { declareRootIdentity, rootIdentityOfContracts, type CommittedRootIdentity } from "./root-identity.js";
 
@@ -319,8 +321,19 @@ function makeScratch(folder: string, gitDir: string): string {
   }
 }
 
+/**
+ * Whether Git itself says the sign-in was rejected: its own `fatal:` line, from the line's start. What the service says
+ * arrives as `remote:` lines and can quote anything, so it never counts.
+ */
+export function gitRejectedSignIn(stderr: string): boolean {
+  return stderr.split("\n").some((line) =>
+    /^fatal: (Authentication failed for '|could not read (Username|Password) for '|unable to access '[^']*': The requested URL returned error: 401\b)/.test(line));
+}
+
 /** Why a request to the Space failed, in our words. */
 function refusal(result: Run): TransportError {
+  // An app reads a rejected sign-in from the exit code (host-signal.ts), and Git's requests are not the API's.
+  if (isHostAuth() && gitRejectedSignIn(result.stderr)) noteSignInRefused();
   const all = `${result.text}\n${result.stderr}`;
   if (/size cap|too large|exceeds/i.test(result.stderr)) return new TransportError("too_large", "A file is larger than IdeaSpaces takes.");
   if (/\[rejected\][^\n]*\((non-fast-forward|fetch first)\)/.test(all))
@@ -349,7 +362,8 @@ function route(signIn: TransportSignIn, rootNodeId: string): { url: string; env:
     [`http.${url}.followRedirects`, "false"],
     [`http.${url}.extraHeader`, `Authorization: Basic ${basic}`],
   ]);
-  return { url, env };
+  // Git's messages are read above, so they are asked for untranslated.
+  return { url, env: { ...env, LC_ALL: "C" } };
 }
 
 /** Open the transport for one folder, which must be a repository's root. Call `close` when done. */

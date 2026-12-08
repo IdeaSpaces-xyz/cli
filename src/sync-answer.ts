@@ -14,7 +14,8 @@ export type InSync = "same" | "newer_here" | "newer_there" | "newer_both" | "onl
 export type SyncReason =
   | "not_a_repo" | "side_line" | "not_saved" | "no_identity" | "other_space" | "newer_there" | "conversation_numbers"
   | "secrets_found" | "check_failed" | "too_large" | "frontmatter" | "redirected" | "no_subscription" | "no_username"
-  | "not_under_name" | "not_signed_in" | "not_known" | "turned_down" | "invalid_field" | "unknown_request" | "unexpected_field";
+  | "not_under_name" | "not_signed_in" | "not_known" | "turned_down" | "invalid_field" | "unknown_request" | "unexpected_field"
+  | "unfinished_here" | "git_too_old" | "different_history" | "join_failed";
 
 export type SyncNext =
   | { verb: "sync"; request: SyncRequest; target?: string }
@@ -57,6 +58,13 @@ export interface SyncFacts {
   /** For `check_failed`. */
   why?: "timeout" | "error" | "missing";
   where?: string;
+  /** A pull: changed files that steer how an agent works, files finished with the version here, and for `to_choose`
+   * files where IdeaSpaces's version and the one both started from are. */
+  steering?: string[];
+  kept_here?: string[];
+  versions?: { there: string; before: string };
+  /** For a pull's `not_saved`: how many files are in the way. */
+  unsaved?: number;
 }
 
 export interface SyncAnswer {
@@ -147,6 +155,8 @@ export function asText({ said, facts }: SyncAnswer): string {
     said,
     ...facts.changes.map((change) => `  ${change.to_choose ? "to choose" : change.where}  ${change.path}${change.who ? `  ${change.who}` : ""}`),
     ...(facts.path ? [`  file  ${facts.path}`] : []),
+    ...(facts.steering ?? []).map((path) => `  steers a session  ${path}`),
+    ...(facts.versions ? [`  IdeaSpaces's versions: ${facts.versions.there}`, `  the versions both started from: ${facts.versions.before}`] : []),
     ...(facts.address ? [`  ${facts.address}`] : []),
   ].join("\n");
 }

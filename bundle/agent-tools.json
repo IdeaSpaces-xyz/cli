@@ -9,7 +9,7 @@
     "version": "0.36.0",
     "commit": "7d4c0f793a5a47ceb00ceb46aa42730cc2c854c4"
   },
-  "digest": "sha256:f0dacf88831d661f0038e98bb43b5a66516a504873db1c84b97e7939e943df3b",
+  "digest": "sha256:4f49c41aa87e2518fa9d4275bb3a0dbcb64cac85b6dcaf2a04a2220aaa94e52e",
   "groups": [
     {
       "id": "read",
@@ -4859,7 +4859,7 @@
       "text": {
         "does": "Report local, remote and fork-source state without integrating.",
         "use_when": "Need a sync plan rather than an update.",
-        "check": "Bare sync does not integrate content. Under an app's sign-in, read said first: facts.in_sync and changes say what differs, and `sync push [path]` sends the person's own changes, private the first time.",
+        "check": "Bare sync does not integrate content. Under an app's sign-in, read said first: facts.in_sync and changes say what differs, and `sync push` sends the person's changes, private the first time; `sync pull` brings theirs in.",
         "bound": "Unbounded result for the selected scope; no client continuation."
       },
       "bound": "unbounded",
@@ -4886,6 +4886,12 @@
           }
         },
         "alias_flags": {
+          "sync pull": [
+            "expect"
+          ],
+          "sync bring_in": [
+            "expect"
+          ],
           "sync push": [
             "send-conversation-numbers",
             "strip-conversation-numbers",
