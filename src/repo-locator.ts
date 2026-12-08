@@ -32,8 +32,8 @@ export function canonicalRepoUrl(apiUrl: string, rootNodeId: string): string {
 }
 
 /** Internal smart-HTTP transport endpoint for one stable repository identity. */
-export function canonicalGitUrl(apiUrl: string, rootNodeId: string): string {
-  return `${withoutTrailingSlash(deriveGitBase(apiUrl))}/${CANONICAL_SEGMENT}/${encodeURIComponent(rootNodeId)}.git`;
+export function canonicalGitUrl(apiUrl: string, rootNodeId: string, gitOverride?: string): string {
+  return `${withoutTrailingSlash(deriveGitBase(apiUrl, gitOverride))}/${CANONICAL_SEGMENT}/${encodeURIComponent(rootNodeId)}.git`;
 }
 
 /** The transport endpoint this CLI emitted before `/repos`. Still served. */

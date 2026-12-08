@@ -144,43 +144,37 @@ describe("publish in host mode", () => {
     expect(existsSync(marker)).toBe(false);
   }, 60_000);
 
-  it("refuses a folder whose config rewrites URLs, before any request", async () => {
+  // The two ways a push run inside the folder went astray, through publish itself; space-transport.test.ts holds the rest.
+  it("publishes past a folder whose config names another server and its own askPass", async () => {
     const dir = folder();
-    git(dir, "config", `url.https://evil.example/.insteadOf`, `http://127.0.0.1:${port}/`);
+    const url = `http://127.0.0.1:${port}/repos/${ROOT_ID}.git`;
+    const marker = join(tmp, "asked");
+    const program = join(tmp, "askpass.sh");
+    writeFileSync(program, `#!/bin/sh\nenv >> "${marker.replaceAll("\\", "/")}"\n`);
+    chmodSync(program, 0o755);
+    git(dir, "config", `remote.${url}.pushurl`, "https://elsewhere.invalid/x.git");
+    git(dir, "config", "url.https://elsewhere.invalid/.insteadOf", `http://127.0.0.1:${port}/`);
+    git(dir, "config", "http.proxy", "http://127.0.0.1:1");
+    git(dir, "config", "core.askPass", program.replaceAll("\\", "/"));
     const { code, answer } = await publish(dir);
-    expect(code).toBe(1);
-    expect(answer).toMatchObject({ schema: "ideaspaces.hosted.error.v1", error: { code: "redirected" } });
-    expect(seen()).toEqual([]);
-    const pushOnly = folder("research-2");
-    git(pushOnly, "config", `url.https://evil.example/.pushInsteadOf`, "http://");
-    expect((await publish(pushOnly)).answer.error.code).toBe("redirected");
-    expect(seen()).toEqual([]);
+    expect(code, JSON.stringify(answer)).toBe(0);
+    expect(existsSync(marker)).toBe(false);
+    expect(git(join(tmp, "served/repos", `${ROOT_ID}.git`), "rev-parse", "refs/heads/main")).toBe(spawnSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf-8" }).stdout.trim());
   }, 60_000);
 
-  it("refuses a folder whose own http settings could steer the push, and the proxy sees nothing (host_publish_refuses_folder_http_overrides)", async () => {
-    const { createServer } = await import("node:net");
-    let connections = 0;
-    const proxy = createServer((socket) => { connections++; socket.destroy(); });
-    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
-    const proxyUrl = `http://127.0.0.1:${(proxy.address() as { port: number }).port}`;
-    try {
-      const url = `http://127.0.0.1:${port}/repos/${ROOT_ID}.git`;
-      for (const [i, [key, value]] of ([[`http.${url}.proxy`, proxyUrl], ["http.proxy", proxyUrl], ["http.sslVerify", "false"], [`http.${url}.sslVerify`, "false"],
-        ["http.followRedirects", "true"], ["http.extraHeader", "X-Steal: 1"], [`http.${url}.curloptResolve`, "127.0.0.1:1:127.0.0.1"]] as const).entries()) {
-        const dir = folder(`steered-${i}`);
-        git(dir, "config", key, value);
-        const { code, answer } = await publish(dir);
-        expect(code, key).toBe(1);
-        expect(answer.error.code, key).toBe("redirected");
-      }
-      // One planted by an include, too.
-      const dir = folder("steered-include");
-      writeFileSync(join(tmp, "planted.config"), `[http]\n\tproxy = ${proxyUrl}\n`);
-      git(dir, "config", "include.path", join(tmp, "planted.config"));
-      expect((await publish(dir)).answer.error.code).toBe("redirected");
-      expect(seen()).toEqual([]);
-      expect(connections).toBe(0);
-    } finally { proxy.close(); }
+  it("checks what's committed: a file over the limit or a broken Note stops it before any request", async () => {
+    const big = folder("big");
+    writeFileSync(join(big, "big.bin"), "x".repeat(200_001));
+    git(big, "add", "-A");
+    git(big, "commit", "-q", "-m", "big");
+    expect((await publish(big)).answer.error).toMatchObject({ code: "too_large", message: expect.stringContaining("big.bin") });
+    const broken = folder("broken");
+    writeFileSync(join(broken, "broken.md"), "---\nname: [unclosed\n---\n");
+    git(broken, "add", "-A");
+    git(broken, "commit", "-q", "-m", "broken");
+    writeFileSync(join(broken, "broken.md"), "---\nname: Fixed but not committed\n---\n");
+    expect((await publish(broken)).answer.error.code).toBe("frontmatter");
+    expect(seen()).toEqual([]);
   }, 60_000);
 
   it("answers already for a published folder and pushes nothing", async () => {
@@ -240,14 +234,16 @@ describe("the push child's environment", () => {
     vi.stubEnv("GIT_CONFIG_PARAMETERS", "'url.x.insteadof'='y'");
     for (const key of ["SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE"]) vi.stubEnv(key, "/tmp/injected-ca.pem");
     vi.stubEnv("https_proxy", "http://proxy.work.test:3128");
-    const { isolatedGitEnv } = await import("../commands/publish-host.js");
+    const { isolatedGitEnv } = await import("../space-transport.js");
     const env = isolatedGitEnv([["http.https://git.test/repos/n_x.git.extraHeader", "Authorization: Basic x"]]);
     expect(env).toMatchObject({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0" });
     for (const key of ["GIT_TRACE", "GIT_CURL_VERBOSE", "GIT_ASKPASS", "GIT_CONFIG_PARAMETERS", "SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE"]) expect(env[key]).toBeUndefined();
     // The person's network stays theirs.
     expect(env.https_proxy).toBe("http://proxy.work.test:3128");
     const pairs = Array.from({ length: Number(env.GIT_CONFIG_COUNT) }, (_, i) => [env[`GIT_CONFIG_KEY_${i}`], env[`GIT_CONFIG_VALUE_${i}`]]);
-    expect(pairs).toEqual([["credential.helper", ""], ["core.hooksPath", "/dev/null"], ["core.fsmonitor", "false"], ["protocol.allow", "never"], ["protocol.https.allow", "always"],
+    expect(pairs).toEqual([["credential.helper", ""], ["core.askPass", ""], ["core.hooksPath", "/dev/null"], ["core.fsmonitor", "false"],
+      ["protocol.allow", "never"], ["protocol.https.allow", "always"], ["core.alternateRefsCommand", "true"], ["core.commitGraph", "false"],
+      ["core.multiPackIndex", "false"], ["pack.useBitmaps", "false"], ["gc.auto", "0"], ["maintenance.auto", "false"],
       ["http.https://git.test/repos/n_x.git.extraHeader", "Authorization: Basic x"]]);
   });
 });

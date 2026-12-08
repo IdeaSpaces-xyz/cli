@@ -17,11 +17,11 @@
  *
  * **It never integrates.** No merge, no rebase, no push, no checkout, nothing
  * written to the working tree or to the Space. `git status` is byte-identical
- * afterwards. Two things it does touch, both outside that boundary: `git fetch`
- * moves remote-tracking refs and no files — the same thing `status --fetch`
- * already does, and the only way to know your position without asking the
- * network to guess — and `registerGitCredentialHelper` writes the global git
- * config, as it does for `pull`, `push`, and `clone`.
+ * afterwards. One thing it does touch, outside that boundary: `git fetch` moves
+ * remote-tracking refs and no files — the same thing `status --fetch` already
+ * does, and the only way to know your position without asking the network to
+ * guess. A report writes no Git settings: it does not register the credential
+ * helper (`login`, `clone`, `pull` and `push` do).
  *
  * Reading the remote trail needs the Space registered (`spaces.json` supplies
  * the root node id) and a login. Without either, the local half still reports
@@ -53,7 +53,6 @@ import {
   type TrailCommit,
   type TrailChange,
 } from "../auth/api.js";
-import { registerGitCredentialHelper } from "../auth/git-credential-helper.js";
 import { createOutput } from "../output.js";
 import type { CommandDef } from "../types.js";
 
@@ -351,8 +350,8 @@ export const syncCommand: CommandDef = {
     const record = findSpaceFor(root);
     const initialRemoteState = remoteState(root);
     // An unpublished fork intentionally has no destination remote. Do not run
-    // credential-helper or fetch effects and then report their expected failure
-    // as a network problem. Its source coordinate is still useful awareness.
+    // a fetch and then report its expected failure as a network problem. Its
+    // source coordinate is still useful awareness.
     if (record && isUnpublishedForkRecord(record)) {
       const source = await sourceAwarenessFor(record, config);
       const lines = [
@@ -385,16 +384,6 @@ export const syncCommand: CommandDef = {
         lines.join("\n"),
       );
       return 0;
-    }
-
-    // Separate from the fetch below, and guarded where `pull`/`push` call it
-    // bare — both for the same reason. It writes the global git config, so
-    // folding it into the fetch's catch would report an unwritable
-    // ~/.gitconfig as a network problem.
-    try {
-      await registerGitCredentialHelper();
-    } catch {
-      // The fetch below reports for real if auth is the actual problem.
     }
 
     // Refs only. Failure is not fatal — a stale position beats no answer, and
