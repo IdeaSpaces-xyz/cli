@@ -76,6 +76,16 @@ export function agentHere(cwd = process.cwd()): { name: string; address?: string
   return found ? { ...found, shown } : undefined;
 }
 
+/**
+ * The conversation the host says is writing (`IDEASPACES_CONVERSATION`): written on a local post as `conversation` and on
+ * its commit as the `Conversation:` trailer. The host's word, never a flag a caller types, and a claim to every reader:
+ * a host routes by its own record, not by this. A value that is not one plain token is left out.
+ */
+export function hostConversation(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const value = (env.IDEASPACES_CONVERSATION ?? "").trim();
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(value) ? value : undefined;
+}
+
 export const NOBODY_NOTE = "No name is on this post: nothing here says who is writing, and no name is guessed. An agent is named by its own folder: post from there, naming the Thread by its absolute folder. A person's posts carry the name they sign their work with.";
 export const UNSIGNED_PERSON_NOTE = `No name is on this post: your work isn't signed yet. ${SIGN_HOW} Or say who you are on this one post with --author <name>.`;
 

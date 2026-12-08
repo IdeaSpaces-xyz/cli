@@ -13,7 +13,7 @@
 import { existsSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { stringify } from "yaml";
-import { isPostReference, parseThreadAttachment, type ThreadKind } from "@ideaspaces/protocol";
+import { buildTrailers, isPostReference, parseThreadAttachment, type ThreadKind } from "@ideaspaces/protocol";
 import { allowedFlags } from "../agent-tools/flags.js";
 import { commitPaths, GitError, UnsignedError } from "../git.js";
 import { appendEntry, folderPosition } from "../local/entry-writer.js";
@@ -28,7 +28,7 @@ import { HOSTED_FORMS, hostedThreadId, isAddress, NO_NAME, plainReason } from ".
 import type { CommandDef } from "../types.js";
 import { postVerb } from "./hosted-threads.js";
 import { matchAsked } from "../local/who-can-be-asked.js";
-import { whoIsWriting } from "../local/who-is-writing.js";
+import { hostConversation, whoIsWriting } from "../local/who-is-writing.js";
 
 type Flags = Record<string, string | boolean>;
 const str = (flags: Flags, key: string): string | undefined => (typeof flags[key] === "string" ? flags[key] : undefined);
@@ -119,6 +119,7 @@ export const postCommand: CommandDef = {
       if (parents?.some((id) => !id)) throw new Error("--reply-to must name non-empty entry ids, separated by commas.");
       const map = str(flags, "map") ? loadLocalThreadMap(str(flags, "map")!) : undefined;
       const noCommit = flags["no-commit"] === true || flags["no-history"] === true;
+      const conversation = hostConversation();
       if (kind === "snapshot") output.log("snapshot is a legacy kind: written as a post carrying the Map, which readers take as the folder's current Map.");
 
       if (newSlug) {
@@ -138,7 +139,7 @@ export const postCommand: CommandDef = {
         if (summary !== name) writeFileSync(join(thread.path, "README.md"), `---\n${stringify({ name, summary })}---\n\n# ${name}\n`);
         let opening: ReturnType<typeof appendPost>;
         try {
-          opening = appendPost(thread.path, { body: body.trim() || name, name, summary, ...signed, attachedTo, ...(parentRef ? { parent: parentRef } : {}), ...(about !== undefined ? { about } : {}), map, tags, ...(matchedTo ? { to: matchedTo } : {}) });
+          opening = appendPost(thread.path, { ...(conversation ? { conversation } : {}), body: body.trim() || name, name, summary, ...signed, attachedTo, ...(parentRef ? { parent: parentRef } : {}), ...(about !== undefined ? { about } : {}), map, tags, ...(matchedTo ? { to: matchedTo } : {}) });
         } catch (error) {
           throw new Error(`Thread created at ${thread.path}, but its opening post was not written: ${error instanceof Error ? error.message : String(error)}. Use ideaspaces post ${newSlug} --message <opening> to complete it; do not rerun --new.`);
         }
@@ -146,7 +147,7 @@ export const postCommand: CommandDef = {
         if (!noCommit) {
           try {
             const files = [join(thread.path, "README.md"), join(thread.path, "_agent", "agreement.md"), opening.path];
-            outcome = { committed: true, commit: commitPaths(`Thread ${thread.slug}: opened\n\n${name}`, files, thread.path) };
+            outcome = { committed: true, commit: commitPaths(`Thread ${thread.slug}: opened\n\n${name}${conversation ? `\n\n${buildTrailers({ conversation })}` : ""}`, files, thread.path) };
           } catch (error) {
             outcome = { committed: false, ...(error instanceof UnsignedError ? { unsigned: true } : {}), reason: error instanceof GitError || error instanceof Error ? error.message : String(error) };
           }
@@ -174,7 +175,7 @@ export const postCommand: CommandDef = {
       if (keeping === "placement") {
         // A close keeps the legacy kind beside the field, as threads close does, for readers before 0.33.0.
         const legacyClose = closed === true && kind === "post";
-        const result = appendPost(dir, { ...common, kind: legacyClose ? "closure" : common.kind, checkLinks: flags["no-check-links"] !== true,
+        const result = appendPost(dir, { ...common, ...(conversation ? { conversation } : {}), kind: legacyClose ? "closure" : common.kind, checkLinks: flags["no-check-links"] !== true,
           onDefaultReplyTo: (id) => output.log(`Replying to opening post ${id}. Pass --reply-to <id> to answer a specific post, or --reply-to latest for newest.`) });
         written = { id: result.post.id, kind: result.post.kind, inReplyTo: result.post.inReplyTo, path: result.path, label: `Thread ${basename(dir)}`, name: result.post.frontmatter.name, warnings: result.warnings, mark: result.post.mark };
       } else {
@@ -183,7 +184,7 @@ export const postCommand: CommandDef = {
       }
       for (const warning of written.warnings) output.log(`Link warning: ${warning}`);
       const outcome: PostCommit = noCommit ? { committed: false, reason: "--no-commit" }
-        : commitPost(written.path, `${written.label}: ${written.kind} ${written.id}${written.name ? `\n\n${written.name}` : ""}`);
+        : commitPost(written.path, `${written.label}: ${written.kind} ${written.id}${written.name ? `\n\n${written.name}` : ""}`, keeping === "placement" ? conversation : undefined);
       output.result({ id: written.id, path: written.path, kind: written.kind, ...(written.mark ? { mark: written.mark } : {}), in_reply_to: written.inReplyTo,
         folder: { position: keeping === "placement" ? `_threads/${basename(dir)}` : folderPosition(dir), keeping },
         ...(parentRef !== undefined ? { parent: parentRef } : {}), ...(about !== undefined ? { about } : {}), ...(closed !== undefined ? { closed } : {}),

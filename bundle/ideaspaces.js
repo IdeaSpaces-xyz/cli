@@ -19512,6 +19512,24 @@ function parseTrailers(message2) {
   }
   return result;
 }
+function buildTrailers(t) {
+  const lines = [];
+  if (t.op !== void 0)
+    lines.push(`${CANONICAL_KEYS.op}: ${t.op}`);
+  if (t.conversation !== void 0) {
+    lines.push(`${CANONICAL_KEYS.conversation}: ${t.conversation}`);
+  }
+  if (t.turn !== void 0)
+    lines.push(`${CANONICAL_KEYS.turn}: ${t.turn}`);
+  for (const ca of t.coAuthoredBy ?? []) {
+    lines.push(`${CANONICAL_KEYS.coAuthoredBy}: ${ca}`);
+  }
+  if (t.changeId !== void 0) {
+    assertChangeId(t.changeId);
+    lines.push(`${CANONICAL_KEYS.changeId}: ${t.changeId}`);
+  }
+  return lines.join("\n");
+}
 function appendTrailers(message2, add) {
   if (add.changeId !== void 0)
     assertChangeId(add.changeId);
@@ -30742,6 +30760,7 @@ Fix the path (it is relative to the post file), remove the link, or pass --no-ch
     ...to ? { to: to.length === 1 ? to[0] : to } : {},
     ...options.author ? { author: options.author } : {},
     ...options.writtenBy ? { written_by: { agent: options.writtenBy.agent, name: options.writtenBy.name } } : {},
+    ...options.conversation ? { conversation: options.conversation } : {},
     ...options.map !== void 0 ? { map: options.map } : {}
   };
   const content = `---
@@ -30760,7 +30779,10 @@ ${options.body.trim()}
   return { post: parsed2.post, path, warnings };
 }
 var NOT_IN_GIT_REPOSITORY = "this folder is not in a Git repository";
-function commitPost(postPath2, message2) {
+function commitPost(postPath2, text2, conversation) {
+  const message2 = conversation ? `${text2}
+
+${buildTrailers({ conversation })}` : text2;
   const cwd = dirname9(postPath2);
   const file2 = basename10(postPath2);
   const availability = gitAvailability();
@@ -30768,8 +30790,8 @@ function commitPost(postPath2, message2) {
     return { committed: false, reason: availability.hint };
   const run2 = (args2) => spawnSync10(gitBinary(), args2, { cwd, encoding: "utf8", env: sanitizedGitEnvironment(), timeout: 12e4 });
   const failure2 = (result) => {
-    const text2 = (result.stderr || result.stdout || result.error?.message || "").trim();
-    const lines = text2.split(/\r?\n/).map((line4) => line4.trim()).filter(Boolean);
+    const text3 = (result.stderr || result.stdout || result.error?.message || "").trim();
+    const lines = text3.split(/\r?\n/).map((line4) => line4.trim()).filter(Boolean);
     return (lines.slice(0, 3).join(" ") || `git exited ${result.status}`).slice(0, 400);
   };
   const retrying = (args2) => {
@@ -31291,6 +31313,10 @@ function agentHere(cwd = process.cwd()) {
     return found;
   const shown = `This folder's Agreement says ${file2.address ?? file2.name}; the app knows this writer as ${named ? named.address ?? named.name : "no agent"}, and wrote that.`;
   return found ? { ...found, shown } : void 0;
+}
+function hostConversation(env = process.env) {
+  const value4 = (env.IDEASPACES_CONVERSATION ?? "").trim();
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(value4) ? value4 : void 0;
 }
 var NOBODY_NOTE = "No name is on this post: nothing here says who is writing, and no name is guessed. An agent is named by its own folder: post from there, naming the Thread by its absolute folder. A person's posts carry the name they sign their work with.";
 var UNSIGNED_PERSON_NOTE = `No name is on this post: your work isn't signed yet. ${SIGN_HOW} Or say who you are on this one post with --author <name>.`;
@@ -38610,7 +38636,7 @@ var threadsCommand = {
     "ideaspaces threads new <slug> --from-note Ideas/garden.md [--attached-to post:msg_parent]  # commits the Note (that one file), opens the Thread about it, with the Note's Map pinned and the Note first, in full; a member with no depth gets summary; a Note inside a Thread goes in its notes/ folder",
     "ideaspaces threads open <slug|path> [--depth name|summary|children|surface|full] [--post msg_id] [--limit 10] [--order older|newer] [--since msg_id] [--new] [--agreement full]  # each local post says local only, committed or pushed (Git, no network)",
     `ideaspaces threads post <slug|path> --message 'Which one?' --to human,d-pm  # who the post asks: a name is matched without case against this Space's person (human, or the name they sign with), its agents and whoever wrote in the Thread, and written in one spelling; a name that matches nobody is refused with the list; someone outside is asked by @handle; it grants no access and notifies no one`,
-    `ideaspaces threads post <slug|path> --message 'Decision' [--reply-to msg_id|latest] [--map <note>] [--author Name] [--tags ux] [--no-check-links] [--no-commit]  # who is writing is worked out: an agent in its own folder is written beside its person, a person at a terminal by the name they sign with, and anything else carries no name; --author is for a person who types who they are; a local post is saved to history (that one file, never shared) unless --no-commit; --kind is one of ${KIND_HELP}; a label goes in --tags; a post carrying --map <note> is the Thread's current Map`,
+    `ideaspaces threads post <slug|path> --message 'Decision' [--reply-to msg_id|latest] [--map <note>] [--author Name] [--tags ux] [--no-check-links] [--no-commit]  # who is writing is worked out: an agent in its own folder is written beside its person, a person at a terminal by the name they sign with, and anything else carries no name; --author is for a person who types who they are; where an app hosts the session, the post also says which conversation wrote it (conversation, and a Conversation: trailer on its commit); a local post is saved to history (that one file, never shared) unless --no-commit; --kind is one of ${KIND_HELP}; a label goes in --tags; a post carrying --map <note> is the Thread's current Map`,
     "ideaspaces threads close <slug|path> --message 'Rationale' [--no-commit]  # writes closed: true (beside the legacy kind closure, for older readers); committed like any local post",
     "ideaspaces threads locate msg_opening <space-root> [<space-root> ...]",
     "ideaspaces threads launch-text <slug|path> --post msg_id [--member <ordinal>] [--pov <agent-folder>] [--budget <chars>] [--json]  # the text a session launched from that post starts with; see --help",
@@ -39578,7 +39604,9 @@ Last activity: ${nextActivity} (folded mark; use this id with --since).`;
         if (person !== void 0 && (caller || flags2.author !== void 0))
           throw new Error("--person-fd names who is writing; omit --author. Nothing was written.");
         const writer = person !== void 0 ? { author: person, how: "person" } : caller ? agentWriter(caller, process.cwd(), void 0, into) : whoIsWriting(str2(flags2, "author"), into);
+        const conversation = person === void 0 ? hostConversation() : void 0;
         const { post, path, warnings } = appendPost(into, {
+          ...conversation ? { conversation } : {},
           body,
           checkLinks: flags2["no-check-links"] !== true,
           name: str2(flags2, "name"),
@@ -39602,7 +39630,7 @@ Last activity: ${nextActivity} (folded mark; use this id with --since).`;
           output.log(writer.note);
         const outcome = flags2["no-commit"] === true ? { committed: false, reason: "--no-commit" } : commitPost(path, `Thread ${basename23(dirname20(path))}: ${post.kind} ${post.id}${post.frontmatter.name ? `
 
-${post.frontmatter.name}` : ""}`);
+${post.frontmatter.name}` : ""}`, conversation);
         const postShare = readThreadShare(dirname20(path), [basename23(path)]);
         const posted = postShare.states.get(basename23(path));
         const commitLine = outcome.committed ? `
@@ -41858,6 +41886,7 @@ var postCommand = {
         throw new Error("--reply-to must name non-empty entry ids, separated by commas.");
       const map = str3(flags2, "map") ? loadLocalThreadMap(str3(flags2, "map")) : void 0;
       const noCommit = flags2["no-commit"] === true || flags2["no-history"] === true;
+      const conversation = hostConversation();
       if (kind === "snapshot")
         output.log("snapshot is a legacy kind: written as a post carrying the Map, which readers take as the folder's current Map.");
       if (newSlug) {
@@ -41883,7 +41912,7 @@ ${(0, import_yaml10.stringify)({ name, summary })}---
 `);
         let opening;
         try {
-          opening = appendPost(thread.path, { body: body2.trim() || name, name, summary, ...signed2, attachedTo, ...parentRef ? { parent: parentRef } : {}, ...about !== void 0 ? { about } : {}, map, tags, ...matchedTo ? { to: matchedTo } : {} });
+          opening = appendPost(thread.path, { ...conversation ? { conversation } : {}, body: body2.trim() || name, name, summary, ...signed2, attachedTo, ...parentRef ? { parent: parentRef } : {}, ...about !== void 0 ? { about } : {}, map, tags, ...matchedTo ? { to: matchedTo } : {} });
         } catch (error) {
           throw new Error(`Thread created at ${thread.path}, but its opening post was not written: ${error instanceof Error ? error.message : String(error)}. Use ideaspaces post ${newSlug} --message <opening> to complete it; do not rerun --new.`);
         }
@@ -41893,7 +41922,9 @@ ${(0, import_yaml10.stringify)({ name, summary })}---
             const files = [join51(thread.path, "README.md"), join51(thread.path, "_agent", "agreement.md"), opening.path];
             outcome2 = { committed: true, commit: commitPaths(`Thread ${thread.slug}: opened
 
-${name}`, files, thread.path) };
+${name}${conversation ? `
+
+${buildTrailers({ conversation })}` : ""}`, files, thread.path) };
           } catch (error) {
             outcome2 = { committed: false, ...error instanceof UnsignedError ? { unsigned: true } : {}, reason: error instanceof GitError || error instanceof Error ? error.message : String(error) };
           }
@@ -41945,6 +41976,7 @@ Opening post: ${opening.post.id}`);
         const legacyClose = closed === true && kind === "post";
         const result = appendPost(dir, {
           ...common,
+          ...conversation ? { conversation } : {},
           kind: legacyClose ? "closure" : common.kind,
           checkLinks: flags2["no-check-links"] !== true,
           onDefaultReplyTo: (id) => output.log(`Replying to opening post ${id}. Pass --reply-to <id> to answer a specific post, or --reply-to latest for newest.`)
@@ -41958,7 +41990,7 @@ Opening post: ${opening.post.id}`);
         output.log(`Link warning: ${warning}`);
       const outcome = noCommit ? { committed: false, reason: "--no-commit" } : commitPost(written.path, `${written.label}: ${written.kind} ${written.id}${written.name ? `
 
-${written.name}` : ""}`);
+${written.name}` : ""}`, keeping === "placement" ? conversation : void 0);
       output.result({
         id: written.id,
         path: written.path,

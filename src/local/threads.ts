@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { HOSTED_THREAD_ID, THREAD_ADDRESSEES_MAX, THREAD_ADDRESSEE_MAX_LENGTH, parseAddressees, currentThreadMap, isPinnedMomentMap, isPostReference, inspectThreadPosts, parseFrontmatter, parseMap, parseThreadAttachment, parseThreadAgreementAttachment, parseThreadPost, reconstructThreadTimeline, resolveThreadParent as resolveProtocolParent, selectEntries, type CurrentThreadMap, type ThreadAttachment, type ThreadPost, type ThreadKind, type TimeCursor } from "@ideaspaces/protocol";
+import { buildTrailers, HOSTED_THREAD_ID, THREAD_ADDRESSEES_MAX, THREAD_ADDRESSEE_MAX_LENGTH, parseAddressees, currentThreadMap, isPinnedMomentMap, isPostReference, inspectThreadPosts, parseFrontmatter, parseMap, parseThreadAttachment, parseThreadAgreementAttachment, parseThreadPost, reconstructThreadTimeline, resolveThreadParent as resolveProtocolParent, selectEntries, type CurrentThreadMap, type ThreadAttachment, type ThreadPost, type ThreadKind, type TimeCursor } from "@ideaspaces/protocol";
 import { stringify } from "yaml";
 import { gitAvailability, gitBinary, markPrivateThreadsWorktree, NEVER_GUESS, notSigned, sanitizedGitEnvironment, signingIdentityMissing } from "../git.js";
 import { readCheckoutAt } from "./map-resolve.js";
@@ -804,6 +804,8 @@ export function appendPost(dir: string, options: {
   body: string; name?: string; summary?: string; author?: string; replyTo?: string[];
   /** The agent that did the writing, beside the person in `author` (who-is-writing.ts). */
   writtenBy?: { agent: string; name: string };
+  /** The host's conversation that wrote it (`hostConversation`): an optional header field, a claim. */
+  conversation?: string;
   kind?: ThreadKind; mark?: string; attachedTo?: string; supersedes?: string; map?: unknown; tags?: string[];
   /** Who the post asks (`to`): names, @handles or typed addresses, checked by `validateAddressees`, then matched by `matchAsked`. */
   to?: string[];
@@ -913,6 +915,7 @@ export function appendPost(dir: string, options: {
     ...(to ? { to: to.length === 1 ? to[0] : to } : {}),
     ...(options.author ? { author: options.author } : {}),
     ...(options.writtenBy ? { written_by: { agent: options.writtenBy.agent, name: options.writtenBy.name } } : {}),
+    ...(options.conversation ? { conversation: options.conversation } : {}),
     ...(options.map !== undefined ? { map: options.map } : {}),
   };
   const content = `---\n${stringify(fields)}---\n\n${options.body.trim()}\n`;
@@ -934,7 +937,9 @@ export const NOT_IN_GIT_REPOSITORY = "this folder is not in a Git repository";
  * uncommitted. Uses the repository's own Git identity, never pushes, and never throws: a failed commit
  * returns the reason and leaves the written post in place, unstaged, for the caller to say so.
  */
-export function commitPost(postPath: string, message: string): PostCommit {
+export function commitPost(postPath: string, text: string, conversation?: string): PostCommit {
+  // The protocol's `Conversation:` trailer, as its own last paragraph, with the value the post's header carries.
+  const message = conversation ? `${text}\n\n${buildTrailers({ conversation })}` : text;
   const cwd = dirname(postPath);
   const file = basename(postPath);
   const availability = gitAvailability();

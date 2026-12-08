@@ -27,7 +27,7 @@ import { readInbox, readInboxReaders, type AskSince, type InboxAsk, type InboxGr
 import { ASK_RULE_CUTOVER } from "../local/ask-rule.js";
 import { listIndexed, type IndexInfo } from "../local/thread-index.js";
 import { claimedWriter, markText, singleLine } from "../local/claims.js";
-import { agentIn, agentWriter, whoIsReading, whoIsWriting } from "../local/who-is-writing.js";
+import { hostConversation, agentIn, agentWriter, whoIsReading, whoIsWriting } from "../local/who-is-writing.js";
 import { witnessedPerson } from "../local/person-witness.js";
 import { deepLine, displayPost, displayThread } from "../local/display.js";
 import { checkText, checkThreads } from "../local/thread-check.js";
@@ -449,7 +449,7 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads new <slug> --from-note Ideas/garden.md [--attached-to post:msg_parent]  # commits the Note (that one file), opens the Thread about it, with the Note's Map pinned and the Note first, in full; a member with no depth gets summary; a Note inside a Thread goes in its notes/ folder",
     "ideaspaces threads open <slug|path> [--depth name|summary|children|surface|full] [--post msg_id] [--limit 10] [--order older|newer] [--since msg_id] [--new] [--agreement full]  # each local post says local only, committed or pushed (Git, no network)",
     `ideaspaces threads post <slug|path> --message 'Which one?' --to human,d-pm  # who the post asks: a name is matched without case against this Space's person (human, or the name they sign with), its agents and whoever wrote in the Thread, and written in one spelling; a name that matches nobody is refused with the list; someone outside is asked by @handle; it grants no access and notifies no one`,
-    `ideaspaces threads post <slug|path> --message 'Decision' [--reply-to msg_id|latest] [--map <note>] [--author Name] [--tags ux] [--no-check-links] [--no-commit]  # who is writing is worked out: an agent in its own folder is written beside its person, a person at a terminal by the name they sign with, and anything else carries no name; --author is for a person who types who they are; a local post is saved to history (that one file, never shared) unless --no-commit; --kind is one of ${KIND_HELP}; a label goes in --tags; a post carrying --map <note> is the Thread's current Map`,
+    `ideaspaces threads post <slug|path> --message 'Decision' [--reply-to msg_id|latest] [--map <note>] [--author Name] [--tags ux] [--no-check-links] [--no-commit]  # who is writing is worked out: an agent in its own folder is written beside its person, a person at a terminal by the name they sign with, and anything else carries no name; --author is for a person who types who they are; where an app hosts the session, the post also says which conversation wrote it (conversation, and a Conversation: trailer on its commit); a local post is saved to history (that one file, never shared) unless --no-commit; --kind is one of ${KIND_HELP}; a label goes in --tags; a post carrying --map <note> is the Thread's current Map`,
     "ideaspaces threads close <slug|path> --message 'Rationale' [--no-commit]  # writes closed: true (beside the legacy kind closure, for older readers); committed like any local post",
     "ideaspaces threads locate msg_opening <space-root> [<space-root> ...]",
     "ideaspaces threads launch-text <slug|path> --post msg_id [--member <ordinal>] [--pov <agent-folder>] [--budget <chars>] [--json]  # the text a session launched from that post starts with; see --help",
@@ -1227,7 +1227,9 @@ export const threadsCommand: CommandDef = {
         const person = witnessedPerson({ thread: into, replyTo: str(flags, "reply-to"), kind, body, supersedes: str(flags, "supersedes"), ...(to ? { to } : {}) });
         if (person !== undefined && (caller || flags.author !== undefined)) throw new Error("--person-fd names who is writing; omit --author. Nothing was written.");
         const writer = person !== undefined ? { author: person, how: "person" as const } : caller ? agentWriter(caller, process.cwd(), undefined, into) : whoIsWriting(str(flags, "author"), into);
-        const { post, path, warnings } = appendPost(into, { body, checkLinks: flags["no-check-links"] !== true, name: str(flags, "name"),
+        // The person's own press is nobody's conversation.
+        const conversation = person === undefined ? hostConversation() : undefined;
+        const { post, path, warnings } = appendPost(into, { ...(conversation ? { conversation } : {}), body, checkLinks: flags["no-check-links"] !== true, name: str(flags, "name"),
           summary: str(flags, "summary"), ...(writer.author ? { author: writer.author } : {}), ...(writer.writtenBy ? { writtenBy: writer.writtenBy } : {}), replyTo: parents,
           kind: kind as ThreadKind, mark: str(flags, "mark"), supersedes: str(flags, "supersedes"), map, tags, ...(to ? { to } : {}),
           rejectEscapedNewlines: typeof flags.message === "string", verifyTarget: target?.verifyWrite,
@@ -1238,7 +1240,7 @@ export const threadsCommand: CommandDef = {
         // A commit that fails leaves the written post and says why; it is not a failed post.
         const outcome: PostCommit = flags["no-commit"] === true
           ? { committed: false, reason: "--no-commit" }
-          : commitPost(path, `Thread ${basename(dirname(path))}: ${post.kind} ${post.id}${post.frontmatter.name ? `\n\n${post.frontmatter.name}` : ""}`);
+          : commitPost(path, `Thread ${basename(dirname(path))}: ${post.kind} ${post.id}${post.frontmatter.name ? `\n\n${post.frontmatter.name}` : ""}`, conversation);
         const postShare = readThreadShare(dirname(path), [basename(path)]);
         const posted = postShare.states.get(basename(path));
         const commitLine = outcome.committed ? `\nCommitted ${outcome.commit.slice(0, 12)}: only this post's file. Not pushed; push it for anyone else to read it.`
