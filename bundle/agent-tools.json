@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.13.0",
-    "commit": "59ff41d491277eb92b7f4f80b0fdad3589d114e7"
+    "commit": "8e2aa53888d50123697d51a6b1662dfeb8315630"
   },
   "protocol": {
     "version": "0.36.0",
     "commit": "7d4c0f793a5a47ceb00ceb46aa42730cc2c854c4"
   },
-  "digest": "sha256:6eeccc1f1e86eb2a4511b7abc6db64543226293a562447025b35d5701421dbc9",
+  "digest": "sha256:f0dacf88831d661f0038e98bb43b5a66516a504873db1c84b97e7939e943df3b",
   "groups": [
     {
       "id": "read",
@@ -4859,7 +4859,7 @@
       "text": {
         "does": "Report local, remote and fork-source state without integrating.",
         "use_when": "Need a sync plan rather than an update.",
-        "check": "Read conflict/drift findings; this report does not integrate content. Under an app's sign-in it covers only what this computer already knows: remote.state says not_yet.",
+        "check": "Bare sync does not integrate content. Under an app's sign-in, read said first: facts.in_sync and changes say what differs, and `sync push [path]` sends the person's own changes, private the first time.",
         "bound": "Unbounded result for the selected scope; no client continuation."
       },
       "bound": "unbounded",
@@ -4884,6 +4884,23 @@
           "limit": {
             "flag": "--limit"
           }
+        },
+        "alias_flags": {
+          "sync push": [
+            "send-conversation-numbers",
+            "strip-conversation-numbers",
+            "expect"
+          ],
+          "sync send": [
+            "send-conversation-numbers",
+            "strip-conversation-numbers",
+            "expect"
+          ],
+          "sync publish": [
+            "send-conversation-numbers",
+            "strip-conversation-numbers",
+            "expect"
+          ]
         }
       },
       "output": {
