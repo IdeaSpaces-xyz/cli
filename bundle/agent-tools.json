@@ -9,7 +9,7 @@
     "version": "0.36.0",
     "commit": "7d4c0f793a5a47ceb00ceb46aa42730cc2c854c4"
   },
-  "digest": "sha256:f353e4158016bd90d04d9025550ade2f5b6e08242ef11d18ac6e736295b8b745",
+  "digest": "sha256:8b1062703f43534b1b5c08d93b11ed0d07eaa97732832f8e85ef786824bfb364",
   "groups": [
     {
       "id": "read",
@@ -1551,10 +1551,6 @@
             "type": "string",
             "description": "Change-Id trailer for the commit."
           },
-          "conversation": {
-            "type": "string",
-            "description": "Existing local runtime conversation id."
-          },
           "message": {
             "type": "string",
             "description": "Exact message/content; stdin is accepted where documented."
@@ -1582,9 +1578,6 @@
           },
           "change_id": {
             "flag": "--change-id"
-          },
-          "conversation": {
-            "flag": "--conversation"
           },
           "message": {
             "flag": "--message",
