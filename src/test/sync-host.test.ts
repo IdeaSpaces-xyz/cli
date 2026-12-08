@@ -111,7 +111,7 @@ describe.skipIf(!existsSync(BUNDLE))("sync under an app's sign-in (requires npm 
 
   it("still refuses without the app's sign-in", async () => {
     const result = await sync([], false);
-    expect(result.code).toBe(1);
+    expect(result.code).toBe(75); // host_needed (host-signal.test.ts)
     expect(result.err).toContain("IDEASPACES_AUTH=host");
     expect(requests).toEqual([]);
   }, 30_000);

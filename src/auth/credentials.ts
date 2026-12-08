@@ -15,6 +15,7 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostToken } from "./host-token.js";
+import { noteSignInNeeded } from "../host-signal.js";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import lockfile from "proper-lockfile";
@@ -214,6 +215,7 @@ function hostConfig(): HostedConfig | null {
 }
 
 function refuse(): never {
+  noteSignInNeeded();
   throw new HostAuthRefusal();
 }
 
@@ -231,7 +233,10 @@ export interface HostedConfig extends LoadedConfig { host?: true }
 export function hostedConfig(what: string): HostedConfig {
   if (isHostAuth()) {
     const config = hostConfig();
-    if (!config) throw new HostAuthRefusal(what);
+    if (!config) {
+      noteSignInNeeded();
+      throw new HostAuthRefusal(what);
+    }
     return config;
   }
   const config = loadConfig();
