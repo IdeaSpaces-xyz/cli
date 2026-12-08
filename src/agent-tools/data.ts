@@ -1558,10 +1558,6 @@ export const entries: Entry[] = [
           "type": "string",
           "description": "Change-Id trailer for the commit."
         },
-        "conversation": {
-          "type": "string",
-          "description": "Existing local runtime conversation id."
-        },
         "co_author": {
           "type": "string",
           "description": "Agent identity for a co-author commit trailer."
@@ -1599,9 +1595,6 @@ export const entries: Entry[] = [
         },
         "change_id": {
           "flag": "--change-id"
-        },
-        "conversation": {
-          "flag": "--conversation"
         },
         "co_author": {
           "flag": "--co-author"
