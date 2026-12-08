@@ -112,11 +112,13 @@ export async function syncPush(options: SyncPushOptions): Promise<SyncAnswer> {
       return refused("push", "conversation_numbers",
         `${count(numbered, "commit")} you'd send ${numbered === 1 ? "carries" : "carry"} conversation numbers from this Mac. Nothing was sent. The person chooses: send them as they are, or take the numbers out of the commits not yet on IdeaSpaces.`,
         null, { conversation_numbers: numbered });
-    const big = outgoing.objects.find((object) => object.type === "blob" && object.bytes > SIZE_CAP_BYTES);
+    // The service measures the newest version only: a large file since removed from it stays in the past and goes.
+    const files = transport.files();
+    const big = files.find((file) => file.bytes > SIZE_CAP_BYTES);
     if (big)
       return refused("push", "too_large", `Not sent: a file in ${name} is larger than IdeaSpaces takes, so nothing was sent; tell the person which file.`, null, { path: clean(big.path), limit: SIZE_CAP_BYTES });
     if (first) {
-      const notes = transport.contents(transport.files().filter((file) => file.path.endsWith(".md")).map((file) => file.oid));
+      const notes = transport.contents(files.filter((file) => file.path.endsWith(".md")).map((file) => file.oid));
       if ([...notes.values()].some((content) => inspectFrontmatterSyntax(content).status === "malformed"))
         return refused("push", "frontmatter", `Not sent: some Notes in ${name} have a header IdeaSpaces can't read, so fix it, save it, and send again.`, { verb: "write", history: true });
     }

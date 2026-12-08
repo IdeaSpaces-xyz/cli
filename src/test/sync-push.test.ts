@@ -231,11 +231,14 @@ describe("a first send", () => {
     expect(git(dir, "remote", "get-url", "origin")).toBe("https://github.com/someone/research.git");
   }, 60_000);
 
-  it("refuses a file larger than IdeaSpaces takes before anything is made", async () => {
+  it("refuses a file larger than IdeaSpaces takes before anything is made, and sends one only the past holds", async () => {
     const dir = folder();
     commit(dir, "big.bin", "x".repeat(200_001));
     expect(await push(dir)).toMatchObject({ reason_code: "too_large", facts: { path: "big.bin", limit: 200_000 } });
     expect(writes()).toEqual([]);
+    git(dir, "rm", "-q", "big.bin");
+    git(dir, "commit", "-q", "-m", "Remove it");
+    expect((await push(dir)).outcome).toBe("ok");
   }, 60_000);
 });
 

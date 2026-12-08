@@ -340,6 +340,9 @@ exist, and never the service's own text, which is Git's today (Gap 20).
   - `http.followRedirects=false`;
   - `GIT_TERMINAL_PROMPT=0`;
   - no `GIT_TRACE*` or `GIT_CURL_VERBOSE`.
+**Size** (Built): a file over the limit in the newest version is `too_large`, before anything is made
+or sent. The service measures the newest version only, so a large file the past holds goes with it.
+
 **The check before sending** (Built, `src/key-check.ts`; its strictness is Security's, Gap 6). It
 reads everything the send would add, past included: each commit and its message, each file version,
 and each file's name. It runs before a Space is made or anything is written. It finds:
