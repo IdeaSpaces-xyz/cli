@@ -15,6 +15,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { stringify } from "yaml";
 import { isPostReference, parseThreadAttachment, type ThreadKind } from "@ideaspaces/protocol";
 import { allowedFlags } from "../agent-tools/flags.js";
+import { readBoolean } from "../argv.js";
 import { commitPaths, GitError, UnsignedError } from "../git.js";
 import { appendEntry, folderPosition } from "../local/entry-writer.js";
 import { folderKeeping, folderState } from "../local/folder-state.js";
@@ -62,9 +63,9 @@ function signature(writer: ReturnType<typeof whoIsWriting>, output: Output): { a
 
 function parseClosed(value: string | boolean | undefined): boolean | undefined {
   if (value === undefined) return undefined;
-  if (value === true || value === "true") return true;
-  if (value === "false") return false;
-  throw new Error("--closed takes true or false: true closes the folder, false reopens it.");
+  const closed = readBoolean(value);
+  if (closed === null) throw new Error("--closed takes true or false: true closes the folder, false reopens it.");
+  return closed;
 }
 
 export const postCommand: CommandDef = {

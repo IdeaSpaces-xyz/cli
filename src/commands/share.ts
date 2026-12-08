@@ -10,6 +10,7 @@
  * All owner-gated on the backend (403 otherwise). `--json` everywhere.
  */
 
+import { readBoolean } from "../argv.js";
 import {
   addPersonShare,
   apiErrorDetail,
@@ -81,21 +82,14 @@ function flagStr(flags: Flags, key: string): string | undefined {
   return typeof flags[key] === "string" ? (flags[key] as string) : undefined;
 }
 
-const HISTORY_ON: ReadonlySet<string> = new Set(["on", "true", "yes", "1"]);
-const HISTORY_OFF: ReadonlySet<string> = new Set(["off", "false", "no", "0"]);
-
 /**
- * `--history` as the person meant it. The parser keeps a word typed after a flag as its value, so a bare truth test
- * reads `--history off` as yes, and history can't be taken back. Absent is off, bare is on, a word has to say which;
- * null for any other word, which is refused.
+ * `--history` on a share: absent is off, bare is on, a word has to say which (argv.ts `readBoolean`). History can't
+ * be taken back, so null for any other word, which is refused.
  */
 function historyChoice(flags: Flags, output: Output): boolean | null {
-  const value = flags.history;
-  if (value === undefined || value === false) return false;
-  if (value === true || HISTORY_ON.has(String(value).toLowerCase())) return true;
-  if (HISTORY_OFF.has(String(value).toLowerCase())) return false;
-  output.error("--history takes on or off (alone it means on). Nothing was shared.");
-  return null;
+  const history = flags.history === undefined ? false : readBoolean(flags.history);
+  if (history === null) output.error("--history takes on or off (alone it means on). Nothing was shared.");
+  return history;
 }
 
 /** The repo to act on. `--space` is the pre-rename spelling, still accepted. */
@@ -374,7 +368,7 @@ async function shareWithPerson(
   const history = historyChoice(flags, output);
   if (history === null) return 1;
   // Said no to history, and asked for the grade that carries it: neither is guessed.
-  if (grade === "collaborate" && typeof flags.history === "string" && !history) {
+  if (grade === "collaborate" && flags.history !== undefined && !history) {
     output.error("Collaborate includes version history, so it can't be shared with history off. Choose Explore or Copy. Nothing was shared.");
     return 1;
   }

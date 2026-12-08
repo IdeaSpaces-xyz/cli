@@ -898,9 +898,9 @@ describe("Collaborate history disclosure", () => {
   });
 
   it.each([
-    ["explore", true], ["fork", true], ["collaborate", false],
+    ["explore", true], ["fork", true], ["collaborate", undefined],
   ])("does not claim a clone for %s with history=%s", async (grade, history) => {
-    expect(await shareCommand.run(["person", "@bob"], { grade, history }, TEXT_G)).toBe(0);
+    expect(await shareCommand.run(["person", "@bob"], { grade, ...(history === undefined ? {} : { history }) }, TEXT_G)).toBe(0);
     expect(stderr).not.toContain(warning);
   });
 

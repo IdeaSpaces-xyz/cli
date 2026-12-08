@@ -68,6 +68,8 @@ ideaspaces pull
 
 Anything that leaves your machine prints its plan and runs only with `--yes`.
 
+A yes-or-no flag reads the same on every command: alone, or with `on`, `true`, `yes` or `1`, it is yes; with `off`, `false`, `no` or `0` it is no (`--delete false` deletes nothing). Any other value is refused before anything is done. After `--yes`, `--json`, `--quiet` and `--help`, a word that is none of these eight is read as the next argument.
+
 `share person`, `team`, `list`, `remove`, `resend`, `history`, and `visibility` manage recipient access without exposing repository memberships. The inspection commands deliberately expose raw internal grant records to an authorized reader under `--json`, unlike the recipient-shaped write commands:
 
 - `share status` crawls the root and every hosted path with Node identity, plus direct grants. It fails rather than report incomplete coverage. The client-side crawl may take a while on large Spaces until a server aggregate exists.
