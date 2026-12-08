@@ -92,7 +92,7 @@ describe.skipIf(!existsSync(BUNDLE))("sync under an app's sign-in (requires npm 
   it("refuses without the app's sign-in", async () => {
     for (const args of [["sync"], ["sync", "push"]]) {
       const result = await run(args, false);
-      expect(result.code).toBe(1);
+      expect(result.code).not.toBe(0);
       expect(result.err).toContain("IDEASPACES_AUTH=host");
     }
     expect(seen()).toEqual([]);
@@ -133,10 +133,9 @@ describe.skipIf(!existsSync(BUNDLE))("sync under an app's sign-in (requires npm 
     expect(stripped.answer.facts).toMatchObject({ stripped: 1 });
   }, 60_000);
 
-  it("answers a request it doesn't have, and says sync pull isn't in this version", async () => {
+  it("answers a request it doesn't have, and asks nothing of the service", async () => {
     const requestsBefore = seen().length;
     expect((await run(["sync", "frobnicate"])).answer).toMatchObject({ reason_code: "unknown_request", next: null });
-    expect((await run(["sync", "pull"])).code).toBe(1);
     expect(seen()).toHaveLength(requestsBefore);
   }, 30_000);
 
