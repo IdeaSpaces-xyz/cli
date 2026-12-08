@@ -12,6 +12,7 @@ import { forgetHostToken, HostTokenError, hostToken, readHostToken } from "../au
 import { threadsCommand } from "../commands/threads.js";
 import { vaultsCommand } from "../commands/vaults.js";
 import { takeTokenFd } from "../host-token-flag.js";
+import { whoamiCommand } from "../commands/whoami.js";
 
 // Recorded shapes: keys as the IdeaSpaces service answers /api/v1/threads and /api/v1/vaults; values synthetic.
 const FIXTURES = join(__dirname, "fixtures", "hosted-threads");
@@ -571,9 +572,17 @@ describe("host mode: the token comes only from --token-fd", () => {
     expect(readFileSync(credentials, "utf8")).toContain(TERMINAL_KEY);
   });
 
-  it("does not widen any other remote command, nor a forged config", async () => {
-    takeTokenFd(String(tokenFile(JSON.stringify({ api_url: SERVICE, access_token: HOST_KEY }))), "threads");
-    expect(() => loadConfig()).toThrow(HostAuthRefusal);
+  it("spends the app's token for every remote command, and nothing else: a forged config is still refused (the human, 2026-12-07)", async () => {
+    expect(() => loadConfig()).toThrow(HostAuthRefusal); // no token passed: refused, as before
+    takeTokenFd(String(tokenFile(JSON.stringify({ api_url: SERVICE, access_token: HOST_KEY }))), "whoami");
+    expect(loadConfig()).toEqual({ apiUrl: SERVICE, apiKey: HOST_KEY, host: true });
+    // A command that isn't a hosted verb, whoami, now asks the service on that token, at its service, and caches nothing.
+    serve({ "GET /auth/me": () => ({ status: 200, body: { username: "person" } }) });
+    expect(await whoamiCommand.run([], {}, JSON_FLAGS)).toBe(0);
+    expect(JSON.parse(stdout)).toEqual({ logged_in: true, api_url: SERVICE, username: "person" });
+    expect(calls.map((c) => [c.url.origin, c.auth, path(c)])).toEqual([[SERVICE, `Bearer ${HOST_KEY}`, "GET /auth/me"]]);
+    expect(stdout + stderr).not.toContain(HOST_KEY);
+    stdout = ""; calls.length = 0;
     await expect(fetchAuthMe({ apiUrl: SERVICE, apiKey: "other", host: true })).rejects.toBeInstanceOf(HostAuthRefusal);
     await expect(fetchAuthMe({ apiUrl: SERVICE, apiKey: HOST_KEY })).rejects.toBeInstanceOf(HostAuthRefusal);
     expect(calls).toEqual([]);
@@ -592,7 +601,12 @@ describe("host mode: the token comes only from --token-fd", () => {
     expect(() => readHostToken(tokenFile("{}"))).toThrow(/read once/);
     forgetHostToken();
     const wrong = tokenFile("{}");
-    expect(() => takeTokenFd(String(wrong), "pull")).toThrow(/only by `ideaspaces vaults`/);
+    for (const command of ["login", "logout", "credential", "power", "clone", "fork", "get", "integrate", "update", "link", "pull", "push"]) {
+      const refused = tokenFile("{}");
+      expect(() => takeTokenFd(String(refused), command)).toThrow(new RegExp(`isn't taken by \`ideaspaces ${command}\``));
+      expect(() => fstatSync(refused)).toThrow(/EBADF/);
+    }
+    expect(() => takeTokenFd(String(wrong), undefined)).toThrow(/isn't taken by this command/);
     expect(() => fstatSync(wrong)).toThrow(/EBADF/);
     vi.stubEnv("IDEASPACES_AUTH", "");
     const outside = tokenFile("{}");

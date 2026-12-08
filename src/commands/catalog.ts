@@ -240,7 +240,7 @@ export const catalogCommand: CommandDef = {
       }
     } else {
       notes.push(isHostAuth()
-        ? "Showing local clones only: remote work is coming through the IdeaSpaces tools."
+        ? "Showing local clones only: this call came without the app's sign-in (--token-fd)."
         : "Not logged in — showing local clones only. `ideaspaces login` adds the remote tier.");
     }
 

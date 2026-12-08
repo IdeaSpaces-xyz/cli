@@ -281,7 +281,7 @@ export function buildDoctorReport(input: {
         detail: "Remote features are unavailable; local capture still works.",
         exit_code: null,
         fix: isHostAuth()
-          ? "Remote work is coming through the IdeaSpaces tools; this `ideaspaces` runs with IDEASPACES_AUTH=host."
+          ? "This `ideaspaces` runs inside an app (IDEASPACES_AUTH=host): remote work runs on the app's sign-in when the app hands it over (--token-fd). Sign in under the app's Settings → Account."
           : "Run `ideaspaces login` to enable publish, sync, and sharing.",
         api_url: null,
       };
