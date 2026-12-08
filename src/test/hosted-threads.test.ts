@@ -700,7 +700,7 @@ describe.skipIf(!existsSync(BUNDLE))("host-run CLI over a real inherited fd (req
       expect(statSync(credentials).mtimeMs).toBe(before);
 
       const refused = child(["vaults", "--json"], env);
-      expect(await refused.done).toBe(1);
+      expect(await refused.done).toBe(75); // host_needed (host-signal.test.ts)
       expect(refused.err()).toContain("IDEASPACES_AUTH=host");
       expect(seen).toHaveLength(1);
     } finally {
