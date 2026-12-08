@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.13.0",
-    "commit": "59ff41d491277eb92b7f4f80b0fdad3589d114e7"
+    "commit": "013459d286ba75d1692073c082fc5d24c9f4d1bb"
   },
   "protocol": {
     "version": "0.36.0",
     "commit": "7d4c0f793a5a47ceb00ceb46aa42730cc2c854c4"
   },
-  "digest": "sha256:6eeccc1f1e86eb2a4511b7abc6db64543226293a562447025b35d5701421dbc9",
+  "digest": "sha256:2f0c9f6a382899bb6c57601dbc4ababa3481a6d62e5b4b501af7e595df2a860e",
   "groups": [
     {
       "id": "read",
@@ -4884,6 +4884,11 @@
           "limit": {
             "flag": "--limit"
           }
+        },
+        "alias_flags": {
+          "sync pull": [
+            "expect"
+          ]
         }
       },
       "output": {
