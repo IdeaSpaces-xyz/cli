@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Socket } from "node:net";
-import { openSpaceTransport } from "../space-transport.js";
+import { gitRejectedSignIn, openSpaceTransport } from "../space-transport.js";
 import { steersASession, syncPull, type SyncPullAnswer } from "../sync-pull.js";
 
 const TOKEN = "dsk_only_to_the_space";
@@ -386,7 +386,7 @@ describe("nothing secret is where the folder's own programs run", { timeout: 60_
   });
 
   /** The real built CLI as the app runs it: the sign-in on descriptor 3, and one more descriptor standing for a door. */
-  async function cli(args: string[], cwd: string, extra: NodeJS.ProcessEnv = {}) {
+  async function cli(args: string[], cwd: string, extra: NodeJS.ProcessEnv = {}, apiUrl = signIn().apiUrl) {
     const child = spawn(process.execPath, [BUNDLE, ...args, "--json", "--token-fd", "3"], {
       cwd,
       env: {
@@ -402,7 +402,7 @@ describe("nothing secret is where the folder's own programs run", { timeout: 60_
     let err = "";
     child.stdout!.on("data", (d) => { out += d; });
     child.stderr!.on("data", (d) => { err += d; });
-    (child.stdio[3] as Socket).end(JSON.stringify({ api_url: signIn().apiUrl, access_token: TOKEN }));
+    (child.stdio[3] as Socket).end(JSON.stringify({ api_url: apiUrl, access_token: TOKEN }));
     const code = await new Promise<number>((done) => child.on("close", (c) => done(c ?? -1)));
     (child.stdio[4] as Socket).destroy();
     expect((out + err).includes(TOKEN)).toBe(false);
@@ -486,6 +486,38 @@ describe("nothing secret is where the folder's own programs run", { timeout: 60_
     const checked = await cli(["sync", "pull", dir, `--expect=${ID}`], tmp);
     expect(checked.code, checked.err).toBe(0);
     expect(read(dir, "theirs.md")).toBe("theirs\n");
+  });
+
+  it.skipIf(!existsSync(BUNDLE))("ends 79 when Git's fetch is rejected, though the API took the token (requires npm run build)", async () => {
+    const dir = folder();
+    theirs({ "theirs.md": "theirs\n" });
+    mkdirSync(join(tmp, "home"));
+    // The same Spaces behind a Git address that answers 401. `/auth/me` still answers.
+    const refusing = spawn(process.execPath, [SERVICE, server.root, server.log, "unauthorized"], { stdio: ["ignore", "pipe", "inherit"] });
+    try {
+      const port = await new Promise<number>((resolve) => refusing.stdout!.once("data", (d) => resolve(Number(String(d).trim()))));
+      const { code, answer, err } = await cli(["sync", "pull", dir], tmp, {}, `http://127.0.0.1:${port}`);
+      expect(code, err).toBe(79);
+      expect(err.trim().split("\n").at(-1)).toBe('{"schema":"ideaspaces.host.signin_refused.v1"}');
+      expect(answer).toMatchObject({ outcome: "refused", reason_code: "not_signed_in" });
+      expect(existsSync(join(dir, "theirs.md"))).toBe(false);
+    } finally { refusing.kill(); }
+  });
+
+  it("takes only Git's own line for a rejected sign-in, never what the service says", () => {
+    const url = "https://git.example/repos/n_x.git";
+    for (const line of [
+      `fatal: Authentication failed for '${url}/'`,
+      "fatal: could not read Username for 'https://git.example': terminal prompts disabled",
+      `fatal: unable to access '${url}/': The requested URL returned error: 401`,
+    ]) expect(gitRejectedSignIn(`remote: no\n${line}\n`), line).toBe(true);
+    for (const line of [
+      `remote: fatal: Authentication failed for '${url}/'`,
+      `remote: ok\u2028fatal: Authentication failed for '${url}/'`,
+      "remote: The requested URL returned error: 401",
+      `fatal: unable to access '${url}/': The requested URL returned error: 403`,
+      "error: object file in 'Authentication failed' is empty",
+    ]) expect(gitRejectedSignIn(`${line}\n`), line).toBe(false);
   });
 
   it.skipIf(!posix)("the control: a merge run with the caller's environment and descriptors does hand them to the hook", async () => {
