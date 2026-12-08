@@ -13,5 +13,8 @@ export default defineConfig({
     // took a 10-core Mac's load to 23 (2026-11-20). CI passes --maxWorkers=1; a flag on the command
     // line always wins.
     maxWorkers: process.env.CI ? undefined : "25%",
+    // A test here starts Git and the CLI, which is slow on Windows: cases passing in 2.6 to 4.5 s there
+    // timed out at Vitest's 5 s, three runs in one day (2026-12-07). Elsewhere the default stands.
+    ...(process.platform === "win32" ? { testTimeout: 20_000 } : {}),
   },
 });

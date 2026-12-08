@@ -538,9 +538,13 @@ export const entries: Entry[] = [
             "threads"
           ]
         },
+        "with_closed": {
+          "type": "boolean",
+          "description": "At one Thread: list its finished subthreads too, not only count them."
+        },
         "levels": {
           "type": "string",
-          "description": "kind threads: how many tree levels below the roots, a positive whole number or all (default all)."
+          "description": "kind threads: how many tree levels below the roots, a positive whole number or all (default all). At one Thread: how far down its subthreads go (default 1)."
         },
         "where": {
           "type": "string",
@@ -582,6 +586,10 @@ export const entries: Entry[] = [
         },
         "kind": {
           "flag": "--kind"
+        },
+        "with_closed": {
+          "flag": "--with-closed",
+          "boolean": "bare"
         },
         "levels": {
           "flag": "--levels"
@@ -1298,7 +1306,7 @@ export const entries: Entry[] = [
       "cli": ">=0.9.0"
     },
     "text": {
-      "does": "Create or update a local Note with frontmatter and optional staging.",
+      "does": "Create or update a Note on this computer with frontmatter, and add named files to history when asked.",
       "use_when": "Capture durable knowledge; use if_match when updating a prior revision.",
       "check": "Check frontmatter validation and returned sha; force bypasses revision checking.",
       "bound": "One Note per call; content is supplied explicitly or on stdin."
@@ -1345,6 +1353,22 @@ export const entries: Entry[] = [
         "force": {
           "type": "boolean",
           "description": "Bypass existing revision/overwrite protection explicitly."
+        },
+        "history": {
+          "type": "boolean",
+          "description": "Add exactly the named files to history, and nothing else that is waiting. Nothing is shared."
+        },
+        "message": {
+          "type": "string",
+          "description": "With history: what the files were added for."
+        },
+        "conversation": {
+          "type": "string",
+          "description": "With history: the session id."
+        },
+        "co_author": {
+          "type": "string",
+          "description": "With history: the agent that took part, as agent:<id>."
         },
         "stage": {
           "type": "boolean",
@@ -1394,6 +1418,19 @@ export const entries: Entry[] = [
         "stage": {
           "flag": "--stage",
           "boolean": "bare"
+        },
+        "history": {
+          "flag": "--history",
+          "boolean": "bare"
+        },
+        "message": {
+          "flag": "--message"
+        },
+        "conversation": {
+          "flag": "--conversation"
+        },
+        "co_author": {
+          "flag": "--co-author"
         }
       }
     },
@@ -1401,7 +1438,10 @@ export const entries: Entry[] = [
       "json": [
         "path",
         "sha",
-        "staged"
+        "staged",
+        "history",
+        "change",
+        "paths"
       ]
     }
   },
@@ -1756,6 +1796,9 @@ export const entries: Entry[] = [
         },
         "no_commit": {
           "flag": "--no-commit",
+          "aliases": [
+            "--no-history"
+          ],
           "boolean": "bare"
         },
         "post_id": {
@@ -1779,7 +1822,8 @@ export const entries: Entry[] = [
         "to",
         "author",
         "no-check-links",
-        "no-commit"
+        "no-commit",
+        "no-history"
       ],
       "hosted_flags": [
         "reply-to",
@@ -3549,10 +3593,16 @@ export const entries: Entry[] = [
           "flag": "--root-node-id"
         },
         "sha": {
-          "flag": "--sha"
+          "flag": "--sha",
+          "aliases": [
+            "--pin"
+          ]
         },
         "checkout": {
-          "flag": "--checkout"
+          "flag": "--checkout",
+          "aliases": [
+            "--folder"
+          ]
         },
         "if_match": {
           "flag": "--if-match"

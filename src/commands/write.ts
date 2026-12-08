@@ -1,25 +1,24 @@
 /**
- * `ideaspaces write <path>` — create or update a Note locally.
+ * `ideaspaces write <path>` — create or update a file on this computer, and add files to history
+ * when asked (protocol `schema/verbs.md`, `write`).
  *
  * Two shapes, disambiguated by the target:
  *
- *   - **Author** one Note: `write <file> --content ...` (or pipe stdin).
- *     Applies Layer 1+2 flags as a preserve-mode frontmatter patch, replaces
- *     the body atomically, then stages the exact path.
- *   - **Batch stage** an existing set: `write <dir>` or `write a.md b.md`.
- *     The files are already authored (with their own frontmatter) — this
- *     captures the whole set in one call instead of N, and reports per-file
- *     frontmatter health so a batch is a coherence checkpoint, not a dump.
+ *   - **Author** one Note: `write <file> --content ...` (or pipe stdin). Applies Layer 1+2 flags as
+ *     a preserve-mode frontmatter patch and replaces the body atomically.
+ *   - **A set already written**: `write <dir>` or `write a.md b.md`, reporting each Note's
+ *     frontmatter health, so a batch is a coherence checkpoint.
  *
- * Author mode refuses to overwrite an existing file unless `--force`, and
- * requires a canonical Git worktree. Both shapes stage by default (`--stage`,
- * default true) — but never commit. Committing is a separate, explicit save
- * (`ideaspaces commit`).
+ * `--history` adds exactly the named paths to history, and nothing else that is waiting; it takes
+ * over `commit` for the four verbs. Underneath, a write without it stages the path (`--stage=false`
+ * leaves the index alone), as it always has; the text never says so.
+ *
+ * It refuses to change an entry of a folder that keeps time, and a hosted address.
  */
 
 import { promises as fs, readFileSync } from "node:fs";
 import { existsSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import {
   pathRevision,
   stripFrontmatter,
@@ -43,6 +42,10 @@ import {
 } from "../local-effects-adapter.js";
 import { parseBool } from "../argv.js";
 import { createOutput, type Output } from "../output.js";
+import { folderKeeping } from "../local/folder-state.js";
+import { isAddress, NO_NAME, plainReason } from "../local/plain.js";
+import { saveExactPaths } from "./commit.js";
+import type { GlobalFlags } from "../types.js";
 import type { CommandDef } from "../types.js";
 
 async function readStdin(): Promise<string> {
@@ -56,19 +59,20 @@ async function readStdin(): Promise<string> {
 
 export const writeCommand: CommandDef = {
   name: "write",
-  description: "Create or update a Note (local file with Layer 1 frontmatter)",
+  description: "Create or update a Note on this computer, and add files to history when you say so",
   usage:
-    "ideaspaces write <path> [--name NAME] [--summary TEXT] [--tags a,b] [--attached-to entity] [--map JSON|YAML|FILE] [--content TEXT] [--if-match SHA] [--force] [--stage=false]",
+    "ideaspaces write <path> [--name NAME] [--summary TEXT] [--tags a,b] [--attached-to entity] [--map JSON|YAML|FILE] [--content TEXT] [--if-match ID] [--force] [--history [--message TEXT]]\n" +
+    "       ideaspaces write <folder>|<files...> [--history [--message TEXT]]",
+  help: "A write changes files on this computer only; for something on IdeaSpaces, use ideaspaces post. Nothing is added to history until you say --history, which adds exactly the paths you name and nothing else that is waiting. Nothing is shared by writing. An entry of a folder that keeps time (a Thread post) is never changed: post a correction to it. --if-match takes the id the last write or look gave for the file, and refuses when the file changed since.",
   examples: [
     'echo "# My Note\\nContent here" | ideaspaces write notes/my-note.md --name "My Note"',
     'ideaspaces write notes/test.md --name "Test" --content "# Test\\nHello"',
     'ideaspaces write notes/space.map.md --name "Space" --content "Legend" --map \'{"roots": [], "members": []}\'',
-    'ideaspaces write notes/test.md --content "# update" --if-match <sha>  # safe update',
+    'ideaspaces write notes/test.md --content "# update" --if-match <id>  # safe update',
     'ideaspaces write notes/test.md --content "# overwrite" --force',
-    'ideaspaces write notes/test.md --content "..." --stage=false  # write without staging',
-    "ideaspaces write notes/                # batch-stage every .md under notes/ + report health",
-    "ideaspaces write notes/a.md notes/b.md # batch-stage a set",
-    "ideaspaces write notes/ --stage=false  # health check only, no staging",
+    'ideaspaces write notes/test.md --content "..." --history --message "Why"  # saved and added to history',
+    "ideaspaces write notes/                       # check every .md under notes/",
+    "ideaspaces write notes/a.md notes/b.md --history  # add those two to history",
   ],
   async run(args, flags, global) {
     const output = createOutput(global);
@@ -78,20 +82,36 @@ export const writeCommand: CommandDef = {
         "write_markdown",
         "invalid_request",
         "preflight",
-        "Usage: ideaspaces write <path> [--name NAME] [--summary TEXT] | write <dir>|<files...> (batch stage)",
+        "Usage: ideaspaces write <path> [--name NAME] [--summary TEXT] | write <folder>|<files...> [--history]",
       );
-      emitEffectFailure(output, global, failure);
+      writeFailure(output, global, failure);
       return 1;
+    }
+
+    const address = targets.find(isAddress);
+    if (address) {
+      return refused(output, global, address,
+        `Not saved: write changes only this computer, and ${address} is on IdeaSpaces, so post to it instead:\n  ideaspaces post ${address} --message <text> --reply-to <msg_id>`);
+    }
+    const history = flags.history !== undefined && parseBool(flags.history, true);
+    if (flags.message !== undefined && (!history || typeof flags.message !== "string" || !flags.message.trim())) {
+      return refused(output, global, targets[0], "--message TEXT names what a --history adds; give both, or neither.");
     }
 
     // Batch-stage mode: a directory target, or multiple targets. The files are
     // pre-authored; capture the set in one call. A lone existing file stays in
     // author mode (backward compatible) — pass a folder or 2+ paths to batch.
     if (isBatchTarget(targets)) {
-      return runBatchStage(targets, flags, output);
+      return history ? addToHistory(targets, flags, global, output) : runBatchStage(targets, flags, output);
     }
 
     const path = targets[0];
+
+    // A file that is there, named with --history and nothing that would change it, is added as it
+    // stands. No stdin is waited on: new text over a file takes --force or --if-match anyway.
+    if (history && existsSync(resolve(path)) && ["content", "force", "if-match", "name", "summary", "tags", "attached-to", "map"].every((flag) => flags[flag] === undefined)) {
+      return addToHistory(targets, flags, global, output);
+    }
 
     let content = flags.content as string | undefined;
     if (!content) {
@@ -104,7 +124,7 @@ export const writeCommand: CommandDef = {
           "No content provided. Pipe content via stdin or use --content.",
           targets[0],
         );
-        emitEffectFailure(output, global, failure);
+        writeFailure(output, global, failure);
         return 1;
       }
     }
@@ -122,11 +142,10 @@ export const writeCommand: CommandDef = {
         "write_markdown",
         "not_git_repository",
         "preflight",
-        "Write requires a canonical Git worktree.",
+        NOT_IN_A_SPACE,
         path,
-        error instanceof Error ? error.message : String(error),
       );
-      emitEffectFailure(output, global, failure);
+      writeFailure(output, global, failure);
       return 1;
     }
 
@@ -136,26 +155,23 @@ export const writeCommand: CommandDef = {
         "write_markdown",
         "path_escape",
         "preflight",
-        "The selected path is outside the repository root.",
+        OUTSIDE,
         path,
       );
-      emitEffectFailure(output, global, failure);
+      writeFailure(output, global, failure);
       return 1;
     }
     const segments = portablePath.split("/");
     const threadsAt = segments.indexOf("_threads");
-    // Reuse the protocol's canonical post-path grammar, including README exclusion;
-    // the first _threads segment owns its subtree (later nested names are opaque).
-    if (threadsAt !== -1 && parseThreadAttachment(segments.slice(threadsAt).join("/"))?.kind === "path") {
-      const failure = localEffectError(
-        "write_markdown", "invalid_request", "preflight",
-        "Thread posts are immutable and require an id. Use `ideaspaces threads post` to append. To repair a never-valid post, edit that file deliberately and commit with a message explaining why; `ideaspaces write` does not repair Thread posts.",
-        portablePath,
-      );
-      emitEffectFailure(output, global, failure);
-      return 1;
-    }
     const absPath = join(root, ...segments);
+    // An entry is never changed: any file with an id in a folder that keeps time, and, by the
+    // protocol's post-path grammar, anything a Thread would read as a post.
+    const entry = entryAt(absPath);
+    if (entry || (threadsAt !== -1 && parseThreadAttachment(segments.slice(threadsAt).join("/"))?.kind === "path")) {
+      const folder = relative(root, dirname(absPath)).split("\\").join("/");
+      return refused(output, global, portablePath,
+        `Not saved: ${basename(absPath)} is a post, and posts aren't changed, so post a correction to it instead:\n  ideaspaces post ${folder} --kind correction --supersedes ${entry ?? "<its id>"} --message <text>`);
+    }
 
     const reviewed = await pathRevision(
       root,
@@ -172,7 +188,7 @@ export const writeCommand: CommandDef = {
         reviewed.path,
         reviewed.detail,
       );
-      emitEffectFailure(output, global, failure);
+      writeFailure(output, global, failure);
       return reviewed.code === "revision_mismatch" ? 6 : 1;
     }
 
@@ -181,10 +197,10 @@ export const writeCommand: CommandDef = {
         "write_markdown",
         "revision_mismatch",
         "revision_check",
-        `if_match mismatch: expected ${ifMatch}, current ${reviewed.revision.worktree ?? "(file absent)"}.`,
+        `Not saved: ${basename(absPath)} changed after you last read it (if_match is ${ifMatch}, it is now ${reviewed.revision.worktree ?? "absent"}), so look at it again, then write.`,
         portablePath,
       );
-      emitEffectFailure(output, global, failure);
+      writeFailure(output, global, failure);
       return 6;
     }
     if (ifMatch === undefined && reviewed.revision.worktree !== null && !force) {
@@ -192,10 +208,10 @@ export const writeCommand: CommandDef = {
         "write_markdown",
         "revision_mismatch",
         "revision_check",
-        "File exists. Re-run with --force to overwrite, or pass --if-match <sha> for a safe update.",
+        "Not saved: the file is there already. Pass --if-match <id> to update what you read, or --force to overwrite it.",
         portablePath,
       );
-      emitEffectFailure(output, global, failure);
+      writeFailure(output, global, failure);
       return 5;
     }
 
@@ -217,7 +233,7 @@ export const writeCommand: CommandDef = {
           `The supplied Map block is invalid: ${mapInput.error}`,
           portablePath,
         );
-        emitEffectFailure(output, global, failure);
+        writeFailure(output, global, failure);
         return 1;
       }
       set.map = mapInput.map as LocalEffectValue;
@@ -239,20 +255,111 @@ export const writeCommand: CommandDef = {
     );
 
     if (result.status !== "ok") {
-      emitEffectFailure(output, global, result);
+      writeFailure(output, global, result);
       return result.code === "revision_mismatch" ? 6 : 1;
     }
 
     const revision = result.path_revisions[0]?.revision;
     const sha = revision?.worktree ?? null;
     const staged = stage && revision?.index === revision?.worktree;
+    const title = typeof set.name === "string" ? set.name : noteName(absPath);
+    const where = `File: ${absPath}${sha ? `\nFor --if-match: ${sha}` : ""}`;
+    if (!history) {
+      output.result({ ...result, path: absPath, staged, sha }, `Saved ${title} on this computer, not in history yet.\n${where}`);
+      return 0;
+    }
+    const added = await saveExactPaths(root, [portablePath], historyMessage(flags, [portablePath]), flags);
+    if (added.status !== "ok") {
+      const said = added.code === "invalid_identity"
+        ? `Saved ${title} on this computer, not in history yet: ${NO_NAME}.`
+        : `Saved ${title}, but adding it to history failed; the file is safe as written, so add it to history again.`;
+      output.result({ ...result, path: absPath, staged, sha, history: false, reason_code: added.code, reason: added.message }, global.json ? "" : `${said}\n${where}`);
+      return 1;
+    }
     output.result(
-      { ...result, path: absPath, staged, sha },
-      `${staged ? "Written + staged" : "Written"}: ${absPath} (${sha ?? "unknown sha"})`,
+      { ...result, path: absPath, staged: false, sha, history: true, change: added.commit_oid },
+      `Saved ${title} and added it to history, not shared yet.\n${where}`,
     );
     return 0;
   },
 };
+
+/** A failure in the person's words. What the layer underneath said stays in `--json`. */
+function writeFailure(output: Output, global: GlobalFlags, failure: Parameters<typeof emitEffectFailure>[2]): void {
+  if (global.json) return emitEffectFailure(output, global, failure);
+  const message = plainReason(failure.message, "Not saved: this computer's history refused the change; the file is as it was unless the code says partial.");
+  const detail = failure.detail ? plainReason(failure.detail, "") : "";
+  const recovery = failure.status === "partial" ? plainReason(failure.recovery_hint, "The file is safe as written; add it to history again with --history.") : "";
+  emitEffectFailure(output, global, { ...failure, message, detail: detail || undefined, ...(recovery ? { recovery_hint: recovery } : {}) } as typeof failure);
+}
+
+const NOT_IN_A_SPACE = "Not saved: this folder keeps no history, so write can't be used here. Run it inside a Space.";
+const OUTSIDE = "Not saved: that path is outside this Space.";
+
+function refused(output: Output, global: GlobalFlags, path: string, message: string): number {
+  emitEffectFailure(output, global, localEffectError("write_markdown", "invalid_request", "preflight", message, path));
+  return 1;
+}
+
+/** The id of the entry a file is, when it sits in a folder that keeps time. */
+function entryAt(path: string): string | undefined {
+  try {
+    if (!existsSync(path) || !statSync(path).isFile() || !folderKeeping(dirname(path))) return undefined;
+    const id = parseFrontmatter(readFileSync(path, "utf-8"))?.id;
+    return typeof id === "string" && id ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function noteName(path: string): string {
+  try {
+    const name = parseFrontmatter(readFileSync(path, "utf-8"))?.name;
+    if (typeof name === "string" && name.trim()) return name.trim();
+  } catch { /* the file's own name will do */ }
+  return basename(path);
+}
+
+function historyMessage(flags: Record<string, string | boolean>, paths: string[]): string {
+  if (typeof flags.message === "string") return flags.message.trim();
+  return paths.length === 1 ? `Write ${paths[0]}` : `Write ${paths.length} files`;
+}
+
+/** `--history` on files already written: exactly those paths, a folder standing for its Notes. */
+async function addToHistory(targets: string[], flags: Record<string, string | boolean>, global: GlobalFlags, output: Output): Promise<number> {
+  let root: string;
+  try {
+    root = canonicalRepoRoot();
+  } catch {
+    return refused(output, global, targets[0], NOT_IN_A_SPACE);
+  }
+  const named: string[] = [];
+  for (const target of targets) {
+    if (existsSync(resolve(target)) && statSync(resolve(target)).isDirectory()) {
+      const found = new Set<string>();
+      await walkMarkdown(resolve(target), found);
+      named.push(...[...found].sort());
+    } else named.push(target);
+  }
+  const paths: string[] = [];
+  for (const path of named) {
+    const portable = toPortableRepoPath(path, root);
+    if (!portable) return refused(output, global, path, OUTSIDE);
+    if (!paths.includes(portable)) paths.push(portable);
+  }
+  if (!paths.length) return refused(output, global, targets[0], "Nothing to add: no Notes there.");
+  const added = await saveExactPaths(root, paths, historyMessage(flags, paths), flags);
+  if (added.status !== "ok") {
+    const said = added.code === "invalid_identity" ? `Not added to history: ${NO_NAME}.`
+      : added.code === "nothing_to_commit" ? "Nothing to add: history already has these files as they are."
+      : "Not added to history; the files are as they were on this computer.";
+    if (global.json) output.result({ ...added, history: false }, "");
+    else output.error(`${said}\nCode: ${added.code}.`);
+    return 1;
+  }
+  output.result({ history: true, paths, change: added.commit_oid }, `Added ${paths.length} ${paths.length === 1 ? "file" : "files"} to history, not shared yet.`);
+  return 0;
+}
 
 function parseList(value: unknown): string[] | undefined {
   if (typeof value !== "string" || !value) return undefined;
@@ -369,13 +476,13 @@ async function runBatchStage(
     } catch (err) {
       // Files exist; staging is best-effort (e.g. not in a repo).
       const msg = err instanceof GitError ? err.message : String(err);
-      output.log(`Not staged: ${msg}`);
+      output.log(plainReason(`Not ready for history: ${msg}`, "Not ready for history yet; add them with --history when this folder keeps one."));
     }
   }
 
   const flagged = report.filter((r) => r.issues.length);
   const header =
-    `${staged ? "Staged" : "Checked"} ${files.length} note${files.length === 1 ? "" : "s"}` +
+    `Checked ${files.length} note${files.length === 1 ? "" : "s"}` +
     (flagged.length ? `; ${flagged.length} with issues:` : "; all healthy.");
   const lines = [
     header,

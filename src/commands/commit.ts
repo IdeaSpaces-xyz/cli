@@ -111,6 +111,35 @@ async function resolveIdentity(
   return { name, email };
 }
 
+/**
+ * Save exactly these portable paths to history: the signing name, the trailers, each path's revision,
+ * then the protocol's `commit_paths`. `commit` and `write --history` are the two callers.
+ */
+export async function saveExactPaths(root: string, paths: string[], message: string, flags: Record<string, string | boolean>) {
+  let trailers: LocalEffectTrailers;
+  try {
+    trailers = parseTrailerFlags(flags);
+  } catch (error) {
+    return localEffectError("commit_paths", "invalid_trailers", "preflight", error instanceof Error ? error.message : String(error));
+  }
+  let identity: LocalEffectIdentity;
+  try {
+    identity = await resolveIdentity(root, flags);
+  } catch (error) {
+    return localEffectError("commit_paths", "invalid_identity", "preflight", error instanceof Error ? error.message : String(error));
+  }
+  const selected: Array<{ path: string; expected_revision: PathRevision }> = [];
+  for (const path of paths) {
+    const read = await pathRevision(root, path, localEffectCapabilities.git, localEffectCapabilities.filesystem);
+    if (read.status === "error") return localEffectError("commit_paths", read.code, read.phase, read.message, read.path, read.detail);
+    selected.push({ path, expected_revision: read.revision });
+  }
+  return commitReviewedPaths(
+    { operation: "commit_paths", root, paths: selected, message, trailers, author: identity, committer: identity },
+    localEffectCapabilities,
+  );
+}
+
 export const commitCommand: CommandDef = {
   name: "commit",
   description: "Save staged captures — commits only the paths you name",
@@ -241,70 +270,7 @@ export const commitCommand: CommandDef = {
       return 1;
     }
 
-    let trailers: LocalEffectTrailers;
-    try {
-      trailers = parseTrailerFlags(flags);
-    } catch (error) {
-      const failure = localEffectError(
-        "commit_paths",
-        "invalid_trailers",
-        "preflight",
-        error instanceof Error ? error.message : String(error),
-      );
-      emitEffectFailure(output, global, failure);
-      return 1;
-    }
-
-    let identity: LocalEffectIdentity;
-    try {
-      identity = await resolveIdentity(root, flags);
-    } catch (error) {
-      const failure = localEffectError(
-        "commit_paths",
-        "invalid_identity",
-        "preflight",
-        error instanceof Error ? error.message : String(error),
-      );
-      emitEffectFailure(output, global, failure);
-      return 1;
-    }
-
-    const selected: Array<{ path: string; expected_revision: PathRevision }> = [];
-    for (const path of paths) {
-      const read = await pathRevision(
-        root,
-        path,
-        localEffectCapabilities.git,
-        localEffectCapabilities.filesystem,
-      );
-      if (read.status === "error") {
-        const failure = localEffectError(
-          "commit_paths",
-          read.code,
-          read.phase,
-          read.message,
-          read.path,
-          read.detail,
-        );
-        emitEffectFailure(output, global, failure);
-        return 1;
-      }
-      selected.push({ path, expected_revision: read.revision });
-    }
-
-    const result = await commitReviewedPaths(
-      {
-        operation: "commit_paths",
-        root,
-        paths: selected,
-        message,
-        trailers,
-        author: identity,
-        committer: identity,
-      },
-      localEffectCapabilities,
-    );
-
+    const result = await saveExactPaths(root, paths, message, flags);
     if (result.status !== "ok") {
       emitEffectFailure(output, global, result);
       return 1;

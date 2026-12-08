@@ -326,13 +326,13 @@ describe("ideaspaces map", () => {
 
     const nested = await runMap(["sub"], { depth: "full" });
     expect(nested.exit).toBe(1);
-    expect(nested.stderr).toContain("Not a repository root");
+    expect(nested.stderr).toContain("is inside a Space");
 
     const outside = realpathSync.native(await mkdtemp(join(tmpdir(), "is-cli-not-repo-")));
     try {
       const notRepo = await runMap([outside], { depth: "full" });
       expect(notRepo.exit).toBe(1);
-      expect(notRepo.stderr).toContain("Not a Git repository");
+      expect(notRepo.stderr).toContain("keeps its own history");
     } finally {
       await rm(outside, { recursive: true, force: true });
     }
@@ -432,7 +432,7 @@ map:
       expect(humanRes.exit).toBe(0);
       expect(humanRes.stdout).toContain("Space Map (home.map.md)");
       expect(humanRes.stdout).toContain("[pinned] n_111111111111111111111111");
-      expect(humanRes.stdout).toContain(`[moved] n_222222222222222222222222 @ ${oldSha} (head: ${child2Head})`);
+      expect(humanRes.stdout).toContain(`[moved] n_222222222222222222222222 @ ${oldSha} (now: ${child2Head})`);
       expect(humanRes.stdout).toContain("[unresolved] n_333333333333333333333333");
     });
 
@@ -604,7 +604,8 @@ map:
     });
   });
 
-  describe("ideaspaces map --orientation", () => {
+  // Each case makes a Space with its own Git history: 3.8 to 4.5 s on Windows when it passes, past 5 s when it does not.
+  describe("ideaspaces map --orientation", { timeout: 20_000 }, () => {
     async function setupSpaceWithMap(): Promise<{ head: string }> {
       await fs.mkdir(join(root, "_agent"), { recursive: true });
       await fs.mkdir(join(root, "notes"), { recursive: true });
