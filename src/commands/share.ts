@@ -81,6 +81,23 @@ function flagStr(flags: Flags, key: string): string | undefined {
   return typeof flags[key] === "string" ? (flags[key] as string) : undefined;
 }
 
+const HISTORY_ON: ReadonlySet<string> = new Set(["on", "true", "yes", "1"]);
+const HISTORY_OFF: ReadonlySet<string> = new Set(["off", "false", "no", "0"]);
+
+/**
+ * `--history` as the person meant it. The parser keeps a word typed after a flag as its value, so a bare truth test
+ * reads `--history off` as yes, and history can't be taken back. Absent is off, bare is on, a word has to say which;
+ * null for any other word, which is refused.
+ */
+function historyChoice(flags: Flags, output: Output): boolean | null {
+  const value = flags.history;
+  if (value === undefined || value === false) return false;
+  if (value === true || HISTORY_ON.has(String(value).toLowerCase())) return true;
+  if (HISTORY_OFF.has(String(value).toLowerCase())) return false;
+  output.error("--history takes on or off (alone it means on). Nothing was shared.");
+  return null;
+}
+
 /** The repo to act on. `--space` is the pre-rename spelling, still accepted. */
 function repoFlag(flags: Flags): string | undefined {
   return flagStr(flags, "repo") ?? flagStr(flags, "space");
@@ -334,7 +351,7 @@ async function shareWithPerson(
   const who = rest[0];
   if (!who || rest.length !== 1) {
     output.error(
-      `Usage: ideaspaces share person <@handle> [--grade ${SHARE_GRADE_FLAG}] [--history] [--repo <url>]`,
+      `Usage: ideaspaces share person <@handle> [--grade ${SHARE_GRADE_FLAG}] [--history [on|off]] [--repo <url>]`,
     );
     return 1;
   }
@@ -354,11 +371,18 @@ async function shareWithPerson(
   }
   const grade = parseGrade(flags, output);
   if (!grade) return 1;
+  const history = historyChoice(flags, output);
+  if (history === null) return 1;
+  // Said no to history, and asked for the grade that carries it: neither is guessed.
+  if (grade === "collaborate" && typeof flags.history === "string" && !history) {
+    output.error("Collaborate includes version history, so it can't be shared with history off. Choose Explore or Copy. Nothing was shared.");
+    return 1;
+  }
   const config = requireConfig(output);
   if (!config) return 1;
   const target = await resolveTarget(repoFlag(flags), config, output);
   if (!target) return 1;
-  if (grade === "collaborate" && flags.history) {
+  if (grade === "collaborate" && history) {
     // Always disclose before the write, including --quiet/--json. JSON stdout
     // stays the server response, and today's server needs no new request field.
     output.error(COLLABORATE_HISTORY_WARNING);
@@ -368,7 +392,7 @@ async function shareWithPerson(
   const result = await addPersonShare(config, target, {
     ...selector,
     grade,
-    share_history: Boolean(flags.history),
+    share_history: history,
   });
   // "added" is any change, a higher or a lower grade included; the other answers changed nothing.
   const handle = result.relationship?.username ?? selector.username;
@@ -391,7 +415,9 @@ async function shareWithTeam(
     );
     return 1;
   }
-  if (flags.history) {
+  const history = historyChoice(flags, output);
+  if (history === null) return 1;
+  if (history) {
     output.error("Hosted history is person-specific and cannot be attached to a team grade.");
     return 1;
   }
@@ -965,7 +991,7 @@ export const shareCommand: CommandDef = {
   usage: USAGE,
   help: SHARE_GRADE_HELP,
   subcommands: {
-    person: `ideaspaces share person <@handle> [--grade ${SHARE_GRADE_FLAG}] [--history] [--repo <url>]`,
+    person: `ideaspaces share person <@handle> [--grade ${SHARE_GRADE_FLAG}] [--history [on|off]] [--repo <url>]`,
     team: `ideaspaces share team <hostname> [--grade ${SHARE_GRADE_FLAG}] [--repo <url>]`,
     status: "ideaspaces share status [<repo-url>|--repo <url>]",
     log: "ideaspaces share log [<repo-url>|--repo <url>] [--node <node-id>] [--json]",
