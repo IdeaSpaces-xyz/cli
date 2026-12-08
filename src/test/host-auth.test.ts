@@ -80,7 +80,7 @@ afterEach(() => {
   }
 });
 
-const refusal = expect.stringContaining("Remote work is coming through the IdeaSpaces tools; local commands work here.");
+const refusal = expect.stringContaining("and this call came without it. Remote work runs on the app's sign-in when the app hands it over (--token-fd)");
 
 describe("IDEASPACES_AUTH=host", () => {
   it("never reads, locks, writes or deletes the sign-in file, and ignores IS_API_KEY", async () => {
@@ -152,7 +152,7 @@ describe("IDEASPACES_AUTH=host", () => {
     await doctorCommand.run([], {}, JSON_FLAGS);
     const report = JSON.parse(stdout.join(""));
     expect(report.checks.remote_auth).toMatchObject({ state: "not_configured", api_url: null,
-      fix: expect.stringContaining("coming through the IdeaSpaces tools") });
+      fix: expect.stringContaining("remote work runs on the app's sign-in when the app hands it over (--token-fd)") });
     expect(JSON.stringify(report)).not.toContain("terminal-access-token");
   });
 });

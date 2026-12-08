@@ -4927,7 +4927,7 @@ export const entries: Entry[] = [
     "text": {
       "does": "Report local, remote and fork-source state without integrating.",
       "use_when": "Need a sync plan rather than an update.",
-      "check": "Read conflict/drift findings; this report does not integrate content.",
+      "check": "Read conflict/drift findings; this report does not integrate content. Under an app's sign-in it covers only what this computer already knows: remote.state says not_yet.",
       "bound": "Unbounded result for the selected scope; no client continuation."
     },
     "bound": "unbounded",

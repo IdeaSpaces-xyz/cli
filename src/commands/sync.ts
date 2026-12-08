@@ -37,7 +37,7 @@ import {
   pathsAheadOfUpstream,
   commitsNotInHistory,
 } from "../git.js";
-import { loadConfig } from "../auth/credentials.js";
+import { isHostAuth, loadConfig } from "../auth/credentials.js";
 import { resolveSpaceBinding } from "../auth/resolve-space.js";
 import {
   findSpaceFor,
@@ -248,6 +248,46 @@ function appendSourceAwareness(lines: string[], source: SourceAwareness, limit: 
   lines.push("  Awareness only — no fork files were changed.");
 }
 
+/**
+ * What `sync` answers under an app's sign-in (`IDEASPACES_AUTH=host`), until the report can ask the service for the
+ * other side without Git: the part this computer already knows. The rest is `not_yet`. Nothing is sent, nothing is
+ * fetched, no credential helper or other Git setting is written, and no Git process is given the token.
+ */
+const NOT_YET = "Not yet in this app: nothing was asked of IdeaSpaces or fetched, so what changed on the other side isn't known here.";
+
+function reportLocalOnly(root: string, output: ReturnType<typeof createOutput>, limit: number): number {
+  const rs = remoteState(root);
+  const commits = rs.upstream && rs.ahead ? commitsAheadOfUpstream(root) : [];
+  const paths = rs.upstream && rs.ahead ? pathsAheadOfUpstream(root) : [];
+  const lines = rs.upstream
+    ? [`${rs.upstream}: ahead ${rs.ahead}, behind ${rs.behind}, as this computer last heard`]
+    : ["No upstream configured on this computer."];
+  if (commits.length) {
+    lines.push("", `Yours, not sent yet (${commits.length}):`, ...commits.slice(0, limit).map((c) => describeCommit(c.sha, c.subject)));
+    if (commits.length > limit) lines.push(`  … and ${commits.length - limit} more`);
+    if (paths.length) lines.push(`  paths: ${paths.slice(0, 10).join(", ")}${paths.length > 10 ? ` … +${paths.length - 10}` : ""}`);
+  }
+  lines.push("", NOT_YET);
+  // The same keys as a terminal's report, so one reader reads both; what wasn't asked is null, never zero.
+  output.result(
+    {
+      upstream: rs.upstream ?? null,
+      ahead: rs.ahead,
+      behind: rs.behind,
+      fetched: false,
+      outgoing: commits.length ? { commits, paths } : null,
+      incoming: null,
+      incoming_unavailable: NOT_YET,
+      resolved_via: null,
+      source: null,
+      remote: { state: "not_yet", message: NOT_YET },
+      integrated: false,
+    },
+    lines.join("\n"),
+  );
+  return 0;
+}
+
 function limitFlag(value: string | boolean | undefined): number {
   if (typeof value !== "string") return DEFAULT_LIMIT;
   const n = Number.parseInt(value, 10);
@@ -282,9 +322,12 @@ export const syncCommand: CommandDef = {
     "ideaspaces sync",
     "ideaspaces sync --limit 5 # print 5 entries; source lookup still checks its bounded 100-commit window",
   ],
-  async run(_args, flags, global) {
+  async run(args, flags, global) {
     const output = createOutput(global);
     const limit = limitFlag(flags.limit as string | boolean | undefined);
+
+    // A partial clone must not fetch an object to answer a local question.
+    if (isHostAuth()) process.env.GIT_NO_LAZY_FETCH = "1";
 
     let root: string;
     try {
@@ -294,7 +337,17 @@ export const syncCommand: CommandDef = {
       return 1;
     }
 
+    // Without the app's token this refuses, as every remote command does.
     const config = loadConfig();
+    if (isHostAuth()) {
+      if (args.length) {
+        const message = `\`sync ${args[0]}\` is not_yet in this app: nothing was sent, fetched or changed.`;
+        if (global.json) output.result({ error: { state: "not_yet", message } }, message);
+        output.error(message);
+        return 1;
+      }
+      return reportLocalOnly(root, output, limit);
+    }
     const record = findSpaceFor(root);
     const initialRemoteState = remoteState(root);
     // An unpublished fork intentionally has no destination remote. Do not run

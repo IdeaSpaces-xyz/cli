@@ -9,7 +9,7 @@
     "version": "0.36.0",
     "commit": "7d4c0f793a5a47ceb00ceb46aa42730cc2c854c4"
   },
-  "digest": "sha256:95b986374f7e152f1ffbfd0f23d9a819a49efc99f20b2fb03492f8de4facd534",
+  "digest": "sha256:f353e4158016bd90d04d9025550ade2f5b6e08242ef11d18ac6e736295b8b745",
   "groups": [
     {
       "id": "read",
@@ -4863,7 +4863,7 @@
       "text": {
         "does": "Report local, remote and fork-source state without integrating.",
         "use_when": "Need a sync plan rather than an update.",
-        "check": "Read conflict/drift findings; this report does not integrate content.",
+        "check": "Read conflict/drift findings; this report does not integrate content. Under an app's sign-in it covers only what this computer already knows: remote.state says not_yet.",
         "bound": "Unbounded result for the selected scope; no client continuation."
       },
       "bound": "unbounded",
