@@ -14,8 +14,10 @@
  * - The address is built from the `root_node_id` the sent commit itself declares. No remote of the
  *   folder is asked where to send.
  * - The only thing ever sent is `<commit>:refs/heads/main`, never forced, never a deletion.
- * - What comes back to the folder (a fetched pack, the commit under the person's name, a ref) is
- *   written as files.
+ * - What comes back to the folder (a fetched pack, the commit under the person's name, a rewritten or
+ *   identity-declaring commit, a ref) is written as files.
+ * - The folder's index and work tree are only ever read or written by a Git that obeys the scratch
+ *   repository's settings, never the folder's, and holds no sign-in.
  *
  * A caller that needs the folder's root finds `.git` by walking up; `git rev-parse` would read the
  * folder's config.
@@ -23,6 +25,7 @@
  * Where the scratch repository goes: `IDEASPACES_SCRATCH_DIR` when the app names one (a place the
  * agent can't write), else the system's temporary folder.
  */
+import { inspectFrontmatterSyntax } from "@ideaspaces/protocol";
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync,
@@ -32,7 +35,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { gitBinary, NEVER_GUESS, sanitizedGitEnvironment } from "./git.js";
 import { canonicalGitUrl, rootNodeIdFromGitUrl } from "./repo-locator.js";
-import { rootIdentityOfContracts, type CommittedRootIdentity } from "./root-identity.js";
+import { declareRootIdentity, rootIdentityOfContracts, type CommittedRootIdentity } from "./root-identity.js";
 
 export const SCRATCH_DIR_ENV = "IDEASPACES_SCRATCH_DIR";
 
@@ -64,6 +67,10 @@ export interface SendOptions {
   created?: string;
   /** The service takes a tip only under the person's name: when it isn't, one empty commit goes on top. */
   author?: { name: string; email: string; message: string };
+  /** The Space's newest commit when what would be sent was checked: anything else there now is refused. */
+  from?: string | null;
+  /** Take the conversation numbers out of the commits the Space doesn't have, then send those. */
+  strip?: boolean;
 }
 
 export interface SendResult {
@@ -75,9 +82,26 @@ export interface SendResult {
   /** The Space's newest commit now. */
   to: string;
   commit_added: boolean;
-  /** False only when a commit was added and the folder's main had moved or was locked, so it wasn't advanced. */
+  /** False only when a commit was added or rewritten and the folder's main had moved or was locked, so it wasn't advanced. */
   folder_advanced: boolean;
+  /** How many commits the Space got. */
+  count: number;
+  /** How many of them had conversation numbers taken out, and how many signatures that rewrite could not keep. */
+  stripped: number;
+  unsigned: number;
 }
+
+export interface Peek { root_node_id: string; url: string; there: string | null }
+
+/** Everything a send of the folder's main would add: each commit, and each object with the path it was met at. */
+export interface Outgoing {
+  commits: string[];
+  objects: Array<{ oid: string; type: string; bytes: number; path: string }>;
+}
+
+/** A contract file that can take the identity of a folder that declares none, as it is committed now. */
+export interface Declaration { path: string; content: (rootNodeId: string) => string }
+
 
 export interface FetchOptions { signIn: TransportSignIn; expect?: string }
 
@@ -106,6 +130,25 @@ export interface SpaceTransport {
   setOrigin(url: string): boolean;
   send(options: SendOptions): SendResult;
   fetch(options: FetchOptions): FetchResult;
+  /** The Space's newest commit, with its history brought into the scratch repository only: the folder is not written. */
+  peek(options: FetchOptions): Peek;
+  contains(older: string, newer: string): boolean;
+  mergeBase(a: string, b: string): string | null;
+  /** Commits in `to` that `from` lacks; every commit of `to` when `from` is null. */
+  count(from: string | null, to: string): number;
+  /** A commit's files, as `mode oid` by path. */
+  tree(commit: string): Map<string, string>;
+  /** The author of each commit in the range, newest first, with the paths it changed. */
+  history(from: string | null, to: string): Array<{ email: string; paths: string[] }>;
+  outgoing(from: string | null): Outgoing;
+  /** Raw objects of any type. */
+  read(oids: string[], timeoutMs?: number): Map<string, Buffer>;
+  /** How many files differ from what is committed, or null when that couldn't be read. */
+  notSaved(): number | null;
+  /** Where an identity can be written, or why it can't be. */
+  declaration(name: string): Declaration | { problem: "not_saved" | "unreadable"; path: string };
+  /** Write the identity as one commit of that one file, on top of main. Returns the new commit. */
+  declare(declaration: Declaration, rootNodeId: string, author: { name: string; email: string }): string;
   close(): void;
 }
 
@@ -143,10 +186,24 @@ export function isolatedGitEnv(extra: Array<[string, string]> = []): NodeJS.Proc
   };
 }
 
+/** A line that carries a conversation number: the trailer's key and one token, wherever it sits in the message. */
+const CONVERSATION_LINE = /^conversation:[ \t]*[^ \t\r\n]+[ \t]*\r?(?:\n|$)/gim;
+
+/** A raw commit's headers and message, byte for byte (latin1 keeps every byte). */
+function splitCommit(raw: Buffer): { headers: string; message: string } {
+  const text = raw.toString("latin1");
+  const at = text.indexOf("\n\n");
+  return at < 0 ? { headers: text, message: "" } : { headers: text.slice(0, at), message: text.slice(at + 2) };
+}
+
+export function carriesConversationNumber(raw: Buffer): boolean {
+  return splitCommit(raw).message.search(CONVERSATION_LINE) !== -1;
+}
+
 interface Run { ok: boolean; stdout: Buffer; text: string; stderr: string }
 
-function run(cwd: string, args: string[], env: NodeJS.ProcessEnv = isolatedGitEnv(), input?: string): Run {
-  const r = spawnSync(gitBinary(), args, { cwd, env, input, maxBuffer: MAX_OUTPUT });
+function run(cwd: string, args: string[], env: NodeJS.ProcessEnv = isolatedGitEnv(), input?: string | Buffer, timeout?: number): Run {
+  const r = spawnSync(gitBinary(), args, { cwd, env, input, maxBuffer: MAX_OUTPUT, ...(timeout === undefined ? {} : { timeout, killSignal: "SIGKILL" }) });
   if (r.error) throw new TransportError("git", `Git couldn't run: ${r.error.message}`);
   const stdout = r.stdout ?? Buffer.alloc(0);
   return { ok: r.status === 0, stdout, text: stdout.toString("utf8").trim(), stderr: (r.stderr ?? Buffer.alloc(0)).toString("utf8") };
@@ -300,7 +357,12 @@ export function openSpaceTransport(folder: string): SpaceTransport {
   const { gitDir, head } = readFolder(folder);
   const scratch = makeScratch(folder, gitDir);
   const close = () => rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  const git = (args: string[], env?: NodeJS.ProcessEnv, input?: string) => run(scratch, [`--git-dir=${scratch}`, ...args], env, input);
+  const git = (args: string[], env?: NodeJS.ProcessEnv, input?: string | Buffer, timeout?: number) => run(scratch, [`--git-dir=${scratch}`, ...args], env, input, timeout);
+  const must = (args: string[], env?: NodeJS.ProcessEnv, input?: string | Buffer, timeout?: number): Run => {
+    const r = git(args, env, input, timeout);
+    if (!r.ok) throw new TransportError("git", "This folder's history couldn't be read.");
+    return r;
+  };
   const blob = (path: string): string | null => {
     const r = git(["cat-file", "blob", `${head}:${path}`]);
     return r.ok ? r.stdout.toString("utf8") : null;
@@ -340,12 +402,105 @@ export function openSpaceTransport(folder: string): SpaceTransport {
     return id && COMMIT_ID.test(id) ? id : null;
   };
 
-  /** One empty commit under the person on top of head, or null when head is already theirs. Made in the scratch repository. */
-  const underName = (author: NonNullable<SendOptions["author"]>): string | null => {
-    if (git(["log", "-1", "--format=%ae", head]).text === author.email) return null;
-    const commit = git([...NEVER_GUESS, "-c", `user.email=${author.email}`, "-c", `user.name=${author.name}`, "commit-tree", "-p", head, "-m", author.message, `${head}^{tree}`]);
+  /** One empty commit under the person on top of `tip`, or null when it is already theirs. Made in the scratch repository. */
+  const underName = (author: NonNullable<SendOptions["author"]>, tip: string): string | null => {
+    if (git(["log", "-1", "--format=%ae", tip]).text === author.email) return null;
+    const commit = git([...NEVER_GUESS, "-c", `user.email=${author.email}`, "-c", `user.name=${author.name}`, "commit-tree", "-p", tip, "-m", author.message, `${tip}^{tree}`]);
     if (!commit.ok || !COMMIT_ID.test(commit.text)) throw new TransportError("git", "The commit under your name couldn't be made. Nothing was sent.");
     return commit.text;
+  };
+
+  const contains = (older: string, newer: string) => git(["merge-base", "--is-ancestor", older, newer]).ok;
+  const range = (from: string | null, to: string) => (from === null ? [to] : [to, `^${from}`]);
+  const count = (from: string | null, to: string) => Number(must(["rev-list", "--count", ...range(from, to)]).text);
+
+  /** Bring the Space's `there` into the scratch repository, where only what is new crosses. */
+  const intoScratch = (url: string, env: NodeJS.ProcessEnv, there: string, keepPack: boolean) => {
+    must(["update-ref", "refs/heads/here", head]);
+    const fetched = git([...(keepPack ? ["-c", "fetch.unpackLimit=1", "-c", "transfer.unpackLimit=1"] : []), "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", url, `${MAIN}:refs/heads/there`], env);
+    if (!fetched.ok) throw refusal(fetched);
+    if (git(["rev-parse", "--verify", "refs/heads/there"]).text !== there)
+      throw new TransportError("unreachable", "The Space changed while it was being fetched. Try again.");
+  };
+
+  const read = (oids: string[], timeoutMs?: number): Map<string, Buffer> => {
+    const found = new Map<string, Buffer>();
+    if (!oids.length) return found;
+    const r = must(["cat-file", "--batch"], undefined, `${oids.join("\n")}\n`, timeoutMs);
+    let at = 0;
+    while (at < r.stdout.length) {
+      const end = r.stdout.indexOf("\n", at);
+      const [oid, type, size] = r.stdout.subarray(at, end).toString("utf8").split(" ");
+      if (type === "missing" || size === undefined) throw new TransportError("git", "This folder's history couldn't be read.");
+      found.set(oid, r.stdout.subarray(end + 1, end + 1 + Number(size)));
+      at = end + 1 + Number(size) + 1;
+    }
+    if (found.size !== new Set(oids).size) throw new TransportError("git", "This folder's history couldn't be read.");
+    return found;
+  };
+
+  /** Copy the loose objects made here into the folder. One the folder already holds isn't loose here. */
+  const bringLoose = (ids: string[]) => {
+    for (const id of ids) {
+      const from = join(scratch, "objects", id.slice(0, 2), id.slice(2));
+      if (existsSync(from)) bringFile(from, gitDir, ["objects", id.slice(0, 2), id.slice(2)]);
+    }
+  };
+
+  /**
+   * The commits the Space lacks, rewritten without their conversation lines. Tree, author, committer, dates and the rest
+   * of each message stay byte for byte; parents follow. A commit the Space has is never in the range, so never touched.
+   */
+  const withoutNumbers = (from: string | null): { tip: string; made: string[]; stripped: number; unsigned: number } => {
+    const ids = must(["rev-list", "--reverse", "--topo-order", ...range(from, head)]).text.split("\n").filter(Boolean);
+    const raw = read(ids);
+    const renamed = new Map<string, string>();
+    let stripped = 0;
+    let unsigned = 0;
+    for (const id of ids) {
+      const { headers, message } = splitCommit(raw.get(id)!);
+      const carries = message.search(CONVERSATION_LINE) !== -1;
+      let moved = false;
+      let next = headers.replace(/^parent ([0-9a-f]{40})$/gm, (line, parent: string) => {
+        const now = renamed.get(parent);
+        if (!now) return line;
+        moved = true;
+        return `parent ${now}`;
+      });
+      if (!carries && !moved) continue;
+      // A signature covers the bytes that just changed, so it can't be kept.
+      const without = next.replace(/\ngpgsig(?:-sha256)? [^\n]*(?:\n [^\n]*)*/g, "");
+      if (without !== next) unsigned += 1;
+      next = without;
+      const said = carries ? message.replace(CONVERSATION_LINE, "").replace(/(\r?\n){2,}$/, "$1") : message;
+      if (carries) stripped += 1;
+      const made = must(["hash-object", "-w", "--stdin", "-t", "commit"], undefined, Buffer.from(`${next}\n\n${said}`, "latin1")).text;
+      renamed.set(id, made);
+    }
+    return { tip: renamed.get(head) ?? head, made: [...renamed.values()], stripped, unsigned };
+  };
+
+  const folderIndex = join(gitDir, "index");
+  const onIndex = (index: string): NodeJS.ProcessEnv => ({ ...isolatedGitEnv(), GIT_INDEX_FILE: index });
+  const plain = (text: string) => text.replaceAll("\r\n", "\n");
+
+  /** Whether the work tree and index hold `path` exactly as it is committed, through no link. */
+  const asCommitted = (path: string): boolean => {
+    let at = folder;
+    for (const part of path.split("/")) {
+      at = join(at, part);
+      if (lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) return false;
+    }
+    const worktree = readText(at);
+    const committed = blob(path);
+    if (worktree === null ? committed !== null : committed === null || plain(worktree) !== plain(committed)) return false;
+    if (lstatSync(folderIndex, { throwIfNoEntry: false })?.isSymbolicLink() || existsSync(`${folderIndex}.lock`)) return false;
+    const staged = git(["ls-files", "-s", "--", path], onIndex(folderIndex));
+    const inHead = git(["ls-tree", head, "--", path]);
+    if (!staged.ok || !inHead.ok) return false;
+    const [mode, oid] = staged.text.split(/\s+/);
+    const [headMode, , headOid] = inHead.text.split(/\s+/);
+    return staged.text === "" ? inHead.text === "" : mode === headMode && oid === headOid;
   };
 
   return {
@@ -353,6 +508,103 @@ export function openSpaceTransport(folder: string): SpaceTransport {
     identity,
     originUrl,
     close,
+    contains,
+    count,
+    read,
+
+    mergeBase(a, b) {
+      const r = git(["merge-base", a, b]);
+      return r.ok && COMMIT_ID.test(r.text) ? r.text : null;
+    },
+
+    tree(commit) {
+      const files = new Map<string, string>();
+      for (const entry of must(["ls-tree", "-r", "-z", "--full-tree", commit]).stdout.toString("utf8").split("\0").filter(Boolean)) {
+        const tab = entry.indexOf("\t");
+        const [mode, , oid] = entry.slice(0, tab).split(" ");
+        files.set(entry.slice(tab + 1), `${mode} ${oid}`);
+      }
+      return files;
+    },
+
+    history(from, to) {
+      const out = must(["log", "--no-renames", "--name-only", "--format=%x01%ae%x02", "-z", ...range(from, to)]).stdout.toString("utf8");
+      return out.split("\x01").slice(1).map((entry) => {
+        const [email, rest = ""] = entry.split("\x02");
+        return { email, paths: rest.split("\0").map((path) => path.replace(/^\n+/, "")).filter(Boolean) };
+      });
+    },
+
+    outgoing(from) {
+      const commits = must(["rev-list", ...range(from, head)]).text.split("\n").filter(Boolean);
+      const paths = new Map<string, string>();
+      for (const line of must(["rev-list", "--objects", ...range(from, head)]).stdout.toString("utf8").split("\n").filter(Boolean)) {
+        const space = line.indexOf(" ");
+        paths.set(space < 0 ? line : line.slice(0, space), space < 0 ? "" : line.slice(space + 1));
+      }
+      const sizes = paths.size ? must(["cat-file", "--batch-check"], undefined, `${[...paths.keys()].join("\n")}\n`).text.split("\n") : [];
+      const objects = sizes.map((line) => {
+        const [oid, type, size] = line.split(" ");
+        if (size === undefined) throw new TransportError("git", "This folder's history couldn't be read.");
+        return { oid, type, bytes: Number(size), path: paths.get(oid) ?? "" };
+      });
+      if (objects.length !== paths.size) throw new TransportError("git", "This folder's history couldn't be read.");
+      return { commits, objects };
+    },
+
+    notSaved() {
+      const index = join(scratch, "index-copy");
+      try {
+        if (existsSync(folderIndex)) copyFileSync(folderIndex, index);
+        must(["update-ref", MAIN, head]);
+        must(["symbolic-ref", "HEAD", MAIN]);
+        // The scratch repository's settings, so no filter, hook or monitor of the folder's runs; no submodule is entered.
+        const r = run(scratch, [`--git-dir=${scratch}`, `--work-tree=${folder}`, "-c", "core.bare=false", "-c", `core.excludesFile=${join(gitDir, "info", "exclude")}`,
+          "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=all"], onIndex(index));
+        return r.ok ? r.stdout.toString("utf8").split("\0").filter(Boolean).length : null;
+      } catch { return null; }
+      finally { rmSync(index, { force: true }); }
+    },
+
+    declaration(name) {
+      const [agreement, foundation] = ["_agent/agreement.md", "_agent/foundation.md"];
+      // The contract the folder already has takes the line: a new Agreement beside a Foundation would replace it as the frame.
+      const path = blob(agreement) === null && !existsSync(join(folder, agreement)) && blob(foundation) !== null ? foundation : agreement;
+      if (!asCommitted(path)) return { problem: "not_saved", path };
+      const before = blob(path);
+      const bare = (id: string) => `---\nname: ${JSON.stringify(name)}\nroot_node_id: ${id}\n---\n`;
+      if (before === null) return { path, content: bare };
+      const syntax = inspectFrontmatterSyntax(before).status;
+      if (syntax === "valid") return { path, content: (id) => declareRootIdentity(before, id) };
+      if (!before.startsWith("---")) return { path, content: (id) => `${bare(id)}${before}` };
+      return { problem: "unreadable", path };
+    },
+
+    declare({ path, content }, rootNodeId, author) {
+      const text = content(rootNodeId);
+      const made = must(["hash-object", "-w", "--stdin"], undefined, text).text;
+      const index = join(scratch, "index-declare");
+      must(["read-tree", head], onIndex(index));
+      must(["update-index", "--add", "--cacheinfo", `100644,${made},${path}`], onIndex(index));
+      const tree = must(["write-tree"], onIndex(index)).text;
+      const commit = must([...NEVER_GUESS, "-c", `user.email=${author.email}`, "-c", `user.name=${author.name}`, "commit-tree", "-p", head, "-m", "Say which Space this is on IdeaSpaces", tree]).text;
+      if (!asCommitted(path)) throw new TransportError("git", "The folder changed while its identity was being written.");
+      bringLoose(must(["rev-list", "--objects", commit, `^${head}`]).text.split("\n").map((line) => line.split(" ")[0]));
+      if (!writeRef(gitDir, MAIN, commit, head)) throw new TransportError("git", "The folder changed while its identity was being written.");
+      // The one path in the folder's index and work tree, so nothing else the person staged or edited moves.
+      must(["update-index", "--add", "--cacheinfo", `100644,${made},${path}`], onIndex(folderIndex));
+      mkdirSync(join(folder, "_agent"), { recursive: true });
+      writeFileSync(join(folder, ...path.split("/")), text);
+      return commit;
+    },
+
+    peek({ signIn, expect }) {
+      const rootNodeId = space(expect);
+      const { url, env } = route(signIn, rootNodeId);
+      const there = newest(url, env);
+      if (there !== null && !git(["cat-file", "-e", `${there}^{commit}`]).ok) intoScratch(url, env, there, false);
+      return { root_node_id: rootNodeId, url, there };
+    },
 
     files() {
       const r = git(["ls-tree", "-r", "-l", "-z", head]);
@@ -387,30 +639,37 @@ export function openSpaceTransport(folder: string): SpaceTransport {
         .every(([key, value]) => git(["config", "--file", config, key, value]).ok);
     },
 
-    send({ signIn, expect, created, author }) {
+    send({ signIn, expect, created, author, from: checked, strip }) {
       const rootNodeId = space(expect, created);
       const { url, env } = route(signIn, rootNodeId);
       const from = newest(url, env);
+      if (checked !== undefined && from !== checked)
+        throw new TransportError("newer_there", "IdeaSpaces changed while this was being sent. Nothing was sent.");
       const done = { root_node_id: rootNodeId, url, from };
       if (from === head) {
         noteThere(signIn, rootNodeId, head);
-        return { ...done, status: "same", to: head, commit_added: false, folder_advanced: true };
+        return { ...done, status: "same", to: head, commit_added: false, folder_advanced: true, count: 0, stripped: 0, unsigned: 0 };
       }
-      const added = author ? underName(author) : null;
-      const to = added ?? head;
+      const rewritten = strip ? withoutNumbers(from) : { tip: head, made: [], stripped: 0, unsigned: 0 };
+      const added = author ? underName(author, rewritten.tip) : null;
+      const to = added ?? rewritten.tip;
       // One commit to main, with no `+`, --force or empty source: it only ever adds on top of what is there.
       const push = git(["push", "--porcelain", "--no-verify", url, `${to}:${MAIN}`], env);
       if (!push.ok) throw refusal(push);
 
       let advanced = true;
-      if (added) {
+      if (to !== head) {
         try {
-          bringFile(join(scratch, "objects", added.slice(0, 2), added.slice(2)), gitDir, ["objects", added.slice(0, 2), added.slice(2)]);
-          advanced = writeRef(gitDir, MAIN, added, head);
+          bringLoose([...rewritten.made, ...(added ? [added] : [])]);
+          // What a rewrite replaced stays findable.
+          if (rewritten.made.length) writeRef(gitDir, "refs/ideaspaces/before-strip", head);
+          advanced = writeRef(gitDir, MAIN, to, head);
         } catch { advanced = false; }
       }
       noteThere(signIn, rootNodeId, to);
-      return { ...done, status: "sent", to, commit_added: added !== null, folder_advanced: advanced };
+      // A Space with history this scratch repository can't see counts as one commit, never as the whole past.
+      const sent = from === null || git(["cat-file", "-e", `${from}^{commit}`]).ok ? count(from, to) : 1;
+      return { ...done, status: "sent", to, commit_added: added !== null, folder_advanced: advanced, count: sent, stripped: rewritten.stripped, unsigned: rewritten.unsigned };
     },
 
     fetch({ signIn, expect }) {
@@ -420,12 +679,8 @@ export function openSpaceTransport(folder: string): SpaceTransport {
       const done = { root_node_id: rootNodeId, url, here: head, there };
       if (there === null) return { ...done, state: "only_here" };
       if (there !== head) {
-        // Naming what is already here, so only what is new crosses; kept as a pack, which can be copied whole.
-        if (!git(["update-ref", "refs/heads/here", head]).ok) throw new TransportError("git", "This folder's history couldn't be read.");
-        const fetched = git(["-c", "fetch.unpackLimit=1", "-c", "transfer.unpackLimit=1", "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", url, `${MAIN}:refs/heads/there`], env);
-        if (!fetched.ok) throw refusal(fetched);
-        const got = git(["rev-parse", "--verify", "refs/heads/there"]).text;
-        if (got !== there) throw new TransportError("unreachable", "The Space changed while it was being fetched. Try again.");
+        // Kept as a pack, which can be copied whole.
+        intoScratch(url, env, there, true);
         const packs = join(scratch, "objects", "pack");
         // The index last: Git sees a pack only once its index is there.
         for (const suffix of [".pack", ".rev", ".idx"]) {
@@ -435,7 +690,6 @@ export function openSpaceTransport(folder: string): SpaceTransport {
         }
       }
       noteThere(signIn, rootNodeId, there);
-      const contains = (older: string, newer: string) => git(["merge-base", "--is-ancestor", older, newer]).ok;
       const state = there === head ? "same" : contains(head, there) ? "newer_there" : contains(there, head) ? "newer_here" : "newer_both";
       return { ...done, state };
     },

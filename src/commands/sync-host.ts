@@ -1,0 +1,71 @@
+/**
+ * `ideaspaces sync [status|push|pull] [<path>]` inside an app (`IDEASPACES_AUTH=host`), on the person's sign-in the app
+ * passes once on a descriptor. Nothing here starts Git in the folder.
+ */
+import { existsSync } from "node:fs";
+import { hostedConfig } from "../auth/credentials.js";
+import { createOutput } from "../output.js";
+import { asText, refused, syncTarget, type SyncAnswer, type SyncRequest } from "../sync-answer.js";
+import { syncPush } from "../sync-push.js";
+import { syncStatus } from "../sync-status.js";
+import type { GlobalFlags } from "../types.js";
+
+/** Other words for the three requests (contract §2.2). */
+const REQUESTS: Record<string, SyncRequest> = {
+  status: "status", check: "status", fetch: "status",
+  push: "push", send: "push", publish: "push",
+  pull: "pull", bring_in: "pull",
+};
+const SHARES = new Set(["share", "revoke", "visibility", "unshare"]);
+
+const ROOT_ID = /^n_(?:[0-9a-f]{12}|[0-9a-f]{24})$/;
+
+export function emitSync(answer: SyncAnswer, global: GlobalFlags): number {
+  const output = createOutput(global);
+  const done = answer.outcome === "ok";
+  if (global.json || done) output.result(answer, asText(answer));
+  if (!done) output.error(answer.said);
+  return done ? 0 : 1;
+}
+
+async function answerFor(args: string[], flags: Record<string, string | boolean>): Promise<SyncAnswer> {
+  const [word, ...rest] = args;
+  // A first word that names no request is the folder to report on, when it is one.
+  const isPath = word !== undefined && !Object.hasOwn(REQUESTS, word) && !SHARES.has(word) && (/[/\\]/.test(word) || existsSync(word));
+  if (word !== undefined && !isPath && !Object.hasOwn(REQUESTS, word))
+    return refused("status", "unknown_request",
+      "Not done: sync says whether this computer and IdeaSpaces are the same, brings in what is new on IdeaSpaces, or sends the person's own, and that request is none of those.",
+      SHARES.has(word) ? { verb: "share" } : null);
+  const request = word === undefined || isPath ? "status" : REQUESTS[word];
+  const paths = isPath ? args : rest;
+  if (paths.length > 1) return refused(request, "invalid_field", "Not done: sync takes one folder, so name only that one.");
+
+  const numbers = ["send-conversation-numbers", "strip-conversation-numbers"].filter((flag) => flags[flag] !== undefined && flags[flag] !== "false");
+  const expect = flags.expect;
+  // `--expect` guards the two requests the app's yes covers; the choice about numbers is a send's alone.
+  if ((request !== "push" && numbers.length) || (request === "status" && expect !== undefined))
+    return refused(request, "unexpected_field", "Not done: that choice belongs to sending, so use it with sync push.");
+  if (numbers.length > 1) return refused(request, "invalid_field", "Not done: send the conversation numbers or take them out, not both.");
+  if (expect !== undefined && !(typeof expect === "string" && (expect === "new" || ROOT_ID.test(expect))))
+    return refused(request, "invalid_field", "Not done: --expect takes a root id or `new`.");
+
+  const target = syncTarget(request, paths[0]);
+  if ("outcome" in target) return target;
+  if (request === "pull")
+    return refused("pull", "invalid_field", "Not yet in this app: sync pull isn't built into this version, so nothing was brought in.");
+  // Without the app's token this refuses, as every remote command does.
+  const signIn = hostedConfig(request === "push" ? "Sending" : "Asking where things stand");
+  if (request === "status") return syncStatus({ root: target.root, within: target.within, signIn });
+  return syncPush({
+    root: target.root,
+    signIn,
+    ...(typeof expect === "string" ? { expect } : {}),
+    ...(numbers.length ? { numbers: numbers[0] === "send-conversation-numbers" ? "send" as const : "strip" as const } : {}),
+  });
+}
+
+export async function syncInHost(args: string[], flags: Record<string, string | boolean>, global: GlobalFlags): Promise<number> {
+  // The Git service is the host's, beside its API: never an override from the environment.
+  delete process.env.IS_GIT_URL;
+  return emitSync(await answerFor(args, flags), global);
+}

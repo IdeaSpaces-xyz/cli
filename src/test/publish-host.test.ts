@@ -108,7 +108,7 @@ describe("publish in host mode", () => {
     const before = git(dir, "rev-parse", "HEAD");
     const { code, answer } = await publish(dir);
     expect(code, JSON.stringify(answer)).toBe(0);
-    expect(answer).toMatchObject({ status: "published", private: true, with_history: true, root_node_id: ROOT_ID, commit_added: true });
+    expect(answer).toMatchObject({ status: "published", private: true, root_node_id: ROOT_ID, resolved: { verb: "sync", request: "push" }, facts: { created: true } });
     // The API on Bearer, Git on Basic with the same token, and nothing went anywhere else.
     const api = seen().filter((s) => !s.path.startsWith("/repos/"));
     expect(api.map((s) => [s.method, s.path, s.auth])).toEqual([["GET", "/auth/me", `Bearer ${TOKEN}`], ["POST", "/api/v1/repos", `Bearer ${TOKEN}`]]);
@@ -162,7 +162,7 @@ describe("publish in host mode", () => {
     expect(git(join(tmp, "served/repos", `${ROOT_ID}.git`), "rev-parse", "refs/heads/main")).toBe(spawnSync("git", ["-C", dir, "rev-parse", "HEAD"], { encoding: "utf-8" }).stdout.trim());
   }, 60_000);
 
-  it("checks what's committed: a file over the limit or a broken Note stops it before any request", async () => {
+  it("checks what's committed: a file over the limit or a broken Note stops it before anything is made or sent", async () => {
     const big = folder("big");
     writeFileSync(join(big, "big.bin"), "x".repeat(200_001));
     git(big, "add", "-A");
@@ -174,7 +174,7 @@ describe("publish in host mode", () => {
     git(broken, "commit", "-q", "-m", "broken");
     writeFileSync(join(broken, "broken.md"), "---\nname: Fixed but not committed\n---\n");
     expect((await publish(broken)).answer.error.code).toBe("frontmatter");
-    expect(seen()).toEqual([]);
+    expect(seen().filter((s) => s.method !== "GET")).toEqual([]);
   }, 60_000);
 
   it("answers already for a published folder and pushes nothing", async () => {
@@ -184,19 +184,23 @@ describe("publish in host mode", () => {
     const again = await publish(dir);
     expect(again.code).toBe(0);
     expect(again.answer).toMatchObject({ status: "already", root_node_id: ROOT_ID });
-    expect(seen()).toEqual([]);
+    expect(seen().filter((s) => s.method !== "GET")).toEqual([]);
   }, 60_000);
 
-  it("names each refusal by code: no --yes, the publishing plan, another origin", async () => {
+  it("reports without --yes, names the publishing plan by code, and keeps another origin", async () => {
     const dir = folder();
-    expect((await publish(dir, false)).answer).toMatchObject({ error: { code: "not_confirmed" } });
+    expect((await publish(dir, false)).answer).toMatchObject({ resolved: { verb: "sync", request: "status" }, facts: { in_sync: "only_here" } });
+    expect(seen().filter((s) => s.method !== "GET")).toEqual([]);
     await start("402");
     const plan = await publish(dir);
     expect(plan.answer).toMatchObject({ error: { code: "subscription", state: "forbidden" } });
-    expect(seen().some((s) => s.path.startsWith("/repos/"))).toBe(false);
+    // Asked where the Space stands, and sent nothing.
+    expect(seen().some((s) => s.path.includes("receive-pack"))).toBe(false);
+    await start();
     const other = folder("other");
     git(other, "remote", "add", "origin", "https://github.com/someone/other.git");
-    expect((await publish(other)).answer).toMatchObject({ error: { code: "origin", state: "conflict" } });
+    expect((await publish(other)).answer).toMatchObject({ status: "published" });
+    expect(git(other, "remote", "get-url", "origin")).toBe("https://github.com/someone/other.git");
   }, 60_000);
 
   it("leaves no commit behind when the push fails, and a retry pushes to the repository that is already there", async () => {

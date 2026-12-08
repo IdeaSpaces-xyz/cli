@@ -251,14 +251,8 @@ export const publishCommand: CommandDef = {
     // process.cwd() returns an absolute path; no resolve() needed.
     const cwd = process.cwd();
 
-    // An app's publish (IDEASPACES_AUTH=host, --token-fd): its own path, with Security's push. The app's confirm is the --yes.
-    if (isHostAuth()) {
-      if (global.yes !== true) {
-        process.stdout.write(`${JSON.stringify({ schema: "ideaspaces.hosted.error.v1", error: { state: "invalid_request", code: "not_confirmed", message: "An app publishes with --yes, after the person's confirm." } })}\n`);
-        return 1;
-      }
-      return publishInHost(cwd, flags);
-    }
+    // An app's publish (IDEASPACES_AUTH=host, --token-fd) is `sync push`. The app's confirm is the --yes.
+    if (isHostAuth()) return publishInHost(cwd, flags, global.yes === true);
 
     if (!existsSync(join(cwd, ".git"))) {
       output.error("Not a git repo. Run `ideaspaces create` first, or `git init` here.");

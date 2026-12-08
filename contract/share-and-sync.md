@@ -1,13 +1,14 @@
 ---
 name: "share and sync: the CLI's two verbs, end to end"
-summary: "How the CLI's share and sync work, request by request: what each asks and answers, its sentence, its refusals, what reaches other people and its guard, and how it is undone. Each rule carries its source and says whether it is agreed, proposed, built, or a gap. A draft for review. Nothing here is built yet."
+summary: "How the CLI's share and sync work, request by request: what each asks and answers, its sentence, its refusals, what reaches other people and its guard, and how it is undone. Each rule carries its source and says whether it is agreed, proposed, built, or a gap. A draft for review. An app's sync and sync push are built."
 status: draft
 date: 2026-12-04
 ---
 
 # `share` and `sync`: the CLI's two verbs, end to end
 
-**Status: draft, written for review. None of it is built yet.** This page says how the CLI's
+**Status: draft, written for review.** `share` as this page describes it is not built. Of `sync`,
+an app's bare `sync` and `sync push` are built (2.9). This page says how the CLI's
 `share` and `sync` work end to end. It is written against CLI `main` at `14d5da2` (0.12.0, with
 protocol 0.35.0; `main` now pins 0.36.0, whose `schema/verbs.md` is the same). Section 7 numbers every point a builder would otherwise have to guess.
 
@@ -125,6 +126,7 @@ the same request. No person reads a request name in a sentence (C4.18), and the 
 | **Bare `sync` reports where this computer and IdeaSpaces stand, and changes nothing.** `sync pull` brings in and `sync push` sends: look first, then act. "Probably AX also would reach to sync before pulling or pushing to check status". This changes C4.18, where bare `sync` brought in and then sent | Agreed | the human, 2026-12-04 11:54, msg_599ad44f, gap 1 |
 | A sync is an act the person takes: "They have local version they work with and then they sync it". Nothing syncs on its own: not on a save, not on a timer, not inside a share | Agreed | C4.10 |
 | The host doesn't decide. It never refuses a sync for not coming from the person's words, and a sync never waits for a press. "Users will get used to how to express what they want" | Agreed | C4.14 |
+| **In an app, an agent's `sync push` and `sync pull` run under the person's standing yes,** given once for that agent and that repo. Before a folder is on IdeaSpaces it is given for the folder's real path, and covers only a send that makes the Space. This refines the row above for agents; a person at a terminal is unchanged. **The yes is the app's to ask, keep and check. The CLI notes it here and does not check it**; what it checks is `--expect` (2.2) | Agreed (explicit agreement, 2026-12-08); Proposed (how it is bound, Security) | the human, 2026-12-08; msg_07c3be6b |
 | A sync sends the latest entries in history, with their past: "we always update remote with our latest commits". The first time, that is the repo's whole history. After that, every entry IdeaSpaces doesn't have | Agreed | C4.10 |
 | Never the folder as it lies on disk. Files saved and not yet in history don't go, and the answer counts them (`counts.not_in_history`) | Agreed (commits only); Proposed (the count) | C4.10; msg_1a0259d0 |
 | It takes the root of a repo of its own. A folder inside one, or a home folder, is refused `not_a_repo` | Agreed (the unit); Proposed (the refusal) | T4.33; draft verbs page, 2026-11-29 |
@@ -132,7 +134,7 @@ the same request. No person reads a request name in a sentence (C4.18), and the 
 | It can bring changes in without sending the person's own: "I could pull in things without sending mine" | Agreed | C4.13 |
 | None of its requests overwrites anything (2.4) | Agreed (bring in as Git does, by merge; `push` refused when IdeaSpaces is ahead); Proposed (the promise as one sentence) | C4.17, C4.18; msg_1a0259d0 |
 | Before anything leaves, everything that would go, its past included, is checked for sign-ins and keys (2.6) | Agreed ("Yes, there should be some check", Gap 6); how strict, and any way past, are Security's (Gap 6, open) | the human, 2026-12-04 11:54, msg_599ad44f; msg_e348ba60, point 3 |
-| The one process that holds the sign-in sends only to the address built from the repo's committed identity, from a repository of its own (2.6) | Built (an app's publish) | `src/space-transport.ts`; README, "An app's publish" |
+| The one process that holds the sign-in sends only to the address built from the repo's committed identity, from a repository of its own: **the scratch transport** (2.6) | Built | `src/space-transport.ts` |
 | `sync` takes no `with`, `from`, `grade`, `public`, `under` or `history`. Each is refused `unexpected_field`, and `next` is `share` | Proposed | msg_1a0259d0 |
 | An address on IdeaSpaces as `target` is refused `invalid_field`, and `next` is `look` | Proposed | msg_1a0259d0 |
 
@@ -161,7 +163,21 @@ status (gap 1, msg_599ad44f):
 - `sync status` is accepted as the same as bare `sync`.
 
 `<path>` defaults to the repo the working folder is in. `--json` prints the answer object. Without
-it, `said` comes first, then one fact per line (protocol 0.35.0, "Answers").
+it, `said` comes first, then one fact per line (protocol 0.35.0, "Answers"). The repo is found by
+walking up to `.git`, never by asking Git.
+
+**`sync push` takes three flags in an app** (Built):
+
+| Flag | What it does | Whose |
+|---|---|---|
+| `--expect <root_node_id>` | refused `other_space` when the folder declares another | the app's, set from the yes it checked |
+| `--expect new` | covers only a send that makes the Space: a folder whose Space is already there is refused `other_space` | the app's, for a yes given by folder path |
+| `--send-conversation-numbers` | sends commits that carry a `Conversation:` line as they are, and says how many went | **the person's** |
+| `--strip-conversation-numbers` | takes those lines out of the commits IdeaSpaces doesn't have, keeping each tree, author, committer, date and the rest of the message, then sends. A signature on a rewritten commit can't be kept, and the answer says how many. A commit IdeaSpaces has is never rewritten. `refs/ideaspaces/before-strip` keeps what was there | **the person's** |
+
+The app refuses the last two to agents. With neither, a push that would send such a commit is
+refused `conversation_numbers` with the count, and sends nothing: a first send counts the whole
+history (Security, 2026-12-08).
 
 ### 2.3 `status`: the five states
 
@@ -186,6 +202,8 @@ couldn't say who (Proposed, AX's test of 2026-11-28; msg_1a0259d0).
     have chosen the name, so `said` counts files and never quotes a path.
   - Status: Proposed, msg_1a0259d0.
 - **A `status` of a folder or a Note** answers for that part of the repo only (Proposed, msg_1a0259d0).
+- **A status writes nothing** (Built, in an app): the Space's history is read into the scratch
+  transport's own repository, so the folder gets no object, ref or setting.
 
 ### 2.4 Bringing in, and the promise that nothing is overwritten
 
@@ -255,11 +273,23 @@ item's own name, and `{n}`, `{m}`, `{k}` are counts.
 - `outcome`;
 - `item`, the repo's address on IdeaSpaces;
 - `address`, the item's own `https://` address, which gives nobody anything;
-- `shared`, whether anyone else can read the repo now;
+- `shared`, whether anyone else can read the repo now. **Built:** said only where the call knows it,
+  after a send that made the Space (`false`). Otherwise it is left out, never guessed;
 - `counts`: `sent`, `received` and `not_in_history`.
 
 `status`, `pull` and `sync` also carry `in_sync` or `changes` when they apply (Proposed, the draft
 verbs page; msg_1a0259d0).
+
+**A `push` also carries** (Built), for the app's record:
+- `range`, the Space's commits before and after, `<from>..<to>`, with nothing before `..` on a first
+  send;
+- `created`, whether this call made the Space. It is said even when the send then failed, so a yes
+  given by folder path can become the Space's own;
+- `identity_written`, the file the id was written into, when it was;
+- `conversation_numbers`, `stripped` and `signatures_dropped`, when they apply.
+
+A first send's sentence is: "Put {name} on IdeaSpaces, private, on the person's profile: only the
+person can read it there."
 
 ### 2.6 Refusals
 
@@ -280,6 +310,11 @@ verbs page; msg_1a0259d0).
 | `not_under_name` | the newest change isn't under the person's own name on IdeaSpaces | `null` | Not sent: the newest change in {name} isn't under the person's own name on IdeaSpaces, so ask them to check the name they work under. |
 | `side_line` | this computer is on a Git branch other than the one IdeaSpaces keeps | `null` | Not sent: this computer has a different version of {name} open than the one IdeaSpaces keeps, so ask the person which they mean to send. *(AX to word)* |
 | `turned_down` | IdeaSpaces turned the send down with no reason the CLI knows | `null` | Not sent: IdeaSpaces turned the send down without a reason this knows, so nothing was sent; tell the person. |
+| `conversation_numbers` | commits that would be sent carry a `Conversation:` line, and the person hasn't chosen (2.2) | `null` | {n} commits you'd send carry conversation numbers from this Mac. Nothing was sent. The person chooses: send them as they are, or take the numbers out of the commits not yet on IdeaSpaces. *(Security's words)* |
+| `no_identity` | the folder is on IdeaSpaces and doesn't say which Space it is (2.9) | `null` | This folder is on IdeaSpaces as {space}, but doesn't say so itself. Add `root_node_id: n_…` to its `_agent/agreement.md`, save it, and sync push again. |
+| `other_space` | the folder isn't the Space the app checked, or was copied from another | `null` | Not sent: {name} is not the one that was checked, so ask the person. |
+| `not_saved` | the identity line, or the file it must be written into, has an unsaved change; or nothing is saved at all | `write` with `history` | Not sent: … has a change that isn't saved, … |
+| `frontmatter` | on a first send, a Note's header can't be read | `write` with `history` | Not sent: some Notes in {name} have a header IdeaSpaces can't read, so fix it, save it, and send again. |
 
 All rows are Proposed (msg_1a0259d0 and the draft verbs page), with AX's words of 2026-12-04
 (msg_8e71dec7). `redirected` is Built, in an app's publish. The last five are the service's own
@@ -305,13 +340,30 @@ exist, and never the service's own text, which is Git's today (Gap 20).
   - `http.followRedirects=false`;
   - `GIT_TERMINAL_PROMPT=0`;
   - no `GIT_TRACE*` or `GIT_CURL_VERBOSE`.
+**The check before sending** (Built, `src/key-check.ts`; its strictness is Security's, Gap 6). It
+reads everything the send would add, past included: each commit and its message, each file version,
+and each file's name. It runs before a Space is made or anything is written. It finds:
+- private key headers (PEM, OpenSSH, PGP);
+- GitHub tokens (`ghp_`, `gho_`, `ghs_`, `ghu_`, `ghr_`, `github_pat_`);
+- IdeaSpaces bearers (`sk_sw_`);
+- AWS access keys and secret keys; Google API keys, client secrets and access tokens;
+- a `.env` line that sets a `*_TOKEN` or `*_KEY` to 8 characters or more: an upper-case name at the
+  line's start, no space before `=`. A reference (`$…`, `<…>`, a call) or a plain placeholder
+  (`your-…`, `xxxx`, `...`) is not a value.
+
+**It fails closed:** only a plain "clean" sends. A find is `secrets_found`; an error, 120 s without
+an answer, or no check at all is `check_failed`. The answer names the file, never the value, and
+there is no way past. **What it does not see:** a key inside a compressed or encrypted file, one
+split across lines, and kinds not listed above.
+
 - Host tests prove it:
   - `sync_is_not_steered_by_folder_config` (rewrites, `pushurl`, `askPass`, a helper,
     `sshCommand`, a proxy, an include, hooks);
   - `sync_starts_no_git_in_the_folder`;
   - `sync_token_only_in_that_git_child_env`;
   - `sync_never_forces`;
-  - `sync_refuses_a_found_key` and `sync_refuses_when_the_check_cannot_run` (**not built**);
+  - `sync_refuses_a_found_key` and `sync_refuses_when_the_check_cannot_run`
+    (`src/test/sync-push.test.ts`);
   - `sync_never_overwrites`.
 
 ### 2.7 What reaches other people, and the guard
@@ -334,6 +386,24 @@ exist, and never the service's own text, which is Git's today (Gap 20).
 "Undo for what can be undone, the person's press for what can't" (Agreed, C4.7). A sync takes no
 press (Agreed, C4.14). So what was sent to people stays, and the guard is the check before it
 leaves. What reached nobody yet can be taken back by the person (gap 7).
+
+### 2.9 A folder that declares no identity, and a first send
+
+The Space's address is built from the `root_node_id` a folder's contract declares, never from
+`origin` (Built).
+
+- **Already on IdeaSpaces, no id declared.** `sync` and `sync push` answer `no_identity`, naming the
+  Space the service lists for the folder's origin, and its id. The origin only suggests which one to
+  ask about. Nothing is sent.
+- **Never on IdeaSpaces, no id.** `sync` answers `only_here`. The first `sync push` makes the Space,
+  writes the id the service gives into `_agent/agreement.md` (with only `name` and `root_node_id`
+  when the file is missing), saves that one file as one change, and sends. A folder whose only
+  contract is `_agent/foundation.md` gets the line there, so that no new Agreement replaces its
+  frame.
+- **The Space a first send makes is private, with nobody added.** The CLI asks for a name and, when
+  the folder declares one, an id: no company placement, no visibility, no members. Making it
+  private is the service's own default for such a request.
+- An `origin` the person already has stays theirs.
 
 ## 3. `share`
 
@@ -556,13 +626,13 @@ sync" (Agreed, C4.10).
 | `push [--dry-run]` | one way: fetch, refuse "pull first" when behind, refuse staged captures, then push (`src/commands/push.ts`) | `sync push`. Refused `newer_there` when IdeaSpaces is ahead | Git's words go: "pull first" becomes the `newer_there` sentence. The old push was already one way, so its meaning doesn't change |
 | `pull [--dry-run] [--rebase=false]` | fetch, then **rebase** by default or merge; refuses a tree with unsaved files; on a conflict it stops halfway and prints `git rebase --abort` (`src/commands/pull.ts`) | `sync pull`. Joins as Git does; where changes overlap, both versions are kept and the person's file is left as it was; nothing overwritten | no Git command in any message (C4.5). Merge, never rebase (gap 3); it brings in unless a change touches an unsaved file (gap 5); an overlap is a discussion, not a stop halfway (gap 4) |
 | `publish [--yes]` | plans; `--yes` creates the repo on IdeaSpaces and sends it with its history, private | `sync push` (gap 2). Without `--yes` it answers as bare `sync`, a report, so an agent that used it to look still looks (AX's guard) | the plan becomes a report; `publish --yes` is `sync push` |
-| `publish --yes --json --token-fd` (an app's publish) | the app's own sign-in, the hardened Git child | `sync push` in host mode, the same child | nothing. The app's side is d-pm's |
+| `publish --yes --json --token-fd` (an app's publish) | the app's own sign-in, the hardened Git child | **Built:** `sync push` in host mode, with every one of its checks. The answer also carries `status`, `root_node_id` and `repo_url`, or the hosted error envelope, which an app already reads. A folder already there with new changes now sends them | the app's side is d-pm's |
 | `integrate` | follows what the checkout is: a clone runs `pull`; a fork runs `update` from its source | `sync pull` for a clone; for a copy, it names `update` | nothing (gap 16) |
 | `update [--yes]` | a fork's three-way update from its source | stays `update`, outside `sync` (Agreed, gap 16) | its sentences say "copy" and "the original" |
 | `--dry-run` on `push` and `pull` | reports the plan from what is known | bare `sync` | the plan is now a report |
 
 **What a sync must add that `main` doesn't do:**
-- the check for sign-ins and keys before anything leaves (2.6; agreed, its strictness Security's, Gap 6); today's `publish` has none;
+- the check for sign-ins and keys before anything leaves (2.6; agreed, its strictness Security's, Gap 6): built for an app's `sync push`; a terminal's `publish` and `push` have none;
 - `sync_never_overwrites`, and the stop while files wait to be chosen (2.4);
 - the answer shape, with `said` first and no Git word.
 

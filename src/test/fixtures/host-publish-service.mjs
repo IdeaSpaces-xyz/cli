@@ -3,14 +3,19 @@
 // `git http-backend`. Every request is logged as one JSON line to the log file. argv: <root> <log> <mode>: "200" creates,
 // another status refuses POST /repos with it ("409" as for a repository already there), "nopush" refuses every push,
 // "unauthorized" answers every Git request 401, which is what makes Git ask a folder's own askPass program.
+// /auth/me lists the repos made here, and any a test puts in <root>/me.json; each create's body is kept in
+// <root>/bodies.jsonl.
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
 const [root, log, createStatus = "200"] = process.argv.slice(2);
 const served = join(root, "served");
 mkdirSync(join(served, "repos"), { recursive: true });
+
+const made = [];
+const listed = () => { try { return JSON.parse(readFileSync(join(root, "me.json"), "utf8")); } catch { return []; } };
 
 function backend(req, res, url) {
   const child = spawn("git", ["http-backend"], { env: { PATH: process.env.PATH, GIT_EXEC_PATH: process.env.GIT_EXEC_PATH ?? "", GIT_PROJECT_ROOT: served, GIT_HTTP_EXPORT_ALL: "1",
@@ -43,18 +48,20 @@ const server = createServer((req, res) => {
     return backend(req, res, url);
   }
   res.setHeader("Content-Type", "application/json");
-  if (url.pathname === "/auth/me") return res.end(JSON.stringify({ user_id: 1, username: "anna", name: "Anna Bērziņa", email: "anna@example.com", repos: [], onboarding_complete: true }));
+  if (url.pathname === "/auth/me") return res.end(JSON.stringify({ user_id: 1, username: "anna", name: "Anna Bērziņa", email: "anna@example.com", repos: [...listed(), ...made], onboarding_complete: true }));
   if (url.pathname === "/api/v1/repos" && req.method === "POST") {
     let raw = "";
     req.on("data", (d) => { raw += d; });
     req.on("end", () => {
       const body = JSON.parse(raw);
+      appendFileSync(join(root, "bodies.jsonl"), `${raw}\n`);
       if (createStatus !== "200" && createStatus !== "nopush") {
         res.statusCode = Number(createStatus);
         return res.end(JSON.stringify({ detail: { code: "publishing_subscription_required" } }));
       }
       const id = body.root_node_id ?? `n_${"b".repeat(24)}`;
       spawnSync("git", ["init", "-q", "--bare", "-b", "main", join(served, "repos", `${id}.git`)]);
+      made.push({ repo_id: "repo_000000000001", root_node_id: id, slug: body.name, name: body.name });
       res.end(JSON.stringify({ repo_id: "repo_000000000001", root_node_id: id, slug: "research", name: body.name }));
     });
     return;
