@@ -1,7 +1,8 @@
 // A loopback IdeaSpaces for publish-host.test.ts, in its own process: the CLI pushes with spawnSync, which would block a
 // server in the test's own event loop. The API answers /auth/me and POST /api/v1/repos; /repos/<id>.git is a real
 // `git http-backend`. Every request is logged as one JSON line to the log file. argv: <root> <log> <mode>: "200" creates,
-// another status refuses POST /repos with it ("409" as for a repository already there), "nopush" refuses every push.
+// another status refuses POST /repos with it ("409" as for a repository already there), "nopush" refuses every push,
+// "unauthorized" answers every Git request 401, which is what makes Git ask a folder's own askPass program.
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { createServer } from "node:http";
@@ -37,6 +38,7 @@ const server = createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
   appendFileSync(log, `${JSON.stringify({ method: req.method, path: url.pathname, auth: req.headers.authorization ?? null })}\n`);
   if (url.pathname.startsWith("/repos/")) {
+    if (createStatus === "unauthorized") { res.statusCode = 401; res.setHeader("WWW-Authenticate", 'Basic realm="IdeaSpaces"'); return res.end("no"); }
     if (createStatus === "nopush" && (url.search.includes("git-receive-pack") || url.pathname.endsWith("/git-receive-pack"))) { res.statusCode = 403; return res.end("no"); }
     return backend(req, res, url);
   }

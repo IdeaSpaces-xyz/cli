@@ -117,8 +117,7 @@ export const DEFAULT_REQUEST_TIMEOUT_MS = 5000;
 /** Derive the git host URL from the api URL by swapping the `api.`
  * subdomain for `git.`. `IS_GIT_URL` env override wins for dev/localhost
  * setups where the convention can't be inferred (no `api.` prefix). */
-export function deriveGitBase(apiUrl: string): string {
-  const override = process.env.IS_GIT_URL;
+export function deriveGitBase(apiUrl: string, override = process.env.IS_GIT_URL): string {
   if (override) return override.replace(/\/+$/, "");
   try {
     const url = new URL(apiUrl);

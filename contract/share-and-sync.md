@@ -132,7 +132,7 @@ the same request. No person reads a request name in a sentence (C4.18), and the 
 | It can bring changes in without sending the person's own: "I could pull in things without sending mine" | Agreed | C4.13 |
 | None of its requests overwrites anything (2.4) | Agreed (bring in as Git does, by merge; `push` refused when IdeaSpaces is ahead); Proposed (the promise as one sentence) | C4.17, C4.18; msg_1a0259d0 |
 | Before anything leaves, everything that would go, its past included, is checked for sign-ins and keys (2.6) | Agreed ("Yes, there should be some check", Gap 6); how strict, and any way past, are Security's (Gap 6, open) | the human, 2026-12-04 11:54, msg_599ad44f; msg_e348ba60, point 3 |
-| The one process that holds the sign-in sends only to the address IdeaSpaces gave for the repo, under a hardened Git (2.6) | Built (an app's publish) | `src/commands/publish-host.ts`; README, "An app's publish" |
+| The one process that holds the sign-in sends only to the address built from the repo's committed identity, from a repository of its own (2.6) | Built (an app's publish) | `src/space-transport.ts`; README, "An app's publish" |
 | `sync` takes no `with`, `from`, `grade`, `public`, `under` or `history`. Each is refused `unexpected_field`, and `next` is `share` | Proposed | msg_1a0259d0 |
 | An address on IdeaSpaces as `target` is refused `invalid_field`, and `next` is `look` | Proposed | msg_1a0259d0 |
 
@@ -269,7 +269,7 @@ verbs page; msg_1a0259d0).
 | `not_a_repo` | the target isn't the root of a repo of its own | the same request at the repo it is in, when there is one; else `null` | Not synced: {name} is a folder inside {outer}, so ask the person whether they mean {outer}. *(No class noun until Gap 18; `{outer}` is the name of the whole it sits in)* |
 | `secrets_found` | a file that would go holds what looks like a sign-in or a key. `path` names the file, never the value. Nothing left this computer | `null` | Not synced: a file in {name} holds what looks like a sign-in or a key, so nothing left this computer; tell the person which file. |
 | `check_failed` | the check couldn't run. Failing to check never counts as clean | `null` | Not synced: the check for sign-ins and keys could not run, so nothing left this computer; try again, and tell the person if it fails again. *(Why it couldn't run goes in `facts`, as a field the facts list will name.)* |
-| `redirected` | the repo's own settings would send it somewhere other than IdeaSpaces | `null` | Not synced: {name} is set to send itself somewhere other than IdeaSpaces, so tell the person. |
+| `redirected` | IdeaSpaces' address for the repo isn't a secure one. The repo's own settings can't cause it: they are never read for the send | `null` | Not synced: {name} is set to send itself somewhere other than IdeaSpaces, so tell the person. |
 | `unexpected_field` | `with`, `from`, `grade`, `public`, `under` or `history` given to `sync` | `share` | Not done: sync never changes who can read; that is share's, after the sync. |
 | `invalid_field` | an address on IdeaSpaces as `target` | `look` | Not done: sync works on something on this computer, and that is an address on IdeaSpaces; look at it there instead. |
 | `unknown_request` | a request `sync` doesn't have | `share` when it is share's; else `null` | Not done: sync says whether this computer and IdeaSpaces are the same, brings in what is new on IdeaSpaces, or sends the person's own, and that request is none of those. |
@@ -287,25 +287,31 @@ refusals (S10), named by AX: never `not_here`, which would send the person to a 
 exist, and never the service's own text, which is Git's today (Gap 20).
 
 **The process that holds the sign-in** (Built, in an app's publish; the rule carries it to every
-`sync`):
-- The sign-in is passed only as a header scoped to the exact address IdeaSpaces gave for the repo
+`sync push` and `sync pull` in an app):
+- **No Git runs in the person's folder.** A bare repository made for the one call borrows the
+  folder's objects, and the folder is read as files. Its config, hooks, helpers and rewrites steer
+  nothing, so none of them is listed or refused. A list of settings to refuse missed
+  `remote.<url>.pushurl` and `core.askPass`.
+- The address is built from the `root_node_id` the sent commit declares, never read from a remote.
+  A folder that declares none has nowhere to be sent after its first time.
+- The sign-in is passed only as a header scoped to that exact address
   (`http.<address>.extraHeader` through `GIT_CONFIG_KEY_n`/`GIT_CONFIG_VALUE_n`). It is never in
   argv, a file, or the repo's config.
-- A repo whose own config rewrites or redirects addresses is refused `redirected` before the child
-  starts (`url.*.insteadOf`, `url.*.pushInsteadOf`, `remote.*.pushurl`).
-- The child runs with:
-  - hooks off;
-  - `core.fsmonitor=false`;
-  - an empty `credential.helper`;
+- The one thing sent is the commit to `main`, never forced and never a deletion.
+- That Git runs with:
+  - global and system config off;
+  - hooks off, `core.fsmonitor=false`, an empty `credential.helper` and `core.askPass`;
+  - `core.alternateRefsCommand` set to do nothing, so borrowing objects starts no Git in the folder;
   - `http.followRedirects=false`;
   - `GIT_TERMINAL_PROMPT=0`;
   - no `GIT_TRACE*` or `GIT_CURL_VERBOSE`.
 - Host tests prove it:
-  - `sync_refuses_space_with_insteadof`, and the same for `pushInsteadOf` and `pushurl`;
-  - `sync_runs_no_hooks`;
+  - `sync_is_not_steered_by_folder_config` (rewrites, `pushurl`, `askPass`, a helper,
+    `sshCommand`, a proxy, an include, hooks);
+  - `sync_starts_no_git_in_the_folder`;
   - `sync_token_only_in_that_git_child_env`;
-  - `sync_refuses_a_found_key`;
-  - `sync_refuses_when_the_check_cannot_run`;
+  - `sync_never_forces`;
+  - `sync_refuses_a_found_key` and `sync_refuses_when_the_check_cannot_run` (**not built**);
   - `sync_never_overwrites`.
 
 ### 2.7 What reaches other people, and the guard
