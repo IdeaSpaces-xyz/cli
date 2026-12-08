@@ -75,14 +75,14 @@ describe.skipIf(!existsSync(BUNDLE))("sync under an app's sign-in (requires npm 
     ...(windows ? {} : { IDEASPACES_GIT_BIN: spy }),
   });
 
-  async function run(args: string[], token = true) {
+  async function run(args: string[], token = true, api = origin, cwd = work) {
     const child = spawn(process.execPath, [BUNDLE, ...args, "--json", ...(token ? ["--token-fd", "3"] : [])], {
-      cwd: work, env: env(), stdio: ["ignore", "pipe", "pipe", token ? "pipe" : "ignore"],
+      cwd, env: env(), stdio: ["ignore", "pipe", "pipe", token ? "pipe" : "ignore"],
     });
     let out = ""; let err = "";
     child.stdout!.on("data", (d) => { out += d; });
     child.stderr!.on("data", (d) => { err += d; });
-    if (token) (child.stdio[3] as Socket).end(JSON.stringify({ api_url: origin, access_token: TOKEN }));
+    if (token) (child.stdio[3] as Socket).end(JSON.stringify({ api_url: api, access_token: TOKEN }));
     const code = await new Promise<number>((done) => child.on("close", (c) => done(c ?? -1)));
     expect(out + err).not.toContain(TOKEN);
     expect(out + err).not.toContain(BASIC);
@@ -196,6 +196,33 @@ describe.skipIf(!existsSync(BUNDLE))("sync under an app's sign-in (requires npm 
       expect(during.filter(([held, cwd]) => held !== "no" && !cwd.startsWith(join(scratch, "ideaspaces-send-")))).toEqual([]);
     } finally {
       await new Promise<void>((done) => { elsewhere.once("exit", () => done()); elsewhere.kill(); });
+    }
+  }, 60_000);
+
+  // The API takes the token and Git is refused it: the app reads that from the exit code, never from the words.
+  it.each([
+    ["unauthorized", ["sync"]],
+    ["unauthorized", ["sync", "pull"]],
+    ["push401", ["sync", "push"]],
+    ["post401", ["sync", "push"]],
+    ["push401", ["publish", "--yes"]],
+  ])("ends 79 with its schema line last when Git is refused the sign-in (%s, %j)", async (mode, args) => {
+    const root = mkdtempSync(join(base, "refusing-"));
+    const folder = join(root, "work");
+    mkdirSync(join(folder, "_agent"), { recursive: true });
+    git(root, "init", "-q", "--initial-branch=main", folder);
+    commit(folder, "_agent/agreement.md", `---\nname: Work\nsummary: Work.\nroot_node_id: ${ID}\n---\n`);
+    const log401 = join(root, "requests.jsonl");
+    writeFileSync(log401, "");
+    const refusing = spawn(process.execPath, [SERVICE, root, log401, mode], { stdio: ["ignore", "pipe", "inherit"] });
+    const port = await new Promise<number>((done) => refusing.stdout!.once("data", (d) => done(Number(String(d).trim()))));
+    try {
+      const result = await run(args, true, `http://127.0.0.1:${port}`, folder);
+      expect(result.code, result.err + result.out).toBe(79);
+      expect(result.err.trimEnd().split("\n").at(-1)).toBe('{"schema":"ideaspaces.host.signin_refused.v1"}');
+      expect(result.answer).toMatchObject({ outcome: "refused", reason_code: "not_signed_in" });
+    } finally {
+      await new Promise<void>((done) => { refusing.once("exit", () => done()); refusing.kill(); });
     }
   }, 60_000);
 

@@ -2,7 +2,8 @@
 // server in the test's own event loop. The API answers /auth/me and POST /api/v1/repos; /repos/<id>.git is a real
 // `git http-backend`. Every request is logged as one JSON line to the log file. argv: <root> <log> <mode>: "200" creates,
 // another status refuses POST /repos with it ("409" as for a repository already there), "nopush" refuses every push,
-// "unauthorized" answers every Git request 401, which is what makes Git ask a folder's own askPass program.
+// "unauthorized" answers every Git request 401, which is what makes Git ask a folder's own askPass program; "push401"
+// only the requests of a push, and "post401" only the one that carries the commits (a sign-in that lapses midway).
 // /auth/me lists the repos made here, and any a test puts in <root>/me.json; each create's body is kept in
 // <root>/bodies.jsonl.
 import { spawn, spawnSync } from "node:child_process";
@@ -43,7 +44,8 @@ const server = createServer((req, res) => {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
   appendFileSync(log, `${JSON.stringify({ method: req.method, path: url.pathname, auth: req.headers.authorization ?? null })}\n`);
   if (url.pathname.startsWith("/repos/")) {
-    if (createStatus === "unauthorized") { res.statusCode = 401; res.setHeader("WWW-Authenticate", 'Basic realm="IdeaSpaces"'); return res.end("no"); }
+    const posted = url.pathname.endsWith("/git-receive-pack");
+    if (createStatus === "unauthorized" || (createStatus === "post401" && posted) || (createStatus === "push401" && (posted || url.search.includes("git-receive-pack")))) { res.statusCode = 401; res.setHeader("WWW-Authenticate", 'Basic realm="IdeaSpaces"'); return res.end("no"); }
     if (createStatus === "nopush" && (url.search.includes("git-receive-pack") || url.pathname.endsWith("/git-receive-pack"))) { res.statusCode = 403; return res.end("no"); }
     return backend(req, res, url);
   }
@@ -55,7 +57,7 @@ const server = createServer((req, res) => {
     req.on("end", () => {
       const body = JSON.parse(raw);
       appendFileSync(join(root, "bodies.jsonl"), `${raw}\n`);
-      if (createStatus !== "200" && createStatus !== "nopush") {
+      if (!["200", "nopush", "push401", "post401"].includes(createStatus)) {
         res.statusCode = Number(createStatus);
         return res.end(JSON.stringify({ detail: { code: "publishing_subscription_required" } }));
       }
