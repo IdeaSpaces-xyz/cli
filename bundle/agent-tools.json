@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.13.0",
-    "commit": "5cf5fb7ed16e333e15638ff96ca03f4c15b815f7"
+    "commit": "cfe5b70ca100af528a359c52313128acefeb2581"
   },
   "protocol": {
     "version": "0.36.0",
     "commit": "7d4c0f793a5a47ceb00ceb46aa42730cc2c854c4"
   },
-  "digest": "sha256:6c2a6f7140695b93e0be52fb47b7ec701c0f121aeb2a4949b4c7399823f52d70",
+  "digest": "sha256:aa565cf43f42b8fec78711a56618bd9e66aa830ea641ef8de20287a4afeffcfe",
   "groups": [
     {
       "id": "read",
@@ -1453,6 +1453,7 @@
       "job": "J2",
       "effect": "write-hosted",
       "reach": "hosted",
+      "press": "Writing outside your own private Spaces.",
       "confirm": "none",
       "requires": {
         "cli": ">=0.9.0"
@@ -2032,8 +2033,9 @@
       "owner": "cli",
       "status": "active",
       "job": "J4",
-      "effect": "write-local",
+      "effect": "write-hosted",
       "reach": "local+hosted",
+      "press": "A hosted Thread: closing it is final. A local close needs none.",
       "confirm": "plan-then-yes",
       "requires": {
         "cli": ">=0.9.0"
@@ -2176,8 +2178,9 @@
       "owner": "cli",
       "status": "active",
       "job": "J4",
-      "effect": "write-local",
+      "effect": "write-hosted",
       "reach": "local+hosted",
+      "press": "A hosted Thread with --recipients: it reaches other people. A local Thread, or a hosted one with nobody added, needs none.",
       "confirm": "none",
       "requires": {
         "cli": ">=0.9.0"
@@ -2510,8 +2513,9 @@
       "owner": "cli",
       "status": "active",
       "job": "J5",
-      "effect": "write-hosted",
+      "effect": "share",
       "reach": "hosted",
+      "press": "Always: it opens a hosted Thread with someone else in it.",
       "confirm": "none",
       "requires": {
         "cli": ">=0.9.0"
@@ -4995,6 +4999,7 @@
       "job": "J9",
       "effect": "share",
       "reach": "local+hosted",
+      "press": "Always: it puts a folder on IdeaSpaces.",
       "confirm": "plan-then-yes",
       "requires": {
         "cli": ">=0.9.0"
@@ -5298,7 +5303,7 @@
       "text": {
         "does": "Share with a person by @handle at an explicit grade; email recipients are refused locally before any request.",
         "use_when": "When the person explicitly requested sharing.",
-        "check": "Verify recipient and grade; history is a separate explicit grant.",
+        "check": "Verify recipient and grade; history is a separate explicit grant. The result's undo names the command that takes it back.",
         "bound": "Unbounded service result for this repo/node; no client-side continuation."
       },
       "bound": "unbounded",
@@ -5373,7 +5378,7 @@
       "text": {
         "does": "Grant access to a team.",
         "use_when": "When team sharing is explicitly agreed.",
-        "check": "Verify hostname, grade and inherited access.",
+        "check": "Verify hostname, grade and inherited access. The result's undo names the command that takes it back.",
         "bound": "Unbounded service result for this repo/node; no client-side continuation."
       },
       "bound": "unbounded",
@@ -5729,6 +5734,7 @@
       "job": "J10",
       "effect": "share",
       "reach": "hosted",
+      "press": "Setting public: a copy a stranger takes can't be taken back. Setting private needs none.",
       "confirm": "plan-then-yes",
       "requires": {
         "cli": ">=0.9.0"
@@ -5801,6 +5807,7 @@
       "job": "J10",
       "effect": "write-hosted",
       "reach": "hosted",
+      "press": "Always: it reaches the owner, another person.",
       "confirm": "none",
       "requires": {
         "cli": ">=0.9.0"
@@ -5948,7 +5955,7 @@
       "text": {
         "does": "Approve one incoming access request.",
         "use_when": "An authorized owner explicitly agrees to grant access.",
-        "check": "Verify request, recipient and approved grade.",
+        "check": "Verify request, recipient and approved grade. The result's undo names the command that takes it back.",
         "bound": "One request per call."
       },
       "bound": "n/a",
@@ -8777,6 +8784,7 @@
       "job": "J5",
       "effect": "share",
       "reach": "hosted",
+      "press": "Always: it changes who is in a hosted Thread.",
       "confirm": "none",
       "requires": {
         "cli": ">=0.12.0"
@@ -8855,6 +8863,7 @@
       "job": "J5",
       "effect": "share",
       "reach": "hosted",
+      "press": "Always: it changes who is in a hosted Thread.",
       "confirm": "none",
       "requires": {
         "cli": ">=0.12.0"
