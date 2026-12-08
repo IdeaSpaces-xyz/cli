@@ -5,7 +5,8 @@
 // "unauthorized" answers every Git request 401, which is what makes Git ask a folder's own askPass program; "push401"
 // only the requests of a push, and "post401" only the one that carries the commits (a sign-in that lapses midway).
 // /auth/me lists the repos made here, and any a test puts in <root>/me.json; each create's body is kept in
-// <root>/bodies.jsonl.
+// <root>/bodies.jsonl. A Space reads back private and the person's alone unless <root>/standing.json says otherwise:
+// { access, people, team, hostname, fail: "access" | "people" | "team" }.
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -17,6 +18,7 @@ mkdirSync(join(served, "repos"), { recursive: true });
 
 const made = [];
 const listed = () => { try { return JSON.parse(readFileSync(join(root, "me.json"), "utf8")); } catch { return []; } };
+const standing = () => { try { return JSON.parse(readFileSync(join(root, "standing.json"), "utf8")); } catch { return {}; } };
 
 function backend(req, res, url) {
   const child = spawn("git", ["http-backend"], { env: { PATH: process.env.PATH, GIT_EXEC_PATH: process.env.GIT_EXEC_PATH ?? "", GIT_PROJECT_ROOT: served, GIT_HTTP_EXPORT_ALL: "1",
@@ -50,7 +52,15 @@ const server = createServer((req, res) => {
     return backend(req, res, url);
   }
   res.setHeader("Content-Type", "application/json");
-  if (url.pathname === "/auth/me") return res.end(JSON.stringify({ user_id: 1, username: "anna", name: "Anna Bērziņa", email: "anna@example.com", repos: [...listed(), ...made], onboarding_complete: true }));
+  if (url.pathname === "/auth/me") return res.end(JSON.stringify({ user_id: 1, username: "anna", name: "Anna Bērziņa", email: "anna@example.com", repos: [...listed(), ...made].map((repo) => (standing().hostname ? { ...repo, hostname: standing().hostname } : repo)), onboarding_complete: true }));
+  const asked = /^\/api\/v1\/(?:repos\/[^/]+\/(access)|nodes\/[^/]+\/(person|team)-shares)$/.exec(url.pathname);
+  if (asked && req.method === "GET") {
+    const what = asked[1] ?? (asked[2] === "person" ? "people" : "team");
+    const set = standing();
+    if (set.fail === what) { res.statusCode = 500; return res.end("{}"); }
+    const alone = { access: { read_public: false, copy_public: false, copy_access: "owner" }, people: { relationships: [], standings: [] }, team: { relationships: [] } };
+    return res.end(JSON.stringify(set[what] ?? alone[what]));
+  }
   if (url.pathname === "/api/v1/repos" && req.method === "POST") {
     let raw = "";
     req.on("data", (d) => { raw += d; });

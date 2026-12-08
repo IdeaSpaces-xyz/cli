@@ -111,7 +111,10 @@ describe("publish in host mode", () => {
     expect(answer).toMatchObject({ status: "published", private: true, root_node_id: ROOT_ID, resolved: { verb: "sync", request: "push" }, facts: { created: true } });
     // The API on Bearer, Git on Basic with the same token, and nothing went anywhere else.
     const api = seen().filter((s) => !s.path.startsWith("/repos/"));
-    expect(api.map((s) => [s.method, s.path, s.auth])).toEqual([["GET", "/auth/me", `Bearer ${TOKEN}`], ["POST", "/api/v1/repos", `Bearer ${TOKEN}`]]);
+    // The one write is the create; the rest reads who is signed in, then the new Space back. All on the same Bearer.
+    expect(api.filter((s) => s.method !== "GET").map((s) => [s.method, s.path])).toEqual([["POST", "/api/v1/repos"]]);
+    expect(api.map((s) => s.path)).toContain(`/api/v1/nodes/${ROOT_ID}/team-shares`);
+    expect(api.every((s) => s.auth === `Bearer ${TOKEN}`)).toBe(true);
     const pushes = seen().filter((s) => s.path.startsWith(`/repos/${ROOT_ID}.git/`));
     expect(pushes.length).toBeGreaterThan(0);
     expect(pushes.every((s) => s.auth === `Basic ${Buffer.from(`ideaspaces:${TOKEN}`).toString("base64")}`)).toBe(true);
@@ -211,7 +214,8 @@ describe("publish in host mode", () => {
     expect(failed.answer).toMatchObject({ error: { code: "push_refused" } });
     expect(git(dir, "rev-parse", "HEAD")).toBe(before);
     expect(spawnSync("git", ["-C", dir, "remote"], { encoding: "utf-8" }).stdout.trim()).toBe("");
-    // The service has the empty repository now and answers 409; the retry pushes to it.
+    // The service has the empty repository now, listed as the person's, and answers 409; the retry pushes to it.
+    writeFileSync(join(tmp, "me.json"), JSON.stringify([{ repo_id: "repo_000000000001", slug: "research", name: "research", root_node_id: ROOT_ID }]));
     await start("409");
     const again = await publish(dir);
     expect(again.code, JSON.stringify(again.answer)).toBe(0);

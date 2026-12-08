@@ -25,21 +25,35 @@ const PATTERNS: readonly RegExp[] = [
   /AIza[0-9A-Za-z_-]{35}/,
   /GOCSPX-[A-Za-z0-9_-]{20,}/,
   /ya29\.[0-9A-Za-z_-]{30,}/,
+  // Anthropic.
+  /sk-ant-[A-Za-z0-9_-]{20,}/,
+  // OpenAI: a project key, or `sk-` and 40 or more. Not inside a longer word, so `task-…` is not one.
+  /(?<![A-Za-z0-9_-])sk-proj-[A-Za-z0-9_-]{20,}/,
+  /(?<![A-Za-z0-9_-])sk-[A-Za-z0-9_-]{40,}/,
+  // Slack: its tokens carry numbers, which a written placeholder doesn't.
+  /xox[abprs]-(?=[A-Za-z0-9-]*[0-9])[A-Za-z0-9-]{10,}/,
+  // Stripe live secret and restricted keys.
+  /(?<![A-Za-z0-9])(?:sk|rk)_live_[A-Za-z0-9]{16,}/,
 ];
 
-/** A `.env` line setting a `*_TOKEN` or `*_KEY`: upper-case name at the line's start, no space before `=`. */
-const ENV_LINE = /^[ \t]*(?:export[ \t]+)?[A-Z][A-Z0-9_]*_(?:TOKEN|KEY)=["']?([^\s"'#]{8,})/gm;
+/**
+ * A `.env` line setting a `*_TOKEN`, `*_KEY` (`*_API_KEY` among them), `*_SECRET` or `*_PASSWORD`: an upper-case name at
+ * the line's start, no space before `=`. A quoted value is read to its closing quote, so a `#` or a space in a password
+ * doesn't hide it.
+ */
+const ENV_LINE = /^[ \t]*(?:export[ \t]+)?[A-Z][A-Z0-9_]*_(?:TOKEN|KEY|SECRET|PASSWORD)=(?:"([^"\r\n]{8,})|'([^'\r\n]{8,})|([^\s"']{8,}))/gm;
 
 /** A value that names where a secret comes from, or stands in for one, rather than being one. */
 function standsIn(value: string): boolean {
-  return /^(?:[$<{%[]|~\/|\.{1,2}\/|process\.env|os\.environ|import\.meta)/.test(value)
-    || /\(|\.\.\.|…|\*{3}|x{4}|changeme|replace[-_]?me|^your[-_]/i.test(value)
+  // A call (`os.getenv(`), not just any bracket: a password may hold one.
+  return /^(?:[$<{%[]|~\/|\.{1,2}\/|process\.env|os\.environ|import\.meta|[A-Za-z_][\w.]*\()/.test(value)
+    || /\.\.\.|…|\*{3}|x{4}|changeme|replace[-_]?me|^your[-_ ]/i.test(value)
     || new Set(value).size === 1;
 }
 
 export function holdsSecret(text: string): boolean {
   if (PATTERNS.some((pattern) => pattern.test(text))) return true;
-  for (const match of text.matchAll(ENV_LINE)) if (!standsIn(match[1])) return true;
+  for (const [, double, single, bare] of text.matchAll(ENV_LINE)) if (!standsIn(double ?? single ?? bare)) return true;
   return false;
 }
 

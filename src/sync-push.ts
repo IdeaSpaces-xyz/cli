@@ -14,7 +14,7 @@ import { checkForKeys, type KeyCheck, type KeyCheckResult } from "./key-check.js
 import { canonicalRepoUrl, rootNodeIdFromGitUrl } from "./repo-locator.js";
 import { carriesConversationNumber, openSpaceTransport, TransportError, type SendResult, type SpaceTransport, type TransportSignIn } from "./space-transport.js";
 import { clean, count, fromTransport, notKnown, NOT_SIGNED_IN, ok, refused, type SyncAnswer, type SyncFacts } from "./sync-answer.js";
-import { handleOf, hostedAs, noIdentity, person } from "./sync-space.js";
+import { handleOf, hostedAs, noIdentity, person, standingOf, type Standing } from "./sync-space.js";
 import { worktreeIdentity } from "./sync-status.js";
 
 /** The server's cap on one file: "blobs over 200,000 bytes rejected". */
@@ -36,6 +36,21 @@ export interface SyncPushOptions {
   check?: KeyCheck | null;
   checkDeadlineMs?: number;
 }
+
+const SEEN: Record<Exclude<Standing, "alone" | "unread">, string> = {
+  public: "anyone can read it",
+  people: "someone else has access to it",
+  team: "a team has access to it",
+  company: "it sits in a company's Space",
+};
+
+/** A first send goes only into a Space that reads back as the person's alone. */
+const notAlone = (name: string, standing: Exclude<Standing, "alone">, facts: Partial<SyncFacts>): SyncAnswer =>
+  refused("push", "not_private",
+    standing === "unread"
+      ? `Not sent: it couldn't be confirmed that ${name} is private on IdeaSpaces and the person's alone, so nothing was sent; try again, and tell the person if it fails again.`
+      : `Not sent: ${name} doesn't read back from IdeaSpaces as private and the person's alone: ${SEEN[standing]}. Nothing was sent; the person should look at it there.`,
+    null, { ...facts, why: standing });
 
 const notCovered = (name: string): SyncAnswer =>
   refused("push", "other_space", `Not sent: ${name} is already on IdeaSpaces, and the yes given was for putting a new one there, so ask the person for that one's own yes.`);
@@ -145,14 +160,15 @@ export async function syncPush(options: SyncPushOptions): Promise<SyncAnswer> {
 
     // A Space, private and the person's alone: no placement in a company, no visibility, nobody added.
     let id = declared;
+    let repoId = who.me.repos.find((repo) => declared !== null && repo.root_node_id === declared)?.repo_id;
     if (first && !listed) {
       try {
         const made = await createRepo(signIn, { name: options.spaceName || name, ...(declared ? { root_node_id: declared } : {}) }, { statusError: true });
         if (!made?.root_node_id || (declared && made.root_node_id !== declared))
           return refused("push", "turned_down", `Not sent: IdeaSpaces didn't keep ${name}'s identity, so nothing was sent; tell the person.`);
         id = made.root_node_id;
+        repoId = made.repo_id;
         done.created = true;
-        done.shared = false;
       } catch (error) {
         if (!(error instanceof ApiStatusError)) return notKnown("push", name);
         if (error.status === 401) return refused("push", "not_signed_in", NOT_SIGNED_IN);
@@ -174,6 +190,13 @@ export async function syncPush(options: SyncPushOptions): Promise<SyncAnswer> {
       done.identity_written = declaration.path;
       transport.close();
       transport = openSpaceTransport(root);
+    }
+
+    // The service's default is not taken on trust: read it back, whoever made it and however long ago.
+    if (first) {
+      const standing = await standingOf(signIn, { rootNodeId: id, repoId, userId: who.me.user_id });
+      if (standing !== "alone") return notAlone(name, standing, done);
+      done.shared = false;
     }
 
     const sent: SendResult = transport.send({

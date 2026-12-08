@@ -314,6 +314,7 @@ person can read it there."
 | `no_identity` | the folder is on IdeaSpaces and doesn't say which Space it is (2.9) | `null` | This folder is on IdeaSpaces as {space}, but doesn't say so itself. Add `root_node_id: n_…` to its `_agent/agreement.md`, save it, and sync push again. |
 | `other_space` | the folder isn't the Space the app checked, or was copied from another | `null` | Not sent: {name} is not the one that was checked, so ask the person. |
 | `not_saved` | the identity line, or the file it must be written into, has an unsaved change; or nothing is saved at all | `write` with `history` | Not sent: … has a change that isn't saved, … |
+| `not_private` | on a first send, the Space doesn't read back as private and the person's alone, or that couldn't be read (2.9). `why` says which | `null` | Not sent: {name} doesn't read back from IdeaSpaces as private and the person's alone: {what}. Nothing was sent; the person should look at it there. |
 | `frontmatter` | on a first send, a Note's header can't be read | `write` with `history` | Not sent: some Notes in {name} have a header IdeaSpaces can't read, so fix it, save it, and send again. |
 
 All rows are Proposed (msg_1a0259d0 and the draft verbs page), with AX's words of 2026-12-04
@@ -370,9 +371,11 @@ and each file's name. It runs before a Space is made or anything is written. It 
 - GitHub tokens (`ghp_`, `gho_`, `ghs_`, `ghu_`, `ghr_`, `github_pat_`);
 - IdeaSpaces bearers (`sk_sw_`);
 - AWS access keys and secret keys; Google API keys, client secrets and access tokens;
-- a `.env` line that sets a `*_TOKEN` or `*_KEY` to 8 characters or more: an upper-case name at the
-  line's start, no space before `=`. A reference (`$…`, `<…>`, a call) or a plain placeholder
-  (`your-…`, `xxxx`, `...`) is not a value.
+- Anthropic keys (`sk-ant-`); OpenAI keys (`sk-proj-`, or `sk-` and 40 characters or more); Slack
+  tokens (`xox[abprs]-`); Stripe live keys (`sk_live_`, `rk_live_`);
+- a `.env` line that sets a `*_TOKEN`, `*_KEY` (`*_API_KEY` among them), `*_SECRET` or `*_PASSWORD`
+  to 8 characters or more: an upper-case name at the line's start, no space before `=`. A reference
+  (`$…`, `<…>`, a call) or a plain placeholder (`your-…`, `xxxx`, `...`) is not a value.
 
 **It fails closed:** only a plain "clean" sends. A find is `secrets_found`; an error, 120 s without
 an answer, or no check at all is `check_failed`. The answer names the file, never the value, and
@@ -425,7 +428,14 @@ The Space's address is built from the `root_node_id` a folder's contract declare
   frame.
 - **The Space a first send makes is private, with nobody added.** The CLI asks for a name and, when
   the folder declares one, an id: no company placement, no visibility, no members. Making it
-  private is the service's own default for such a request.
+  private is the service's own default for such a request, **and the default is not taken on trust**.
+- **Every first send reads the Space back before anything is sent** (Built; Security 2026-12-08):
+  public reading off, nobody else with access, no team, and in no company. Otherwise, or when it
+  can't be read, it is refused `not_private` and nothing is sent. This holds for a Space made by this
+  call and for one still empty from an earlier try. A company placement is seen only where the
+  account's list shows it, which can lag a new Space by about a minute.
+- **Release check, against the real service:** a Space a first `sync push` makes reads back private,
+  with no members, no team and no company, and the send goes through.
 - An `origin` the person already has stays theirs.
 
 ## 3. `share`

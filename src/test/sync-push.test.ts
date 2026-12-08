@@ -224,6 +224,45 @@ describe("a first send", () => {
     expect(bodies()).toEqual([{ name: "research", root_node_id: ID }, { name: "research", root_node_id: ID }]);
   }, 60_000);
 
+  it("reads the Space back after making it, and asks for each thing that could let someone in", async () => {
+    const dir = folder();
+    expect(await push(dir)).toMatchObject({ outcome: "ok", facts: { shared: false } });
+    expect(seen().filter((s) => s.method === "GET").map((s) => s.path)).toEqual(expect.arrayContaining([
+      "/api/v1/repos/repo_000000000001/access", `/api/v1/nodes/${ID}/person-shares`, `/api/v1/nodes/${ID}/team-shares`,
+    ]));
+    // A later send doesn't ask: who reads it by then is the person's own sharing.
+    commit(dir, "more.md");
+    const before = seen().length;
+    expect((await push(dir)).outcome).toBe("ok");
+    expect(seen().slice(before).some((s) => /\/access$|-shares$/.test(s.path))).toBe(false);
+  }, 60_000);
+
+  const person = { user_id: 7, direct_capabilities: ["read"] };
+  it.each([
+    ["public to read", "public", { access: { read_public: true, copy_public: false, copy_access: "owner" } }],
+    ["public to copy", "public", { access: { read_public: false, copy_public: true, copy_access: "public" } }],
+    ["shared with a person", "people", { people: { relationships: [person], standings: [] } }],
+    ["standing for a person", "people", { people: { relationships: [], standings: [person] } }],
+    ["shared with a team", "team", { team: { relationships: [{ org_node_id: "n_org" }] } }],
+    ["in a company's Space", "company", { hostname: "acme.test" }],
+    ["unreadable access", "unread", { fail: "access" }],
+    ["unreadable people", "unread", { fail: "people" }],
+    ["unreadable teams", "unread", { fail: "team" }],
+    ["an answer in another shape", "unread", { access: {} }],
+  ])("sends nothing when the new Space reads back %s", async (_, why, set) => {
+    writeFileSync(join(tmp, "standing.json"), JSON.stringify(set));
+    const dir = folder("notes", null);
+    const answer = await push(dir);
+    expect(answer, JSON.stringify(answer)).toMatchObject({ outcome: "refused", reason_code: "not_private", facts: { why, created: true, item: `repo:${MADE}` } });
+    expect(answer.facts.shared).toBeUndefined();
+    expect(there(MADE)).toBe("");
+    expect(seen().some((s) => s.path.includes("receive-pack"))).toBe(false);
+    // Trying again reads it back again: the empty Space left behind is no way round.
+    expect(await push(dir)).toMatchObject({ reason_code: "not_private", facts: { why } });
+    expect(there(MADE)).toBe("");
+    expect(bodies()).toHaveLength(1);
+  }, 60_000);
+
   it("keeps an origin the person already has", async () => {
     const dir = folder();
     git(dir, "remote", "add", "origin", "https://github.com/someone/research.git");
@@ -368,6 +407,34 @@ describe("the check for sign-ins and keys", () => {
     expect(await why({ check: (input) => checkForKeys({ ...input, read: () => new Map() }) })).toBe("error");
     nothingLeft();
   }, 60_000);
+
+  // Made here out of pieces: no real key, and none written whole in this file.
+  const x = "Ab3dE9".repeat(10);
+  const made = (...parts: string[]) => parts.join("");
+  it.each([
+    ["an Anthropic key", made("sk-", "ant-", "api03-", x)],
+    ["an OpenAI project key", made("sk-", "proj-", x)],
+    ["an OpenAI key", made("sk", "-", x.slice(0, 48))],
+    ["a Slack bot token", made("xo", "xb-", "123456789012-", x.slice(0, 24))],
+    ["a Slack user token", made("xo", "xp-", "123456789012-", x.slice(0, 24))],
+    ["a Stripe secret key", made("sk_", "live_", x.slice(0, 24))],
+    ["a Stripe restricted key", made("rk_", "live_", x.slice(0, 24))],
+    ["a *_SECRET line", made("CLIENT_", "SECRET=", x.slice(0, 20))],
+    ["a *_PASSWORD line", made("DB_", "PASSWORD=", "Tr0ub4dor&3")],
+    ["a quoted password with a # and a bracket", made("DB_", "PASSWORD=", '"ab#c d(ef)gh"')],
+    ["a *_API_KEY line", made("export SERVICE_", "API_KEY='", x.slice(0, 20), "'")],
+  ])("finds %s", (_, line) => {
+    expect(holdsSecret(`before\n${line}\nafter`)).toBe(true);
+  });
+
+  it("takes no word for a key where there is none", () => {
+    const plain = [
+      "see ask-the-human-with-a-card-before-you-post-anything-in-a-thread", "task-" + "a".repeat(48), "sk-test", made("sk_", "test_", x.slice(0, 24)),
+      "SLACK_TOKEN goes here", "xo" + "xb-your-token-here", "CLIENT_SECRET=$CLIENT_SECRET", "DB_PASSWORD=<password>", "DB_PASSWORD=changeme",
+      'API_KEY=os.getenv("API_KEY")', "DB_PASSWORD=short", "SECRET = 'a python constant'",
+    ];
+    for (const text of plain) expect(holdsSecret(text), text).toBe(false);
+  });
 
   it("knows each kind of key, and leaves a placeholder alone", () => {
     const x = "Ab3".repeat(20);

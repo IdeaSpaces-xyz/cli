@@ -3,7 +3,7 @@
  * declares no identity already is. The origin line only suggests which one to ask the service about; nothing is ever
  * sent to an address taken from it.
  */
-import { deriveGitBase, deriveWebBase, fetchAuthMe, UnauthorizedError, type AuthMeRepo, type AuthMeResponse } from "./auth/api.js";
+import { deriveGitBase, deriveWebBase, fetchAuthMe, getSpaceAccess, listPersonShares, listTeamShares, UnauthorizedError, type AuthMeRepo, type AuthMeResponse } from "./auth/api.js";
 import { identityEmail, identityName } from "./auth/identity.js";
 import { normalizeRepoUrl } from "./git.js";
 import { canonicalRepoUrl, repoDisplaySlug, repoKeys, rootNodeIdFromGitUrl } from "./repo-locator.js";
@@ -52,6 +52,39 @@ export function noIdentity(request: SyncRequest, hosted: HostedAs, apiUrl: strin
     `This folder is on IdeaSpaces as ${clean(hosted.name)}, but doesn't say so itself. Add \`root_node_id: ${hosted.rootNodeId}\` to its \`_agent/agreement.md\`, save it, and ${again}.`,
     null,
     { item: `repo:${hosted.rootNodeId}`, address: canonicalRepoUrl(apiUrl, hosted.rootNodeId) });
+}
+
+export type Standing = "alone" | "public" | "people" | "team" | "company" | "unread";
+
+/**
+ * Read a Space back before its first send: private, nobody added, no team, in no company. The send takes the whole
+ * history, so only `alone` lets it go; an answer that can't be read, or in another shape, is `unread`.
+ *
+ * Public reading, people and teams are asked of the service each time. A company placement is seen only where the
+ * account's list shows it, and that list can lag a Space just made by about a minute.
+ */
+export async function standingOf(
+  signIn: TransportSignIn & { host?: true },
+  { rootNodeId, repoId, userId }: { rootNodeId: string; repoId: string | undefined; userId: number },
+): Promise<Standing> {
+  try {
+    const repo = repoId ?? (await fetchAuthMe(signIn)).repos.find((r) => r.root_node_id === rootNodeId)?.repo_id;
+    if (!repo) return "unread";
+    const access = await getSpaceAccess(signIn, repo);
+    if (access?.read_public === true || access?.copy_public === true || access?.copy_access === "public") return "public";
+    if (access?.read_public !== false) return "unread";
+    const shares = await listPersonShares(signIn, rootNodeId);
+    if (!Array.isArray(shares?.relationships) || !Array.isArray(shares.standings)) return "unread";
+    if ([...shares.relationships, ...shares.standings].some((held) => held.user_id !== userId)) return "people";
+    const teams = await listTeamShares(signIn, rootNodeId);
+    if (!Array.isArray(teams?.relationships)) return "unread";
+    if (teams.relationships.length) return "team";
+    const listed = (await fetchAuthMe(signIn)).repos.find((r) => r.root_node_id === rootNodeId);
+    if (listed?.hostname || listed?.route_kind === "hostname") return "company";
+    return "alone";
+  } catch {
+    return "unread";
+  }
 }
 
 /** The handle a change is signed with, from the identity the service gives the person who makes it. */
