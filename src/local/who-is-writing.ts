@@ -77,11 +77,18 @@ export function agentHere(cwd = process.cwd()): { name: string; address?: string
 }
 
 /**
+ * Whether a local post and its commit say which conversation wrote them. Both travel with the repository wherever it is
+ * pushed; `false` here writes neither, whatever the host says.
+ */
+export const CONVERSATION_ON_POSTS: boolean = true;
+
+/**
  * The conversation the host says is writing (`IDEASPACES_CONVERSATION`): written on a local post as `conversation` and on
  * its commit as the `Conversation:` trailer. The host's word, never a flag a caller types, and a claim to every reader:
  * a host routes by its own record, not by this. A value that is not one plain token is left out.
  */
-export function hostConversation(env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function hostConversation(env: NodeJS.ProcessEnv = process.env, on: boolean = CONVERSATION_ON_POSTS): string | undefined {
+  if (!on) return undefined;
   const value = (env.IDEASPACES_CONVERSATION ?? "").trim();
   return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(value) ? value : undefined;
 }

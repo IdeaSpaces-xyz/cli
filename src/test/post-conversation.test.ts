@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseTrailers } from "@ideaspaces/protocol";
 import { appendPost, commitPost, createThread } from "../local/threads.js";
-import { hostConversation } from "../local/who-is-writing.js";
+import { CONVERSATION_ON_POSTS, hostConversation } from "../local/who-is-writing.js";
 import { threadsCommand } from "../commands/threads.js";
 
 let space: string;
@@ -27,6 +27,11 @@ describe("the conversation on a post", () => {
     expect(hostConversation({ IDEASPACES_CONVERSATION: "614111" })).toBe("614111");
     expect(hostConversation({})).toBeUndefined();
     for (const bad of ["a b", "x\nTurn: 3", "../x", "-1", "a".repeat(65)]) expect(hostConversation({ IDEASPACES_CONVERSATION: bad })).toBeUndefined();
+  });
+
+  it("is on by default, and switched off writes nothing whatever the host says", () => {
+    expect(CONVERSATION_ON_POSTS).toBe(true);
+    expect(hostConversation({ IDEASPACES_CONVERSATION: "614111" }, false)).toBeUndefined();
   });
 
   it("goes in the header and the commit's trailer, with one value", () => {
