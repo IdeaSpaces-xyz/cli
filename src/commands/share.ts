@@ -46,6 +46,7 @@ import { resolveSpaceBinding } from "../auth/resolve-space.js";
 import { repoRoot } from "../git.js";
 import { parseRepoLocator } from "../repo-locator.js";
 import { createOutput, type Output } from "../output.js";
+import { personStandingGrade, removeCommand, teamUndo, undoText, type ShareUndo } from "../share-undo.js";
 import type { CommandDef, GlobalFlags } from "../types.js";
 import { NODE_ID } from "./thread-flags.js";
 import { INVALID_GRADE, parseShareGrade, SHARE_GRADE_FLAG, SHARE_GRADE_HELP, shareGradeLabel } from "../share-grades.js";
@@ -143,23 +144,6 @@ function rejectLegacyShare(sub: string, output: Output): number {
 
 function recipientName(person: Pick<PersonShareStanding, "user_id" | "name" | "username" | "email">): string {
   return person.name ?? person.username ?? person.email ?? `user ${person.user_id}`;
-}
-
-/** Derive a product grade only from an exact direct bundle. */
-function personStandingGrade(standing: PersonShareStanding): ShareGrade | null {
-  const direct = new Set(standing.direct_capabilities);
-  const hasContent = direct.has("read") || direct.has("write");
-  const hasCopy = direct.has("space_copy");
-  const hasFetch = direct.has("git_fetch");
-  const hasPush = direct.has("git_push");
-  // Current Collaborate stores edit + snapshot copy, with either both Git
-  // rights or neither. Keep reading older content + Git bundles below; a
-  // partial Git bundle remains custom access, not an inferred grade.
-  if (direct.has("write") && hasCopy && hasFetch === hasPush) return "collaborate";
-  if (hasContent && hasCopy && !hasFetch && !hasPush) return "fork";
-  if (hasContent && !hasCopy && hasFetch && hasPush) return "collaborate";
-  if (hasContent && !hasCopy && !hasFetch && !hasPush) return "explore";
-  return null;
 }
 
 function invitationDeliverySummary(invite: {
@@ -367,7 +351,12 @@ async function shareWithPerson(
     grade,
     share_history: Boolean(flags.history),
   });
-  output.result(result, describeShare(result, `${deriveWebBase(config.apiUrl)}/repos/${target}`));
+  // Only what this call added is undone: removing after "already" would take away what stood before.
+  const handle = result.relationship?.username ?? selector.username;
+  const undo: ShareUndo = result.status === "added" ? removeCommand(config, target, `@${handle}`)
+    : result.status === "invited" ? removeCommand(config, target, result.pending_invite?.invited_email ?? `@${handle}`)
+    : { undo: [] };
+  output.result({ ...result, ...undo }, describeShare(result, `${deriveWebBase(config.apiUrl)}/repos/${target}`) + undoText(undo));
   return 0;
 }
 
@@ -407,13 +396,19 @@ async function shareWithTeam(
     return 1;
   }
 
+  // Read what the team holds before changing it: an earlier grade is restored, not removed.
+  const before = await listTeamShares(config, target).then(
+    (collection) => collection.relationships.find((row) => row.org_node_id === matches[0].org_node_id) ?? null,
+    () => undefined,
+  );
   const result = await setTeamShare(config, target, matches[0].org_node_id, grade);
   const unchanged = result.status === "already_shared";
+  const undo: ShareUndo = unchanged ? { undo: [] } : teamUndo(config, target, hostname, before);
   output.result(
-    result,
-    unchanged
+    { ...result, ...undo },
+    (unchanged
       ? `${hostname} already has ${shareGradeLabel(grade)} access.`
-      : `${hostname}'s access is now ${shareGradeLabel(grade)}.`,
+      : `${hostname}'s access is now ${shareGradeLabel(grade)}.`) + undoText(undo),
   );
   return 0;
 }

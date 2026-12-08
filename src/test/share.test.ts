@@ -876,7 +876,8 @@ describe("Collaborate history disclosure", () => {
       return result;
     });
     expect(await shareCommand.run(["person", "@bob"], { grade: "collaborate", history: true }, JSON_G)).toBe(0);
-    expect(JSON.parse(stdout)).toEqual(result);
+    // The service's answer unchanged, and beside it the command that takes it back.
+    expect(JSON.parse(stdout)).toEqual({ ...result, undo: [expect.stringMatching(/^ideaspaces share remove /)] });
   });
 
   it.each([
@@ -1370,3 +1371,50 @@ describe("local email refusal", () => {
     expect(shareCommand.examples!.some(line => line.includes("share person") && line.includes("@example.com"))).toBe(false);
   });
 });
+
+describe("a share's result names what takes it back", () => {
+  const REPO = `--repo https://example.test/repos/${ROOT}`;
+  type Standing = { user_id: number; username: string; direct_capabilities: string[]; effective_capabilities: string[]; account_status: "active" };
+  const standing = (user_id: number, username: string): Standing => ({ user_id, username, direct_capabilities: ["read"], effective_capabilities: ["read"], account_status: "active" });
+  const run = async (command: string) => {
+    stdout = "";
+    const parsed = parseArgs(command.replace(/^ideaspaces share /, "share ").split(" "));
+    expect(await shareCommand.run(parsed.args, parsed.flags, { ...JSON_G, ...parsed.global, json: true, quiet: true })).toBe(0);
+    return JSON.parse(stdout);
+  };
+
+  it("names share remove for a new person share, and running it restores the list", async () => {
+    let standings = [standing(1, "ann")];
+    listPersonSharesMock.mockImplementation(async () => ({ standings, actions: {} }));
+    addPersonShareMock.mockImplementation(async () => { standings = [...standings, standing(7, "bob")]; return addResult(); });
+    removePersonShareMock.mockImplementation(async (_c, _t, id) => { standings = standings.filter((row) => row.user_id !== id); return { status: "removed" }; });
+    const shared = await run("ideaspaces share person @bob");
+    expect(shared.undo).toEqual([`ideaspaces share remove @bob ${REPO}`]);
+    await run(shared.undo[0]);
+    expect(standings).toEqual([standing(1, "ann")]);
+  });
+
+  it("says it in the words too, and names nothing when the call changed nothing", async () => {
+    expect(await shareCommand.run(["person", "@bob"], {}, TEXT_G)).toBe(0);
+    expect(stdout).toContain(`Undo: ideaspaces share remove @bob ${REPO}`);
+    for (const status of ["already_direct", "already_pending", "self", "no_match", "recipient_unavailable"]) {
+      addPersonShareMock.mockResolvedValue(addResult({ status }));
+      expect((await run("ideaspaces share person @bob")).undo, status).toEqual([]);
+    }
+  });
+
+  it("removes a team that had nothing, and sets back the grade one had", async () => {
+    listEligibleTeamAudiencesMock.mockResolvedValue([{ audience: "org_members", hostname: "acme.com", org_node_id: "n_org", grantee: "g", label: "Acme", role: "OWNER" }]);
+    expect((await run("ideaspaces share team acme.com")).undo).toEqual([`ideaspaces share remove team:acme.com ${REPO}`]);
+    listTeamSharesMock.mockResolvedValue({ target_node_id: ROOT, relationships: [{ org_node_id: "n_org", hostname: "acme.com", registered: true, direct_capabilities: ["read", "space_copy"], grade: "fork" }] });
+    expect((await run("ideaspaces share team acme.com --grade collaborate")).undo).toEqual([`ideaspaces share team acme.com --grade copy ${REPO}`]);
+    setTeamShareMock.mockResolvedValue({ target_node_id: ROOT, org_node_id: "n_org", status: "already_shared" });
+    expect((await run("ideaspaces share team acme.com --grade copy")).undo).toEqual([]);
+    setTeamShareMock.mockResolvedValue({ target_node_id: ROOT, org_node_id: "n_org", status: "shared" });
+    listTeamSharesMock.mockRejectedValue(new Error("offline"));
+    const unread = await run("ideaspaces share team acme.com");
+    expect(unread.undo).toBeNull();
+    expect(unread.undo_note).toContain("couldn't be read");
+  });
+});
+
