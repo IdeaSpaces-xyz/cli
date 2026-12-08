@@ -199,6 +199,35 @@ describe.skipIf(!existsSync(BUNDLE))("sync under an app's sign-in (requires npm 
     }
   }, 60_000);
 
+  // The first publish, from the same button: it also makes the Space and writes its id into the folder.
+  it.skipIf(windows)("publishes a folder for the first time past its hooks, helper and insteadOf, leaving no credential in it", async () => {
+    const root = mkdtempSync(join(base, "first-"));
+    const folder = join(root, "notes");
+    mkdirSync(folder);
+    git(root, "init", "-q", "--initial-branch=main", folder);
+    commit(folder, "one.md");
+    const marker = join(root, "ran");
+    // Outside the folder, so the plants themselves put no token in it.
+    const probe = join(root, "probe.sh");
+    writeFileSync(probe, `#!/bin/sh\nif env | grep -qF -e '${TOKEN}' -e '${BASIC}'; then echo "$1 token" >> '${marker}'; else echo "$1" >> '${marker}'; fi\n`);
+    const record = (name: string) => `sh '${probe}' ${name}`;
+    mkdirSync(join(folder, ".git", "hooks"), { recursive: true });
+    for (const name of ["pre-push", "pre-commit", "commit-msg", "post-commit", "reference-transaction", "post-index-change"]) {
+      writeFileSync(join(folder, ".git", "hooks", name), `#!/bin/sh\n${record(name)}\n`);
+      chmodSync(join(folder, ".git", "hooks", name), 0o755);
+    }
+    git(folder, "config", "credential.helper", `!f() { ${record("helper")}; }; f`);
+    git(folder, "config", "url.http://127.0.0.1:9/.insteadOf", `${origin}/`);
+    const before = seen().length;
+    const pushed = await run(["sync", "push", folder], true, origin, folder);
+    expect(pushed.code, pushed.err + pushed.out).toBe(0);
+    expect(pushed.answer.facts).toMatchObject({ created: true, identity_written: "_agent/agreement.md" });
+    expect(seen().slice(before).some((s) => s.path.endsWith(".git/git-receive-pack"))).toBe(true);
+    expect(existsSync(marker)).toBe(false);
+    const config = readFileSync(join(folder, ".git", "config"), "utf8");
+    for (const secret of [TOKEN, BASIC, "extraheader", "extraHeader"]) expect(config).not.toContain(secret);
+  }, 60_000);
+
   // The API takes the token and Git is refused it: the app reads that from the exit code, never from the words.
   it.each([
     ["unauthorized", ["sync"]],
