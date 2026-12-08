@@ -318,7 +318,7 @@ function describeTrailCommit(commit: TrailCommit): string {
 export const syncCommand: CommandDef = {
   name: "sync",
   description: "Report where you, the Space, and a fork's source stand — reads only, integrates nothing",
-  usage: "ideaspaces sync [--limit <n>]\nideaspaces sync pull [<path>]   (inside an app, on its sign-in: brings in what is new on IdeaSpaces and sends nothing)",
+  usage: "ideaspaces sync [--limit <n>]\nideaspaces sync pull [<path>] [--expect <root_node_id>]   (inside an app, on its sign-in: brings in what is new on IdeaSpaces and sends nothing)",
   examples: [
     "ideaspaces sync",
     "ideaspaces sync --limit 5 # print 5 entries; source lookup still checks its bounded 100-commit window",
@@ -328,7 +328,7 @@ export const syncCommand: CommandDef = {
     const limit = limitFlag(flags.limit as string | boolean | undefined);
 
     // Before anything below starts Git in the folder with this process's environment.
-    if (isHostAuth() && args[0] === "pull") return syncPullInHost(args.slice(1), global);
+    if (isHostAuth() && args[0] === "pull") return syncPullInHost(args.slice(1), flags, global);
 
     // A partial clone must not fetch an object to answer a local question.
     if (isHostAuth()) process.env.GIT_NO_LAZY_FETCH = "1";

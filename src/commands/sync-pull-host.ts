@@ -1,5 +1,5 @@
 /**
- * `ideaspaces sync pull [<path>] --token-fd <n>` under `IDEASPACES_AUTH=host`: bring in what is new on IdeaSpaces, on
+ * `ideaspaces sync pull [<path>] [--expect <root_node_id>] --token-fd <n>` under `IDEASPACES_AUTH=host`: bring in what is new on IdeaSpaces, on
  * the person's sign-in the app passes once on a descriptor. The join itself is sync-pull.ts.
  *
  * Nothing here starts Git: the repo's root is found by walking up to `.git`, since a `git rev-parse` would read the
@@ -17,6 +17,8 @@ import { syncPull, type SyncPullAnswer } from "../sync-pull.js";
 import type { GlobalFlags } from "../types.js";
 
 type Refusal = NonNullable<SyncPullAnswer["reason_code"]>;
+
+const ROOT_ID = /^n_(?:[0-9a-f]{12}|[0-9a-f]{24})$/;
 
 const refused = (reason_code: Refusal, said: string, next: SyncPullAnswer["next"] = null): SyncPullAnswer =>
   ({ outcome: "refused", request: "pull", reason_code, said, next, facts: { counts: { sent: 0, received: 0, not_in_history: 0 }, changes: [], steering: [] } });
@@ -46,7 +48,11 @@ function target(given: string | undefined): string | SyncPullAnswer {
   return root;
 }
 
-async function pull(args: string[]): Promise<SyncPullAnswer> {
+/** `expect` is the repo the app's yes names: a folder that says it is another by the time this runs is refused. */
+async function pull(args: string[], expect: string | boolean | undefined): Promise<SyncPullAnswer> {
+  // Never run without the check that was asked for.
+  if (expect !== undefined && !(typeof expect === "string" && ROOT_ID.test(expect)))
+    return refused("invalid_field", "Not done: --expect takes the root id of the repo that was checked.");
   if (args.length > 1) return refused("invalid_field", "Not done: sync pull takes one folder, so name only that one.");
   const root = target(args[0]);
   if (typeof root !== "string") return root;
@@ -61,7 +67,7 @@ async function pull(args: string[]): Promise<SyncPullAnswer> {
   }
   if (!me.username) return refused("no_username", "Not brought in: this account has no username yet, so ask the person to choose one.");
   const author = { name: identityName({ name: me.name, username: me.username }) || me.username, email: identityEmail(me.username) };
-  return syncPull({ root, signIn, author });
+  return syncPull({ root, signIn, author, ...(typeof expect === "string" ? { expect } : {}) });
 }
 
 /** `said` first, then one fact per line. */
@@ -74,9 +80,9 @@ function asText({ said, facts }: SyncPullAnswer): string {
   ].join("\n");
 }
 
-export async function syncPullInHost(args: string[], global: GlobalFlags): Promise<number> {
+export async function syncPullInHost(args: string[], flags: Record<string, string | boolean>, global: GlobalFlags): Promise<number> {
   const output = createOutput(global);
-  const answer = await pull(args);
+  const answer = await pull(args, flags.expect);
   const ok = answer.outcome === "ok";
   if (global.json || ok) output.result(answer, asText(answer));
   if (!ok) output.error(answer.said);

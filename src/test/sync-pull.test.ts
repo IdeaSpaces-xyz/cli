@@ -471,6 +471,23 @@ describe("nothing secret is where the folder's own programs run", { timeout: 60_
     expect(existsSync(join(dir, "theirs.md"))).toBe(false);
   });
 
+  it.skipIf(!posix || !existsSync(BUNDLE))("--expect holds the pull to the repo that was checked (requires npm run build)", async () => {
+    const dir = folder();
+    theirs({ "theirs.md": "theirs\n" });
+    mkdirSync(join(tmp, "home"));
+    const asked = () => readFileSync(server.log, "utf8").split("\n").filter((line) => line.includes("/repos/n_")).length;
+    const before = asked();
+    const other = await cli(["sync", "pull", dir, `--expect=n_${"c".repeat(24)}`], tmp);
+    expect(other.answer, other.err).toMatchObject({ outcome: "refused", reason_code: "other_space" });
+    const bad = await cli(["sync", "pull", dir, "--expect", "new"], tmp);
+    expect(bad.answer).toMatchObject({ outcome: "refused", reason_code: "invalid_field" });
+    expect(asked()).toBe(before);
+    expect(existsSync(join(dir, "theirs.md"))).toBe(false);
+    const checked = await cli(["sync", "pull", dir, `--expect=${ID}`], tmp);
+    expect(checked.code, checked.err).toBe(0);
+    expect(read(dir, "theirs.md")).toBe("theirs\n");
+  });
+
   it.skipIf(!posix)("the control: a merge run with the caller's environment and descriptors does hand them to the hook", async () => {
     const dir = folder();
     const there = theirs({ "theirs.md": "theirs\n" });

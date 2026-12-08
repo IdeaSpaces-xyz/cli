@@ -4948,6 +4948,11 @@ export const entries: Entry[] = [
         "limit": {
           "flag": "--limit"
         }
+      },
+      "alias_flags": {
+        "sync pull": [
+          "expect"
+        ]
       }
     },
     "output": {
