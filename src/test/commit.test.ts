@@ -293,7 +293,6 @@ describe("ideaspaces commit — Change-layer trailers (end-to-end)", () => {
         m: "Capture auth decision",
         op: "capture",
         "change-id": "chg_auth-1a2b",
-        conversation: "sess_9",
         "co-author": "agent:me-claude@ideaspaces,agent:pair",
       },
       G,
@@ -302,7 +301,7 @@ describe("ideaspaces commit — Change-layer trailers (end-to-end)", () => {
     const msg = git(["log", "-1", "--format=%B"]);
     expect(msg).toContain("Capture auth decision");
     expect(msg).toContain("Op: capture");
-    expect(msg).toContain("Conversation: sess_9");
+    expect(msg).not.toContain("Conversation:");
     expect(msg).toContain("Co-authored-by: me-claude <agent:me-claude@ideaspaces>");
     expect(msg).toContain("Co-authored-by: pair <agent:pair@ideaspaces>");
     expect(msg).toContain("Change-Id: chg_auth-1a2b");

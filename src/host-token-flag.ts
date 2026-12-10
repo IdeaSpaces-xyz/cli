@@ -7,7 +7,8 @@ import { HostTokenError, readHostToken } from "./auth/host-token.js";
  * would hand the token to Git and whatever stores Git's credentials; and Git transport (clone, pull, push and the rest),
  * which would need that helper and registers it in the person's Git config on the way. The app's publish is its own path
  * (publish-host.ts). `sync` takes the token and never lets
- * Git see it: in host mode it reports only what this computer knows (commands/sync.ts). Every other command spends the app's sign-in for its remote work (the human, 2026-12-07: "It's wrong
+ * a Git process in the folder see it: in host mode `sync pull` fetches from a repository of its own (sync-pull.ts), and
+ * bare `sync` reports only what this computer knows (commands/sync.ts). Every other command spends the app's sign-in for its remote work (the human, 2026-12-07: "It's wrong
  * that we are limiting our own tools").
  */
 export const GIT_TRANSPORT_COMMANDS: ReadonlySet<string> = new Set(["clone", "fork", "get", "integrate", "update", "link", "pull", "push"]);

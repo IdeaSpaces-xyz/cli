@@ -11,6 +11,7 @@ const {
   approveAccessRequestMock,
   denyAccessRequestMock,
   cancelAccessRequestMock,
+  listPersonSharesMock,
 } = vi.hoisted(() => ({
   loadConfigMock: vi.fn(),
   createAccessRequestMock: vi.fn(),
@@ -20,13 +21,15 @@ const {
   approveAccessRequestMock: vi.fn(),
   denyAccessRequestMock: vi.fn(),
   cancelAccessRequestMock: vi.fn(),
+  listPersonSharesMock: vi.fn(),
 }));
 
-vi.mock("../auth/credentials.js", () => ({ loadConfig: loadConfigMock }));
+vi.mock("../auth/credentials.js", async (original) => ({ ...(await original<typeof import("../auth/credentials.js")>()), loadConfig: loadConfigMock }));
 vi.mock("../auth/api.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../auth/api.js")>();
   return {
     ...actual,
+    listContentKnocks: vi.fn(actual.listContentKnocks),
     createAccessRequest: createAccessRequestMock,
     listAccessRequests: listAccessRequestsMock,
     listIncomingAccessRequests: listIncomingAccessRequestsMock,
@@ -34,9 +37,11 @@ vi.mock("../auth/api.js", async (importOriginal) => {
     approveAccessRequest: approveAccessRequestMock,
     denyAccessRequest: denyAccessRequestMock,
     cancelAccessRequest: cancelAccessRequestMock,
+    listPersonShares: listPersonSharesMock,
   };
 });
 
+const { listContentKnocks } = await import("../auth/api.js");
 const { requestCommand } = await import("../commands/request.js");
 
 const CFG = { apiUrl: "https://api.example.test", apiKey: "k" };
@@ -51,6 +56,7 @@ let originalOut: typeof process.stdout.write;
 let originalErr: typeof process.stderr.write;
 
 beforeEach(() => {
+  vi.mocked(listContentKnocks).mockResolvedValue({ knocks: [], incomplete: false });
   loadConfigMock.mockReset().mockReturnValue(CFG);
   createAccessRequestMock.mockReset();
   listAccessRequestsMock.mockReset();
@@ -59,6 +65,7 @@ beforeEach(() => {
   approveAccessRequestMock.mockReset();
   denyAccessRequestMock.mockReset();
   cancelAccessRequestMock.mockReset();
+  listPersonSharesMock.mockReset().mockResolvedValue({ standings: [] });
   stdoutChunks = [];
   stderrChunks = [];
   originalOut = process.stdout.write.bind(process.stdout);
@@ -283,4 +290,89 @@ describe("ideaspaces request", () => {
     expect(cancelAccessRequestMock).toHaveBeenCalledWith(CFG, REQUEST_ID);
     expect(stdout()).toContain(`Cancelled request ${REQUEST_ID}.`);
   });
+});
+
+describe("request approve names what takes it back", () => {
+  const REPO = `--repo https://example.test/repos/${TARGET}`;
+  const row = (direct_capabilities: string[]) => ({ user_id: 7, username: "bob", direct_capabilities, effective_capabilities: direct_capabilities, account_status: "active" });
+  const approve = async (before: unknown[], changed = true) => {
+    stdoutChunks = [];
+    listIncomingAccessRequestsMock.mockResolvedValue({ requests: [{ id: REQUEST_ID, target_node_id: TARGET, requester: "person:user_7" }] });
+    listPersonSharesMock.mockResolvedValueOnce({ standings: before }).mockResolvedValue({ standings: [row(["write", "space_copy"])] });
+    approveAccessRequestMock.mockResolvedValue({ id: REQUEST_ID, target_node_id: TARGET, requested_grade: "collaborate", approved_grade: "collaborate", changed });
+    expect(await requestCommand.run(["approve", REQUEST_ID], {}, JSON_GLOBAL)).toBe(0);
+    return JSON.parse(stdout());
+  };
+
+  it("is share remove for someone who had nothing here", async () => {
+    expect((await approve([])).undo).toEqual([`ideaspaces share remove @bob ${REPO}`]);
+  });
+
+  it("shares again at the grade they had", async () => {
+    expect((await approve([row(["read"])])).undo).toEqual([`ideaspaces share person @bob --grade explore ${REPO}`]);
+  });
+
+  it("is nothing when the approval added nothing", async () => {
+    expect((await approve([row(["write", "space_copy"])], false)).undo).toEqual([]);
+  });
+
+  it("still approves, and claims no command, when who asked can't be read", async () => {
+    listIncomingAccessRequestsMock.mockRejectedValue(new Error("offline"));
+    approveAccessRequestMock.mockResolvedValue({ id: REQUEST_ID, target_node_id: TARGET, requested_grade: "explore", changed: true });
+    expect(await requestCommand.run(["approve", REQUEST_ID], {}, JSON_GLOBAL)).toBe(0);
+    const result = JSON.parse(stdout());
+    expect(result.undo).toBeNull();
+    expect(result.undo_note).toContain("share list");
+    expect(listPersonSharesMock).not.toHaveBeenCalled();
+  });
+});
+
+const knock = "x_" + "1".repeat(32);
+const email = "private@example.test";
+
+afterEach(() => vi.unstubAllGlobals());
+
+it.each([TEXT_GLOBAL, JSON_GLOBAL])("bounds other people's text without disclosing email", async global => {
+  listIncomingAccessRequestsMock.mockResolvedValue({ requests: [] });
+  vi.mocked(listContentKnocks).mockImplementationOnce((await vi.importActual<typeof import("../auth/api.js")>("../auth/api.js")).listContentKnocks);
+  const fetch = vi.fn().mockResolvedValue(Response.json({ incomplete: true, knocks: [{
+    knock_thread_id: knock, knocker: { handle: "jānis", email }, message: "🙂".repeat(501),
+    claimed_agent_label: "guest " + email, extra: "never print this",
+  }] }));
+  vi.stubGlobal("fetch", fetch);
+  expect(await requestCommand.run(["list"], {}, global)).toBe(0);
+  expect(fetch).toHaveBeenCalledWith(CFG.apiUrl + "/api/v1/content-knocks", expect.objectContaining({ method: "GET" }));
+  expect(stdout()).toContain("🙂".repeat(500));
+  expect(stdout()).not.toContain("🙂".repeat(501));
+  expect(stdout()).toContain("jānis");
+  expect(stdout()).toContain("guest [redacted]");
+  expect(stdout()).toMatch(/Other people's text|other_peoples_text/);
+  expect(stdout() + stderr()).not.toMatch(/private@example|never print this|"email"/);
+});
+
+it.each([["approve", "let-in", "The person can take this back in the Share card"], ["deny", "decline", "request undo"], ["undo", "undo", "request deny"]])("routes %s and names the undo", async (sub, route, undo) => {
+  const fetch = vi.fn().mockResolvedValue(Response.json({ email }));
+  vi.stubGlobal("fetch", fetch);
+  expect(await requestCommand.run([sub, knock], {}, JSON_GLOBAL)).toBe(0);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith(CFG.apiUrl + `/api/v1/content-knocks/${knock}/${route}`, expect.objectContaining({ method: "POST" }));
+  expect(stdout()).toContain(undo);
+  expect(stdout() + stderr()).not.toContain(email);
+});
+
+it("reports the person's press without printing a refused response", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(email, { status: 403 })));
+  expect(await requestCommand.run(["approve", knock], {}, JSON_GLOBAL)).toBe(1);
+  expect(JSON.parse(stdout())).toMatchObject({ reason: "person_press" });
+  expect(stdout() + stderr()).not.toContain(email);
+});
+
+it("does not contact the service without the host token", async () => {
+  vi.stubEnv("IDEASPACES_AUTH", "host");
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  try {
+    await expect(requestCommand.run(["approve", knock], {}, TEXT_GLOBAL)).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  } finally { vi.unstubAllEnvs(); }
 });

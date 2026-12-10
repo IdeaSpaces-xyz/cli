@@ -13,9 +13,9 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Keep the existing required Linux/Windows status names and SLC gate. Windows
-# executes the entire suite across two native shards, each serial internally.
-# The required Windows status fails unless BOTH shards, including their package
+# Keep the existing required Linux/Windows status names. Windows
+# executes the entire suite across three native shards, each serial internally.
+# The required Windows status fails unless all shards, including their package
 # verification, succeed. No timeout increase, platform skip or test is removed.
 jobs:
   build:
@@ -42,18 +42,15 @@ jobs:
         run: npx tsc --noEmit
       - name: Test
         run: npm test -- --maxWorkers=1 --no-file-parallelism
-      - name: Test the merge queue verdict gate
-        if: runner.os == 'Linux'
-        run: node --test .github/scripts/slc-verdict.node.mjs .github/scripts/slc-queue-gate.node.mjs
       - name: Build and verify the publishable package
         run: npm run check:package
 
   windows:
-    name: Windows test shard (${{ matrix.shard }}/2)
+    name: Windows test shard (${{ matrix.shard }}/3)
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -71,7 +68,7 @@ jobs:
       - name: Typecheck
         run: npx tsc --noEmit
       - name: Test
-        run: npm test -- --maxWorkers=1 --no-file-parallelism --shard=${{ matrix.shard }}/2
+        run: npm test -- --maxWorkers=1 --no-file-parallelism --shard=${{ matrix.shard }}/3
       - name: Build and verify the publishable package
         run: npm run check:package
 

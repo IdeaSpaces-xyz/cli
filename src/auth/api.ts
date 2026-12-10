@@ -1,5 +1,6 @@
 import { resolveSessionConfig, refuseSession, SessionAuthError } from "./client-session.js";
 import { HostAuthRefusal, isHostAuth } from "./credentials.js";
+import { noteSignInNeeded, noteSignInRefused } from "../host-signal.js";
 import { hostToken } from "./host-token.js";
 import { outOfDateMessage } from "../update-check.js";
 
@@ -117,8 +118,7 @@ export const DEFAULT_REQUEST_TIMEOUT_MS = 5000;
 /** Derive the git host URL from the api URL by swapping the `api.`
  * subdomain for `git.`. `IS_GIT_URL` env override wins for dev/localhost
  * setups where the convention can't be inferred (no `api.` prefix). */
-export function deriveGitBase(apiUrl: string): string {
-  const override = process.env.IS_GIT_URL;
+export function deriveGitBase(apiUrl: string, override = process.env.IS_GIT_URL): string {
   if (override) return override.replace(/\/+$/, "");
   try {
     const url = new URL(apiUrl);
@@ -281,6 +281,7 @@ async function authHeaders(config: PublicApiConfig, extra?: Record<string, strin
   if (isHostAuth()) {
     const token = hostToken();
     if (!(config.host && token && config.apiKey === token.accessToken && config.apiUrl === token.apiUrl && !config.sessionId)) {
+      if (!token) noteSignInNeeded();
       throw new HostAuthRefusal();
     }
   }
@@ -333,6 +334,8 @@ async function request<T>(
       if (!r.ok) {
         const text = await r.text();
         if (r.status === 401) {
+          // In host mode every request carries the app's token (authHeaders), so this refusal is of that.
+          if (isHostAuth()) noteSignInRefused();
           if (config.sessionId && !authRetried) {
             authRetried = true;
             await renewRefusedAccess(config, headers.Authorization?.slice(7));
@@ -1696,6 +1699,7 @@ export async function* streamConversationMessage(
   if (!r.ok) {
     const text = await r.text().catch(() => "");
     if (r.status === 401) {
+      if (isHostAuth()) noteSignInRefused();
       if (config.sessionId) {
         await renewRefusedAccess(config, headers.Authorization?.slice(7));
         throw new UnauthorizedError("Your sign-in was renewed. Retry this command; the streamed write was not replayed.");
@@ -1828,3 +1832,39 @@ export async function exportHostedSpace(config: ApiConfig, id: string): Promise<
   return request(config, "GET", `${API_V1}/maps/${encodeURIComponent(id)}/export`, undefined, { responseText: true });
 }
 
+
+interface ContentKnock {
+  knock_thread_id: string;
+  knocker: { handle?: string | null; email?: string | null };
+  message: string;
+  claimed_agent_label?: string | null;
+}
+
+export function listContentKnocks(config: ApiConfig) {
+  return request<{ knocks: ContentKnock[]; incomplete: boolean }>(config, "GET", `${API_V1}/content-knocks`, undefined, { statusError: true });
+}
+
+export function answerContentKnock(config: ApiConfig, id: string, act: "let-in" | "decline" | "undo") {
+  return request(config, "POST", `${API_V1}/content-knocks/${encodeURIComponent(id)}/${act}`, undefined, { statusError: true });
+}
+
+/** Read the same owner-approved title and line a visitor sees. An absent story is not a private excerpt. */
+export function getDoorStory(config: ApiConfig, item: string) {
+  return request<{ target_id: string; title: string; story_line: string }>(config, "GET", `${API_V1}/share-stories/${encodeURIComponent(item)}`, undefined, { statusError: true });
+}
+
+export function openContentDoor(config: ApiConfig, item: string) {
+  return request<{ target_id: string; open: boolean }>(config, "PUT", `${API_V1}/content-doors/${encodeURIComponent(item)}`, undefined, { statusError: true });
+}
+
+/** A repo or folder has a tree name; a Note has its own bounded node projection. */
+export async function getDoorItemName(config: ApiConfig, item: string): Promise<string> {
+  let view: { target_node_id: string; name: string };
+  try { view = await fetchContentTree(config, item, "", { statusError: true }); }
+  catch (err) {
+    if (!(err instanceof ApiStatusError && err.status === 404)) throw err;
+    view = await request(config, "GET", `${API_V1}/content/${encodeURIComponent(item)}/nodes/${encodeURIComponent(item)}`, undefined, { statusError: true });
+  }
+  if (view.target_node_id !== item || typeof view.name !== "string" || !view.name.trim()) throw new Error("Could not read the item's current name; its door was not opened.");
+  return view.name;
+}

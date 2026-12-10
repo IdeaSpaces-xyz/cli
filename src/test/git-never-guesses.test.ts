@@ -187,7 +187,7 @@ describe("every Git call in src/ that can make a commit is told never to guess",
   // A Git verb that signs, as an argument followed by one of its own: "commit", "-q" or "rebase", "@{upstream}".
   // The same word as a command's name, a plan's step or an error's phase has no Git argument after it.
   // Putting a half-done one back ("--abort") signs nothing.
-  const SIGNS = /"(commit|merge|rebase|cherry-pick|revert|am)"\s*,\s*"(?!--abort")(?:-|@\{)/;
+  const SIGNS = /"(commit|commit-tree|merge|rebase|cherry-pick|revert|am)"\s*,\s*"(?!--abort")(?:-|@\{)/;
   it("names NEVER_GUESS on the same line, or on the line the argument list opens", () => {
     const src = join(__dirname, "..");
     const missing: string[] = [];
