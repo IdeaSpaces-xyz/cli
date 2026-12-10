@@ -82,7 +82,13 @@ describe.skipIf(!existsSync(BUNDLE))("sync under an app's sign-in (requires npm 
     let out = ""; let err = "";
     child.stdout!.on("data", (d) => { out += d; });
     child.stderr!.on("data", (d) => { err += d; });
-    if (token) (child.stdio[3] as Socket).end(JSON.stringify({ api_url: api, access_token: TOKEN }));
+    if (token) {
+      // fd 3 is a one-way handoff, but Node gives the parent a duplex socket. An invalid command
+      // can exit without reading it. Flush the write and close our unused read half as well.
+      const writer = child.stdio[3] as Socket;
+      writer.end(JSON.stringify({ api_url: api, access_token: TOKEN }));
+      writer.destroySoon();
+    }
     const code = await new Promise<number>((done) => child.on("close", (c) => done(c ?? -1)));
     expect(out + err).not.toContain(TOKEN);
     expect(out + err).not.toContain(BASIC);
@@ -127,7 +133,9 @@ describe.skipIf(!existsSync(BUNDLE))("sync under an app's sign-in (requires npm 
     expect(refused.answer).toMatchObject({ reason_code: "conversation_numbers", facts: { conversation_numbers: 1 } });
     expect((await run(["sync", "push", "--send-conversation-numbers", "--strip-conversation-numbers"])).answer.reason_code).toBe("invalid_field");
     expect((await run(["sync", "push", "--expect", `n_${"c".repeat(24)}`])).answer.reason_code).toBe("other_space");
+    const requestsBeforeStatus = seen().length;
     expect((await run(["sync", "status", "--strip-conversation-numbers"])).code).toBe(1);
+    expect(seen()).toHaveLength(requestsBeforeStatus);
     const stripped = await run(["sync", "push", "--strip-conversation-numbers", "--expect", ID]);
     expect(stripped.code, stripped.err + stripped.out).toBe(0);
     expect(stripped.answer.facts).toMatchObject({ stripped: 1 });
