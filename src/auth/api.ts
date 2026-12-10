@@ -1833,3 +1833,39 @@ export async function exportHostedSpace(config: ApiConfig, id: string): Promise<
   return request(config, "GET", `${API_V1}/maps/${encodeURIComponent(id)}/export`, undefined, { responseText: true });
 }
 
+
+interface ContentKnock {
+  knock_thread_id: string;
+  knocker: { handle?: string | null; email?: string | null };
+  message: string;
+  claimed_agent_label?: string | null;
+}
+
+export function listContentKnocks(config: ApiConfig) {
+  return request<{ knocks: ContentKnock[]; incomplete: boolean }>(config, "GET", `${API_V1}/content-knocks`, undefined, { statusError: true });
+}
+
+export function answerContentKnock(config: ApiConfig, id: string, act: "let-in" | "decline" | "undo") {
+  return request(config, "POST", `${API_V1}/content-knocks/${encodeURIComponent(id)}/${act}`, undefined, { statusError: true });
+}
+
+/** Read the same owner-approved title and line a visitor sees. An absent story is not a private excerpt. */
+export function getDoorStory(config: ApiConfig, item: string) {
+  return request<{ target_id: string; title: string; story_line: string }>(config, "GET", `${API_V1}/share-stories/${encodeURIComponent(item)}`, undefined, { statusError: true });
+}
+
+export function openContentDoor(config: ApiConfig, item: string) {
+  return request<{ target_id: string; open: boolean }>(config, "PUT", `${API_V1}/content-doors/${encodeURIComponent(item)}`, undefined, { statusError: true });
+}
+
+/** A repo or folder has a tree name; a Note has its own bounded node projection. */
+export async function getDoorItemName(config: ApiConfig, item: string): Promise<string> {
+  let view: { target_node_id: string; name: string };
+  try { view = await fetchContentTree(config, item, "", { statusError: true }); }
+  catch (err) {
+    if (!(err instanceof ApiStatusError && err.status === 404)) throw err;
+    view = await request(config, "GET", `${API_V1}/content/${encodeURIComponent(item)}/nodes/${encodeURIComponent(item)}`, undefined, { statusError: true });
+  }
+  if (view.target_node_id !== item || typeof view.name !== "string" || !view.name.trim()) throw new Error("Could not read the item's current name; its door was not opened.");
+  return view.name;
+}

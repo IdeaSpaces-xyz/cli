@@ -24,11 +24,12 @@ const {
   listPersonSharesMock: vi.fn(),
 }));
 
-vi.mock("../auth/credentials.js", () => ({ loadConfig: loadConfigMock }));
+vi.mock("../auth/credentials.js", async (original) => ({ ...(await original<typeof import("../auth/credentials.js")>()), loadConfig: loadConfigMock }));
 vi.mock("../auth/api.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../auth/api.js")>();
   return {
     ...actual,
+    listContentKnocks: vi.fn(actual.listContentKnocks),
     createAccessRequest: createAccessRequestMock,
     listAccessRequests: listAccessRequestsMock,
     listIncomingAccessRequests: listIncomingAccessRequestsMock,
@@ -40,6 +41,7 @@ vi.mock("../auth/api.js", async (importOriginal) => {
   };
 });
 
+const { listContentKnocks } = await import("../auth/api.js");
 const { requestCommand } = await import("../commands/request.js");
 
 const CFG = { apiUrl: "https://api.example.test", apiKey: "k" };
@@ -54,6 +56,7 @@ let originalOut: typeof process.stdout.write;
 let originalErr: typeof process.stderr.write;
 
 beforeEach(() => {
+  vi.mocked(listContentKnocks).mockResolvedValue({ knocks: [], incomplete: false });
   loadConfigMock.mockReset().mockReturnValue(CFG);
   createAccessRequestMock.mockReset();
   listAccessRequestsMock.mockReset();
@@ -324,3 +327,52 @@ describe("request approve names what takes it back", () => {
   });
 });
 
+const knock = "x_" + "1".repeat(32);
+const email = "private@example.test";
+
+afterEach(() => vi.unstubAllGlobals());
+
+it.each([TEXT_GLOBAL, JSON_GLOBAL])("bounds other people's text without disclosing email", async global => {
+  listIncomingAccessRequestsMock.mockResolvedValue({ requests: [] });
+  vi.mocked(listContentKnocks).mockImplementationOnce((await vi.importActual<typeof import("../auth/api.js")>("../auth/api.js")).listContentKnocks);
+  const fetch = vi.fn().mockResolvedValue(Response.json({ incomplete: true, knocks: [{
+    knock_thread_id: knock, knocker: { handle: "jānis", email }, message: "🙂".repeat(501),
+    claimed_agent_label: "guest " + email, extra: "never print this",
+  }] }));
+  vi.stubGlobal("fetch", fetch);
+  expect(await requestCommand.run(["list"], {}, global)).toBe(0);
+  expect(fetch).toHaveBeenCalledWith(CFG.apiUrl + "/api/v1/content-knocks", expect.objectContaining({ method: "GET" }));
+  expect(stdout()).toContain("🙂".repeat(500));
+  expect(stdout()).not.toContain("🙂".repeat(501));
+  expect(stdout()).toContain("jānis");
+  expect(stdout()).toContain("guest [redacted]");
+  expect(stdout()).toMatch(/Other people's text|other_peoples_text/);
+  expect(stdout() + stderr()).not.toMatch(/private@example|never print this|"email"/);
+});
+
+it.each([["approve", "let-in", "The person can take this back in the Share card"], ["deny", "decline", "request undo"], ["undo", "undo", "request deny"]])("routes %s and names the undo", async (sub, route, undo) => {
+  const fetch = vi.fn().mockResolvedValue(Response.json({ email }));
+  vi.stubGlobal("fetch", fetch);
+  expect(await requestCommand.run([sub, knock], {}, JSON_GLOBAL)).toBe(0);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith(CFG.apiUrl + `/api/v1/content-knocks/${knock}/${route}`, expect.objectContaining({ method: "POST" }));
+  expect(stdout()).toContain(undo);
+  expect(stdout() + stderr()).not.toContain(email);
+});
+
+it("reports the person's press without printing a refused response", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(email, { status: 403 })));
+  expect(await requestCommand.run(["approve", knock], {}, JSON_GLOBAL)).toBe(1);
+  expect(JSON.parse(stdout())).toMatchObject({ reason: "person_press" });
+  expect(stdout() + stderr()).not.toContain(email);
+});
+
+it("does not contact the service without the host token", async () => {
+  vi.stubEnv("IDEASPACES_AUTH", "host");
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  try {
+    await expect(requestCommand.run(["approve", knock], {}, TEXT_GLOBAL)).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  } finally { vi.unstubAllEnvs(); }
+});
