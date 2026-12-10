@@ -1,5 +1,6 @@
 /**
  * `ideaspaces sync` — see where you and the Space stand. Integrates nothing.
+ * Inside an app it answers in the verb's own shape, and `sync push` sends (sync-host.ts).
  *
  * The word came back because the question did. `sync` was removed when it was
  * split into `pull` and `push`, on the grounds that a single verb hid the
@@ -17,11 +18,11 @@
  *
  * **It never integrates.** No merge, no rebase, no push, no checkout, nothing
  * written to the working tree or to the Space. `git status` is byte-identical
- * afterwards. Two things it does touch, both outside that boundary: `git fetch`
- * moves remote-tracking refs and no files — the same thing `status --fetch`
- * already does, and the only way to know your position without asking the
- * network to guess — and `registerGitCredentialHelper` writes the global git
- * config, as it does for `pull`, `push`, and `clone`.
+ * afterwards. One thing it does touch, outside that boundary: `git fetch` moves
+ * remote-tracking refs and no files — the same thing `status --fetch` already
+ * does, and the only way to know your position without asking the network to
+ * guess. A report writes no Git settings: it does not register the credential
+ * helper (`login`, `clone`, `pull` and `push` do).
  *
  * Reading the remote trail needs the Space registered (`spaces.json` supplies
  * the root node id) and a login. Without either, the local half still reports
@@ -38,6 +39,7 @@ import {
   commitsNotInHistory,
 } from "../git.js";
 import { isHostAuth, loadConfig } from "../auth/credentials.js";
+import { syncInHost } from "./sync-host.js";
 import { resolveSpaceBinding } from "../auth/resolve-space.js";
 import {
   findSpaceFor,
@@ -53,7 +55,6 @@ import {
   type TrailCommit,
   type TrailChange,
 } from "../auth/api.js";
-import { registerGitCredentialHelper } from "../auth/git-credential-helper.js";
 import { createOutput } from "../output.js";
 import type { CommandDef } from "../types.js";
 
@@ -248,46 +249,6 @@ function appendSourceAwareness(lines: string[], source: SourceAwareness, limit: 
   lines.push("  Awareness only — no fork files were changed.");
 }
 
-/**
- * What `sync` answers under an app's sign-in (`IDEASPACES_AUTH=host`), until the report can ask the service for the
- * other side without Git: the part this computer already knows. The rest is `not_yet`. Nothing is sent, nothing is
- * fetched, no credential helper or other Git setting is written, and no Git process is given the token.
- */
-const NOT_YET = "Not yet in this app: nothing was asked of IdeaSpaces or fetched, so what changed on the other side isn't known here.";
-
-function reportLocalOnly(root: string, output: ReturnType<typeof createOutput>, limit: number): number {
-  const rs = remoteState(root);
-  const commits = rs.upstream && rs.ahead ? commitsAheadOfUpstream(root) : [];
-  const paths = rs.upstream && rs.ahead ? pathsAheadOfUpstream(root) : [];
-  const lines = rs.upstream
-    ? [`${rs.upstream}: ahead ${rs.ahead}, behind ${rs.behind}, as this computer last heard`]
-    : ["No upstream configured on this computer."];
-  if (commits.length) {
-    lines.push("", `Yours, not sent yet (${commits.length}):`, ...commits.slice(0, limit).map((c) => describeCommit(c.sha, c.subject)));
-    if (commits.length > limit) lines.push(`  … and ${commits.length - limit} more`);
-    if (paths.length) lines.push(`  paths: ${paths.slice(0, 10).join(", ")}${paths.length > 10 ? ` … +${paths.length - 10}` : ""}`);
-  }
-  lines.push("", NOT_YET);
-  // The same keys as a terminal's report, so one reader reads both; what wasn't asked is null, never zero.
-  output.result(
-    {
-      upstream: rs.upstream ?? null,
-      ahead: rs.ahead,
-      behind: rs.behind,
-      fetched: false,
-      outgoing: commits.length ? { commits, paths } : null,
-      incoming: null,
-      incoming_unavailable: NOT_YET,
-      resolved_via: null,
-      source: null,
-      remote: { state: "not_yet", message: NOT_YET },
-      integrated: false,
-    },
-    lines.join("\n"),
-  );
-  return 0;
-}
-
 function limitFlag(value: string | boolean | undefined): number {
   if (typeof value !== "string") return DEFAULT_LIMIT;
   const n = Number.parseInt(value, 10);
@@ -317,7 +278,9 @@ function describeTrailCommit(commit: TrailCommit): string {
 export const syncCommand: CommandDef = {
   name: "sync",
   description: "Report where you, the Space, and a fork's source stand — reads only, integrates nothing",
-  usage: "ideaspaces sync [--limit <n>]",
+  usage: "ideaspaces sync [--limit <n>]\nideaspaces sync [status|push|pull] [<path>]   (inside an app, on its sign-in)\n" +
+    "ideaspaces sync push [<path>] [--send-conversation-numbers | --strip-conversation-numbers] [--expect <root_node_id|new>]\n" +
+    "ideaspaces sync pull [<path>] [--expect <root_node_id>]",
   examples: [
     "ideaspaces sync",
     "ideaspaces sync --limit 5 # print 5 entries; source lookup still checks its bounded 100-commit window",
@@ -326,8 +289,8 @@ export const syncCommand: CommandDef = {
     const output = createOutput(global);
     const limit = limitFlag(flags.limit as string | boolean | undefined);
 
-    // A partial clone must not fetch an object to answer a local question.
-    if (isHostAuth()) process.env.GIT_NO_LAZY_FETCH = "1";
+    // Before anything below starts Git in the folder with this process's environment.
+    if (isHostAuth()) return syncInHost(args, flags, global);
 
     let root: string;
     try {
@@ -337,22 +300,12 @@ export const syncCommand: CommandDef = {
       return 1;
     }
 
-    // Without the app's token this refuses, as every remote command does.
     const config = loadConfig();
-    if (isHostAuth()) {
-      if (args.length) {
-        const message = `\`sync ${args[0]}\` is not_yet in this app: nothing was sent, fetched or changed.`;
-        if (global.json) output.result({ error: { state: "not_yet", message } }, message);
-        output.error(message);
-        return 1;
-      }
-      return reportLocalOnly(root, output, limit);
-    }
     const record = findSpaceFor(root);
     const initialRemoteState = remoteState(root);
     // An unpublished fork intentionally has no destination remote. Do not run
-    // credential-helper or fetch effects and then report their expected failure
-    // as a network problem. Its source coordinate is still useful awareness.
+    // a fetch and then report its expected failure as a network problem. Its
+    // source coordinate is still useful awareness.
     if (record && isUnpublishedForkRecord(record)) {
       const source = await sourceAwarenessFor(record, config);
       const lines = [
@@ -385,16 +338,6 @@ export const syncCommand: CommandDef = {
         lines.join("\n"),
       );
       return 0;
-    }
-
-    // Separate from the fetch below, and guarded where `pull`/`push` call it
-    // bare — both for the same reason. It writes the global git config, so
-    // folding it into the fetch's catch would report an unwritable
-    // ~/.gitconfig as a network problem.
-    try {
-      await registerGitCredentialHelper();
-    } catch {
-      // The fetch below reports for real if auth is the actual problem.
     }
 
     // Refs only. Failure is not fatal — a stale position beats no answer, and

@@ -90,6 +90,32 @@ function sameDeclaration(left: unknown, right: unknown): boolean {
   return Object.is(left, right);
 }
 
+export interface CommittedRootIdentity {
+  rootNodeId: string | null;
+  /** `conflict`: Agreement and Foundation name different Spaces. `invalid`: what is declared isn't an id. */
+  problem: "conflict" | "invalid" | null;
+}
+
+/**
+ * The identity two contract files declare, from their content alone: no Git, no registry, no remote. The same rule as
+ * {@link inspectLocalRootIdentity}: an Agreement that declares none keeps the Foundation's, and two that differ are a
+ * conflict.
+ */
+export function rootIdentityOfContracts(agreement: string | null, foundation: string | null): CommittedRootIdentity {
+  const fromAgreement = declarationFromContent(agreement);
+  const fromFoundation = declarationFromContent(foundation);
+  if (isValidRootNodeId(fromAgreement) && isValidRootNodeId(fromFoundation) && fromAgreement !== fromFoundation) {
+    return { rootNodeId: null, problem: "conflict" };
+  }
+  const declared = agreement === null
+    ? fromFoundation
+    : fromAgreement ?? (isValidRootNodeId(fromFoundation) ? fromFoundation : undefined);
+  if (declared === undefined) return { rootNodeId: null, problem: null };
+  return isValidRootNodeId(declared)
+    ? { rootNodeId: declared as string, problem: null }
+    : { rootNodeId: null, problem: "invalid" };
+}
+
 /** Add root identity to a known-valid contract entrypoint without reformatting frontmatter. */
 export function declareRootIdentity(content: string, rootNodeId: string): string {
   if (!isValidRootNodeId(rootNodeId)) throw new Error("Refusing to write an invalid root_node_id");

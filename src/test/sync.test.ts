@@ -552,6 +552,12 @@ describe("ideaspaces sync — awareness, not integration", () => {
     expect(git(clone, ["rev-parse", "origin/main"])).not.toBe(before.head);
   });
 
+  it("writes no credential helper into Git's settings: a report changes none", async () => {
+    advanceOrigin();
+    expect(await syncCommand.run([], {}, JSON_G)).toBe(0);
+    expect(registerHelperMock).not.toHaveBeenCalled();
+  });
+
   it("reports what would be uploaded when ahead, without contacting the trail", async () => {
     spawnSync("git", ["-C", clone, "commit", "-q", "--allow-empty", "-m", "mine"]);
 

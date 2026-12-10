@@ -26,7 +26,7 @@ import { existsSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createOutput } from "../output.js";
 import { getDefaultApiUrl, isHostAuth, loadConfig, loadStoredCredentials } from "../auth/credentials.js";
-import { publishInHost } from "./publish-host.js";
+import { publishInHost, SIZE_CAP_BYTES } from "./publish-host.js";
 import { fetchAuthMe, createRepo, deriveGitBase, deriveWebBase, UnauthorizedError } from "../auth/api.js";
 import {
   findSpaceFor,
@@ -87,7 +87,6 @@ function legacyWebUrl(apiUrl: string, namespace: string, slug: string): string {
   return `${deriveWebBase(apiUrl)}/${namespace}/${slug}`;
 }
 
-const SIZE_CAP_BYTES = 200_000;
 const SIZE_CAP_MARKERS = ["size cap", "too large", "exceeds"];
 
 interface SizeOffender {
@@ -252,14 +251,8 @@ export const publishCommand: CommandDef = {
     // process.cwd() returns an absolute path; no resolve() needed.
     const cwd = process.cwd();
 
-    // An app's publish (IDEASPACES_AUTH=host, --token-fd): its own path, with Security's push. The app's confirm is the --yes.
-    if (isHostAuth()) {
-      if (global.yes !== true) {
-        process.stdout.write(`${JSON.stringify({ schema: "ideaspaces.hosted.error.v1", error: { state: "invalid_request", code: "not_confirmed", message: "An app publishes with --yes, after the person's confirm." } })}\n`);
-        return 1;
-      }
-      return publishInHost(cwd, flags, { sizeOffenders: preflightSize, frontmatterProblem: checkMarkdownFrontmatterSyntax, identityProblem: rootIdentityProblem });
-    }
+    // An app's publish (IDEASPACES_AUTH=host, --token-fd) is `sync push`. The app's confirm is the --yes.
+    if (isHostAuth()) return publishInHost(cwd, flags, global.yes === true);
 
     if (!existsSync(join(cwd, ".git"))) {
       output.error("Not a git repo. Run `ideaspaces create` first, or `git init` here.");

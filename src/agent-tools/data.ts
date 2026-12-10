@@ -4920,7 +4920,7 @@ export const entries: Entry[] = [
     "text": {
       "does": "Report local, remote and fork-source state without integrating.",
       "use_when": "Need a sync plan rather than an update.",
-      "check": "Read conflict/drift findings; this report does not integrate content. Under an app's sign-in it covers only what this computer already knows: remote.state says not_yet.",
+      "check": "Bare sync does not integrate content. Under an app's sign-in, read said first: facts.in_sync and changes say what differs, and `sync push` sends the person's changes, private the first time; `sync pull` brings theirs in.",
       "bound": "Unbounded result for the selected scope; no client continuation."
     },
     "bound": "unbounded",
@@ -4945,6 +4945,29 @@ export const entries: Entry[] = [
         "limit": {
           "flag": "--limit"
         }
+      },
+      "alias_flags": {
+        "sync pull": [
+          "expect"
+        ],
+        "sync bring_in": [
+          "expect"
+        ],
+        "sync push": [
+          "send-conversation-numbers",
+          "strip-conversation-numbers",
+          "expect"
+        ],
+        "sync send": [
+          "send-conversation-numbers",
+          "strip-conversation-numbers",
+          "expect"
+        ],
+        "sync publish": [
+          "send-conversation-numbers",
+          "strip-conversation-numbers",
+          "expect"
+        ]
       }
     },
     "output": {

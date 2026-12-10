@@ -8,13 +8,13 @@ const windows = ci.jobs.windows;
 const gate = ci.jobs["windows-gate"];
 
 describe("required Windows CI stays fail-closed across native shards", () => {
-  it("runs both serial native shards without increasing the 15-minute allowance", () => {
+  it("runs all three serial native shards without increasing the 15-minute allowance", () => {
     expect(windows["runs-on"]).toBe("windows-latest");
     expect(windows["timeout-minutes"]).toBe(15);
     expect(windows.strategy["fail-fast"]).toBe(false);
-    expect(windows.strategy.matrix.shard).toEqual([1, 2]);
+    expect(windows.strategy.matrix.shard).toEqual([1, 2, 3]);
     const test = windows.steps.find((step: { name?: string }) => step.name === "Test").run;
-    expect(test).toBe("npm test -- --maxWorkers=1 --no-file-parallelism --shard=${{ matrix.shard }}/2");
+    expect(test).toBe("npm test -- --maxWorkers=1 --no-file-parallelism --shard=${{ matrix.shard }}/3");
     expect(windows.steps.some((step: { run?: string }) => step.run === "npx tsc --noEmit")).toBe(true);
     expect(windows.steps.some((step: { run?: string }) => step.run === "npm run check:package")).toBe(true);
   });
