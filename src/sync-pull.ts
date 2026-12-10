@@ -119,10 +119,25 @@ interface Folder {
 
 class JoinError extends Error {}
 
+// On Linux, exec preserves inherited descriptors that the launcher did not mark close-on-exec.
+// A stdio array wires streams 0–2; it does not close an unrelated, possibly sparse high fd.
+// Close only in the child, never in the app or Node's live descriptor table. Git and every
+// argument stay positional (including a custom Git path); none are interpreted as shell text.
+function folderCommand(args: string[]): [string, string[]] {
+  const bin = gitBinary();
+  if (process.platform !== "linux") return [bin, args];
+  const closeAndExec = [
+    "[[ -r /proc/self/fd && -x /proc/self/fd ]] || exit 126",
+    'for path in /proc/self/fd/*; do fd=${path##*/}; case "$fd" in 0|1|2) continue;; *[!0-9]*) exit 126;; esac; exec {fd}>&- || exit 126; done',
+    'exec -- "$@"',
+  ].join("\n");
+  return ["/bin/bash", ["--noprofile", "--norc", "-c", closeAndExec, "folder-git", bin, ...args]];
+}
+
 function folderAt(root: string): Folder {
   const gitDir = join(root, ".git");
   const run = (args: string[], extra?: NodeJS.ProcessEnv, input?: string): Run => {
-    const r = spawnSync(gitBinary(), [`--git-dir=${gitDir}`, `--work-tree=${root}`, ...args], { cwd: root, env: folderGitEnv(gitDir, extra), input, maxBuffer: MAX_OUTPUT });
+    const r = spawnSync(...folderCommand([`--git-dir=${gitDir}`, `--work-tree=${root}`, ...args]), { cwd: root, env: folderGitEnv(gitDir, extra), input, maxBuffer: MAX_OUTPUT });
     if (r.error) throw new JoinError(`Git couldn't run: ${r.error.message}`);
     return { status: r.status, text: (r.stdout ?? Buffer.alloc(0)).toString("utf8"), stderr: (r.stderr ?? Buffer.alloc(0)).toString("utf8") };
   };
@@ -136,7 +151,7 @@ function folderAt(root: string): Folder {
 }
 
 function gitIsNewEnough(gitDir: string): boolean {
-  const r = spawnSync(gitBinary(), ["--version"], { env: folderGitEnv(gitDir), encoding: "utf8" });
+  const r = spawnSync(...folderCommand(["--version"]), { env: folderGitEnv(gitDir), encoding: "utf8" });
   const found = /(\d+)\.(\d+)/.exec(r.stdout ?? "");
   if (!found) return false;
   const [major, minor] = [Number(found[1]), Number(found[2])];
@@ -244,7 +259,7 @@ function keepVersion(folder: Folder, side: "there" | "before", path: string, ent
   if (!entry || !safePath(path)) return;
   const [mode, oid] = entry.split(" ");
   if (mode === "160000") return;
-  const r = spawnSync(gitBinary(), [`--git-dir=${folder.gitDir}`, "cat-file", "blob", oid], { cwd: folder.root, env: folderGitEnv(folder.gitDir), maxBuffer: MAX_OUTPUT });
+  const r = spawnSync(...folderCommand([`--git-dir=${folder.gitDir}`, "cat-file", "blob", oid]), { cwd: folder.root, env: folderGitEnv(folder.gitDir), maxBuffer: MAX_OUTPUT });
   if (r.status !== 0) throw new JoinError("a version couldn't be read");
   // A link is kept as a file holding where it points, never as a link.
   writeFileSync(inGitDir(folder.gitDir, ["ideaspaces", "versions", side, ...path.split("/")]), r.stdout);

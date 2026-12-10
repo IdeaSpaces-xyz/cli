@@ -387,6 +387,12 @@ describe("nothing secret is where the folder's own programs run", { timeout: 60_
 
   /** The real built CLI as the app runs it: the sign-in on descriptor 3, and one more descriptor standing for a door. */
   async function cli(args: string[], cwd: string, extra: NodeJS.ProcessEnv = {}, apiUrl = signIn().apiUrl) {
+    const stdio: ("ignore" | "pipe")[] = ["ignore", "pipe", "pipe", "pipe", "pipe"];
+    // One inert high descriptor with a gap, as an embedding process may supply. No data is sent.
+    if (process.platform === "linux") {
+      while (stdio.length < 180) stdio.push("ignore");
+      stdio.push("pipe");
+    }
     const child = spawn(process.execPath, [BUNDLE, ...args, "--json", "--token-fd", "3"], {
       cwd,
       env: {
@@ -396,7 +402,7 @@ describe("nothing secret is where the folder's own programs run", { timeout: 60_
         ...Object.fromEntries(CANARIES.filter((name) => name !== "IDEASPACES_AGENT").map((name) => [name, `canary-${name}`])),
         ...extra,
       },
-      stdio: ["ignore", "pipe", "pipe", "pipe", "pipe"],
+      stdio,
     });
     let out = "";
     let err = "";
