@@ -616,6 +616,44 @@ describe("host mode: the token comes only from --token-fd", () => {
 });
 
 // The real process boundary: the bundle, an inherited pipe on fd 3, a loopback service.
+describe("host mode: a hosted post says which agent wrote it", () => {
+  const AGENT = "agent:n_0123456789abcdef01234567";
+  const claim = `written_by:\n  agent: ${AGENT}\n  name: Pilot\n`;
+  beforeEach(() => {
+    vi.stubEnv("IDEASPACES_AUTH", "host");
+    vi.stubEnv("IDEASPACES_AGENT", JSON.stringify({ name: "Pilot", agent: AGENT }));
+    const path = join(home, "token");
+    writeFileSync(path, JSON.stringify({ api_url: SERVICE, access_token: HOST_KEY }), { mode: 0o600 });
+    readHostToken(openSync(path, "r"));
+  });
+  const sent = () => calls.map((call) => (call.body!.startsWith("{") ? JSON.parse(call.body!).note : call.body) as string);
+
+  it("on a reply, a rename, a close and an opening, on the app's sign-in", async () => {
+    route = () => ({ status: 500, body: { detail: "not read here" } });
+    await threads(["post", T], { "reply-to": "msg_a", message: "Answer." });
+    await threads(["rename", T], { name: "New", summary: "One line", message: "Why." });
+    await threads(["close", T], { message: "Done." }, { ...JSON_FLAGS, yes: true });
+    await threads(["new"], { hosted: true, name: "Plan", summary: "One line", message: "Opening." });
+    expect(calls).toHaveLength(4);
+    expect(calls.every((call) => call.auth === `Bearer ${HOST_KEY}`)).toBe(true);
+    for (const note of sent()) expect(note).toContain(claim);
+  });
+
+  it("never from an argument: --written-by is refused and nothing is sent", async () => {
+    for (const flags of [{ "written-by": AGENT }, { author: "Someone" }]) {
+      expect(await threads(["post", T], { "reply-to": "msg_a", message: "x", ...flags } as Record<string, string>)).toBe(1);
+      expect(json().error.state).toBe("invalid_request");
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("sends none when the app's line is malformed", async () => {
+    vi.stubEnv("IDEASPACES_AGENT", "{not json");
+    await threads(["post", T], { "reply-to": "msg_a", message: "Answer." });
+    expect(sent()[0]).not.toContain("written_by");
+  });
+});
+
 const BUNDLE = resolve("bundle/ideaspaces.js");
 describe.skipIf(!existsSync(BUNDLE))("host-run CLI over a real inherited fd (requires npm run build)", () => {
   function child(args: string[], env: NodeJS.ProcessEnv, token?: string) {
@@ -662,7 +700,7 @@ describe.skipIf(!existsSync(BUNDLE))("host-run CLI over a real inherited fd (req
       expect(statSync(credentials).mtimeMs).toBe(before);
 
       const refused = child(["vaults", "--json"], env);
-      expect(await refused.done).toBe(1);
+      expect(await refused.done).toBe(75); // host_needed (host-signal.test.ts)
       expect(refused.err()).toContain("IDEASPACES_AUTH=host");
       expect(seen).toHaveLength(1);
     } finally {

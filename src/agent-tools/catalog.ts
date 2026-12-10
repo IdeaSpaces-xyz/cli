@@ -24,6 +24,7 @@ export function validateEntries(items: readonly Entry[]): void {
       if (typeof value !== "string" || !value.trim()) throw new Error(`${entry.id}: empty text.${field}`);
       if ([...value].length > 300) throw new Error(`${entry.id}: text.${field} exceeds 300 characters`);
     }
+    if (entry.press !== undefined && (!entry.press.trim() || [...entry.press].length > 300)) throw new Error(`${entry.id}: press needs 1 to 300 characters`);
     if (Buffer.byteLength(composeDescription(entry), "utf8") > 1200) throw new Error(`${entry.id}: composed description exceeds 1200 bytes`);
     if (entry.status === "retired" && !entry.refusal?.trim()) throw new Error(`${entry.id}: retired entry needs refusal`);
     if (entry.owner === "host" && (!entry.implemented_by?.length || entry.cli)) throw new Error(`${entry.id}: host definition must name implementers, not a CLI command`);

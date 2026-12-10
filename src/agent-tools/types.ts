@@ -24,6 +24,9 @@ export interface Entry {
   effect: "read" | "write-local" | "write-hosted" | "share" | "launch" | "account" | "status";
   reach: "local" | "hosted" | "local+hosted";
   confirm: "none" | "plan-then-yes" | "person-presses-send" | "person-presses-start" | "browser";
+  /** When this act needs the person's own press; absent when it never does. It describes, and
+   * the host's own check on the verb and its flags is the gate. */
+  press?: string;
   requires: { cli: string; features?: string[] };
   text: { does: string; use_when: string; check: string; bound: string };
   bound: "unbounded" | "n/a" | { unit: "entries" | "posts" | "bytes" | "lines"; default?: number; max?: number; says: boolean; continue?: "since" | "cursor" };

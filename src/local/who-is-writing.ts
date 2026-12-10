@@ -14,6 +14,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { HOST_AUTH_ENV } from "../auth/credentials.js";
 import { SIGN_HOW } from "../git.js";
 import { nameTheySet, spaceOf } from "./who-can-be-asked.js";
 import { agentIn, writtenBy, checkAgentName, isPersonName, nameKey, ROLE_NAMES, SPACE_PERSON, type WrittenBy } from "./writer-identity.js";
@@ -55,6 +56,22 @@ function agentTheAppNamed(env: NodeJS.ProcessEnv = process.env): { name: string;
     throw new Error("IDEASPACES_AGENT is not the app's {\"name\", \"agent\"} line. Nothing was written.");
   }
   return { name: named.name.trim(), ...(typeof named.agent === "string" ? { address: named.agent } : {}) };
+}
+
+/**
+ * `written_by` for a post sent to a hosted Thread: the agent the app named, and nothing else. Only under the app's
+ * sign-in (host mode), only from `IDEASPACES_AGENT`, never from an argument or a folder's Agreement. A line that is
+ * missing, says `none`, or carries no well-formed id or name adds nothing: the service refuses a malformed claim, and
+ * no id or name is made up. It is a claim, as `author` is: it grants nothing.
+ */
+export function hostedWrittenBy(env: NodeJS.ProcessEnv = process.env): { written_by: WrittenBy } | Record<string, never> {
+  if (env[HOST_AUTH_ENV] !== "host") return {};
+  let named: { name: string; address?: string } | null | undefined;
+  try { named = agentTheAppNamed(env); } catch { return {}; }
+  if (!named?.address || ROLE_NAMES.has(nameKey(named.name))) return {};
+  // The protocol's bound on a name: one line of at most 120 code points, no control or format character.
+  if ([...named.name].length > 120 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(named.name)) return {};
+  return { written_by: { agent: named.address, name: named.name } };
 }
 
 /**

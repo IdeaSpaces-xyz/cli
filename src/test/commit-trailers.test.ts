@@ -7,18 +7,16 @@ describe("parseTrailerFlags", () => {
     expect(parseTrailerFlags({ all: true, m: "Save notes" })).toEqual({});
   });
 
-  it("translates op, change-id, conversation, and a legacy agent principal", () => {
+  it("translates op, change-id and a legacy agent principal", () => {
     expect(
       parseTrailerFlags({
         op: "capture",
         "change-id": "chg_auth-1a2b",
-        conversation: "sess_9",
         "co-author": "agent:me-claude",
       }),
     ).toEqual({
       op: "capture",
       change_id: "chg_auth-1a2b",
-      conversation: "sess_9",
       co_authored_by: ["me-claude <agent:me-claude@ideaspaces>"],
     });
   });

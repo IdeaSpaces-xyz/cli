@@ -64,9 +64,6 @@ export function parseTrailerFlags(flags: Record<string, string | boolean>): Loca
     trailers.change_id = changeId;
   }
 
-  const conversation = typeof flags.conversation === "string" ? flags.conversation.trim() : "";
-  if (conversation) trailers.conversation = conversation;
-
   const coAuthor = typeof flags["co-author"] === "string" ? flags["co-author"] : "";
   const coAuthors = coAuthor.split(",").map((value) => value.trim()).filter(Boolean);
   if (coAuthors.length) {
@@ -144,11 +141,11 @@ export const commitCommand: CommandDef = {
   name: "commit",
   description: "Save staged captures — commits only the paths you name",
   usage:
-    'ideaspaces commit -m "<message>" <path>... | --all [--author-name <name> --author-email <email>] [--op <op>] [--change-id <chg_…>] [--conversation <id>] [--co-author <agent>]',
+    'ideaspaces commit -m "<message>" <path>... | --all [--author-name <name> --author-email <email>] [--op <op>] [--change-id <chg_…>] [--co-author <agent>]',
   examples: [
     'ideaspaces commit -m "Capture auth decision" notes/auth.md',
     'ideaspaces commit -m "Save notes" --all   # all staged Markdown / _agent/ / _assets/ paths',
-    'ideaspaces commit -m "Capture" notes/auth.md --op capture --change-id chg_auth-1a2b --conversation sess_9 --co-author "agent:me-claude"',
+    'ideaspaces commit -m "Capture" notes/auth.md --op capture --change-id chg_auth-1a2b --co-author "agent:me-claude"',
   ],
   async run(args, flags, global) {
     const output = createOutput(global);

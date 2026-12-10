@@ -26,16 +26,23 @@ export interface ParsedArgs {
   flags: Record<string, string | boolean>;
 }
 
-/**
- * Canonical bool-flag parser. `undefined` → `dflt` (for absent flags);
- * a boolean passes through; a string is false only for the negative tokens.
- * Shared so `--stage=false` / `--rebase=false` parse identically everywhere.
- */
-export function parseBool(value: unknown, dflt = true): boolean {
+const YES_WORDS: ReadonlySet<string> = new Set(["on", "true", "yes", "1"]);
+const NO_WORDS: ReadonlySet<string> = new Set(["off", "false", "no", "0"]);
+export const BOOLEAN_WORDS = "on/off, true/false, yes/no, 1/0";
+
+/** The one reading of a yes-or-no value: null for anything that is neither. */
+export function readBoolean(value: unknown): boolean | null {
+  if (typeof value === "boolean") return value;
+  const word = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return YES_WORDS.has(word) ? true : NO_WORDS.has(word) ? false : null;
+}
+
+/** `readBoolean` for a flag that may be absent (`dflt`); any other value is refused. */
+export function parseBool(value: unknown, dflt = true, flag?: string): boolean {
   if (value === undefined) return dflt;
-  if (typeof value !== "string") return Boolean(value);
-  const v = value.trim().toLowerCase();
-  return !(v === "false" || v === "0" || v === "no" || v === "off");
+  const read = readBoolean(value);
+  if (read === null) throw new Error(`${flag ? `--${flag}` : "A yes-or-no flag"} takes yes or no (${BOOLEAN_WORDS}). Nothing was done.`);
+  return read;
 }
 
 export function parseArgs(argv: string[]): ParsedArgs {
@@ -58,10 +65,10 @@ export function parseArgs(argv: string[]): ParsedArgs {
         const key = arg.slice(2, eqIdx);
         const value = arg.slice(eqIdx + 1);
 
-        if (key === "json") { global.json = parseBool(value); continue; }
-        if (key === "quiet") { global.quiet = parseBool(value); continue; }
-        if (key === "yes") { global.yes = parseBool(value); continue; }
-        if (key === "help") { global.help = parseBool(value); continue; }
+        if (key === "json") { global.json = parseBool(value, true, key); continue; }
+        if (key === "quiet") { global.quiet = parseBool(value, true, key); continue; }
+        if (key === "yes") { global.yes = parseBool(value, true, key); continue; }
+        if (key === "help") { global.help = parseBool(value, true, key); continue; }
         if (key === "repo") { global.repo = value; continue; }
         if (key === "token-fd") { global.tokenFd = value; continue; }
         if (key === "person-fd") { global.personFd = value; continue; }
@@ -75,14 +82,15 @@ export function parseArgs(argv: string[]): ParsedArgs {
       }
 
       const key = arg.slice(2);
-      // This flag has no value on any command. Handle it before positional
-      // discovery too (`--read-only agent run …` must not swallow `agent`).
-      if (BOOLEAN_COMMAND_FLAGS.has(key)) { flags[key] = true; continue; }
-      // Global flags are boolean
-      if (key === "json") { global.json = true; continue; }
-      if (key === "quiet") { global.quiet = true; continue; }
-      if (key === "yes") { global.yes = true; continue; }
-      if (key === "help") { global.help = true; continue; }
+      // A flag that takes no value of its own still takes a yes-or-no word typed after it, so `--yes no`
+      // is no. Anything else after it stays where it is (`--read-only agent run …` must not swallow `agent`).
+      const said = i + 1 < argv.length ? readBoolean(argv[i + 1]) : null;
+      if (BOOLEAN_COMMAND_FLAGS.has(key)) { flags[key] = said === null ? true : argv[++i]; continue; }
+      if (key === "json" || key === "quiet" || key === "yes" || key === "help") {
+        if (said !== null) i++;
+        global[key] = said ?? true;
+        continue;
+      }
       // Check if next arg is a value
       if (key === "repo" && i + 1 < argv.length && !argv[i + 1].startsWith("--")) {
         global.repo = argv[++i];

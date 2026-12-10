@@ -5,10 +5,12 @@ import { createOutput } from "./output.js";
 import { STATUS_SECTIONS } from "./commands/status.js";
 import { parseArgs } from "./argv.js";
 import { takeTokenFd } from "./host-token-flag.js";
+import { endWithHostSignal } from "./host-signal.js";
 import { takePersonFd } from "./local/person-witness.js";
 import { afterCommand } from "./update-check.js";
 import { CLI_VERSION } from "./version.js";
 import { catalogFlagError } from "./agent-tools/flags.js";
+import { readBooleanFlags } from "./boolean-flags.js";
 
 // ─── Main ──────────────────────────────────────────────────────────
 
@@ -114,14 +116,16 @@ try {
   takePersonFd(global.personFd, cmd.name, resolvedArgs[0]);
   const flagError = catalogFlagError(cmd.name, resolvedArgs, flags);
   if (flagError) throw new Error(flagError);
+  // Before anything reads them: every yes-or-no flag as a boolean, or the command doesn't start.
+  readBooleanFlags(cmd.name, resolvedArgs, flags);
   // Before the command does anything: read the host's token once and close the fd.
   takeTokenFd(global.tokenFd, cmd.name);
   const exitCode = await cmd.run(resolvedArgs, flags, global);
   afterCommand({ command: cmd.name, json: global.json, quiet: global.quiet });
-  process.exit(exitCode);
+  process.exit(endWithHostSignal(cmd.name, exitCode));
 } catch (err) {
   const output = createOutput(global);
   const exitCode = handleError(err, output, { json: global.json, command: cmd.name });
   afterCommand({ command: cmd.name, json: global.json, quiet: global.quiet });
-  process.exit(exitCode);
+  process.exit(endWithHostSignal(cmd.name, exitCode));
 }

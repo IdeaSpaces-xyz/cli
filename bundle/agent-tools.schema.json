@@ -264,6 +264,10 @@
             "local+hosted"
           ]
         },
+        "press": {
+          "type": "string",
+          "minLength": 1
+        },
         "confirm": {
           "enum": [
             "none",

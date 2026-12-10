@@ -7,10 +7,12 @@ import {
   listAccessRequests,
   listIncomingAccessRequests,
   UnauthorizedError,
+  type IncomingAccessRequestResponse,
 } from "../auth/api.js";
 import { loadConfig } from "../auth/credentials.js";
 import { createOutput, type Output } from "../output.js";
 import { INVALID_GRADE, parseShareGrade, SHARE_GRADE_FLAG, SHARE_GRADE_HELP, shareGradeLabel, type ShareGradeWord } from "../share-grades.js";
+import { approvalUndo, standingsOrUndefined, undoText, type ShareUndo } from "../share-undo.js";
 import type { CommandDef, GlobalFlags } from "../types.js";
 
 type Flags = Record<string, string | boolean>;
@@ -136,10 +138,20 @@ async function approve(requestId: string, flags: Flags, output: Output): Promise
   const grade = parsed ?? undefined;
 
   return runAuthenticated(output, async (config) => {
+    // The decision names no person, so who asked and what they already had are read before it.
+    let asked: IncomingAccessRequestResponse | undefined;
+    try {
+      asked = (await listIncomingAccessRequests(config)).requests.find((request) => request.id === requestId);
+    } catch { /* the approval does not wait on it; the undo says it couldn't be read */ }
+    const userId = Number(/^person:user_(\d+)$/.exec(asked?.requester ?? "")?.[1]);
+    const before = asked && userId ? await standingsOrUndefined(config, asked.target_node_id) : undefined;
     const result = await approveAccessRequest(config, requestId, { grade });
+    const undo: ShareUndo = result.changed === false ? { undo: [] } : approvalUndo(
+      config, result.target_node_id, userId, before, userId ? await standingsOrUndefined(config, result.target_node_id) : undefined,
+    );
     const gradeLabel = shareGradeLabel(result.approved_grade ?? result.requested_grade);
-    const text = `Approved ${gradeLabel} access for request ${result.id} (${result.target_node_id}).`;
-    output.result(result, text);
+    const text = `Approved ${gradeLabel} access for request ${result.id} (${result.target_node_id}).` + undoText(undo);
+    output.result({ ...result, ...undo }, text);
     return 0;
   });
 }

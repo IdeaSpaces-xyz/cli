@@ -11,6 +11,7 @@ const {
   approveAccessRequestMock,
   denyAccessRequestMock,
   cancelAccessRequestMock,
+  listPersonSharesMock,
 } = vi.hoisted(() => ({
   loadConfigMock: vi.fn(),
   createAccessRequestMock: vi.fn(),
@@ -20,6 +21,7 @@ const {
   approveAccessRequestMock: vi.fn(),
   denyAccessRequestMock: vi.fn(),
   cancelAccessRequestMock: vi.fn(),
+  listPersonSharesMock: vi.fn(),
 }));
 
 vi.mock("../auth/credentials.js", () => ({ loadConfig: loadConfigMock }));
@@ -34,6 +36,7 @@ vi.mock("../auth/api.js", async (importOriginal) => {
     approveAccessRequest: approveAccessRequestMock,
     denyAccessRequest: denyAccessRequestMock,
     cancelAccessRequest: cancelAccessRequestMock,
+    listPersonShares: listPersonSharesMock,
   };
 });
 
@@ -59,6 +62,7 @@ beforeEach(() => {
   approveAccessRequestMock.mockReset();
   denyAccessRequestMock.mockReset();
   cancelAccessRequestMock.mockReset();
+  listPersonSharesMock.mockReset().mockResolvedValue({ standings: [] });
   stdoutChunks = [];
   stderrChunks = [];
   originalOut = process.stdout.write.bind(process.stdout);
@@ -284,3 +288,39 @@ describe("ideaspaces request", () => {
     expect(stdout()).toContain(`Cancelled request ${REQUEST_ID}.`);
   });
 });
+
+describe("request approve names what takes it back", () => {
+  const REPO = `--repo https://example.test/repos/${TARGET}`;
+  const row = (direct_capabilities: string[]) => ({ user_id: 7, username: "bob", direct_capabilities, effective_capabilities: direct_capabilities, account_status: "active" });
+  const approve = async (before: unknown[], changed = true) => {
+    stdoutChunks = [];
+    listIncomingAccessRequestsMock.mockResolvedValue({ requests: [{ id: REQUEST_ID, target_node_id: TARGET, requester: "person:user_7" }] });
+    listPersonSharesMock.mockResolvedValueOnce({ standings: before }).mockResolvedValue({ standings: [row(["write", "space_copy"])] });
+    approveAccessRequestMock.mockResolvedValue({ id: REQUEST_ID, target_node_id: TARGET, requested_grade: "collaborate", approved_grade: "collaborate", changed });
+    expect(await requestCommand.run(["approve", REQUEST_ID], {}, JSON_GLOBAL)).toBe(0);
+    return JSON.parse(stdout());
+  };
+
+  it("is share remove for someone who had nothing here", async () => {
+    expect((await approve([])).undo).toEqual([`ideaspaces share remove @bob ${REPO}`]);
+  });
+
+  it("shares again at the grade they had", async () => {
+    expect((await approve([row(["read"])])).undo).toEqual([`ideaspaces share person @bob --grade explore ${REPO}`]);
+  });
+
+  it("is nothing when the approval added nothing", async () => {
+    expect((await approve([row(["write", "space_copy"])], false)).undo).toEqual([]);
+  });
+
+  it("still approves, and claims no command, when who asked can't be read", async () => {
+    listIncomingAccessRequestsMock.mockRejectedValue(new Error("offline"));
+    approveAccessRequestMock.mockResolvedValue({ id: REQUEST_ID, target_node_id: TARGET, requested_grade: "explore", changed: true });
+    expect(await requestCommand.run(["approve", REQUEST_ID], {}, JSON_GLOBAL)).toBe(0);
+    const result = JSON.parse(stdout());
+    expect(result.undo).toBeNull();
+    expect(result.undo_note).toContain("share list");
+    expect(listPersonSharesMock).not.toHaveBeenCalled();
+  });
+});
+

@@ -10,6 +10,7 @@
  * All owner-gated on the backend (403 otherwise). `--json` everywhere.
  */
 
+import { readBoolean } from "../argv.js";
 import {
   addPersonShare,
   apiErrorDetail,
@@ -46,6 +47,7 @@ import { resolveSpaceBinding } from "../auth/resolve-space.js";
 import { repoRoot } from "../git.js";
 import { parseRepoLocator } from "../repo-locator.js";
 import { createOutput, type Output } from "../output.js";
+import { personUndo, removeCommand, standingsOrUndefined, teamUndo, undoText, type ShareUndo } from "../share-undo.js";
 import type { CommandDef, GlobalFlags } from "../types.js";
 import { NODE_ID } from "./thread-flags.js";
 import { INVALID_GRADE, parseShareGrade, SHARE_GRADE_FLAG, SHARE_GRADE_HELP, shareGradeLabel } from "../share-grades.js";
@@ -78,6 +80,16 @@ function requireConfig(output: Output) {
 
 function flagStr(flags: Flags, key: string): string | undefined {
   return typeof flags[key] === "string" ? (flags[key] as string) : undefined;
+}
+
+/**
+ * `--history` on a share: absent is off, bare is on, a word has to say which (argv.ts `readBoolean`). History can't
+ * be taken back, so null for any other word, which is refused.
+ */
+function historyChoice(flags: Flags, output: Output): boolean | null {
+  const history = flags.history === undefined ? false : readBoolean(flags.history);
+  if (history === null) output.error("--history takes on or off (alone it means on). Nothing was shared.");
+  return history;
 }
 
 /** The repo to act on. `--space` is the pre-rename spelling, still accepted. */
@@ -333,7 +345,7 @@ async function shareWithPerson(
   const who = rest[0];
   if (!who || rest.length !== 1) {
     output.error(
-      `Usage: ideaspaces share person <@handle> [--grade ${SHARE_GRADE_FLAG}] [--history] [--repo <url>]`,
+      `Usage: ideaspaces share person <@handle> [--grade ${SHARE_GRADE_FLAG}] [--history [on|off]] [--repo <url>]`,
     );
     return 1;
   }
@@ -353,21 +365,35 @@ async function shareWithPerson(
   }
   const grade = parseGrade(flags, output);
   if (!grade) return 1;
+  const history = historyChoice(flags, output);
+  if (history === null) return 1;
+  // Said no to history, and asked for the grade that carries it: neither is guessed.
+  if (grade === "collaborate" && flags.history !== undefined && !history) {
+    output.error("Collaborate includes version history, so it can't be shared with history off. Choose Explore or Copy. Nothing was shared.");
+    return 1;
+  }
   const config = requireConfig(output);
   if (!config) return 1;
   const target = await resolveTarget(repoFlag(flags), config, output);
   if (!target) return 1;
-  if (grade === "collaborate" && flags.history) {
+  if (grade === "collaborate" && history) {
     // Always disclose before the write, including --quiet/--json. JSON stdout
     // stays the server response, and today's server needs no new request field.
     output.error(COLLABORATE_HISTORY_WARNING);
   }
+  // A grade is set, not added, so what they hold now is read before it changes.
+  const before = await standingsOrUndefined(config, target);
   const result = await addPersonShare(config, target, {
     ...selector,
     grade,
-    share_history: Boolean(flags.history),
+    share_history: history,
   });
-  output.result(result, describeShare(result, `${deriveWebBase(config.apiUrl)}/repos/${target}`));
+  // "added" is any change, a higher or a lower grade included; the other answers changed nothing.
+  const handle = result.relationship?.username ?? selector.username;
+  const undo: ShareUndo = result.status === "added" ? personUndo(config, target, { userId: result.relationship?.user_id, handle }, before)
+    : result.status === "invited" ? removeCommand(config, target, result.pending_invite?.invited_email ?? `@${handle}`)
+    : { undo: [] };
+  output.result({ ...result, ...undo }, describeShare(result, `${deriveWebBase(config.apiUrl)}/repos/${target}`) + undoText(undo));
   return 0;
 }
 
@@ -383,7 +409,9 @@ async function shareWithTeam(
     );
     return 1;
   }
-  if (flags.history) {
+  const history = historyChoice(flags, output);
+  if (history === null) return 1;
+  if (history) {
     output.error("Hosted history is person-specific and cannot be attached to a team grade.");
     return 1;
   }
@@ -407,13 +435,19 @@ async function shareWithTeam(
     return 1;
   }
 
+  // Read what the team holds before changing it: an earlier grade is restored, not removed.
+  const before = await listTeamShares(config, target).then(
+    (collection) => collection.relationships.find((row) => row.org_node_id === matches[0].org_node_id) ?? null,
+    () => undefined,
+  );
   const result = await setTeamShare(config, target, matches[0].org_node_id, grade);
   const unchanged = result.status === "already_shared";
+  const undo: ShareUndo = unchanged ? { undo: [] } : teamUndo(config, target, hostname, before);
   output.result(
-    result,
-    unchanged
+    { ...result, ...undo },
+    (unchanged
       ? `${hostname} already has ${shareGradeLabel(grade)} access.`
-      : `${hostname}'s access is now ${shareGradeLabel(grade)}.`,
+      : `${hostname}'s access is now ${shareGradeLabel(grade)}.`) + undoText(undo),
   );
   return 0;
 }
@@ -951,7 +985,7 @@ export const shareCommand: CommandDef = {
   usage: USAGE,
   help: SHARE_GRADE_HELP,
   subcommands: {
-    person: `ideaspaces share person <@handle> [--grade ${SHARE_GRADE_FLAG}] [--history] [--repo <url>]`,
+    person: `ideaspaces share person <@handle> [--grade ${SHARE_GRADE_FLAG}] [--history [on|off]] [--repo <url>]`,
     team: `ideaspaces share team <hostname> [--grade ${SHARE_GRADE_FLAG}] [--repo <url>]`,
     status: "ideaspaces share status [<repo-url>|--repo <url>]",
     log: "ideaspaces share log [<repo-url>|--repo <url>] [--node <node-id>] [--json]",

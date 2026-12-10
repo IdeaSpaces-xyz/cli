@@ -20,6 +20,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { hostedWrittenBy } from "../local/who-is-writing.js";
 import { HOSTED_THREAD_ID, parseMap, parseThreadPost } from "@ideaspaces/protocol";
 import { stringify } from "yaml";
 import { loadLocalThreadMap } from "../local/thread-map-member.js";
@@ -314,11 +315,12 @@ function singleLine(flags: Record<string, string | boolean>, key: string, requir
 }
 
 /**
- * One Note, built once from the arguments alone (no date: the service attests
- * received_at), so the same --post-id and arguments resend the same bytes.
+ * One Note, built once from the arguments and, under an app's sign-in, the agent the app
+ * names (`written_by`). No date: the service attests received_at, so the same --post-id and
+ * arguments from the same writer resend the same bytes.
  */
 export function buildNote(fields: Record<string, unknown>, body: string): string {
-  const note = `---\n${stringify(fields)}---\n\n${body.trim()}\n`;
+  const note = `---\n${stringify({ ...fields, ...hostedWrittenBy() })}---\n\n${body.trim()}\n`;
   if (Buffer.byteLength(note) > MAX_NOTE_BYTES) throw new HostedError("invalid_request", `The Note is larger than the service accepts (${MAX_NOTE_BYTES / 1024} KiB). Shorten --message.`);
   return note;
 }
