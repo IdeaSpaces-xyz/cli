@@ -122,7 +122,7 @@ describe("threads inbox --ended-days, before the cut-over", () => {
     const read = (await threads(dir, ["inbox"], { as: "human,er", "ended-days": "30", cutover })).json;
     expect(read.ended.map((row: any) => [row.post.id, row.state, row.ending?.id, row.ending?.kind])).toEqual([[ask.id, "withdrawn", correction.id, "correction"]]);
     // By today's rule the same correction keeps the ask open.
-    expect((await threads(dir, ["inbox"], { as: "human,er", "ended-days": "30", cutover: "none" })).json.asks.map((row: any) => row.post.id)).toEqual([ask.id]);
+    expect((await threads(dir, ["inbox"], { as: "human,er", "ended-days": "30", cutover: "none" })).json.asks.map((row: any) => [row.post.id, row.asks_since])).toEqual([[correction.id, ask.id]]);
   });
 });
 

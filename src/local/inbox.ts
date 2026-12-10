@@ -7,6 +7,8 @@
  *   on it, signed for them; nothing else an agent writes on its person's sign-in ends their asks. In a Thread the host
  *   names in `onlyReaderEnds`, only the reader ends asks, and a tick ends nothing. Reading an ask, opening its Thread or
  *   `threads ack` doesn't end it (the human, 2026-11-21, v23 msg_ef8b252e).
+ *   The asker's correction keeps the ask and fixes what it says: its row shows the newest such correction's words and id
+ *   (the post to reply under), with the ask's own id in `asks_since`.
  * - **Moved:** the Threads that moved since this reader's held position, as `threads recent --reader`
  *   reads them (a reader's first look stores a baseline), each with its newest post.
  * - **Replies:** of those new posts, the ones that reply (`in_reply_to`) to a post the reader wrote, by someone else
@@ -41,6 +43,8 @@ export interface InboxAsk {
     seq?: number;
     /** Its tags as written, one line each, at most 20. */
     tags?: string[] };
+  /** The ask's own id, when `post` is its asker's newest correction of it: the same ask, said better. */
+  asks_since?: string;
   to: string[];
   /** The reader's names this post names, in the post's order. */
   matched: string[];
@@ -168,15 +172,19 @@ function folderPlaces(dir: string): Map<string, number> {
   return new Map(names.map((name, at) => [name, at]));
 }
 
-/** One ask as a row: its post's facts, its place in the folder and its tags. */
-function askRow(thread: LocalThread, ask: Ask, post: ThreadPost, places: () => Map<string, number>): InboxAsk {
-  const seq = places().get(basename(post.path));
-  const tags = tagsOf((post.frontmatter as Record<string, unknown>).tags);
+/**
+ * One ask as a row. Who asks and whom are the ask's (`post`); its words, date, tags, place and the id to reply under are
+ * `said`'s: the ask itself, or its asker's newest correction of it.
+ */
+function askRow(thread: LocalThread, ask: Ask, post: ThreadPost, said: ThreadPost, places: () => Map<string, number>): InboxAsk {
+  const seq = places().get(basename(said.path));
+  const tags = tagsOf((said.frontmatter as Record<string, unknown>).tags);
   return { thread: thread.path, slug: thread.slug, thread_name: thread.name,
-    post: { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null,
+    post: { id: said.id, date: said.date ?? null, author: post.frontmatter.author ?? null,
       ...(writtenBy(post.frontmatter) ? { written_by: writtenBy(post.frontmatter)! } : {}),
-      ...(post.frontmatter.name ? { name: post.frontmatter.name } : {}), ...(post.frontmatter.summary ? { summary: post.frontmatter.summary } : {}),
-      excerpt: plain(post.body), ...(seq !== undefined ? { seq } : {}), ...(tags ? { tags } : {}) },
+      ...(said.frontmatter.name ? { name: said.frontmatter.name } : {}), ...(said.frontmatter.summary ? { summary: said.frontmatter.summary } : {}),
+      excerpt: plain(said.body), ...(seq !== undefined ? { seq } : {}), ...(tags ? { tags } : {}) },
+    ...(said.id !== post.id ? { asks_since: post.id } : {}),
     to: post.to!, matched: ask.matched };
 }
 
@@ -185,10 +193,11 @@ const lazy = <T>(make: () => T) => { let value: T | undefined; return () => (val
 /** The open ones of these asks, as the inbox lists them. */
 function toRows(thread: LocalThread, asks: readonly Ask[], byId: ReadonlyMap<string, ThreadPost>): InboxAsk[] {
   const places = lazy(() => folderPlaces(thread.path));
+  const sorted = lazy(() => [...byId.values()].sort(fileOrder));
   return asks.flatMap((ask) => {
     const post = byId.get(ask.id);
     if (ask.state !== "open" || !post) return [];
-    return [askRow(thread, ask, post, places)];
+    return [askRow(thread, ask, post, correctionsOf(post, sorted()).at(-1) ?? post, places)];
   });
 }
 
@@ -198,15 +207,26 @@ const signerOf = (post: ThreadPost): string | undefined => {
   return (typeof fm.author === "string" && fm.author) || (typeof fm.actor_ref === "string" && fm.actor_ref) || undefined;
 };
 
+/** The protocol's own test of the asker: on the ask's sign-in, written by the ask's writer or by the person who signed it. */
+function askerOf(ask: ThreadPost): (other: ThreadPost) => boolean {
+  const signer = signerOf(ask);
+  return (other) => { const by = entryWriter(other); return signer !== undefined && signerOf(other) === signer && (by === entryWriter(ask) || by === signer); };
+}
+
+/** The asker's own corrections of an ask, in the order given. */
+const correctionsOf = (ask: ThreadPost, sorted: readonly ThreadPost[]): ThreadPost[] => {
+  const asker = askerOf(ask);
+  return sorted.filter((other) => other.kind === "correction" && other.supersedes === ask.id && asker(other));
+};
+
 /**
  * What withdrew an ask, by the protocol's own test of the asker (on the ask's sign-in, written by the ask's writer or by
  * the person who signed it): since 0.36.0 the asker's `withdrawn` mark on the ask or on the asker's correction of it; before
  * the cut-over, the asker's correction. The mark first, then the correction, each the first in the folder's order.
  */
 function withdrawing(ask: ThreadPost, sorted: readonly ThreadPost[]): ThreadPost | undefined {
-  const signer = signerOf(ask);
-  const asker = (other: ThreadPost) => { const by = entryWriter(other); return signer !== undefined && signerOf(other) === signer && (by === entryWriter(ask) || by === signer); };
-  const corrections = sorted.filter((other) => other.kind === "correction" && other.supersedes === ask.id && asker(other));
+  const asker = askerOf(ask);
+  const corrections = correctionsOf(ask, sorted);
   const targets = new Set([ask.id, ...corrections.map((other) => other.id)]);
   const mark = sorted.find((other) => other.kind === "mark" && other.mark === "withdrawn" && other.inReplyTo.length === 1 && targets.has(other.inReplyTo[0]!) && asker(other));
   return mark ?? corrections[0];
@@ -218,7 +238,7 @@ function withdrawing(ask: ThreadPost, sorted: readonly ThreadPost[]): ThreadPost
  */
 function toEnded(thread: LocalThread, asks: readonly Ask[], byId: ReadonlyMap<string, ThreadPost>, whole: ReadonlyMap<string, ThreadPost>, since: number): InboxEnded[] {
   const places = lazy(() => folderPlaces(thread.path));
-  const sorted = lazy(() => [...byId.values()].sort((a, b) => (basename(a.path) < basename(b.path) ? -1 : basename(a.path) > basename(b.path) ? 1 : a.id < b.id ? -1 : 1)));
+  const sorted = lazy(() => [...byId.values()].sort(fileOrder));
   return asks.flatMap((ask): InboxEnded[] => {
     if (ask.state === "open") return [];
     const post = whole.get(ask.id) ?? byId.get(ask.id);
@@ -234,7 +254,10 @@ function toEnded(thread: LocalThread, asks: readonly Ask[], byId: ReadonlyMap<st
       cut = bytes.length > ENDING_BODY_BYTES;
       body = (cut ? bytes.subarray(0, ENDING_BODY_BYTES).toString("utf8").replace(/\uFFFD+$/u, "") : bytes.toString("utf8")).trim();
     }
-    return [{ ...askRow(thread, ask, post, places), state: ask.state, ...(ask.agent ? { agent: ask.agent } : {}), at,
+    // A correction that is itself the ending (before the cut-over it withdrew the ask) is not the ask said better.
+    const last = correctionsOf(post, sorted()).at(-1);
+    const said = last && !(ask.state === "withdrawn" && ending?.kind === "correction") ? whole.get(last.id) ?? last : post;
+    return [{ ...askRow(thread, ask, post, said, places), state: ask.state, ...(ask.agent ? { agent: ask.agent } : {}), at,
       ...(ending ? { ending: { id: ending.id, date: authored(ending), author: ending.frontmatter.author ?? null,
         ...(writtenBy(ending.frontmatter) ? { written_by: writtenBy(ending.frontmatter)! } : {}), kind: ending.kind ?? "post",
         ...(ending.mark !== undefined ? { mark: ending.mark } : {}), in_reply_to: [...ending.inReplyTo], body: body!, ...(cut ? { cut: true as const } : {}) } } : {}) }];
@@ -352,6 +375,8 @@ function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, read
   const byId = new Map(lite.allPosts.map((post) => [post.id, post]));
   const ending = new Set<string>();
   for (const ask of states.flat()) {
+    // An asker's correction gives the row its words and id, so its row must be its file's.
+    for (const correction of correctionsOf(byId.get(ask.id)!, lite.allPosts)) ending.add(correction.path);
     if (ask.state === "open") continue;
     for (const id of [ask.answer, ask.closed]) if (id && byId.has(id)) ending.add(byId.get(id)!.path);
     // What withdrew it: the asker's withdrawn mark on it, or, before the cut-over, the asker's correction of it.
@@ -377,7 +402,7 @@ function asksFromIndex(index: ThreadIndex, scan: ThreadScan, start: bigint, read
     if (!row || !sameFacts(row.post, post)) return disagree("ending facts", file);
     whole.set(post.id, { ...post, path: file });
   }
-  const shown = new Map(lite.allPosts.map((post) => [post.id, post]));
+  const shown = new Map(lite.allPosts.map((post) => [post.id, whole.get(post.id) ?? post]));
   return { asks: states.map((list) => toRows(lite, list, shown)),
     ended: states.map((list) => endedSince === undefined ? [] : toEnded(lite, list, shown, whole, endedSince)), unreadable: state.unreadablePosts.length, facts: lite };
 }
@@ -437,7 +462,7 @@ const sincePost = (post: ThreadPost): SincePost => ({ id: post.id, writer: entry
  * What happened after one ask in its Thread, by the Thread's order (file names, then ids), the order the protocol's ask
  * rule reads. A post that names the ask in `in_reply_to` is after it wherever its file sorts, as the rule says.
  */
-export function askSince(thread: LocalThread, askId: string, names: ReadonlySet<string>): AskSince {
+export function askSince(thread: LocalThread, askId: string, names: ReadonlySet<string>, shownId = askId): AskSince {
   const posts = [...thread.allPosts].sort(fileOrder);
   const at = posts.findIndex((post) => post.id === askId);
   const since: AskSince = { replies: [], yours: [], corrections: [], below: [], later: 0 };
@@ -445,7 +470,8 @@ export function askSince(thread: LocalThread, askId: string, names: ReadonlySet<
   const ask = posts[at]!;
   const asker = entryWriter(ask);
   // Its branch: every post that replies, at any depth, to the ask (read from in_reply_to, which the index rows hold).
-  const branch = new Set([askId]);
+  const targets = new Set([askId, shownId]);
+  const branch = new Set(targets);
   for (let grew = true; grew;) {
     grew = false;
     for (const post of posts) if (!branch.has(post.id) && post.inReplyTo.some((id) => branch.has(id))) { branch.add(post.id); grew = true; }
@@ -453,11 +479,12 @@ export function askSince(thread: LocalThread, askId: string, names: ReadonlySet<
   let reframe: ThreadPost | undefined;
   for (const [n, post] of posts.entries()) {
     if (n === at) continue;
-    const reply = post.inReplyTo.includes(askId);
+    const reply = post.inReplyTo.some((id) => targets.has(id));
     if (n < at && !branch.has(post.id)) continue;
     since.later++;
     const writer = entryWriter(post);
     if (reply) since.replies.push(sincePost(post));
+    else if (post.id === shownId) { /* the row itself */ }
     else if (post.kind === "correction" && post.supersedes === askId) { if (writer !== asker) since.corrections.push(sincePost(post)); }
     else if (writer !== undefined && names.has(writer)) since.yours.push(sincePost(post));
     else if (branch.has(post.id)) since.below.push(sincePost(post));
@@ -482,8 +509,9 @@ function withSince(asks: InboxAsk[], names: ReadonlySet<string>, warnings: strin
     }
     const thread = threads.get(ask.thread);
     const time = ask.post.date ? Date.parse(ask.post.date) : NaN;
+    const id = ask.asks_since ?? ask.post.id;
     return { ...ask, ...(Number.isFinite(time) ? { age_days: Math.max(0, Math.floor((now - time) / DAY_MS)) } : {}),
-      ...(thread ? { since: askSince(thread, ask.post.id, names) } : {}) };
+      ...(thread ? { since: askSince(thread, id, names, ask.post.id) } : {}) };
   });
 }
 

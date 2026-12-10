@@ -78,6 +78,8 @@ of the reading.
   the ask: on the ask's sign-in, by the ask's own writer or by the person who signed it.
 - The asker's `correction` of an ask keeps it open. It fixes what the ask says and withdraws
   nothing.
+- The Inbox shows an ask as its asker last corrected it: one row, with that correction's words and id,
+  and the ask's own id in `asks_since`.
 - Status: released in protocol 0.36.0 (`schema/time.md`, which holds the rule whole).
 
 **Each reader on its own.** An ask to two ends for the one who wrote under it, and stays open for
