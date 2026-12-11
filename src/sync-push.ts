@@ -97,11 +97,14 @@ export async function syncPush(options: SyncPushOptions): Promise<SyncAnswer> {
     // Where IdeaSpaces stands. A Space that isn't there, or holds nothing, makes this a first send.
     const listed = declared !== null && who.me.repos.some((repo) => repo.root_node_id === declared);
     let there: string | null = null;
-    if (declared) {
+    const createOnly = options.expect === "new";
+    // Account metadata can rule creation out, never prove the id is free. Only registration can do that.
+    // In particular, do not peek at Git here: an ordinary sync peek can fetch objects.
+    if (createOnly && listed) return notCovered(name);
+    if (declared && !createOnly) {
       try { there = transport.peek({ signIn, expect: declared }).there; }
       catch (error) { if (!(error instanceof TransportError && error.code === "not_there")) throw error; }
     }
-    if (options.expect === "new" && (listed || there !== null)) return notCovered(name);
 
     const head = transport.head;
     const identityOf = (id: string) => ({ item: `repo:${id}`, address: canonicalRepoUrl(signIn.apiUrl, id) });
@@ -164,11 +167,16 @@ export async function syncPush(options: SyncPushOptions): Promise<SyncAnswer> {
     if (first && !listed) {
       try {
         const made = await createRepo(signIn, { name: options.spaceName || name, ...(declared ? { root_node_id: declared } : {}) }, { statusError: true });
-        if (!made?.root_node_id || (declared && made.root_node_id !== declared))
+        if (createOnly && made?.created !== true) {
+          if (made?.created === false) return notCovered(name);
+          return refused("push", "turned_down", `Not sent: IdeaSpaces didn't confirm that this request created a new repo for ${name}. Nothing was uploaded.`);
+        }
+        if (!made?.root_node_id || (declared && made.root_node_id !== declared) ||
+            (createOnly && (!/^n_(?:[0-9a-f]{12}|[0-9a-f]{24})$/.test(made.root_node_id) || !made.repo_id)))
           return refused("push", "turned_down", `Not sent: IdeaSpaces didn't keep ${name}'s identity, so nothing was sent; tell the person.`);
         id = made.root_node_id;
         repoId = made.repo_id;
-        done.created = true;
+        if (!createOnly) done.created = true;
       } catch (error) {
         if (!(error instanceof ApiStatusError)) return notKnown("push", name);
         if (error.status === 401) return refused("push", "not_signed_in", NOT_SIGNED_IN);
@@ -197,6 +205,7 @@ export async function syncPush(options: SyncPushOptions): Promise<SyncAnswer> {
       const standing = await standingOf(signIn, { rootNodeId: id, repoId, userId: who.me.user_id });
       if (standing !== "alone") return notAlone(name, standing, done);
       done.shared = false;
+      if (createOnly) done.created = true;
     }
 
     const sent: SendResult = transport.send({

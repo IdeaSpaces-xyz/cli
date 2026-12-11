@@ -67,6 +67,10 @@ const server = createServer((req, res) => {
     req.on("end", () => {
       const body = JSON.parse(raw);
       appendFileSync(join(root, "bodies.jsonl"), `${raw}\n`);
+      if (createStatus === "legacy" || createStatus === "reused") {
+        return res.end(JSON.stringify({ repo_id: "repo_000000000001", root_node_id: body.root_node_id,
+          ...(createStatus === "reused" ? { created: false } : {}) }));
+      }
       if (!["200", "nopush", "push401", "post401"].includes(createStatus)) {
         res.statusCode = Number(createStatus);
         return res.end(JSON.stringify({ detail: { code: "publishing_subscription_required" } }));
@@ -74,7 +78,7 @@ const server = createServer((req, res) => {
       const id = body.root_node_id ?? `n_${"b".repeat(24)}`;
       spawnSync("git", ["init", "-q", "--bare", "-b", "main", join(served, "repos", `${id}.git`)]);
       made.push({ repo_id: "repo_000000000001", root_node_id: id, slug: body.name, name: body.name });
-      res.end(JSON.stringify({ repo_id: "repo_000000000001", root_node_id: id, slug: "research", name: body.name }));
+      res.end(JSON.stringify({ created: true, repo_id: "repo_000000000001", root_node_id: id, slug: "research", name: body.name }));
     });
     return;
   }
