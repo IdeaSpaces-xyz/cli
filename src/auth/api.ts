@@ -72,6 +72,8 @@ export interface CreateRepoBody {
 }
 
 export interface CreateRepoResult {
+  /** True only for a new registration by this request. Older services omit it. */
+  created?: boolean;
   repo_id: string;
   root_node_id: string;
   slug: string;

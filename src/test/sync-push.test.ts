@@ -173,6 +173,23 @@ describe("sync says where things stand", () => {
 });
 
 describe("a first send", () => {
+  it("uses metadata alone for an existing repo with readable history", async () => {
+    const dir = folder();
+    expect((await push(dir)).outcome).toBe("ok");
+    expect(there()).toBe(git(dir, "rev-parse", "HEAD"));
+    writeFileSync(log, "");
+    expect(await push(dir, { expect: "new" })).toMatchObject({ outcome: "refused", reason_code: "other_space" });
+    expect(seen().map(r => [r.method, r.path])).toEqual([["GET", "/auth/me"]]);
+  }, 60_000);
+
+  it.each(["legacy", "reused"])("does not treat a %s successful registration as creation", async mode => {
+    await start(mode);
+    const result = await push(folder(), { expect: "new" });
+    expect(result.outcome).toBe("refused");
+    expect(result.facts.created).not.toBe(true);
+    expect(seen().map(r => [r.method, r.path])).toEqual([["GET", "/auth/me"], ["POST", "/api/v1/repos"]]);
+  });
+
   it("makes a private Space with nobody added, writes the id once, and the second send has somewhere to go", async () => {
     const dir = folder("notes", null);
     const before = git(dir, "rev-parse", "HEAD");
