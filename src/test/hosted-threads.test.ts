@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchAuthMe } from "../auth/api.js";
 import { HostAuthRefusal, loadConfig } from "../auth/credentials.js";
 import { forgetHostToken, HostTokenError, hostToken, readHostToken } from "../auth/host-token.js";
+import { lookCommand } from "../commands/look.js";
 import { threadsCommand } from "../commands/threads.js";
 import { vaultsCommand } from "../commands/vaults.js";
 import { takeTokenFd } from "../host-token-flag.js";
@@ -207,6 +208,28 @@ describe("threads open x_<id>", () => {
     expect(stdout).toContain("@ada · 2026-10-29T10:0");
     expect(stdout).not.toContain("Mallory");
     expect(stdout).not.toContain("1999");
+  });
+
+  it.each(["open", "children", "full"])("%s shows the agent first without replacing the account in JSON", async mode => {
+    const base = fixture("thread-posts-latest").posts[0];
+    const agent = "agent:n_aaaaaaaaaaaaaaaaaaaaaaaa";
+    const rows = [{ agent, name: " Creator " }, null, { name: "Broken" }].map((claim, i) => ({
+      ...base, seq: i + 1, post_id: `msg_${i + 1}`, principal_label: "Ann Lee",
+      fields: { ...base.fields, written_by: { agent, name: "Other writer" } }, written_by: claim,
+    }));
+    serve({ [`GET /api/v1/threads/${T}`]: "thread-head", [`GET /api/v1/threads/${T}/posts`]: () => ({ status: 200, body: { posts: rows } }) });
+    const read = (flags: typeof JSON_FLAGS) => {
+      stdout = "";
+      return mode === "open" ? threads(["open", T], {}, flags) : lookCommand.run([`thread:${T}`], { depth: mode }, flags);
+    };
+    expect(await read(TEXT_FLAGS)).toBe(0);
+    expect(stdout.match(/Creator · for Ann Lee/g)).toHaveLength(1);
+    expect(stdout.match(/Ann Lee/g)).toHaveLength(3);
+    expect(stdout).not.toMatch(/Other writer|Broken/);
+    expect(await read(JSON_FLAGS)).toBe(0);
+    const posts = json().posts;
+    expect(posts[0]).toMatchObject({ author: "Ann Lee", author_ref: base.principal_ref, actor: base.actor });
+    expect(posts.map((p: any) => p.written_by)).toEqual([{ agent, name: "Creator" }, null, null]);
   });
 
   it("pages older with before_seq, and follows with after_seq, advancing past folded events once drained", async () => {

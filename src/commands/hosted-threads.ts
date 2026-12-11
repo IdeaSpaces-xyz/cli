@@ -21,7 +21,7 @@
 
 import { randomUUID } from "node:crypto";
 import { hostedWrittenBy } from "../local/who-is-writing.js";
-import { HOSTED_THREAD_ID, parseMap, parseThreadPost } from "@ideaspaces/protocol";
+import { HOSTED_THREAD_ID, parseMap, parseThreadPost, parseWrittenBy, type WrittenBy } from "@ideaspaces/protocol";
 import { stringify } from "yaml";
 import { loadLocalThreadMap } from "../local/thread-map-member.js";
 import { validateTags, validateThreadMomentMap } from "../local/threads.js";
@@ -181,6 +181,8 @@ export interface HostedPost {
   /** The service's record of who posted: the person, then the acting identity. */
   author: string;
   author_ref: string;
+  /** Agent claim from the service projection; never an account or permission. */
+  written_by: WrittenBy | null;
   actor: string;
   actor_label: string;
   surface: string;
@@ -203,6 +205,7 @@ function postOf(raw: unknown, thread: string): HostedPost {
   return {
     id: raw.post_id, seq: raw.seq,
     author: raw.principal_label || raw.actor_label, author_ref: raw.principal_ref || raw.actor,
+    written_by: parseWrittenBy(raw.written_by),
     actor: raw.actor, actor_label: raw.actor_label, surface: raw.surface,
     date: raw.received_at, edited_at: typeof raw.edited_at === "string" ? raw.edited_at : null,
     note: raw.note, fields: raw.fields, marks: raw.marks ?? [],
@@ -283,10 +286,15 @@ export function mapText(post: HostedPost, limit = 40): string {
   return `\n\nMap (${members.length} member${members.length === 1 ? "" : "s"}; the author's own words, and naming a place grants no access to it):\n${[...lines, ...more].join("\n")}`;
 }
 
+function postByline(post: HostedPost): string {
+  const person = remoteLine(post.author);
+  if (post.written_by) return `${remoteLine(post.written_by.name)} · for ${person}`;
+  return post.author_ref === post.actor ? person : `${person} (via ${remoteLine(post.actor_label)})`;
+}
+
 function postText(post: HostedPost): string {
   const name = typeof post.fields.name === "string" ? `  ${post.fields.name}` : "";
-  const via = post.author_ref !== post.actor ? ` (via ${post.actor_label})` : "";
-  return `[${post.seq}] ${post.id}${name}\n  ${post.author}${via} · ${post.date} · ${post.surface}\n\n${bodyOf(post.note)}${mapText(post)}`;
+  return `[${post.seq}] ${post.id}${name}\n  ${postByline(post)} · ${post.date} · ${post.surface}\n\n${bodyOf(post.note)}${mapText(post)}`;
 }
 
 // ─── Notes ───────────────────────────────────────────────────────
@@ -497,7 +505,7 @@ export async function lookVerb(output: Output, json: boolean, id: string, depth:
     const rows = withPosts ? await posts(config, id, { limit, ...(cursor ? { before_seq: Number(cursor.value) } : {}) }) : [];
     const older = rows.length === limit && rows[0].seq > 1 ? encode(config, "older", rows[0].seq, id) : null;
     const status = `${h.thread.closed ? "closed" : "open"} · ${gradeLabel(h.thread.grade)}${h.thread.can_reply ? "" : " · read only"}${knockStatus(h.thread.knock)}`;
-    const line = (post: HostedPost) => `  ${post.id}  ${post.author}  ${post.date}  ${remoteLine(post.fields.name ?? bodyOf(post.note), 100)}`;
+    const line = (post: HostedPost) => `  ${post.id}  ${postByline(post)}  ${post.date}  ${remoteLine(post.fields.name ?? bodyOf(post.note), 100)}`;
     const text = [
       depth === "name" ? name : [`${name} (a Thread on IdeaSpaces, thread:${id})`, status, summary].filter(Boolean).join("\n"),
       ...(depth === "children" ? [rows.length ? rows.map(line).join("\n") : "No posts."] : []),
