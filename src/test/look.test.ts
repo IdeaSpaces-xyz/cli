@@ -424,7 +424,7 @@ describe("ideaspaces look", () => {
     const short = await runLook(["inner/page.md"], { depth: "name" }, { ...JSON_FLAGS, json: false });
     expect(short.exit, short.stderr).toBe(0);
     expect(short.stdout).toContain("Terms here (reference, not yours): inner/_agent/agreement.md — read it in full before writing here.");
-    expect(short.stdout).toContain("Behind --frame full: 1 more Agreement, 2 skills, and the Focus lines.");
+    expect(short.stdout).toContain("Behind frame full: 1 more Agreement, 2 skills, and the Focus lines.");
     for (const left of ["Focus:", "Operating skills:", "alpha", "INNER SENTINEL", "contract role"]) expect(short.stdout).not.toContain(left);
     // Look: is where the protocol's target begins, and it is all there.
     expect(short.stdout).toMatch(/\nLook:\n  position: inner\/page\.md\n/);

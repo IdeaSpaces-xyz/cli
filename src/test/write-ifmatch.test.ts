@@ -135,6 +135,24 @@ describe("ideaspaces write — if_match optimistic concurrency", () => {
     expect(await fs.readFile(join(tmp, "b.md"), "utf-8")).toMatch(/# B2$/);
   });
 
+  it("changes one line when one line changed: quoted frontmatter kept, no empty block for a Note with no fields", async () => {
+    await fs.writeFile(join(tmp, "q.md"), '---\nname: "Quoted Name"\n# a kept comment\nsummary:   spaced\n---\n# Q\n\nSilence is not a yes.\n');
+    const ok = await writeCapture(["q.md"], { content: "# Q\n\nSilence is not a yes, ever.", "if-match": git(["hash-object", "q.md"]) });
+    expect(ok.exit).toBe(0);
+    expect(await fs.readFile(join(tmp, "q.md"), "utf-8"))
+      .toBe('---\nname: "Quoted Name"\n# a kept comment\nsummary:   spaced\n---\n# Q\n\nSilence is not a yes, ever.\n');
+    // A Note with no fields has no frontmatter block, written new or written over.
+    await writeCapture(["plain.md"], { content: "# plain" });
+    expect(await fs.readFile(join(tmp, "plain.md"), "utf-8")).toBe("# plain\n");
+    await fs.writeFile(join(tmp, "bare.md"), "# bare\n");
+    await writeCapture(["bare.md"], { content: "# changed", force: true });
+    expect(await fs.readFile(join(tmp, "bare.md"), "utf-8")).toBe("# changed\n");
+    // Setting a field still writes the block, and keeps the fields it was not told about.
+    const named = await writeCapture(["bare.md"], { content: "# changed", name: "Bare", force: true });
+    expect(named.exit).toBe(0);
+    expect(await fs.readFile(join(tmp, "bare.md"), "utf-8")).toBe("---\nname: Bare\n---\n# changed\n");
+  });
+
   it("withFinalNewline adds one only to a body that lacks it, for a new file or one that ended in one", () => {
     expect(withFinalNewline("x", null)).toBe("x\n");
     expect(withFinalNewline("x", "old\n")).toBe("x\n");
