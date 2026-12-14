@@ -328,13 +328,17 @@ describe("threads here and look", () => {
     expect(out.join("")).not.toContain("[Here:");
   });
 
-  it("a paged look carries no Here block: the first page had it", async () => {
+  it("a paged look carries no Here block: the first look had it", async () => {
     const { own } = allotment();
     process.chdir(own);
     expect(await lookCommand.run([own], { since: id(20), order: "newer", limit: "3" }, TEXT_GLOBAL)).toBe(0);
     expect(out.join("")).not.toContain("[Here:");
     out = [];
+    // A --limit is a request for a page of entries, orientation already had (AX, 12-14: a count cost 2,770 B).
     expect(await lookCommand.run([own], { order: "newer", limit: "3" }, TEXT_GLOBAL)).toBe(0);
+    expect(out.join("")).not.toContain("[Here:");
+    out = [];
+    expect(await lookCommand.run([own], {}, TEXT_GLOBAL)).toBe(0);
     expect(out.join("")).toContain("[Here:");
   });
 });

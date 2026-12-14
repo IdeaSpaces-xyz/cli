@@ -146,6 +146,10 @@ export const entries: Entry[] = [
             "full"
           ]
         },
+        "count": {
+          "type": "boolean",
+          "description": "Answer with one line: how many entries the folder holds (a Thread's posts), and nothing else. Takes no other flag."
+        },
         "frame": {
           "type": "string",
           "description": "How much of the reference frame to print. short (default): the target and one line naming the Agreement to read before writing there. full: every Agreement in scope and every skill.",
@@ -220,6 +224,9 @@ export const entries: Entry[] = [
         "frame": {
           "flag": "--frame"
         },
+        "count": {
+          "flag": "--count"
+        },
         "limit": {
           "flag": "--limit"
         },
@@ -255,6 +262,7 @@ export const entries: Entry[] = [
         "as_of",
         "reference",
         "frame",
+        "count",
         "history",
         "if_match",
         "target",

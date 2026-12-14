@@ -113,11 +113,12 @@ describe("ideaspaces look", () => {
     const pin = git(["rev-parse", "HEAD"]);
     const map = join(root, "read.map.md");
     await fs.writeFile(map, `---\nname: Read proof\nmap:\n  roots:\n    - root_node_id: ${ROOT_NODE_ID}\n      sha: ${pin}\n  members:\n    - root: 0\n      position: notes/decision.md\n      depth: full\n---\n`);
-    const vectors: Record<string, {args: string[]; value: string; flags?: Record<string,string>}> = {
+    const vectors: Record<string, {args: string[]; value: string | boolean; flags?: Record<string,string>}> = {
       depth: { args: ["notes/decision.md"], value: "full" },
       contract: { args: ["notes/decision.md"], value: "agreement" },
       agreement: { args: ["notes/decision.md"], value: "full" },
       frame: { args: ["notes/decision.md"], value: "full" },
+      count: { args: ["docs"], value: true },
       limit: { args: ["docs"], value: "1" },
       since: { args: ["docs"], value: "alpha.md" },
       order: { args: ["docs"], value: "newer" },
@@ -135,7 +136,8 @@ describe("ideaspaces look", () => {
       const vector = vectors[parameter];
       const result = await runLook(vector.args, { ...vector.flags, [mapping.flag.replace(/^--/, "")]: vector.value });
       expect(result.exit, `${mapping.flag}: ${result.stderr}`).toBe(0);
-      expect(result.data.target, mapping.flag).toBeDefined();
+      if (parameter === "count") expect(result.data.count, mapping.flag).toBe(2);
+      else expect(result.data.target, mapping.flag).toBeDefined();
     }
   }, 30_000);
 
@@ -342,8 +344,8 @@ describe("ideaspaces look", () => {
     git(["add", "."]); git(["commit", "-q", "-m", "Named posts"]);
     const listed = await runLook(["_threads/named"], { limit: "10" }, { ...JSON_FLAGS, json: false });
     expect(listed.exit, listed.stderr).toBe(0);
-    expect(listed.stdout).toContain(`2026-11-12T06-56-30-471Z-friction-look-never-shows.md [${opening} · post · AX] — Look hides ids.`);
-    expect(listed.stdout).toContain(`2026-11-12T07-07-37-672Z-evidence.md [${fix} · snapshot] — Eighty refusals.`);
+    expect(listed.stdout).toContain(`2026-11-12T06-56-30-471Z-friction-look-never-shows.md [${opening} · post · AX] — Friction — Look hides ids.`);
+    expect(listed.stdout).toContain(`2026-11-12T07-07-37-672Z-evidence.md [${fix} · snapshot] — Evidence — Eighty refusals.`);
     const json = await runLook(["_threads/named"], { limit: "10" });
     expect(json.data.target.children.map((child: { post?: unknown }) => child.post)).toEqual([
       { id: opening, kind: "post", author: "AX" }, { id: fix, kind: "snapshot" }]);
@@ -442,6 +444,45 @@ describe("ideaspaces look", () => {
     const agreement = await runLook(["inner/page.md"], { depth: "name", agreement: "full" });
     expect(agreement.data.frame.mode).toBe("full");
     expect((await runLook(["inner/page.md"], { depth: "name", contract: "agreement" })).data.frame.mode).toBe("full");
+  });
+
+  it("--count answers with one line and nothing else; a --limit read leaves the Here block out", async () => {
+    const thread = createThread("counted", "Counted", root);
+    appendPost(thread.path, { body: "One.", author: "Scout", name: "First" });
+    for (const at = Date.now(); Date.now() === at;) { /* the next millisecond */ }
+    appendPost(thread.path, { body: "Two.", author: "Scout", name: "Second" });
+    git(["add", "."]); git(["commit", "-qm", "counted thread"]);
+
+    const text = await runLook(["_threads/counted"], { count: true }, { ...JSON_FLAGS, json: false });
+    expect(text.exit, text.stderr).toBe(0);
+    expect(text.stdout.trim()).toBe("_threads/counted: 2 posts");
+    expect(text.stdout.length).toBeLessThan(60);
+    const json = await runLook(["_threads/counted"], { count: true });
+    expect(json.data).toEqual({ kind: "count", position: "_threads/counted", count: 2, unit: "posts" });
+    // The count is the page total look reports, README left out.
+    const page = await runLook(["_threads/counted"], { limit: "1" });
+    expect(page.data.target.page.total).toBe(2);
+    // A folder that is not a Thread counts items; one entry is singular.
+    expect((await runLook(["docs/sub"], { count: true }, { ...JSON_FLAGS, json: false })).stdout.trim()).toBe("docs/sub: 1 item");
+
+    for (const [args, flags, said] of [
+      [["_threads/counted"], { count: true, depth: "name" }, "takes no other flag"],
+      [["notes/decision.md"], { count: true }, "is a file"],
+      [["missing"], { count: true }, "No such path"],
+      [["//notes/decision.md"], { count: true, map: join(root, "x.map.md") }, "folder on this computer"],
+    ] as const) {
+      const refused = await runLook([...args], { ...flags }, { ...JSON_FLAGS, json: false });
+      expect(refused.exit, said).toBe(1);
+      expect(refused.stderr, said).toContain(said);
+    }
+
+    // The Here block opens a first look at a Thread; a paged read, which already knows where it is, leaves it out.
+    const first = await runLook(["_threads/counted"], {}, { ...JSON_FLAGS, json: false });
+    expect(first.stdout).toContain("[Here:");
+    const paged = await runLook(["_threads/counted"], { limit: "1" }, { ...JSON_FLAGS, json: false });
+    expect(paged.stdout).not.toContain("[Here:");
+    expect(paged.stdout).toContain("showing 1 of 2");
+    expect(paged.stdout).toContain("entries: 2");
   });
 
   it("refuses a frame that is neither short nor full, and says what each is", async () => {
