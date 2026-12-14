@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.14.0",
-    "commit": "8172fcce5c9c2acf9d42101b2925a7e567d1d49f"
+    "commit": "6fdf39b06d429cf5977f5a48fb9d88a89fffe69b"
   },
   "protocol": {
     "version": "0.36.0",
     "commit": "7d4c0f793a5a47ceb00ceb46aa42730cc2c854c4"
   },
-  "digest": "sha256:deda927d01cc5078add45589b019cecd17d0db8304d46b25926bce1ff69c1525",
+  "digest": "sha256:76f019643bcfd5b6d225e6af3035cbc4391de155a182bd56dfe3657b519d9259",
   "groups": [
     {
       "id": "read",
@@ -154,6 +154,15 @@
               "full"
             ]
           },
+          "frame": {
+            "type": "string",
+            "description": "How much of the reference frame to print. short (default): the target and one line naming the Agreement to read before writing there. full: every Agreement in scope and every skill.",
+            "enum": [
+              "short",
+              "full"
+            ],
+            "default": "short"
+          },
           "limit": {
             "type": "integer",
             "description": "Maximum results in this page; inspect returned continuation/counts.",
@@ -216,6 +225,9 @@
           "agreement": {
             "flag": "--agreement"
           },
+          "frame": {
+            "flag": "--frame"
+          },
           "limit": {
             "flag": "--limit"
           },
@@ -250,6 +262,9 @@
           "state",
           "as_of",
           "reference",
+          "frame",
+          "history",
+          "if_match",
           "target",
           "target.page.shown",
           "target.page.total",
