@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.14.0",
-    "commit": "6e525d8b2f84cf913463620b09eb7a336866b649"
+    "commit": "82d73281b7f5ea0596c80a580feb54def375ea54"
   },
   "protocol": {
     "version": "0.36.0",
-    "commit": "488ad905dea91efe35c6003d233c66b35f45350c"
+    "commit": "b25ea786773dd5ebcde09ea8f3ed6781f2b0288c"
   },
-  "digest": "sha256:76f019643bcfd5b6d225e6af3035cbc4391de155a182bd56dfe3657b519d9259",
+  "digest": "sha256:a2ae94cfeb34053552052f8f03eb4477fab1cc6ecb4a8753d51c0fe599e37667",
   "groups": [
     {
       "id": "read",
@@ -154,6 +154,10 @@
               "full"
             ]
           },
+          "count": {
+            "type": "boolean",
+            "description": "Answer with one line: how many entries the folder holds (a Thread's posts), and nothing else. Takes no other flag."
+          },
           "frame": {
             "type": "string",
             "description": "How much of the reference frame to print. short (default): the target and one line naming the Agreement to read before writing there. full: every Agreement in scope and every skill.",
@@ -228,6 +232,9 @@
           "frame": {
             "flag": "--frame"
           },
+          "count": {
+            "flag": "--count"
+          },
           "limit": {
             "flag": "--limit"
           },
@@ -263,6 +270,7 @@
           "as_of",
           "reference",
           "frame",
+          "count",
           "history",
           "if_match",
           "target",
