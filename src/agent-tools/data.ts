@@ -2225,7 +2225,7 @@ export const entries: Entry[] = [
     "text": {
       "does": "Start a local or hosted Thread.",
       "use_when": "New direction needs a Thread, not another reply.",
-      "check": "Local needs about; hosted needs name, summary and message. Check attachment, recipients and returned id.",
+      "check": "Local needs about; hosted needs name, summary and message. Check attachment, recipients and returned id; a hosted opening says which parent and links the service kept.",
       "bound": "One Thread; local/hosted creation are independent."
     },
     "bound": "n/a",
@@ -2242,11 +2242,11 @@ export const entries: Entry[] = [
         },
         "attached_to": {
           "type": "string",
-          "description": "Parent entity/post reference for the Note or local Thread."
+          "description": "The post the Thread opens under. Local: a post reference (post:msg_…), or another link, kept as what it is about. Hosted: a post on IdeaSpaces, post:@x_<thread>//msg_<post>; it takes Participate in that Thread, and a post on this Mac is refused."
         },
         "link": {
           "type": "array",
-          "description": "Local: what the Thread is about, typed links or web addresses kept as written (note:@…//…, folder:@…//…, repo:n_…, https://…). A post goes in attached_to. Grants nothing.",
+          "description": "What the Thread is about, local or hosted: typed links or web addresses kept as written (note:@…//…, folder:@…//…, repo:n_…, thread:x_…, https://…). A post goes in attached_to. Grants nothing.",
           "items": {
             "type": "string"
           }
@@ -2371,7 +2371,9 @@ export const entries: Entry[] = [
         "recipients",
         "map",
         "tags",
-        "home"
+        "home",
+        "attached-to",
+        "link"
       ]
     },
     "output": {

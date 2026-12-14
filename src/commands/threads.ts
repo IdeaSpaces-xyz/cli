@@ -22,7 +22,7 @@ import {
   isHostedThreadTarget, commitPost, NOT_IN_GIT_REPOSITORY, type PostCommit, type LocalThread, type BranchInfo, type ChildThreadInfo, type ThreadParentInfo,
 } from "../local/threads.js";
 import { LINE_LIMIT, commitBlocker, placeLine } from "../local/first-thread.js";
-import { aboutLinkProblem } from "../local/about-links.js";
+import { threadLinks } from "../local/about-links.js";
 import { readInbox, readInboxReaders, type AskSince, type InboxAsk, type InboxGroup, type InboxReply, type SincePost } from "../local/inbox.js";
 import { ASK_RULE_CUTOVER } from "../local/ask-rule.js";
 import { listIndexed, type IndexInfo } from "../local/thread-index.js";
@@ -399,7 +399,7 @@ export const threadsCommand: CommandDef = {
     inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted] [--only-reader-ends <thread>,…] [--cutover <instant|none>] [--ended-days <n>] | --readers <name>[|<address>],<name>… [--cutover <instant|none>]",
     ...Object.fromEntries(["open", "read"].map((verb) => [verb,
       `ideaspaces threads ${verb} <slug|path> [--depth name|summary|children|surface|full] [--post <id>] [--since <date|activity-id>] [--limit <n>] [--order older|newer] [--new] [--ack | --ack-unread] [--reader <name>] [--agreement summary|full] [--map <file> --member <n> [--checkout <root>]] [--pin <sha> --position <path>]\n       ideaspaces threads ${verb} x_<id> [--limit <n>] [--cursor <cursor>]`])),
-    new: "ideaspaces threads new <slug> --about <title> [--summary <line>] [--attached-to <post>] [--link <type>:<id>[,…]] [--map <file>]\n       ideaspaces threads new <slug> --from-note <note.md> [--about <title>] [--attached-to <post>] [--link <type>:<id>[,…]]\n       ideaspaces threads new --hosted --name <title> --summary <text> --message <text> [--home map:<id>] [--recipients <handles-or-emails>] [--map <file>] [--tags <labels>] [--post-id <id>]",
+    new: "ideaspaces threads new <slug> --about <title> [--summary <line>] [--attached-to <post>] [--link <type>:<id>[,…]] [--map <file>]\n       ideaspaces threads new <slug> --from-note <note.md> [--about <title>] [--attached-to <post>] [--link <type>:<id>[,…]]\n       ideaspaces threads new --hosted --name <title> --summary <text> --message <text> [--attached-to post:@x_<thread>//msg_<post>] [--link <type>:<id>[,…]] [--home map:<id>] [--recipients <handles-or-emails>] [--map <file>] [--tags <labels>] [--post-id <id>]",
     post: "ideaspaces threads post <slug|path> --message <text> [--reply-to <id>] [--to <names>] [--kind <kind>] [--mark <value>] [--supersedes <id>] [--author <name>] [--name <title>] [--summary <text>] [--tags <labels>] [--map <file> [--member <n> --checkout <root>]] [--no-check-links] [--no-commit]\n       ideaspaces threads post x_<id> --message <text> [--reply-to <id>] [--name <title>] [--summary <text>] [--map <file>] [--tags <labels>] [--post-id <id>]",
     send: "ideaspaces threads send <@handle|email> --name <title> --summary <text> --message <text> [--home map:<id>] [--map <file>] [--tags <labels>] [--post-id <id>]",
     ...MEMBER_USAGE,
@@ -423,6 +423,7 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads list --hosted [--limit 50] [--cursor <cursor>] [--unread]  # one page, no implicit ack",
     "ideaspaces threads open x_<id> [--limit 50] [--cursor <cursor>]  # read is an alias",
     "ideaspaces threads new --hosted --name 'Title' --summary 'One line' --message 'Opening' [--home map:<id>] [--recipients '@handle,email@example.org'] [--map context.map.md] [--tags label] [--post-id msg_id]",
+    "ideaspaces threads new --hosted --name 'Title' --summary 'One line' --message 'Opening' --attached-to post:@x_<thread>//msg_<post> [--link repo:n_…,https://…]  # opens under a post on IdeaSpaces (Participate in its Thread), about those links; a post on this Mac is refused",
     "ideaspaces threads send @handle [--home map:<id>] --name 'Title' --summary 'One line' --message 'Opening' [--map context.map.md] [--tags label]  # alias of new --hosted --recipients; to someone new it's a knock: text only, up to 1,000 characters, alone, and nobody posts until they let you in",
     "ideaspaces threads members x_<id>  # who is in it, its agents, pending invitations, and the link someone knocks from",
     "ideaspaces threads add x_<id> @ann,@bo [--access view] [--agents n_<agent>]  # its owner adds people by @handle or sets their level; someone new to you knocks instead",
@@ -1290,20 +1291,3 @@ export const threadsCommand: CommandDef = {
   },
 };
 
-/**
- * `threads new --link`: what a new Thread is about, comma-separated typed links (`note:@…//…`, `folder:@…//…`, `repo:n_…`,
- * `https://…`), kept as written in the opening post's `about`. A post reference is where a Thread hangs, never what it is
- * about, so it goes in --attached-to. Checked before anything is written.
- */
-function threadLinks(value: string | boolean): string[] {
-  if (typeof value !== "string" || !value.trim()) throw new Error("--link requires one or more <type>:<id> links or web addresses, comma-separated. No Thread created.");
-  const links = value.split(",").map((link) => link.trim()).filter(Boolean);
-  for (const link of links) {
-    const parsed = parseThreadAttachment(link);
-    if (parsed && isPostReference(parsed)) throw new Error(`--link names what the Thread is about; a post goes in --attached-to, where the Thread hangs: ${link}. No Thread created.`);
-    // The app's own allowlist (Security's TA-A): an agent calling this directly writes no more than the window does.
-    const problem = parsed ? aboutLinkProblem(link) : "it isn't a link";
-    if (problem) throw new Error(`--link names what the Thread is about: a web address or a typed link (note:@<root>//<position>, file:, folder:, repo:n_…, thread:x_…). Not a link: ${JSON.stringify(link)}, because ${problem}. No Thread created.`);
-  }
-  return [...new Set(links)];
-}

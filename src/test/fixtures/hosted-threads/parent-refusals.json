@@ -1,0 +1,32 @@
+{
+  "viewer-parent": {
+    "status": 403,
+    "body": {
+      "detail": "Putting a Thread under another takes Participate there"
+    }
+  },
+  "missing-parent-post": {
+    "status": 404,
+    "body": {
+      "detail": "Parent post not found"
+    }
+  },
+  "stranger-parent": {
+    "status": 404,
+    "body": {
+      "detail": "Thread not found"
+    }
+  },
+  "local-parent": {
+    "status": 404,
+    "body": {
+      "detail": "Parent post cannot be resolved here"
+    }
+  },
+  "bad-parent": {
+    "status": 400,
+    "body": {
+      "detail": "parent must be a post reference"
+    }
+  }
+}

@@ -21,7 +21,8 @@
 
 import { randomUUID } from "node:crypto";
 import { hostedWrittenBy } from "../local/who-is-writing.js";
-import { HOSTED_THREAD_ID, parseMap, parseThreadPost } from "@ideaspaces/protocol";
+import { threadLinks } from "../local/about-links.js";
+import { HOSTED_THREAD_ID, isPostReference, parseMap, parseThreadAttachment, parseThreadPost } from "@ideaspaces/protocol";
 import { stringify } from "yaml";
 import { loadLocalThreadMap } from "../local/thread-map-member.js";
 import { validateTags, validateThreadMomentMap } from "../local/threads.js";
@@ -93,7 +94,9 @@ const REFUSALS: ReadonlyArray<[RegExp, (match: RegExpExecArray, retryAfterMs?: n
   [/^A knock's name is set by the server/, () => "The service names a knock, so it can't be renamed. Nothing was posted."],
   [/^Opening msg_ id already used with different input/, () => "This --post-id was already used with different text or a different person. Nothing was sent. To send something new, leave out --post-id. To resend, repeat the first command exactly."],
   [/^A first contact carries no agents/, () => `${FIRST_CONTACT}, and a knock can't bring agents. Nothing was sent. Resend without them.`],
+  [/^A first contact is text only; parent is not supported/, () => `${FIRST_CONTACT}, and a knock can't open under a post. Nothing was sent. Resend without --attached-to.`],
   [/^A first contact is text only/, () => `${FIRST_CONTACT}, and a knock is text only. Nothing was sent. Resend without --map.`],
+  [/^Putting a Thread under another takes Participate there/, () => "You can only read the Thread that post is in, and opening a Thread under a post takes Participate there. Nothing was sent. Ask its owner to let you take part, or open this Thread without --attached-to."],
   [/^A knock needs a message of 1 to (\d+) characters/, (m) => `${FIRST_CONTACT}, which holds 1 to ${Number(m[1]).toLocaleString("en-US")} characters. Nothing was sent. Shorten --message and resend.`],
   [/^Recipient handle not found/, () => "Nobody has that @handle. Check the spelling and resend. Nothing was sent."],
   [/^Cannot address yourself/, () => "You can't name yourself as a recipient. Nothing was sent. Leave yourself out, or leave out --recipients for a Thread of your own."],
@@ -354,6 +357,36 @@ function hostedMap(flags: Record<string, string | boolean>): { map: unknown } | 
     if (!record(member.disclosure)) throw new HostedError("invalid_request", `--map member ${i} needs an authored disclosure object for hosted storage (name/summary of what was observed); no post sent.`);
   }
   return { map };
+}
+
+/** A post on IdeaSpaces, as the service takes it for `parent`: `post:@x_<thread>//msg_<post>`. */
+const HOSTED_POST = /^post:@(x_[A-Za-z0-9_-]+)\/\/(msg_[A-Za-z0-9_-]{1,60})$/;
+
+/**
+ * Where a hosted Thread opens and what it is about (`--attached-to`, `--link`), the same flags a local
+ * Thread takes. A hosted Thread can only sit under a post on IdeaSpaces: a post on this Mac is refused
+ * here, before anything is sent, because nobody reading the hosted Thread could follow it.
+ */
+function hostedRelation(flags: Record<string, string | boolean>): { parent?: string; about?: string[] } {
+  const relation: { parent?: string; about?: string[] } = {};
+  if (flags["attached-to"] !== undefined) {
+    const given = str(flags, "attached-to")?.trim();
+    if (!given) throw new HostedError("invalid_request", "--attached-to needs the post the Thread opens under: post:@x_<thread>//msg_<post>. Nothing was sent.");
+    const hosted = HOSTED_POST.exec(given);
+    if (!hosted || !HOSTED_THREAD_ID.test(hosted[1]!)) {
+      const link = parseThreadAttachment(given);
+      const why = link && isPostReference(link)
+        ? `${given} is a post on this Mac, and a Thread on IdeaSpaces can only open under a post on IdeaSpaces.`
+        : `${given} isn't a post. What a Thread is about goes in --link.`;
+      throw new HostedError("invalid_request", `${why} Give it as post:@x_<thread>//msg_<post>; threads open x_<thread> shows each post's id. Nothing was sent.`);
+    }
+    relation.parent = given;
+  }
+  if (flags.link !== undefined) {
+    try { relation.about = threadLinks(flags.link); }
+    catch (error) { throw new HostedError("invalid_request", (error as Error).message.replace("No Thread created.", "Nothing was sent.")); }
+  }
+  return relation;
 }
 
 function messageBody(flags: Record<string, string | boolean>): string {
@@ -617,21 +650,40 @@ export async function newVerb(output: Output, json: boolean, flags: Record<strin
   const summary = singleLine(flags, "summary", true)!;
   const body = messageBody(flags);
   const msgId = postId(flags);
-  const note = buildNote({ id: msgId, kind: "post", name, summary, ...hostedMap(flags), ...hostedTags(flags) }, body);
+  const relation = hostedRelation(flags);
+  const note = buildNote({ id: msgId, kind: "post", name, summary, ...relation, ...hostedMap(flags), ...hostedTags(flags) }, body);
   const parsed = parseThreadPost(note, "opening.md");
   if (!(parsed.status === "valid" && parsed.post.id === msgId && parsed.post.inReplyTo.length === 0)) {
     throw new HostedError("invalid_request", "The opening Note did not validate; check --name, --summary and --message.");
   }
   return runHosted(output, json, "Opening hosted Threads", "thread", async (config) => {
-    const raw: any = await openHostedThread(config, note, recipients, home ? { homeRef: home } : undefined);
+    let raw: any;
+    try { raw = await openHostedThread(config, note, recipients, home ? { homeRef: home } : undefined); }
+    catch (error) {
+      // The service answers 404 alike for a post that isn't there and a Thread this sign-in can't read.
+      if (relation.parent && error instanceof ApiStatusError && error.status === 404) {
+        throw new HostedError("not_found", `The post in --attached-to isn't there, or this sign-in can't read its Thread (the service answers 404 for both): ${relation.parent}. Nothing was sent.`, undefined, true);
+      }
+      throw error;
+    }
     requireValue(record(raw) && typeof raw.thread_id === "string" && HOSTED_THREAD_ID.test(raw.thread_id));
     const opening = postOf(raw, raw.thread_id);
     // A knock already open answers with its own first post, so only a knock may carry another id.
     const knocked = raw.reach === "knocked";
     requireValue(opening.seq === 1 && (knocked || opening.id === msgId));
     const reach = typeof raw.reach === "string" ? { reach: raw.reach } : {};
-    const data = { schema: "ideaspaces.hosted-thread.new.v1", thread_id: raw.thread_id, ...reach, post: opening };
-    if (!knocked) return { data, text: `Opened ${raw.thread_id}: ${name}` };
+    // What the service kept, from its own copy of the opening: what readers of the Thread will see.
+    const kept = {
+      ...(relation.parent ? { parent: typeof opening.fields.parent === "string" ? opening.fields.parent : null } : {}),
+      ...(relation.about ? { about: Array.isArray(opening.fields.about) ? opening.fields.about.filter((link): link is string => typeof link === "string") : [] } : {}),
+    };
+    const data = { schema: "ideaspaces.hosted-thread.new.v1", thread_id: raw.thread_id, ...reach, ...kept, post: opening };
+    if (!knocked) {
+      const lines = [`Opened ${raw.thread_id}: ${name}`];
+      if (relation.parent) lines.push(kept.parent === relation.parent ? `Under ${relation.parent}` : `The service didn't keep --attached-to (${relation.parent}), so the Thread sits under no post.`);
+      if (relation.about) lines.push(kept.about?.length ? `About ${kept.about.join(", ")}` : "The service didn't keep --link, so it says nothing about what it is about.");
+      return { data, text: lines.join("\n") };
+    }
     // The service names a knock, so the form's name is not what they see.
     const title = typeof opening.fields.name === "string" ? opening.fields.name : "A knock";
     const stored = opening.id === msgId;

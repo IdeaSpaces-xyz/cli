@@ -1,3 +1,5 @@
+import { isPostReference, parseThreadAttachment } from "@ideaspaces/protocol";
+
 /**
  * What `threads new --link` may write as what a Thread is about (v24 4.13; Security's TA-A, msg_d0b277ce): the same allowlist
  * the app's engine applies before it calls the CLI (`aboutLinkOf`), so an agent calling the CLI directly gets no more than the
@@ -32,4 +34,22 @@ export function aboutLinkProblem(link: string): string | undefined {
   if (at) return at[3]!.split("/").some((part) => part === "" || part === "." || part === "..") ? "its position has an empty, . or .. part" : undefined;
   if (REPO.test(link) || HOSTED_THREAD.test(link)) return undefined;
   return "it isn't one of the links a Thread can be about";
+}
+
+/**
+ * `threads new --link`, local and hosted: what a new Thread is about, comma-separated typed links (`note:@…//…`, `folder:@…//…`, `repo:n_…`,
+ * `https://…`), kept as written in the opening post's `about`. A post reference is where a Thread hangs, never what it is
+ * about, so it goes in --attached-to. Checked before anything is written.
+ */
+export function threadLinks(value: string | boolean): string[] {
+  if (typeof value !== "string" || !value.trim()) throw new Error("--link requires one or more <type>:<id> links or web addresses, comma-separated. No Thread created.");
+  const links = value.split(",").map((link) => link.trim()).filter(Boolean);
+  for (const link of links) {
+    const parsed = parseThreadAttachment(link);
+    if (parsed && isPostReference(parsed)) throw new Error(`--link names what the Thread is about; a post goes in --attached-to, where the Thread hangs: ${link}. No Thread created.`);
+    // The app's own allowlist (Security's TA-A): an agent calling this directly writes no more than the window does.
+    const problem = parsed ? aboutLinkProblem(link) : "it isn't a link";
+    if (problem) throw new Error(`--link names what the Thread is about: a web address or a typed link (note:@<root>//<position>, file:, folder:, repo:n_…, thread:x_…). Not a link: ${JSON.stringify(link)}, because ${problem}. No Thread created.`);
+  }
+  return [...new Set(links)];
 }

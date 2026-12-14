@@ -1,3 +1,4 @@
 {
-  "about": "Synthetic answers shaped like the IdeaSpaces service's /api/v1/threads and /api/v1/vaults (keys from the live route, 2026-10-30). No real ids, names or content."
+  "about": "Synthetic answers shaped like the IdeaSpaces service's /api/v1/threads and /api/v1/vaults (keys from the live route, 2026-10-30). No real ids, names or content.",
+  "opened_under": "thread-opened-under.json and parent-refusals.json are the service's own answers (POST /api/v1/threads with parent and about, 2026-12-14), from its code run against a throwaway database; ids and the person replaced by the synthetic ones above."
 }

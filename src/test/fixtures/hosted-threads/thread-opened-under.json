@@ -1,0 +1,34 @@
+{
+  "thread_id": "x_0123456789abcdef0123456789abcdef",
+  "seq": 1,
+  "post_id": "msg_child_opening",
+  "actor": "person:user_7",
+  "actor_ref": "person:user_7",
+  "handle": "ada",
+  "display_name": "Ada Example",
+  "actor_label": "@ada",
+  "picture_url": null,
+  "principal_ref": "person:user_7",
+  "principal_label": "@ada",
+  "principal_handle": "ada",
+  "principal_picture_url": null,
+  "surface": "human",
+  "received_at": "2026-12-14T14:28:22.135976+00:00",
+  "edited_at": null,
+  "note": "---\nid: msg_child_opening\nkind: post\nname: Under the plan\nsummary: One line\nparent: post:@x_fedcba9876543210fedcba9876543210//msg_parent_opening\nabout:\n  - repo:n_0123456789abcdef01234567\n  - https://example.org/plan\n---\n\nOpening.\n",
+  "fields": {
+    "id": "msg_child_opening",
+    "kind": "post",
+    "name": "Under the plan",
+    "summary": "One line",
+    "parent": "post:@x_fedcba9876543210fedcba9876543210//msg_parent_opening",
+    "about": [
+      "repo:n_0123456789abcdef01234567",
+      "https://example.org/plan"
+    ]
+  },
+  "written_by": null,
+  "marks": [],
+  "pending_invites": [],
+  "reach": "direct"
+}

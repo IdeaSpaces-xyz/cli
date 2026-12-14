@@ -851,6 +851,109 @@ it("advertises the hosted route without auth or a remote call", async () => {
   expect(calls).toEqual([]);
 });
 
+describe("threads new --hosted --attached-to and --link", () => {
+  // The service's own answers, captured with synthetic ids (fixtures/hosted-threads/README.json).
+  const PARENT = "post:@x_fedcba9876543210fedcba9876543210//msg_parent_opening";
+  const refusal = (name: string) => () => ({ status: fixture("parent-refusals")[name].status, body: fixture("parent-refusals")[name].body });
+  const under = (extra: Record<string, string | boolean> = {}, global = JSON_FLAGS) =>
+    threads(["new"], { hosted: true, name: "Under the plan", summary: "One line", message: "Opening.", "post-id": "msg_child_opening", "attached-to": PARENT, link: "repo:n_0123456789abcdef01234567,https://example.org/plan", ...extra }, global);
+
+  it("writes parent and about into the opening Note, exactly as the service stores it", async () => {
+    serve({ "POST /api/v1/threads": [201, "thread-opened-under"] });
+    expect(await under()).toBe(0);
+    const sent = JSON.parse(calls[0].body!);
+    expect(sent).toEqual({ note: fixture("thread-opened-under").note });
+    expect(json()).toMatchObject({ schema: "ideaspaces.hosted-thread.new.v1", thread_id: T, parent: PARENT,
+      about: ["repo:n_0123456789abcdef01234567", "https://example.org/plan"], post: { id: "msg_child_opening", seq: 1 } });
+    expect(await under({}, TEXT_FLAGS)).toBe(0);
+    expect(stdout).toContain(`Opened ${T}: Under the plan\nUnder ${PARENT}\nAbout repo:n_0123456789abcdef01234567, https://example.org/plan`);
+  });
+
+  it("takes either flag alone, and leaves both out of a Note that names neither", async () => {
+    serve({ "POST /api/v1/threads": [201, "thread-opened-under"] });
+    expect(await under({ link: undefined as unknown as string })).toBe(0);
+    const onlyParent = JSON.parse(calls[0].body!).note as string;
+    expect(onlyParent).toContain(`parent: ${PARENT}\n`);
+    expect(onlyParent).not.toContain("about:");
+    expect(json().about).toBeUndefined();
+    serve({ "POST /api/v1/threads": "thread-opened" });
+    expect(await threads(["new"], { hosted: true, name: "New plan", summary: "One line", message: "Opening.", "post-id": "msg_cli_opening" })).toBe(0);
+    expect(JSON.parse(calls[1].body!).note).not.toMatch(/parent:|about:/);
+    expect(json().parent).toBeUndefined();
+  });
+
+  it("says so when the service didn't keep what was sent", async () => {
+    serve({ "POST /api/v1/threads": () => ({ status: 201, body: { ...fixture("thread-opened-under"), fields: { id: "msg_child_opening", kind: "post", name: "Under the plan", summary: "One line" } } }) });
+    expect(await under({}, TEXT_FLAGS)).toBe(0);
+    expect(stdout).toContain("The service didn't keep --attached-to");
+    expect(stdout).toContain("The service didn't keep --link");
+    expect(await under()).toBe(0);
+    expect(json()).toMatchObject({ parent: null, about: [] });
+  });
+
+  it.each([
+    ["post:msg_on_this_mac", "is a post on this Mac"],
+    ["msg_on_this_mac", "is a post on this Mac"],
+    ["_threads/2026-12-14-plan/2026-12-14T10-00-00Z-msg_a.md", "is a post on this Mac"],
+    ["post:@n_0123456789abcdef01234567//msg_a", "is a post on this Mac"],
+    ["thread:x_fedcba9876543210fedcba9876543210", "isn't a post. What a Thread is about goes in --link"],
+    ["https://ideaspaces.xyz/t/x_fedcba9876543210fedcba9876543210", "isn't a post"],
+  ])("refuses %s as the parent before anything is sent", async (given, words) => {
+    serve({});
+    expect(await under({ "attached-to": given })).toBe(1);
+    expect(json().error).toMatchObject({ state: "invalid_request" });
+    expect(json().error.message).toContain(words);
+    expect(json().error.message).toContain("post:@x_<thread>//msg_<post>");
+    expect(json().error.message).toContain("Nothing was sent");
+    expect(calls).toEqual([]);
+  });
+
+  it("refuses an empty --attached-to and a --link the local writer refuses, before anything is sent", async () => {
+    serve({});
+    expect(await under({ "attached-to": true })).toBe(1);
+    expect(json().error.message).toContain("--attached-to requires a value");
+    expect(await under({ "attached-to": " " })).toBe(1);
+    expect(json().error.message).toContain("--attached-to needs the post");
+    expect(await under({ link: PARENT })).toBe(1);
+    expect(json().error.message).toContain("a post goes in --attached-to");
+    expect(json().error.message).toContain("Nothing was sent");
+    expect(await under({ link: "javascript:alert(1)" })).toBe(1);
+    expect(json().error.message).toContain("Not a link");
+    expect(json().error.message).not.toContain("No Thread created");
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    ["viewer-parent", "forbidden", "opening a Thread under a post takes Participate there"],
+    ["missing-parent-post", "not_found", "The post in --attached-to isn't there, or this sign-in can't read its Thread"],
+    ["stranger-parent", "not_found", "The post in --attached-to isn't there, or this sign-in can't read its Thread"],
+  ])("reads the service's %s refusal plainly, and says nothing was sent", async (name, state, words) => {
+    serve({ "POST /api/v1/threads": refusal(name) });
+    expect(await under()).toBe(1);
+    expect(json().error.state).toBe(state);
+    expect(json().error.message).toContain(words);
+    expect(json().error.message).toContain("Nothing was sent");
+    expect(json().error.message).not.toContain("Service:");
+    expect(json().error.message).not.toContain("--post-id");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("says a knock can't open under a post", async () => {
+    serve({ "POST /api/v1/threads": () => ({ status: 400, body: { detail: "A first contact is text only; parent is not supported" } }) });
+    expect(await under({ recipients: "@bea" })).toBe(1);
+    expect(json().error.message).toContain("a knock can't open under a post");
+    expect(json().error.message).toContain("Resend without --attached-to");
+    expect(json().error.message).not.toContain("--map");
+  });
+
+  it("is not a flag of threads send, which makes a knock", async () => {
+    serve({});
+    expect(await threads(["send", "@bea"], { name: "n", summary: "s", message: "Hello", "attached-to": PARENT })).toBe(1);
+    expect(json().error.message).toContain("--attached-to is not supported by hosted threads send");
+    expect(calls).toEqual([]);
+  });
+});
+
 it("new passes multiple recipients alongside the exact opening Note", async () => {
   serve({ "POST /api/v1/threads": call => {
     const body = JSON.parse(call.body!);
