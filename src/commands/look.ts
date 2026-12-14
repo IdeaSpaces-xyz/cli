@@ -38,6 +38,7 @@ import { repoRoot } from "../git.js";
 import { lookAtAddress, looksLikeMapAddress, parseReadAt, selectReadMap, threadPostIdAddress } from "../local/address-read.js";
 import { lookAtCommit } from "../local/map-look.js";
 import { readCheckoutAt } from "../local/map-resolve.js";
+import { frameFor, framedData, lookIdentity, parseFrame, renderFramed, withIdentity } from "../local/look-frame.js";
 import { entriesAsOf, folderKeeping, folderState, renderFolderState, sinceCursorFile, type FolderState } from "../local/folder-state.js";
 import { loadThread, parseTimeCursor } from "../local/threads.js";
 import { hereFiles, renderHere, threadOwner, type HereFiles } from "../local/thread-here.js";
@@ -48,8 +49,8 @@ import { allowedFlags } from "../agent-tools/flags.js";
 
 const DEPTHS = "<name|summary|surface|children|full>";
 const USAGE =
-  `ideaspaces look [<path>] [--depth ${DEPTHS}] [--contract <foundation|agreement>] [--agreement <summary|full>] [--limit <n>] [--since <child|id|date>] [--order older|newer] [--post msg_…] [--as-of <date|id|file>] [--pin <id>] [--json]\n` +
-  `       ideaspaces look <@root//position | //position> [--map <note.md>] [--at <pin|now>] [--depth ${DEPTHS}] [--agreement <summary|full>] [--limit <n>] [--since <child>] [--order older|newer] [--post msg_…] [--json]\n` +
+  `ideaspaces look [<path>] [--depth ${DEPTHS}] [--contract <foundation|agreement>] [--agreement <summary|full>] [--frame <short|full>] [--limit <n>] [--since <child|id|date>] [--order older|newer] [--post msg_…] [--as-of <date|id|file>] [--pin <id>] [--json]\n` +
+  `       ideaspaces look <@root//position | //position> [--map <note.md>] [--at <pin|now>] [--depth ${DEPTHS}] [--agreement <summary|full>] [--frame <short|full>] [--limit <n>] [--since <child>] [--order older|newer] [--post msg_…] [--json]\n` +
   `       ideaspaces look <x_id | thread:x_id | link> [--depth ${DEPTHS}] [--limit <n>] [--since <cursor>] [--json]`;
 
 interface PortableProjection {
@@ -97,6 +98,7 @@ export const lookCommand: CommandDef = {
     "ideaspaces look @home//_threads/decision/msg_75cc2f37 --map thread.map.md --at pin --depth full",
     "ideaspaces look thread:x_0123456789abcdef01234567 --depth children  # a hosted Thread, one line a post",
     "ideaspaces look . --contract foundation --depth summary",
+    "ideaspaces look _threads/decision --frame full  # also every Agreement in scope and every skill; a read is short by default",
     "ideaspaces look _threads/decision/2026-10-02T10-00-00Z-direction.md --agreement full  # the Thread's own Agreement in full; ancestors stay summary",
   ],
   async run(args, flags, global) {
@@ -182,6 +184,12 @@ export const lookCommand: CommandDef = {
       output.error(reference.error);
       return 1;
     }
+    const frameFlag = parseFrame(flags.frame);
+    if (frameFlag === null) {
+      output.error("--frame must be short or full. Short (the default) prints the target and the one Agreement to read before writing there; full adds every Agreement in scope and every skill.");
+      return 1;
+    }
+    const frame = frameFor(frameFlag, { agreement: reference.agreement, contract: selected.source });
 
     if (looksLikeMapAddress(raw)) {
       if (threadPostIdAddress(raw) && (limit !== undefined || since || order)) {
@@ -209,6 +217,7 @@ export const lookCommand: CommandDef = {
           ...(at ? { at } : {}),
           ...(selected.source ? { contractSource: selected.source } : {}),
           ...(reference.agreement ? { agreement: reference.agreement } : {}),
+          frame,
           ...(limit !== undefined ? { limit } : {}),
           ...(since ? { since } : {}),
           ...(order ? { order } : {}),
@@ -249,6 +258,7 @@ export const lookCommand: CommandDef = {
         depth,
         ...(selected.source ? { contractSource: selected.source } : {}),
         ...(reference.agreement ? { agreement: reference.agreement } : {}),
+        frame,
         ...(limit !== undefined ? { limit } : {}),
         ...(since ? { since } : {}),
         ...(order ? { order } : {}),
@@ -356,13 +366,20 @@ export const lookCommand: CommandDef = {
       } catch { /* the look stands on its own; the block is a pointer, never a reason to refuse it */ }
     }
     const stateText = state ? `${renderFolderState(state)}${here ? `\n\n${here.text}` : ""}` : undefined;
-    const text = stateText ? `${stateText}\n\n${renderContentLook(looked)}`
-      : stateProblem ? `State of ${raw}: not derived (${stateProblem})\n\n${renderContentLook(looked)}` : renderContentLook(looked);
+    // Where the target stands in history, and the id write takes, replace the protocol's prompt-placement line.
+    const identity = await lookIdentity(looked.reference.position.repoRoot ?? null, looked.target.position, looked.target.kind === "markdown" ? "markdown" : "directory");
+    const rendered = withIdentity(renderFramed(looked, frame), identity);
+    const framed = framedData(looked, frame);
+    const text = stateText ? `${stateText}\n\n${rendered}`
+      : stateProblem ? `State of ${raw}: not derived (${stateProblem})\n\n${rendered}` : rendered;
     const data = {
       text,
       kind: looked.kind,
       source: "local-working-tree",
       depth,
+      frame: framed.frame,
+      history: identity.history,
+      if_match: identity.if_match,
       ...(state ? { state } : {}),
       ...(here ? { here } : {}),
       ...(stateProblem ? { state_problem: stateProblem } : {}),
@@ -370,7 +387,7 @@ export const lookCommand: CommandDef = {
       portable: projection.portable,
       dirty: projection.dirty,
       local_only_paths: projection.localOnlyPaths,
-      reference: looked.reference,
+      reference: framed.looked.reference,
       target: looked.target,
       projection: {
         root: projection.root,
@@ -444,7 +461,7 @@ async function lookAtPin(
   }
   if (looked.status === "ok") {
     const { reference, target } = looked.result;
-    return emit(output, json, true, { ...base, text: looked.text, reference, target }, `${header}\n\n${looked.text}`);
+    return emit(output, json, true, { ...base, text: looked.text, reference, target, frame: looked.frame }, `${header}\n\n${looked.text}`);
   }
   const reason = "reason" in looked ? looked.reason : looked.text;
   return emit(output, json, false, { ...base, status: looked.status, reason }, `${header}\n  status: ${looked.status} — ${reason}`);

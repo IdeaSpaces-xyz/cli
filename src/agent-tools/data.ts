@@ -146,6 +146,15 @@ export const entries: Entry[] = [
             "full"
           ]
         },
+        "frame": {
+          "type": "string",
+          "description": "How much of the reference frame to print. short (default): the target and one line naming the Agreement to read before writing there. full: every Agreement in scope and every skill.",
+          "enum": [
+            "short",
+            "full"
+          ],
+          "default": "short"
+        },
         "limit": {
           "type": "integer",
           "description": "Maximum results in this page; inspect returned continuation/counts.",
@@ -208,6 +217,9 @@ export const entries: Entry[] = [
         "agreement": {
           "flag": "--agreement"
         },
+        "frame": {
+          "flag": "--frame"
+        },
         "limit": {
           "flag": "--limit"
         },
@@ -242,6 +254,9 @@ export const entries: Entry[] = [
         "state",
         "as_of",
         "reference",
+        "frame",
+        "history",
+        "if_match",
         "target",
         "target.page.shown",
         "target.page.total",

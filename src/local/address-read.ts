@@ -3,6 +3,7 @@ import { formatMapPositionAddress, parseMapPositionAddress, parseThreadAttachmen
 import { loadMapNote, type LoadedMapNote } from "./map-note.js";
 import { focusAtCommit, lookAtCommit, type CommitFocus, type CommitLook } from "./map-look.js";
 import { defaultRootNames, resolveMapAddress, type MapReadAt, type MapReadResult } from "./map-resolve.js";
+import type { FrameMode } from "./look-frame.js";
 
 /**
  * The launch Map. `agent run --map` and `conversation send --map` set it, as an absolute path,
@@ -71,6 +72,8 @@ interface AddressReadOptions {
   contractSource?: ContractSource;
   /** Reference Agreement representation; the protocol default is summary. */
   agreement?: ContentRepresentation;
+  /** How much of the reference frame a look prints and returns. */
+  frame?: FrameMode;
 }
 
 /** Look at a Map member by address, at the pin or HEAD, without a filesystem path. */
@@ -90,6 +93,7 @@ export async function lookAtAddress(
       depth: options.depth,
       ...(options.contractSource ? { contractSource: options.contractSource } : {}),
       ...(options.agreement ? { agreement: options.agreement } : {}),
+      ...(options.frame ? { frame: options.frame } : {}),
       ...(options.limit !== undefined ? { limit: options.limit } : {}),
       ...(options.since !== undefined ? { since: options.since } : {}),
       ...(options.order !== undefined ? { order: options.order } : {}),
@@ -134,7 +138,7 @@ async function readAddress(
     return {
       ok: true,
       text: `${header}\n\n${read_.text}`,
-      data: { ...base, text: read_.text, ...structured(read_.result) },
+      data: { ...base, text: read_.text, ...structured(read_.result), ..."frame" in read_ ? { frame: read_.frame } : {} },
     };
   }
   const reason = "reason" in read_ ? read_.reason : read_.text;

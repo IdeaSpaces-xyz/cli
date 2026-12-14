@@ -321,6 +321,22 @@ describe("query filters through the command", () => {
     expect(neither.total).toBe(0);
   });
 
+  it("in: a Thread folder searches the Thread without --threads (AX's friction: 0 files searched)", async () => {
+    write(join(vault, "_threads", "decision", "README.md"), "---\nname: Decision\n---\nloopback\n");
+    write(join(vault, "_threads", "decision", "2026-11-02T11-00-00-000Z-msg_c.md"), "---\nid: msg_c\nauthor: Scout\n---\nloopback words here\n");
+    write(join(vault, "_threads", "other", "2026-11-02T12-00-00-000Z-msg_d.md"), "---\nid: msg_d\nauthor: Scout\n---\nloopback elsewhere\n");
+    const paths = (data: any) => data.results.map((r: { path: string }) => r.path).sort();
+    // Named without the flag: the Thread's own files answer, and nothing from a sibling Thread.
+    expect(paths(await search("loopback in:_threads/decision", [vault]))).toEqual([
+      "_threads/decision/2026-11-02T11-00-00-000Z-msg_c.md",
+      "_threads/decision/README.md",
+    ]);
+    // The whole folder of Threads answers too, still without a flag.
+    expect(paths(await search("loopback in:_threads", [vault]))).toContain("_threads/other/2026-11-02T12-00-00-000Z-msg_d.md");
+    // Ordinary search still leaves Threads out.
+    expect(paths(await search("loopback", [vault]))).toEqual(["notes/plan.md"]);
+  });
+
   it("Thread material at any depth is left out by default and typed the same way when included", async () => {
     write(join(vault, "docs", "_threads", "deep", "README.md"), "---\nname: Deep\n---\nloopback\n");
     write(join(vault, "docs", "_threads", "deep", "2026-11-02T11-00-00-000Z-msg_b.md"), "---\nid: msg_b\nauthor: UI/UX\n---\nloopback\n");

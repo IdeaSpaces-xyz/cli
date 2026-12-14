@@ -193,10 +193,15 @@ export function hasFilters(q: ParsedQuery): boolean {
     q.postKinds.length > 0 || q.excludePostKinds.length > 0 || q.hasMap || q.excludeMap;
 }
 
-/** True when the query should include local Thread files without an explicit --threads. */
+/**
+ * True when the query should include local Thread files without an explicit --threads: a filter that
+ * only Thread files can answer, or an `in:` folder that is `_threads` or sits under one. Asking to
+ * search inside a Thread and getting "0 files searched" is the one answer that is always wrong.
+ */
 export function wantsThreads(q: ParsedQuery): boolean {
   return q.hasMap || q.excludeMap || q.postKinds.length > 0 || q.excludePostKinds.length > 0 ||
-    (q.kinds.length > 0 && q.kinds.every((kind) => kind !== "note"));
+    (q.kinds.length > 0 && q.kinds.every((kind) => kind !== "note")) ||
+    q.inPaths.some((folder) => folder.split("/").includes("_threads"));
 }
 
 function underFolder(location: string, folder: string): boolean {

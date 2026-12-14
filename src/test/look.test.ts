@@ -117,6 +117,7 @@ describe("ideaspaces look", () => {
       depth: { args: ["notes/decision.md"], value: "full" },
       contract: { args: ["notes/decision.md"], value: "agreement" },
       agreement: { args: ["notes/decision.md"], value: "full" },
+      frame: { args: ["notes/decision.md"], value: "full" },
       limit: { args: ["docs"], value: "1" },
       since: { args: ["docs"], value: "alpha.md" },
       order: { args: ["docs"], value: "newer" },
@@ -398,9 +399,96 @@ describe("ideaspaces look", () => {
     });
     expect(result.data.projection.root.local_path).toBe(result.data.reference.position.repoRoot);
     expect(parseMap(result.data.map).status).toBe("valid");
-    expect(result.data.text).toContain("contract role: reference — read, never composed");
-    expect(result.data.text).toContain("AGREEMENT SENTINEL");
+    // The default frame is short: the target, and the one Agreement to read before writing there.
+    expect(result.data.text).toContain("Terms here (reference, not yours): _agent/agreement.md — read it in full before writing here.");
+    expect(result.data.text).not.toContain("contract role: reference");
     expect(result.data.text).not.toContain("FOUNDATION SENTINEL");
+    expect(result.data.frame).toMatchObject({ mode: "short", omitted: { contract: 0, skills: 0 } });
+    // The protocol's frame, as it renders it, is behind --frame full.
+    const full = await runLook(["notes/decision.md"], { frame: "full" });
+    expect(full.data.text).toContain("contract role: reference — read, never composed");
+    expect(full.data.text).toContain("AGREEMENT SENTINEL");
+    expect(full.data.text).not.toContain("FOUNDATION SENTINEL");
+    expect(full.data.frame).toEqual({ mode: "full" });
+  });
+
+  it("prints a short frame by default and counts what --frame full adds, skills and ancestor Agreements", async () => {
+    await fs.mkdir(join(root, "_agent", "skills"), { recursive: true });
+    for (const name of ["alpha", "beta"]) {
+      await fs.writeFile(join(root, "_agent", "skills", `${name}.md`), `---\nname: ${name}\ndescription: Use when ${name} matters.\n---\n# ${name}\n`);
+    }
+    await fs.mkdir(join(root, "inner", "_agent"), { recursive: true });
+    await fs.writeFile(join(root, "inner", "_agent", "agreement.md"), "---\nname: Inner\nsummary: INNER SENTINEL\n---\n# Inner\n");
+    await fs.writeFile(join(root, "inner", "page.md"), "---\nname: Page\n---\n# Page\n");
+    git(["add", "."]); git(["commit", "-qm", "frame fixtures"]);
+    const short = await runLook(["inner/page.md"], { depth: "name" }, { ...JSON_FLAGS, json: false });
+    expect(short.exit, short.stderr).toBe(0);
+    expect(short.stdout).toContain("Terms here (reference, not yours): inner/_agent/agreement.md — read it in full before writing here.");
+    expect(short.stdout).toContain("Behind --frame full: 1 more Agreement, 2 skills, and the Focus lines.");
+    for (const left of ["Focus:", "Operating skills:", "alpha", "INNER SENTINEL", "contract role"]) expect(short.stdout).not.toContain(left);
+    // Look: is where the protocol's target begins, and it is all there.
+    expect(short.stdout).toMatch(/\nLook:\n  position: inner\/page\.md\n/);
+    const full = await runLook(["inner/page.md"], { depth: "name", frame: "full" }, { ...JSON_FLAGS, json: false });
+    expect(full.stdout).toContain("Focus:");
+    expect(full.stdout).toContain("Operating skills:");
+    expect(full.stdout).toContain("INNER SENTINEL");
+    expect(full.stdout.length).toBeGreaterThan(short.stdout.length);
+    // --json: the reference keeps the nearest Agreement, says what it left out, and its skills array is empty because it is.
+    const json = await runLook(["inner/page.md"], { depth: "name" });
+    expect(json.data.reference.contract.map((entry: { path: string }) => entry.path.endsWith("inner/_agent/agreement.md"))).toEqual([true]);
+    expect(json.data.reference.skills).toEqual([]);
+    expect(json.data.frame).toEqual({ mode: "short", omitted: { contract: 1, skills: 2 } });
+    // Asking for the Agreement itself, or naming the frame to read, is asking about the frame.
+    const agreement = await runLook(["inner/page.md"], { depth: "name", agreement: "full" });
+    expect(agreement.data.frame.mode).toBe("full");
+    expect((await runLook(["inner/page.md"], { depth: "name", contract: "agreement" })).data.frame.mode).toBe("full");
+  });
+
+  it("refuses a frame that is neither short nor full, and says what each is", async () => {
+    const result = await runLook(["notes/decision.md"], { frame: "tiny" });
+    expect(result.exit).toBe(1);
+    expect(result.stderr).toContain("--frame must be short or full");
+  });
+
+  it("says where the target stands in history, and prints the id write takes", async () => {
+    const text = (path: string, flags: Record<string, string | boolean> = { depth: "name" }) =>
+      runLook([path], flags, { ...JSON_FLAGS, json: false }).then((result) => result.stdout);
+    const blob = (path: string) => git(["hash-object", path]);
+    // Committed, unchanged.
+    const clean = await text("notes/decision.md");
+    expect(clean).toMatch(/\n  history: in history, last changed [0-9a-f]+ \(\d{4}-\d\d-\d\d\)\n/);
+    expect(clean).toContain(`\n  if-match: ${blob("notes/decision.md")}\n`);
+    expect(clean).not.toContain("placement: history");
+    // Changed since.
+    await fs.writeFile(join(root, "notes", "decision.md"), "---\nname: Decision\n---\n# Changed\n");
+    const changed = await runLook(["notes/decision.md"], { depth: "name" });
+    expect(changed.data.history).toMatchObject({ state: "in_history", waiting: 1 });
+    expect(await text("notes/decision.md")).toMatch(/history: in history, last changed [0-9a-f]+ \(\d{4}-\d\d-\d\d\); a change is waiting\n/);
+    expect(changed.data.if_match).toBe(blob("notes/decision.md"));
+    // Never added to history: the answer AX asked for, not the protocol's prompt placement.
+    await fs.writeFile(join(root, "notes", "fresh.md"), "---\nname: Fresh\n---\n# Fresh\n");
+    const fresh = await runLook(["notes/fresh.md"], { depth: "name" });
+    expect(fresh.data.history).toEqual({ state: "not_yet", waiting: 0, commit: null, date: null });
+    expect(await text("notes/fresh.md")).toContain("\n  history: not in history yet\n");
+    // The protocol's field stays in --json for callers that read it.
+    expect(fresh.data.target.placement).toBe("history");
+    // A folder says how many of its changes wait; it has no id for write.
+    const folder = await runLook(["notes"], { depth: "name" });
+    expect(folder.data.history).toMatchObject({ state: "in_history", waiting: 2 });
+    expect(folder.data.if_match).toBeNull();
+    expect(await text("notes")).toContain("2 changes are waiting");
+  });
+
+  it("a read at a commit says which commit, and carries the same short frame", async () => {
+    const pin = git(["rev-parse", "HEAD"]);
+    const read = await runLook(["notes/decision.md"], { pin, depth: "name" }, { ...JSON_FLAGS, json: false });
+    expect(read.exit, read.stderr).toBe(0);
+    expect(read.stdout).toContain(`  history: read as it was at ${pin.slice(0, 12)}`);
+    expect(read.stdout).toContain("Terms here (reference, not yours)");
+    expect(read.stdout).not.toContain("Focus:");
+    expect(read.stdout).not.toContain("placement: history");
+    const full = await runLook(["notes/decision.md"], { pin, depth: "name", frame: "full" }, { ...JSON_FLAGS, json: false });
+    expect(full.stdout).toContain("Focus:");
   });
 
   it("passes all five canonical rungs through the protocol reader", async () => {

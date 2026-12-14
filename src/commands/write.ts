@@ -63,7 +63,7 @@ export const writeCommand: CommandDef = {
   usage:
     "ideaspaces write <path> [--name NAME] [--summary TEXT] [--tags a,b] [--attached-to entity] [--map JSON|YAML|FILE] [--content TEXT] [--if-match ID] [--force] [--history [--message TEXT]]\n" +
     "       ideaspaces write <folder>|<files...> [--history [--message TEXT]]",
-  help: "A write changes files on this computer only; for something on IdeaSpaces, use ideaspaces post. Nothing is added to history until you say --history, which adds exactly the paths you name and nothing else that is waiting. Nothing is shared by writing. An entry of a folder that keeps time (a Thread post) is never changed: post a correction to it. --if-match takes the id the last write or look gave for the file, and refuses when the file changed since.",
+  help: "A write changes files on this computer only; for something on IdeaSpaces, use ideaspaces post. Nothing is added to history until you say --history, which adds exactly the paths you name and nothing else that is waiting. Nothing is shared by writing. An entry of a folder that keeps time (a Thread post) is never changed: post a correction to it. --if-match takes the id of the file as you read it: the `if-match:` line of ideaspaces look, or the `For --if-match:` line a write printed. It refuses when the file changed since. A write keeps the frontmatter fields you don't name and the file's final newline; the frontmatter is written again as YAML, so a field's quotes and comments may change.",
   examples: [
     'echo "# My Note\\nContent here" | ideaspaces write notes/my-note.md --name "My Note"',
     'ideaspaces write notes/test.md --name "Test" --content "# Test\\nHello"',
@@ -193,11 +193,15 @@ export const writeCommand: CommandDef = {
     }
 
     if (ifMatch !== undefined && reviewed.revision.worktree !== ifMatch && !force) {
+      // look's `revision: sha256:…` names what was read at one depth; write takes the file's own id.
+      const wrongId = /^sha256:/i.test(ifMatch)
+        ? ` ${ifMatch.slice(0, 15)}… is look's revision, which write doesn't take: use the \`if-match:\` line of look (or the id a write printed).`
+        : "";
       const failure = localEffectError(
         "write_markdown",
         "revision_mismatch",
         "revision_check",
-        `Not saved: ${basename(absPath)} changed after you last read it (if_match is ${ifMatch}, it is now ${reviewed.revision.worktree ?? "absent"}), so look at it again, then write.`,
+        `Not saved: ${basename(absPath)} changed after you last read it (if_match is ${ifMatch}, it is now ${reviewed.revision.worktree ?? "absent"}), so look at it again, then write.${wrongId}`,
         portablePath,
       );
       writeFailure(output, global, failure);
@@ -248,7 +252,7 @@ export const writeCommand: CommandDef = {
         frontmatter: { mode: "preserve", set, remove: [] },
         // Preserve the terminal contract: content is a Markdown body even when
         // the caller accidentally supplied another leading frontmatter block.
-        body: stripFrontmatter(content),
+        body: withFinalNewline(stripFrontmatter(content), reviewed.revision.worktree === null ? null : existingText(absPath)),
         stage,
       },
       localEffectCapabilities,
@@ -310,6 +314,22 @@ function entryAt(path: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** The file as it is now, or null when it can't be read: only its last character is asked of it. */
+function existingText(path: string): string | null {
+  try { return readFileSync(path, "utf-8"); } catch { return null; }
+}
+
+/**
+ * A line passed as an argument or substituted by a shell has lost its final newline, and a body
+ * written without it makes the file's last line differ from the file's last line before. So a
+ * file that ended in a newline keeps one, and a new file gets one. A body that already ends in a
+ * newline, or a file that never had one, is left as given.
+ */
+export function withFinalNewline(body: string, existing: string | null): string {
+  if (body === "" || body.endsWith("\n")) return body;
+  return existing === null || existing === "" || existing.endsWith("\n") ? `${body}\n` : body;
 }
 
 function noteName(path: string): string {
