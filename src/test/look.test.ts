@@ -437,7 +437,7 @@ describe("ideaspaces look", () => {
     expect(full.stdout.length).toBeGreaterThan(short.stdout.length);
     // --json: the reference keeps the nearest Agreement, says what it left out, and its skills array is empty because it is.
     const json = await runLook(["inner/page.md"], { depth: "name" });
-    expect(json.data.reference.contract.map((entry: { path: string }) => entry.path.endsWith("inner/_agent/agreement.md"))).toEqual([true]);
+    expect(json.data.reference.contract.map((entry: { path: string }) => entry.path.split("\\").join("/").endsWith("inner/_agent/agreement.md"))).toEqual([true]);
     expect(json.data.reference.skills).toEqual([]);
     expect(json.data.frame).toEqual({ mode: "short", omitted: { contract: 1, skills: 2 } });
     // Asking for the Agreement itself, or naming the frame to read, is asking about the frame.
