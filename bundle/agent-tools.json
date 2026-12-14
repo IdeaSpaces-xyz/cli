@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.14.0",
-    "commit": "8172fcce5c9c2acf9d42101b2925a7e567d1d49f"
+    "commit": "b1eecff500e865d4d450cff4ef62b9c7c40b6344"
   },
   "protocol": {
     "version": "0.36.0",
     "commit": "7d4c0f793a5a47ceb00ceb46aa42730cc2c854c4"
   },
-  "digest": "sha256:deda927d01cc5078add45589b019cecd17d0db8304d46b25926bce1ff69c1525",
+  "digest": "sha256:ad001548bb59dd4e66422942e9c2d2dc111fa6d705bdd07c398d7ff67f9034dc",
   "groups": [
     {
       "id": "read",
@@ -2181,7 +2181,7 @@
       "text": {
         "does": "Start a local or hosted Thread.",
         "use_when": "New direction needs a Thread, not another reply.",
-        "check": "Local needs about; hosted needs name, summary and message. Check attachment, recipients and returned id.",
+        "check": "Local needs about; hosted needs name, summary and message. Check attachment, recipients and returned id; a hosted opening says which parent and links the service kept.",
         "bound": "One Thread; local/hosted creation are independent."
       },
       "bound": "n/a",
@@ -2198,11 +2198,11 @@
           },
           "attached_to": {
             "type": "string",
-            "description": "Parent entity/post reference for the Note or local Thread."
+            "description": "The post the Thread opens under. Local: a post reference (post:msg_…), or another link, kept as what it is about. Hosted: a post on IdeaSpaces, post:@x_<thread>//msg_<post>; it takes Participate in that Thread, and a post on this Mac is refused."
           },
           "link": {
             "type": "array",
-            "description": "Local: what the Thread is about, typed links or web addresses kept as written (note:@…//…, folder:@…//…, repo:n_…, https://…). A post goes in attached_to. Grants nothing.",
+            "description": "What the Thread is about, local or hosted: typed links or web addresses kept as written (note:@…//…, folder:@…//…, repo:n_…, thread:x_…, https://…). A post goes in attached_to. Grants nothing.",
             "items": {
               "type": "string"
             }
@@ -2327,7 +2327,9 @@
           "recipients",
           "map",
           "tags",
-          "home"
+          "home",
+          "attached-to",
+          "link"
         ]
       },
       "output": {
