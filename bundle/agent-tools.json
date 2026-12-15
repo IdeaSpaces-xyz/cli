@@ -6,8 +6,8 @@
     "commit": "b7a0b15ae94937c2d69e6a9aa53ea719a4c16b3e"
   },
   "protocol": {
-    "version": "0.37.0",
-    "commit": "a772326b448c7a63f89b3c331565ffa1065deaa5"
+    "version": "0.37.1",
+    "commit": "4e607840e9427c4b55e9854b396f6ad61285556d"
   },
   "digest": "sha256:a2ae94cfeb34053552052f8f03eb4477fab1cc6ecb4a8753d51c0fe599e37667",
   "groups": [
