@@ -24332,7 +24332,7 @@ function sanitizedGitEnvironment(overrides = {}) {
   return { ...env, ...overrides };
 }
 var NEVER_GUESS = ["-c", "user.useConfigOnly=true"];
-var SIGN_HOW = "Have the person who owns this Space set how their changes are signed, then try again. Signing your work does not require sharing it.";
+var SIGN_HOW = "Have the person who owns this folder set how their changes are signed, then try again. Signing your work does not require sharing it.";
 function notSigned(what = "this wasn't saved to history") {
   return `Your changes aren't signed yet, so ${what}. Nothing is signed with a guessed name. ${SIGN_HOW}`;
 }
@@ -24589,7 +24589,7 @@ function rebaseOntoUpstream(cwd) {
     signedOrThrow([...NEVER_GUESS, "rebase", "@{upstream}"], cwd, NOT_TAKEN_IN);
   } catch (error) {
     if (error instanceof UnsignedError && !git(["rebase", "--abort"], cwd).ok) {
-      throw new UnsignedError("The changes could not be taken in, and the interrupted attempt could not be put back. Your files are still here; ask the person who manages this Space for help.");
+      throw new UnsignedError("The changes could not be taken in, and the interrupted attempt could not be put back. Your files are still here; ask the person who manages this folder for help.");
     }
     throw error;
   }
@@ -25633,14 +25633,14 @@ function describeTrailRefusal(err, context = "clone") {
   const message2 = err instanceof Error ? err.message : String(err);
   if (!message2.includes("\u2192 404"))
     return null;
-  const subject = context === "source" ? "source Space" : "Space";
+  const subject = context === "source" ? "source repo" : "repo";
   if (message2.includes("no_history_relation")) {
     return `The ${subject}'s trail has not been shared with you \u2014 reading its content and reading how it got here are separate permissions. Ask whoever owns it to share history, then try again.`;
   }
   if (message2.includes("no_read_relation")) {
     return `You no longer have read access to the ${subject}, so its trail is out of reach too. Your local clone is unaffected \u2014 ask whoever owns it to share it again.`;
   }
-  return context === "source" ? "The recorded source Space could not be found. It may have been deleted or its recorded coordinate may be stale." : "The Space this clone points at could not be found. It may have been deleted, or this clone's record may be stale \u2014 `ideaspaces link .` re-binds it.";
+  return context === "source" ? "The recorded source repo could not be found. It may have been deleted or its recorded coordinate may be stale." : "The repo this clone points at could not be found. It may have been deleted, or this clone's record may be stale \u2014 `ideaspaces link .` re-binds it.";
 }
 async function fetchTrailLog(config, rootNodeId2, limit, opts) {
   return request(config, "GET", `${API_V1}/public/repos/${encodeURIComponent(rootNodeId2)}/git?op=log&limit=${encodeURIComponent(String(limit))}`, void 0, opts);
@@ -27067,7 +27067,7 @@ var CODE_SIGNALS = [
 var OLD_AGENT_FILES = ["always.md", "rules.md", "soul.md", "guidance.md"];
 var createCommand = {
   name: "create",
-  description: "Scaffold a repo as an ideaspace (_agent/agreement.md + CLAUDE.md + .gitignore defaults)",
+  description: "Create a repo set up for agents: _agent/agreement.md, CLAUDE.md and .gitignore defaults",
   usage: "ideaspaces create [name] [--yes] [--shared] [--agent] [--foundation] [--home [dir]]",
   examples: [
     "ideaspaces create my-notes             # plan in ./my-notes/, exit without applying",
@@ -29041,10 +29041,10 @@ function rootIdentityProblem(identity) {
     return "Root identity evidence is invalid. Fix the selected contract declaration before publishing.";
   }
   if (identity.state === "drift") {
-    return "Root identity drift: the committed contract entrypoint disagrees with the hosted origin or local registry. Refusing to rebind or rekey the Space.";
+    return "This folder's files and its saved link to IdeaSpaces name different repos. Nothing was changed.";
   }
   if (identity.state === "ambiguous") {
-    return "Root identity is ambiguous: the canonical origin and local registry name different Spaces. Refusing to choose one.";
+    return "This folder's remote and its saved link name different repos. Nothing was changed.";
   }
   return null;
 }
@@ -29098,7 +29098,7 @@ var publishCommand = {
     "ideaspaces publish                     # show the plan, change nothing",
     "ideaspaces publish --yes               # publish current directory",
     "ideaspaces publish --yes --slug my-notes     # explicit slug",
-    "ideaspaces publish --yes --hostname acme.com # publish into an org space (must be a member)"
+    "ideaspaces publish --yes --hostname acme.com # publish into an organization's repo (you must be a member)"
   ],
   async run(_args, rawFlags, global3) {
     const output = createOutput(global3);
@@ -29127,7 +29127,7 @@ var publishCommand = {
     try {
       rootIdentity4 = inspectLocalRootIdentity(cwd, loadConfig()?.apiUrl);
     } catch (err) {
-      output.error(`Could not inspect Space identity: ${err instanceof Error ? err.message : String(err)}`);
+      output.error(`Couldn't tell which repo this folder is: ${err instanceof Error ? err.message : String(err)}`);
       return 1;
     }
     const identityProblem = rootIdentityProblem(rootIdentity4);
@@ -29136,12 +29136,12 @@ var publishCommand = {
       return 1;
     }
     if (hosted && flags2.force) {
-      output.error(`This folder is already bound to Space ${rootIdentity4.root_node_id ?? hosted.root_node_id ?? hosted.repo_id}. \`publish --force\` cannot fork or rekey it. Create a local Fork in a separate destination and publish that checkout instead.`);
+      output.error(`This folder is already linked to repo ${rootIdentity4.root_node_id ?? hosted.root_node_id ?? hosted.repo_id}. \`publish --force\` cannot fork or rekey it. Create a local Fork in a separate destination and publish that checkout instead.`);
       return 1;
     }
     const currentOrigin = rootIdentity4.origin_url;
     if (unpublished && currentOrigin) {
-      output.error(`This registry entry is unpublished, but git already has origin ${currentOrigin}. Refusing to infer or replace a destination. If the remote is accidental, remove it with \`git remote remove origin\`; if this folder is already hosted, run \`ideaspaces forget .\` then \`ideaspaces link . <space>\`.`);
+      output.error(`This registry entry is unpublished, but git already has origin ${currentOrigin}. Refusing to infer or replace a destination. If the remote is accidental, remove it with \`git remote remove origin\`; if this folder is already hosted, run \`ideaspaces forget .\` then \`ideaspaces link . <repo>\`.`);
       return 1;
     }
     if (hosted && currentOrigin) {
@@ -29156,7 +29156,7 @@ var publishCommand = {
       }
     }
     if (!hosted && !unpublished && currentOrigin) {
-      output.error(rootIdentity4.canonical_origin ? `This checkout already has canonical origin ${currentOrigin}. Link it to that hosted Space instead of publishing a second destination.` : `This checkout already has origin ${currentOrigin}. Refusing to replace an unrelated remote during publish.`);
+      output.error(rootIdentity4.canonical_origin ? `This checkout already has canonical origin ${currentOrigin}. Link it to that repo instead of publishing a second one.` : `This checkout already has origin ${currentOrigin}. Refusing to replace an unrelated remote during publish.`);
       return 1;
     }
     let sizeOffenders;
@@ -29217,7 +29217,7 @@ var publishCommand = {
         const stillVisible = me.repos.some((r) => r.repo_id === hosted.repo_id);
         const rootId3 = rootIdentity4.root_node_id ?? hosted.root_node_id ?? null;
         const remoteUrlPlanned = rootId3 ? canonicalGitUrl(apiUrl, rootId3) : legacyGitUrl2(apiUrl, hosted.namespace, hosted.slug);
-        lines.push(`Plan \u2014 re-publish to ${hosted.namespace}/${hosted.slug} (existing Space identity)`);
+        lines.push(`Plan \u2014 re-publish to ${hosted.namespace}/${hosted.slug} (the repo it already is)`);
         if (!stillVisible) {
           lines.push("");
           lines.push("Note: that remote is not currently visible to your account; --yes would refuse.");
@@ -29225,7 +29225,7 @@ var publishCommand = {
         const projected2 = me.repos.find((candidate) => candidate.repo_id === hosted.repo_id);
         if (projected2 && !hasRootAction(projected2, "collaborate")) {
           lines.push("");
-          lines.push("Note: your current relationship does not allow publishing changes; --yes would refuse.");
+          lines.push("Note: your access doesn't let you publish changes to it; --yes would refuse.");
         }
         const ignoredFlags = [
           flags2.name && "--name",
@@ -29256,7 +29256,7 @@ var publishCommand = {
         if (naming.slug !== naming.slugInput) {
           lines.push(`  (slug normalized from "${naming.slugInput}")`);
         }
-        steps.push(`CREATE    remote Space ${naming.namespace}/${naming.slug}` + (prescribed ? ` \u2014 adopts the committed identity ${prescribed}` : " \u2014 the server mints its identity"));
+        steps.push(`CREATE    remote repo ${naming.namespace}/${naming.slug}` + (prescribed ? ` \u2014 adopts the committed identity ${prescribed}` : " \u2014 the server mints its identity"));
         steps.push(`IDENTITY  git user.email \u2192 ${identityEmailPlanned} (this directory only)`);
         const tipAuthor = runGit4(cwd, ["log", "-1", "--format=%ae"]).stdout;
         if (tipAuthor && tipAuthor !== identityEmailPlanned) {
@@ -29279,7 +29279,7 @@ var publishCommand = {
       for (const step of steps)
         lines.push(`  ${step}`);
       lines.push("");
-      lines.push("The Space stays private to your account until you share it. Nothing has changed yet \u2014 re-run with --yes to publish.");
+      lines.push("The repo stays private to your account until you share it. Nothing has changed yet. Run again with --yes to publish.");
       output.result({ plan: planData, applied: false }, lines.join("\n"));
       return 0;
     }
@@ -29288,7 +29288,7 @@ var publishCommand = {
     if (hosted) {
       const stillVisible = me.repos.some((r) => r.repo_id === hosted.repo_id);
       if (!stillVisible) {
-        output.error(`This folder is mapped to ${hosted.namespace}/${hosted.slug} (repo_id=${hosted.repo_id}) but that remote no longer exists or you no longer have access to it. Identity cannot be moved to a fresh remote. Restore access or repair the binding; to publish as a new Space, create an explicit local Fork in a separate destination.`);
+        output.error(`This folder is mapped to ${hosted.namespace}/${hosted.slug} (repo_id=${hosted.repo_id}) but that remote no longer exists or you no longer have access to it. Identity cannot be moved to a fresh remote. Restore access or repair the binding; to publish as a new repo, make a local Fork in a separate destination.`);
         return 1;
       }
       const ignored = [
@@ -29297,13 +29297,13 @@ var publishCommand = {
         flags2.hostname && "--hostname"
       ].filter(Boolean);
       if (ignored.length > 0) {
-        output.error(`${ignored.join(", ")} only apply on first publish. This folder is already mapped to ${hosted.namespace}/${hosted.slug}; re-publish reuses that identity. Create an explicit local Fork to publish as a new Space.`);
+        output.error(`${ignored.join(", ")} only apply on first publish. This folder is already mapped to ${hosted.namespace}/${hosted.slug}; re-publish reuses that identity. Make a local Fork to publish as a new repo.`);
         return 1;
       }
-      output.log(`This folder is already published as ${hosted.namespace}/${hosted.slug} (repo_id=${hosted.repo_id}). Re-pushing to the same Space identity.`);
+      output.log(`This folder is already published as ${hosted.namespace}/${hosted.slug} (repo_id=${hosted.repo_id}). Re-pushing to the same repo identity.`);
       const projected2 = me.repos.find((candidate) => candidate.repo_id === hosted.repo_id);
       if (projected2 && !hasRootAction(projected2, "collaborate")) {
-        output.error(`This Space is in your account catalog, but your current relationship does not allow publishing changes.`);
+        output.error(`You can see this repo, but your access doesn't let you publish changes to it.`);
         return 1;
       }
       repo = {
@@ -29337,7 +29337,7 @@ var publishCommand = {
           output.error(SESSION_EXPIRED_MSG);
           return 1;
         }
-        output.error(`Couldn't create remote space: ${err instanceof Error ? err.message : String(err)}`);
+        output.error(`Couldn't create remote repo: ${err instanceof Error ? err.message : String(err)}`);
         return 1;
       }
     }
@@ -29403,7 +29403,7 @@ ${push2.stderr}${hint}`);
         const refreshed = await fetchAuthMe(config);
         projected = refreshed.repos.find((candidate) => candidate.repo_id === repo.repo_id);
       } catch {
-        output.log("Published successfully, but current route metadata could not be refreshed; stable Space identity was saved.");
+        output.log("Published successfully, but current route metadata could not be refreshed; stable repo identity was saved.");
       }
     }
     const hostedRecord = projected ? spaceRecordForRepo(projected, me.username) : {
@@ -29438,7 +29438,7 @@ ${push2.stderr}${hint}`);
       identity_state: repo.root_node_id ? "aligned" : rootIdentity4.state
     }, [
       `Published ${repo.name}.`,
-      `Space: ${webUrl}`,
+      `Repo: ${webUrl}`,
       `Local git identity set to ${identityDisplayName} <${identityEmail2}> (this dir only \u2014 your global git config is untouched).`
     ].join("\n"));
     return 0;
@@ -43749,7 +43749,7 @@ var statusCommand = {
     try {
       rootIdentity4 = inspectLocalRootIdentity(root);
     } catch (err) {
-      output.error(`Could not inspect Space identity: ${err instanceof Error ? err.message : String(err)}`);
+      output.error(`Couldn't tell which repo this folder is: ${err instanceof Error ? err.message : String(err)}`);
       return 1;
     }
     const handles = cat.kind === "warn" ? [cat.text] : cat.kind === "ok" ? [catalog] : [];
@@ -44336,7 +44336,7 @@ function isTrailChange(value4) {
 }
 function describeSourceFailure(err) {
   if (err instanceof UnauthorizedError) {
-    return "Session expired \u2014 run `ideaspaces login` to read the source Space's trail.";
+    return "Your session expired. Run `ideaspaces login` to read the source repo's history.";
   }
   const refusal2 = describeTrailRefusal(err, "source");
   if (refusal2)
@@ -44345,7 +44345,7 @@ function describeSourceFailure(err) {
   if (message2.includes("\u2192 422")) {
     return "The recorded source point is no longer available in the source trail; the source may have been rewritten.";
   }
-  return `Could not read the source Space's trail: ${message2}`;
+  return `Couldn't read the source repo's history: ${message2}`;
 }
 async function readSourceAwareness(config, rootNodeId2, recordedHead) {
   const base = {
@@ -44375,8 +44375,8 @@ async function readSourceAwareness(config, rootNodeId2, recordedHead) {
   const currentHead = entries2?.[0]?.sha ?? null;
   const moved2 = currentHead ? !sameCommit(currentHead, recordedHead) : changedPaths?.length ? true : null;
   const validationFailures = [
-    ...log.status === "fulfilled" && entries2 === null ? ["The source Space returned an invalid commit list."] : [],
-    ...changes.status === "fulfilled" && changedPaths === null ? ["The source Space returned an invalid changed-path list."] : []
+    ...log.status === "fulfilled" && entries2 === null ? ["The source repo's list of commits came back in a form this CLI can't read."] : [],
+    ...changes.status === "fulfilled" && changedPaths === null ? ["The source repo's list of changed files came back in a form this CLI can't read."] : []
   ];
   const failures = [.../* @__PURE__ */ new Set([
     ...validationFailures,
@@ -44416,7 +44416,7 @@ function sourceAwarenessFor(record2, config) {
       commits: null,
       commits_complete: false,
       changes: null,
-      unavailable: "Log in to read the source Space's trail: ideaspaces login"
+      unavailable: "Log in to read the source repo's history: `ideaspaces login`"
     });
   }
   return readSourceAwareness(config, record2.source_root_node_id, record2.source_head);
@@ -44473,8 +44473,8 @@ function describeTrailCommit(commit) {
 }
 var syncCommand = {
   name: "sync",
-  description: "Report where you, the Space, and a fork's source stand \u2014 reads only, integrates nothing",
-  usage: "ideaspaces sync [--limit <n>]\nideaspaces sync [status|push|pull] [<path>]   (inside an app, on its sign-in)\nideaspaces sync push [<path>] [--send-conversation-numbers | --strip-conversation-numbers] [--expect <root_node_id|new>]\nideaspaces sync pull [<path>] [--expect <root_node_id>]\n  --expect holds the push or pull to the repo you checked; `new` is a push that makes a new one. In Idea Explorer the app sets it from what the person allowed, and an agent there can't pass it.",
+  description: "Report where this folder, IdeaSpaces and a fork's source stand \u2014 reads only, changes nothing",
+  usage: "ideaspaces sync [--limit <n>]\nideaspaces sync [status|push|pull] [<path>]   (inside an app, on its sign-in)\nideaspaces sync push [<path>] [--send-conversation-numbers | --strip-conversation-numbers] [--expect <root_node_id|new>]\nideaspaces sync pull [<path>] [--expect <root_node_id>]\n  --expect <root_node_id|new> stops the push or pull unless this folder is that repo. new is for a first push that creates the repo. In Idea Explorer the app sets --expect itself, from what the person allowed; an agent there can't pass it.",
   examples: [
     "ideaspaces sync",
     "ideaspaces sync --limit 5 # print 5 entries; source lookup still checks its bounded 100-commit window"
@@ -44585,9 +44585,9 @@ var syncCommand = {
       resolvedVia = "via" in binding ? binding.via : null;
       if (!rootNodeId2) {
         const failure2 = "failure" in binding ? binding.failure : "no-match";
-        incomingNote = failure2 === "identity-dirty" ? "The root identity declaration has an uncommitted change. Commit or restore the selected _agent entrypoint before syncing." : failure2 === "identity-drift" ? "The contract entrypoint, canonical origin, and local registry disagree on Space identity. Refusing to choose one." : failure2 === "identity-ambiguous" ? "The canonical origin and local registry name different Spaces. Repair the binding before syncing." : failure2 === "identity-entrypoint-conflict" ? "Agreement and Foundation declare different root identities. Align them before syncing." : failure2 === "identity-invalid" ? "Space identity evidence is invalid. Inspect the selected Agreement or Foundation before syncing." : !config ? "Log in to see what changed on the other side: ideaspaces login" : failure2 === "unreachable" ? "Could not reach your account to work out which Space this clone is. Retry when you're back online." : failure2 === "ambiguous" ? "This clone's origin matches more than one of your Spaces. Name the right one: ideaspaces link . <space>" : failure2 === "unpublished" ? "This unpublished local fork has no hosted destination. Publish it before syncing with a Keeper." : failure2 === "local-only" ? "This Space has local identity but no hosted destination. Publish it before syncing with a Keeper." : "Could not tell which Space this clone belongs to \u2014 its origin isn't a canonical Space URL and no Space on your account matches it. Bind it explicitly: ideaspaces link . <space>";
+        incomingNote = failure2 === "identity-dirty" ? "The root identity declaration has an uncommitted change. Commit or restore the selected _agent entrypoint before syncing." : failure2 === "identity-drift" ? "This folder's files, its remote and its saved link name different repos. Nothing was changed. Fix that first." : failure2 === "identity-ambiguous" ? "This folder's remote and its saved link name different repos. Fix the link before syncing." : failure2 === "identity-entrypoint-conflict" ? "Agreement and Foundation declare different root identities. Align them before syncing." : failure2 === "identity-invalid" ? "Couldn't tell which repo this is from its Agreement. Check the Agreement, then sync." : !config ? "Log in to see what changed on the other side: ideaspaces login" : failure2 === "unreachable" ? "Couldn't reach IdeaSpaces to work out which repo this is. Try again when you're back online." : failure2 === "ambiguous" ? "This clone's remote matches more than one of your repos. Name the right one: `ideaspaces link . <repo>`" : failure2 === "unpublished" ? "This unpublished local fork has no hosted destination. Publish it before syncing with a Keeper." : failure2 === "local-only" ? "This repo has local identity but no hosted destination. Publish it before syncing with a Keeper." : "Could not tell which repo this clone belongs to \u2014 its origin isn't a canonical repo URL and no repo on your account matches it. Bind it explicitly: ideaspaces link . <repo>";
       } else if (!config) {
-        incomingNote = "Log in to read this Space's trail: ideaspaces login";
+        incomingNote = "Log in to read this repo's history: `ideaspaces login`";
       } else {
         const since = mergeBaseWithUpstream(root);
         const [log, changes] = await Promise.allSettled([
@@ -44599,8 +44599,8 @@ var syncCommand = {
         const reported = Array.isArray(rawReported) && rawReported.every(isTrailCommit) ? rawReported : null;
         const incomingChanges = Array.isArray(rawChangedPaths) && rawChangedPaths.every(isTrailChange) ? rawChangedPaths : null;
         const reasons = [
-          ...log.status === "fulfilled" && reported === null ? ["The Space returned an invalid commit list."] : [],
-          ...changes.status === "fulfilled" && incomingChanges === null ? ["The Space returned an invalid changed-path list."] : [],
+          ...log.status === "fulfilled" && reported === null ? ["The repo's list of commits came back in a form this CLI can't read."] : [],
+          ...changes.status === "fulfilled" && incomingChanges === null ? ["The repo's list of changed files came back in a form this CLI can't read."] : [],
           ...[log, changes].filter((result) => result.status === "rejected").map((result) => describeTrailRefusal(result.reason) ?? (result.reason instanceof Error ? result.reason.message : String(result.reason)))
         ];
         if (reported !== null || incomingChanges !== null) {
@@ -44620,18 +44620,18 @@ var syncCommand = {
         } else {
           const expired = [log, changes].some((result) => result.status === "rejected" && result.reason instanceof UnauthorizedError);
           const refusal2 = [log, changes].map((result) => result.status === "rejected" ? describeTrailRefusal(result.reason) : null).find(Boolean);
-          incomingNote = expired ? "Session expired \u2014 run `ideaspaces login` to read the Space's trail." : refusal2 ?? `Could not read the Space's trail: ${reasons.join("; ")}`;
+          incomingNote = expired ? "Your session expired. Run `ideaspaces login` to read the repo's history." : refusal2 ?? `Couldn't read the repo's history: ${reasons.join("; ")}`;
         }
       }
       lines.push("", `Theirs, not here yet (behind ${rs.behind}):`);
       if (incoming) {
         if (!incoming.commits.length && !unfiltered && windowRead) {
-          lines.push(`  (nothing new in the Space's last ${limit} commits \u2014 raise --limit to look further back)`);
+          lines.push(`  (nothing new in the repo's last ${limit} commits \u2014 raise --limit to look further back)`);
         }
         for (const c of incoming.commits.slice(0, limit))
           lines.push(describeTrailCommit(c));
         if (unfiltered) {
-          lines.push("  (showing the Space's recent commits \u2014 some may already be yours)");
+          lines.push("  (showing the repo's recent commits \u2014 some may already be yours)");
         }
         if (incoming.changes.length) {
           lines.push("", "What changed:");
@@ -44649,7 +44649,7 @@ var syncCommand = {
       }
     }
     if (!rs.ahead && !rs.behind)
-      lines.push("", "Nothing on either side \u2014 you are level with the Space.");
+      lines.push("", "Nothing on either side \u2014 you are level with the repo.");
     const source = await sourcePromise;
     if (source)
       appendSourceAwareness(lines, source, limit);
@@ -45146,7 +45146,7 @@ async function drainStdin() {
 init_define_IDEASPACES_AGENT_CATALOG();
 var reposCommand = {
   name: "repos",
-  description: "List your spaces \u2014 relationship and available actions",
+  description: "List your repos \u2014 relationship and available actions",
   usage: "ideaspaces repos [--json]",
   examples: [
     "ideaspaces repos",
@@ -45187,7 +45187,7 @@ var reposCommand = {
     output.result({ username: me.username, repos }, repos.length ? repos.map((r) => {
       const actions = r.actions.length ? r.actions.join(", ") : "no available actions";
       return `${r.slug} (${r.relationship}) \u2014 ${actions}`;
-    }).join("\n") : "No spaces yet. Create one at your account, or `ideaspaces create`.");
+    }).join("\n") : "No repos yet. Create one at your account, or `ideaspaces create`.");
     return 0;
   }
 };
@@ -45415,7 +45415,7 @@ function stateLabel(entry) {
 function formatHuman2(entries2, notes) {
   const out = [...notes];
   if (entries2.length === 0) {
-    out.push("No repos \u2014 clone one (`ideaspaces clone`) or create a space.");
+    out.push("No repos \u2014 clone one (`ideaspaces clone`) or create a repo.");
     return out.join("\n");
   }
   const groups2 = [
@@ -45444,7 +45444,7 @@ function formatHuman2(entries2, notes) {
 }
 var catalogCommand = {
   name: "catalog",
-  description: "One view of your repos \u2014 local clones and remote spaces, with sync state",
+  description: "One view of your repos \u2014 local clones and remote repos, with sync state",
   usage: "ideaspaces catalog [--fetch] [--json]",
   examples: [
     "ideaspaces catalog",
@@ -45500,8 +45500,8 @@ init_define_IDEASPACES_AGENT_CATALOG();
 import { resolve as resolve34 } from "node:path";
 var cloneCommand = {
   name: "clone",
-  description: "Clone an authorized Space into a local folder \u2014 the explicit clone mode of `get`",
-  usage: "ideaspaces clone <space-url|legacy-space> [dir]",
+  description: "Clone a repo you can access into a local folder \u2014 the explicit clone mode of `get`",
+  usage: "ideaspaces clone <repo-url|legacy-repo> [dir]",
   examples: [
     "ideaspaces clone https://ideaspaces.xyz/repos/n_0123456789abcdef01234567",
     "ideaspaces clone alice/notes ./n       # legacy compatibility locator"
@@ -45510,7 +45510,7 @@ var cloneCommand = {
     const output = createOutput(global3);
     const target = args2[0];
     if (!target) {
-      output.error("Usage: ideaspaces clone <space> [dir]");
+      output.error("Usage: ideaspaces clone <repo> [dir]");
       return 1;
     }
     const config = loadConfig();
@@ -45547,23 +45547,23 @@ var cloneCommand = {
       return r.repo_id === target || slug2 === target || `${namespace3}/${slug2}` === target;
     });
     if (!rootNodeId2 && matches2.length === 0) {
-      output.error(`No space matches "${target}" in your account catalog. Run \`ideaspaces repos\` to list yours.`);
+      output.error(`No repo matches "${target}" in your account. Run \`ideaspaces repos\` to list yours.`);
       return 1;
     }
     if (matches2.length > 1) {
-      output.error(`"${target}" is ambiguous \u2014 use its canonical Space URL.`);
+      output.error(`"${target}" matches more than one repo. Use its full URL.`);
       return 1;
     }
     const repo = matches2[0];
     if (!rootNodeId2 && repo && !hasRootAction(repo, "clone")) {
-      output.error(`Space "${target}" is in your account catalog but does not allow clone.`);
+      output.error(`Your access to "${target}" doesn't allow cloning it.`);
       return 1;
     }
     const namespace2 = repo ? repoRouteNamespace(repo, me.username) : null;
     const slug = repo ? repoDisplaySlug(repo) : rootNodeId2;
     const stableRoot = rootNodeId2 ?? repo?.root_node_id;
     if (!stableRoot && !namespace2) {
-      output.error("Could not resolve stable Space identity or a compatibility route.");
+      output.error("Couldn't work out which repo this is, or how to reach it.");
       return 1;
     }
     const url = stableRoot ? canonicalGitUrl(config.apiUrl, stableRoot) : `${deriveGitBase(config.apiUrl)}/${namespace2}/${slug}.git`;
@@ -45580,7 +45580,7 @@ var cloneCommand = {
     try {
       rootIdentity4 = inspectLocalRootIdentity(dir, config.apiUrl);
     } catch (err) {
-      output.error(`Clone succeeded, but Space identity could not be inspected: ${err instanceof Error ? err.message : String(err)}`);
+      output.error(`The clone worked, but couldn't tell which repo it is: ${err instanceof Error ? err.message : String(err)}`);
       return 1;
     }
     if (["invalid", "drift", "ambiguous"].includes(rootIdentity4.state)) {
@@ -46179,7 +46179,7 @@ var FOUNDATION_PATH2 = "_agent/foundation.md";
 var AGREEMENT_PATH2 = "_agent/agreement.md";
 var IMPORT_NAME = "IdeaSpaces Import";
 var IMPORT_EMAIL = "import@ideaspaces";
-var IMPORT_COMMIT = "Import Space fork";
+var IMPORT_COMMIT = "Import repo fork";
 function stringFlag(flags2, name) {
   const value4 = flags2[name];
   return typeof value4 === "string" && value4.trim() ? value4.trim() : void 0;
@@ -46187,16 +46187,16 @@ function stringFlag(flags2, name) {
 var SOURCE_KINDS = /* @__PURE__ */ new Set(["space", "repo"]);
 function validateSource(value4, rootNodeId2) {
   if (!value4 || typeof value4 !== "object" || !SOURCE_KINDS.has(value4.kind) || value4.node_id !== rootNodeId2 || value4.container_node_id !== rootNodeId2 || typeof value4.name !== "string" || !value4.name.trim() || typeof value4.copy_enabled !== "boolean") {
-    throw new Error("The source returned an invalid Space description");
+    throw new Error("The source returned an invalid repo description");
   }
   return value4;
 }
 function sourceReadError(err) {
   const detail3 = err instanceof Error ? err.message : String(err);
   if (/→ (?:401|403|404):/.test(detail3)) {
-    return "This Space is unavailable for local Fork. It may be private or not copyable.";
+    return "This repo is unavailable for local Fork. It may be private or not copyable.";
   }
-  return `The Space could not be read: ${detail3}`;
+  return `The repo could not be read: ${detail3}`;
 }
 function runGit7(cwd, args2, importIdentity = false) {
   const env = sanitizedGitEnvironment({
@@ -46229,7 +46229,7 @@ function destinationRootIdentity(markdown, sourceRootNodeId) {
   const source = preferredContractSource(available);
   const carrierPath = source === "agreement" ? AGREEMENT_PATH2 : source === "foundation" ? FOUNDATION_PATH2 : null;
   if (!carrierPath) {
-    throw new Error("The projected Space has no root Agreement or Foundation to carry identity");
+    throw new Error("The projected repo has no root Agreement or Foundation to carry identity");
   }
   const entrypointPaths = [AGREEMENT_PATH2, FOUNDATION_PATH2].filter((path) => markdown[path] !== void 0);
   for (let attempt = 0; attempt < 10; attempt++) {
@@ -46290,7 +46290,7 @@ function preflightDestination(path) {
   if (existsSync41(path))
     return `${path} already exists. Choose another destination folder.`;
   if (findSpaceFor(path)) {
-    return `${path} still has a local Space registry record. Forget or repair that state before reusing the path.`;
+    return `${path} still has a local repo registry record. Forget or repair that state before reusing the path.`;
   }
   try {
     if (loadForkBaseline(path)) {
@@ -46358,8 +46358,8 @@ function installLocalFork(opts) {
 }
 var forkCommand = {
   name: "fork",
-  description: "Materialize an independent local Space without source history \u2014 the explicit fork mode of `get`",
-  usage: "ideaspaces fork <space-url> [dir] [--name <local-name>]",
+  description: "Materialize an independent local repo without source history \u2014 the explicit fork mode of `get`",
+  usage: "ideaspaces fork <repo-url> [dir] [--name <local-name>]",
   examples: [
     "ideaspaces fork https://ideaspaces.xyz/repos/n_0123456789abcdef01234567",
     "ideaspaces fork https://ideaspaces.xyz/repos/n_0123456789abcdef01234567 ./manual",
@@ -46369,7 +46369,7 @@ var forkCommand = {
     const output = createOutput(global3);
     const target = args2[0];
     if (!target || args2.length > 2) {
-      output.error("Usage: ideaspaces fork <space-url> [dir] [--name <local-name>]");
+      output.error("Usage: ideaspaces fork <repo-url> [dir] [--name <local-name>]");
       return 1;
     }
     if (flags2.location !== void 0 || flags2.slug !== void 0) {
@@ -46413,7 +46413,7 @@ var forkCommand = {
       return 1;
     }
     if (!source.copy_enabled) {
-      output.error("This Space is unavailable for local Fork. It may be private or not copyable.");
+      output.error("This repo is unavailable for local Fork. It may be private or not copyable.");
       return 1;
     }
     const name = stringFlag(flags2, "name") ?? source.name.trim();
@@ -46470,9 +46470,9 @@ var forkCommand = {
       published: false
     }, [
       `Forked current content without source history \u2192 ${destination}`,
-      `Local Space identity: ${destinationIdentity.rootNodeId}`,
+      `Local repo identity: ${destinationIdentity.rootNodeId}`,
       `Source: ${canonicalRepoUrl(initialConfig.apiUrl, sourceRootNodeId)} @ ${prepared.sourceHead.slice(0, 12)}`,
-      "This Space is local and unpublished. Sign in and run `ideaspaces publish` when you want to host it."
+      "This repo is local and unpublished. Sign in and run `ideaspaces publish` when you want to host it."
     ].join("\n"));
     return 0;
   }
@@ -46483,17 +46483,17 @@ init_define_IDEASPACES_AGENT_CATALOG();
 import { resolve as resolve37 } from "node:path";
 var linkCommand = {
   name: "link",
-  description: "Bind an existing local clone to one of your spaces \u2014 the explicit link mode of `get`",
-  usage: "ideaspaces link <dir> [space]",
+  description: "Bind an existing local clone to one of your repos \u2014 the explicit link mode of `get`",
+  usage: "ideaspaces link <dir> [repo]",
   examples: [
     "ideaspaces link ./theone                  # auto-detect from the git remote",
-    "ideaspaces link ./theone alice/theone     # bind to a specific space"
+    "ideaspaces link ./theone alice/theone     # bind to a specific repo"
   ],
   async run(args2, _flags, global3) {
     const output = createOutput(global3);
     const dirArg = args2[0];
     if (!dirArg) {
-      output.error("Usage: ideaspaces link <dir> [space]");
+      output.error("Usage: ideaspaces link <dir> [repo]");
       return 1;
     }
     const dir = resolve37(dirArg);
@@ -46503,7 +46503,7 @@ var linkCommand = {
     }
     const origin = originUrl(dir);
     if (!origin) {
-      output.error(`${dir} has no \`origin\` remote \u2014 can't tell which space it belongs to.`);
+      output.error(`${dir} has no \`origin\` remote \u2014 can't tell which repo it belongs to.`);
       return 1;
     }
     const originKey = normalizeRepoUrl(origin);
@@ -46538,7 +46538,7 @@ var linkCommand = {
         return r.repo_id === target || r.root_node_id === target || slug === target || `${namespace3}/${slug}` === target;
       });
       if (matches2.length === 0) {
-        output.error(`No space matches "${target}". Run \`ideaspaces repos\` to list yours.`);
+        output.error(`No repo matches "${target}". Run \`ideaspaces repos\` to list yours.`);
         return 1;
       }
       if (matches2.length > 1) {
@@ -46556,24 +46556,24 @@ Expected a clone of ${expected2}.`);
     } else {
       const matches2 = me.repos.filter((r) => repoKeys(r, me, gitBase, config.apiUrl).includes(originKey));
       if (matches2.length === 0) {
-        output.error(`${dir}'s origin (${origin}) isn't a clone of one of your spaces.
-Run \`ideaspaces repos\` to see them, or pass the space explicitly.`);
+        output.error(`${dir}'s origin (${origin}) isn't a clone of one of your repos.
+Run \`ideaspaces repos\` to see them, or pass the repo explicitly.`);
         return 1;
       }
       if (matches2.length > 1) {
-        output.error(`${dir}'s origin matches more than one space \u2014 name it: ideaspaces link <dir> <space>.`);
+        output.error(`${dir}'s origin matches more than one repo \u2014 name it: ideaspaces link <dir> <repo>.`);
         return 1;
       }
       repo = matches2[0];
     }
     const namespace2 = repoRouteNamespace(repo, me.username) ?? repo.hostname ?? me.username;
     if (!namespace2) {
-      output.error("Could not resolve the Space route for display.");
+      output.error("Could not resolve the repo route for display.");
       return 1;
     }
     const previous = findSpaceFor(dir);
     if (previous && isUnpublishedForkRecord(previous) && repo.root_node_id !== previous.root_node_id) {
-      output.error(`This folder is an unpublished local fork with identity ${previous.root_node_id}. Refusing to replace it with a different hosted Space. Publish it, or explicitly discard the local binding with \`ideaspaces forget .\` before linking another Space.`);
+      output.error(`This folder is an unpublished local fork with identity ${previous.root_node_id}. Refusing to replace it with a different hosted repo. Publish it, or explicitly discard the local binding with \`ideaspaces forget .\` before linking another repo.`);
       return 1;
     }
     try {
@@ -46597,7 +46597,7 @@ Run \`ideaspaces repos\` to see them, or pass the space explicitly.`);
 
 // dist/commands/get.js
 var GET_MODES = ["clone", "fork", "link"];
-var USAGE7 = "ideaspaces get <space-url> [dest-dir] [--yes --as clone|fork] [--name <local-name>] | ideaspaces get <dir> [space] [--yes --as link] [--json]";
+var USAGE7 = "ideaspaces get <repo-url> [dest-dir] [--yes --as clone|fork] [--name <local-name>] | ideaspaces get <dir> [repo] [--yes --as link] [--json]";
 function isUrl(value4) {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(value4);
 }
@@ -46608,7 +46608,7 @@ function planFolder(dir) {
     address: dir,
     kind: "folder",
     modes: {
-      link: inside2 ? origin ? { available: true, origin } : { available: false, origin: null, reason: "no `origin` remote \u2014 cannot tell which Space it belongs to" } : { available: false, origin: null, reason: "not a git repository" }
+      link: inside2 ? origin ? { available: true, origin } : { available: false, origin: null, reason: "no `origin` remote \u2014 cannot tell which repo it belongs to" } : { available: false, origin: null, reason: "not a git repository" }
     },
     logged_in: peekConfig() !== null
   };
@@ -46669,16 +46669,16 @@ function nextStep(reach) {
     return "Not found, or not shared with you. Request access from its owner: Explore to look around, Copy to take your own copy (fork), Collaborate to work on it together (clone).";
   }
   if (reach.forkAvailable) {
-    return "To work on this Space itself (clone), request Collaborate from its owner.";
+    return "To work on this repo itself (clone), request Collaborate from its owner.";
   }
   return `${reach.canOpen ? "You can look around on its page. " : ""}Request access from its owner: Copy to take your own copy (fork), Collaborate to work on it together (clone).`;
 }
 function renderPlan(plan) {
   const lines = [];
   if (plan.kind === "space") {
-    lines.push(`Space: ${plan.canonical_url}${plan.name ? ` \u2014 ${plan.name}` : ""}`);
+    lines.push(`Repo: ${plan.canonical_url}${plan.name ? ` \u2014 ${plan.name}` : ""}`);
     const c = plan.modes.clone;
-    lines.push("", `Collaborate on this Space (clone) \u2014 same identity, full history${c.available ? "" : " \u2014 not available"}`, `  fetch: ${c.fetch}`, `  push:  ${c.push}`);
+    lines.push("", `Collaborate on this repo (clone) \u2014 same identity, full history${c.available ? "" : " \u2014 not available"}`, `  fetch: ${c.fetch}`, `  push:  ${c.push}`);
     const f = plan.modes.fork;
     lines.push("", `Make my own version (fork) \u2014 new identity, no source history${f.available ? "" : " \u2014 not available"}`, `  copy:  ${f.copy}`);
     if (!plan.logged_in)
@@ -46688,7 +46688,7 @@ function renderPlan(plan) {
   } else {
     const l = plan.modes.link;
     lines.push(`Folder: ${plan.address}`);
-    lines.push("", `Bind this clone to its Space (link)${l.available ? "" : " \u2014 not available"}`, l.available ? `  origin: ${l.origin}` : `  ${l.reason}`);
+    lines.push("", `Bind this clone to its repo (link)${l.available ? "" : " \u2014 not available"}`, l.available ? `  origin: ${l.origin}` : `  ${l.reason}`);
   }
   const available = Object.entries(plan.modes).filter(([, m]) => m.available).map(([mode]) => mode);
   lines.push("", "Nothing changed.");
@@ -46703,7 +46703,7 @@ function quote(value4) {
 async function execute(mode, plan, args2, flags2, global3, output) {
   const chosen = plan.modes[mode];
   if (!chosen) {
-    output.error(`--as ${mode} does not apply to ${plan.kind === "space" ? "a Space URL" : "a local folder"}.`);
+    output.error(`--as ${mode} does not apply to ${plan.kind === "space" ? "a repo URL" : "a local folder"}.`);
     return 1;
   }
   if (!chosen.available) {
@@ -46723,14 +46723,14 @@ ${renderPlan(plan)}`);
 }
 var getCommand = {
   name: "get",
-  description: "Bring a Space home \u2014 shows what clone, fork, or link would do; --yes --as names one",
+  description: "Bring a repo home \u2014 shows what clone, fork, or link would do; --yes --as names one",
   usage: USAGE7,
   examples: [
     "ideaspaces get https://ideaspaces.xyz/repos/n_0123456789abcdef01234567            # the plan: what each mode would do",
     "ideaspaces get https://ideaspaces.xyz/repos/n_0123456789abcdef01234567 --yes --as clone",
     "ideaspaces get https://ideaspaces.xyz/repos/n_0123456789abcdef01234567 ./mine --yes --as fork",
-    "ideaspaces get ./theone --yes --as link                # bind an existing clone to the Space its origin names",
-    "ideaspaces get ./theone alice/theone --yes --as link   # \u2026or to a named Space (link's second argument)"
+    "ideaspaces get ./theone --yes --as link                # bind an existing clone to the repo its origin names",
+    "ideaspaces get ./theone alice/theone --yes --as link   # \u2026or to a named repo (link's second argument)"
   ],
   async run(args2, flags2, global3) {
     const output = createOutput(global3);
@@ -46755,7 +46755,7 @@ var getCommand = {
       } else if (existsSync42(address) && statSync15(address).isDirectory()) {
         plan = planFolder(resolve38(address));
       } else {
-        output.error(`Not a Space URL or an existing folder: ${address}`);
+        output.error(`Not a repo URL or an existing folder: ${address}`);
         return 1;
       }
     } catch (err) {
@@ -47028,7 +47028,7 @@ var clonesCommand = {
       slug: record2.slug,
       namespace: record2.namespace
     });
-    output.result({ clones }, clones.length ? clones.map((clone) => clone.state === "unpublished_fork" ? `${clone.name}  unpublished local fork  ${clone.path}` : `${clone.namespace}/${clone.slug}  ${clone.path}`).join("\n") : "No local clones or forks yet. `ideaspaces clone <space>` to make one.");
+    output.result({ clones }, clones.length ? clones.map((clone) => clone.state === "unpublished_fork" ? `${clone.name}  unpublished local fork  ${clone.path}` : `${clone.namespace}/${clone.slug}  ${clone.path}`).join("\n") : "No local clones or forks yet. `ideaspaces clone <repo>` to make one.");
     return 0;
   }
 };
@@ -50443,7 +50443,7 @@ async function resolveTarget(repoUrl, config, output) {
   const binding = await resolveSpaceBinding(root, config);
   if ("rootNodeId" in binding)
     return binding.rootNodeId;
-  output.error(binding.failure === "unpublished" ? "This is an unpublished local fork. Publish it before sharing the destination Space." : binding.failure === "local-only" ? "This Space has local identity but no hosted destination. Publish it before sharing." : binding.failure === "identity-dirty" ? "The root identity declaration has an uncommitted change. Commit or restore the selected _agent entrypoint before sharing." : binding.failure === "identity-drift" ? "The contract entrypoint, canonical origin, and local registry disagree on Space identity. Refusing to choose one." : binding.failure === "identity-ambiguous" ? "The canonical origin and local registry name different Spaces. Repair the binding before sharing." : binding.failure === "identity-entrypoint-conflict" ? "Agreement and Foundation declare different root identities. Align them before sharing." : binding.failure === "identity-invalid" ? "Space identity evidence is invalid. Inspect the selected Agreement or Foundation before sharing." : binding.failure === "unreachable" ? "Could not reach your account to work out which Space this is. Retry when you're back online." : binding.failure === "ambiguous" ? "This clone's origin matches more than one of your repositories. Name one: --repo <url>" : "Could not tell which repository this clone belongs to. Name one: --repo <url>");
+  output.error(binding.failure === "unpublished" ? "This is a local fork that isn't published. Publish it before sharing." : binding.failure === "local-only" ? "This repo is only on this Mac. Publish it before sharing." : binding.failure === "identity-dirty" ? "The root identity declaration has an uncommitted change. Commit or restore the selected _agent entrypoint before sharing." : binding.failure === "identity-drift" ? "This folder's files, its remote and its saved link name different repos. Nothing was changed. Fix that first." : binding.failure === "identity-ambiguous" ? "This folder's remote and its saved link name different repos. Fix the link before sharing." : binding.failure === "identity-entrypoint-conflict" ? "Agreement and Foundation declare different root identities. Align them before sharing." : binding.failure === "identity-invalid" ? "Couldn't tell which repo this is from its Agreement. Check the Agreement, then share." : binding.failure === "unreachable" ? "Couldn't reach IdeaSpaces to work out which repo this is. Try again when you're back online." : binding.failure === "ambiguous" ? "This clone's origin matches more than one of your repositories. Name one: --repo <url>" : "Could not tell which repository this clone belongs to. Name one: --repo <url>");
   return null;
 }
 function describeShare(res, spaceLink) {
@@ -50462,9 +50462,9 @@ They get access when they accept.`;
     case "already_direct":
       return `${who} already has direct access here. Nothing changed.`;
     case "self":
-      return "That is your own address \u2014 you already have this Space.";
+      return "That's your own address. You already have this repo.";
     case "no_match":
-      return "No IdeaSpaces account has that address, so nothing was shared. IdeaSpaces sends no invitation emails: share with their @handle once they have an account" + (spaceLink ? `, or send them the Space's link and they can ask for access:
+      return "No IdeaSpaces account has that address, so nothing was shared. IdeaSpaces sends no invitation emails: share with their @handle once they have an account" + (spaceLink ? `, or send them the repo's link and they can ask for access:
 ${spaceLink}` : ".");
     case "recipient_unavailable":
       return `${who}'s account cannot receive access right now.`;
@@ -50484,9 +50484,9 @@ async function repoIdForRoot(config, rootNodeId2) {
   if (matches2.length === 1)
     return matches2[0].repo_id;
   if (matches2.length > 1) {
-    throw new Error("This Space matches more than one managed repository. Re-link the clone before changing visibility.");
+    throw new Error("This folder matches more than one of your repos. Re-link it before changing who can see it.");
   }
-  throw new Error("This Space is not in your managed repository catalog, so its visibility cannot be changed here.");
+  throw new Error("This isn't a repo you manage, so who can see it can't be changed here.");
 }
 function describeTeamShareRefusal(err) {
   const message2 = errorText(err);
@@ -50494,10 +50494,10 @@ function describeTeamShareRefusal(err) {
     return "You must be an active member of that registered team to share with it.";
   }
   if (message2.includes("git_authority_not_established")) {
-    return "Collaborate is not available for this Space yet. Choose Explore or Copy.";
+    return "Collaborate isn't available for this repo yet. Choose Explore or Copy.";
   }
   if (message2.includes("root_governance_unestablished")) {
-    return "Team sharing is not available for this Space yet.";
+    return "Team sharing isn't available for this repo yet.";
   }
   if (message2.includes("organization_unregistered") || message2.includes("organization_invalid")) {
     return "That team is not available for sharing.";
@@ -50727,7 +50727,7 @@ async function accessStatus(rest, flags2, output) {
     listPersonShareInvites(config, target),
     listNodeGrants(config, repoId, target)
   ]);
-  output.log("Walking hosted paths for access inspection; large Spaces may take a while\u2026");
+  output.log("Checking who can open each path; large repos may take a while\u2026");
   const targets = await accessTargets(config, target);
   const paths = [];
   output.progress(`Scanning ${targets.length} paths for access and grants\u2026`);
@@ -50777,7 +50777,7 @@ async function accessLog(rest, flags2, output) {
     return 1;
   const nodeId2 = flagStr(flags2, "node") ?? root;
   if (!NODE_ID.test(nodeId2)) {
-    output.error(`Invalid Node id: ${nodeId2}. Use a n_\u2026 id from this Space (for example, from share status --json).`);
+    output.error(`Invalid Node id: ${nodeId2}. Use an n_\u2026 id from this repo (for example, from share status --json).`);
     return 1;
   }
   const repoId = await repoIdForRoot(config, root);
@@ -50928,7 +50928,7 @@ async function setVisibility(rest, flags2, output, yes2) {
   const repoId = await repoIdForRoot(config, target);
   if (requested === "public" && !yes2) {
     output.result({ plan: { action: "visibility", visibility: "public", repo_id: repoId }, applied: false }, [
-      "Plan \u2014 make this Space public.",
+      "Plan \u2014 make this repo public.",
       "",
       "  Anyone can read and copy it without an account; sharing a copy",
       "  requires sign-in and its earlier versions stay private.",
@@ -51021,7 +51021,7 @@ var shareCommand = {
     "ideaspaces share person @someone --grade copy",
     `ideaspaces share person @someone --grade collaborate --history  # ${COLLABORATE_HISTORY_WARNING}`,
     "ideaspaces share team acme.com --grade collaborate",
-    "ideaspaces share status --repo https://ideaspaces.xyz/repos/n_0123456789abcdef01234567  # crawls the whole Space; may take a while, exits nonzero on failure",
+    "ideaspaces share status --repo https://ideaspaces.xyz/repos/n_0123456789abcdef01234567  # crawls the whole repo; may take a while, exits nonzero on failure",
     "ideaspaces share log --node n_0123456789abcdef01234567 --json  # per-node events; scope identifies this partial log",
     "ideaspaces share list",
     "ideaspaces share resend someone@example.com",
