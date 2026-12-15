@@ -314,7 +314,7 @@ describe("account-free local fork", () => {
     const unknown = join(work, "unknown");
     getSpaceMock.mockResolvedValueOnce(sourceResult(true, "thread"));
     expect(await forkCommand.run([SOURCE_URL, unknown], {}, JSON_GLOBAL)).toBe(1);
-    expect(stderr()).toContain("The source returned an invalid Space description");
+    expect(stderr()).toContain("The source returned an invalid repo description");
     expect(existsSync(unknown)).toBe(false);
   });
 

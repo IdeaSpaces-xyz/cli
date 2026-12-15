@@ -27,18 +27,18 @@ import type { CommandDef } from "../types.js";
 
 export const linkCommand: CommandDef = {
   name: "link",
-  description: "Bind an existing local clone to one of your spaces — the explicit link mode of `get`",
-  usage: "ideaspaces link <dir> [space]",
+  description: "Bind an existing local clone to one of your repos — the explicit link mode of `get`",
+  usage: "ideaspaces link <dir> [repo]",
   examples: [
     "ideaspaces link ./theone                  # auto-detect from the git remote",
-    "ideaspaces link ./theone alice/theone     # bind to a specific space",
+    "ideaspaces link ./theone alice/theone     # bind to a specific repo",
   ],
   async run(args, _flags, global) {
     const output = createOutput(global);
 
     const dirArg = args[0];
     if (!dirArg) {
-      output.error("Usage: ideaspaces link <dir> [space]");
+      output.error("Usage: ideaspaces link <dir> [repo]");
       return 1;
     }
     const dir = resolve(dirArg);
@@ -52,7 +52,7 @@ export const linkCommand: CommandDef = {
     }
     const origin = originUrl(dir);
     if (!origin) {
-      output.error(`${dir} has no \`origin\` remote — can't tell which space it belongs to.`);
+      output.error(`${dir} has no \`origin\` remote — can't tell which repo it belongs to.`);
       return 1;
     }
     const originKey = normalizeRepoUrl(origin);
@@ -93,7 +93,7 @@ export const linkCommand: CommandDef = {
         return r.repo_id === target || r.root_node_id === target || slug === target || `${namespace}/${slug}` === target;
       });
       if (matches.length === 0) {
-        output.error(`No space matches "${target}". Run \`ideaspaces repos\` to list yours.`);
+        output.error(`No repo matches "${target}". Run \`ideaspaces repos\` to list yours.`);
         return 1;
       }
       if (matches.length > 1) {
@@ -119,14 +119,14 @@ export const linkCommand: CommandDef = {
       );
       if (matches.length === 0) {
         output.error(
-          `${dir}'s origin (${origin}) isn't a clone of one of your spaces.\n` +
-            "Run `ideaspaces repos` to see them, or pass the space explicitly.",
+          `${dir}'s origin (${origin}) isn't a clone of one of your repos.\n` +
+            "Run `ideaspaces repos` to see them, or pass the repo explicitly.",
         );
         return 1;
       }
       if (matches.length > 1) {
         output.error(
-          `${dir}'s origin matches more than one space — name it: ideaspaces link <dir> <space>.`,
+          `${dir}'s origin matches more than one repo — name it: ideaspaces link <dir> <repo>.`,
         );
         return 1;
       }
@@ -135,7 +135,7 @@ export const linkCommand: CommandDef = {
 
     const namespace = repoRouteNamespace(repo, me.username) ?? repo.hostname ?? me.username;
     if (!namespace) {
-      output.error("Could not resolve the Space route for display.");
+      output.error("Could not resolve the repo route for display.");
       return 1;
     }
 
@@ -160,8 +160,8 @@ export const linkCommand: CommandDef = {
     ) {
       output.error(
         `This folder is an unpublished local fork with identity ${previous.root_node_id}. ` +
-          "Refusing to replace it with a different hosted Space. Publish it, or explicitly " +
-          "discard the local binding with `ideaspaces forget .` before linking another Space.",
+          "Refusing to replace it with a different hosted repo. Publish it, or explicitly " +
+          "discard the local binding with `ideaspaces forget .` before linking another repo.",
       );
       return 1;
     }

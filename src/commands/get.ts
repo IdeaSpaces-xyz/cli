@@ -53,7 +53,7 @@ export interface GetPlan {
   next?: string;
 }
 
-const USAGE = "ideaspaces get <space-url> [dest-dir] [--yes --as clone|fork] [--name <local-name>] | ideaspaces get <dir> [space] [--yes --as link] [--json]";
+const USAGE = "ideaspaces get <repo-url> [dest-dir] [--yes --as clone|fork] [--name <local-name>] | ideaspaces get <dir> [repo] [--yes --as link] [--json]";
 
 function isUrl(value: string): boolean {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
@@ -70,7 +70,7 @@ function planFolder(dir: string): GetPlan {
       link: inside
         ? origin
           ? { available: true, origin }
-          : { available: false, origin: null, reason: "no `origin` remote — cannot tell which Space it belongs to" }
+          : { available: false, origin: null, reason: "no `origin` remote — cannot tell which repo it belongs to" }
         : { available: false, origin: null, reason: "not a git repository" },
     },
     logged_in: peekConfig() !== null,
@@ -155,7 +155,7 @@ function nextStep(reach: { reachable: boolean; canOpen: boolean; forkAvailable: 
     return "Not found, or not shared with you. Request access from its owner: Explore to look around, Copy to take your own copy (fork), Collaborate to work on it together (clone).";
   }
   if (reach.forkAvailable) {
-    return "To work on this Space itself (clone), request Collaborate from its owner.";
+    return "To work on this repo itself (clone), request Collaborate from its owner.";
   }
   return `${reach.canOpen ? "You can look around on its page. " : ""}Request access from its owner: Copy to take your own copy (fork), Collaborate to work on it together (clone).`;
 }
@@ -163,11 +163,11 @@ function nextStep(reach: { reachable: boolean; canOpen: boolean; forkAvailable: 
 function renderPlan(plan: GetPlan): string {
   const lines: string[] = [];
   if (plan.kind === "space") {
-    lines.push(`Space: ${plan.canonical_url}${plan.name ? ` — ${plan.name}` : ""}`);
+    lines.push(`Repo: ${plan.canonical_url}${plan.name ? ` — ${plan.name}` : ""}`);
     const c = plan.modes.clone!;
     lines.push(
       "",
-      `Collaborate on this Space (clone) — same identity, full history${c.available ? "" : " — not available"}`,
+      `Collaborate on this repo (clone) — same identity, full history${c.available ? "" : " — not available"}`,
       `  fetch: ${c.fetch}`,
       `  push:  ${c.push}`,
     );
@@ -184,7 +184,7 @@ function renderPlan(plan: GetPlan): string {
     lines.push(`Folder: ${plan.address}`);
     lines.push(
       "",
-      `Bind this clone to its Space (link)${l.available ? "" : " — not available"}`,
+      `Bind this clone to its repo (link)${l.available ? "" : " — not available"}`,
       l.available ? `  origin: ${l.origin}` : `  ${l.reason}`,
     );
   }
@@ -213,7 +213,7 @@ async function execute(
 ): Promise<number> {
   const chosen = plan.modes[mode];
   if (!chosen) {
-    output.error(`--as ${mode} does not apply to ${plan.kind === "space" ? "a Space URL" : "a local folder"}.`);
+    output.error(`--as ${mode} does not apply to ${plan.kind === "space" ? "a repo URL" : "a local folder"}.`);
     return 1;
   }
   if (!chosen.available) {
@@ -233,14 +233,14 @@ async function execute(
 
 export const getCommand: CommandDef = {
   name: "get",
-  description: "Bring a Space home — shows what clone, fork, or link would do; --yes --as names one",
+  description: "Bring a repo home — shows what clone, fork, or link would do; --yes --as names one",
   usage: USAGE,
   examples: [
     "ideaspaces get https://ideaspaces.xyz/repos/n_0123456789abcdef01234567            # the plan: what each mode would do",
     "ideaspaces get https://ideaspaces.xyz/repos/n_0123456789abcdef01234567 --yes --as clone",
     "ideaspaces get https://ideaspaces.xyz/repos/n_0123456789abcdef01234567 ./mine --yes --as fork",
-    "ideaspaces get ./theone --yes --as link                # bind an existing clone to the Space its origin names",
-    "ideaspaces get ./theone alice/theone --yes --as link   # …or to a named Space (link's second argument)",
+    "ideaspaces get ./theone --yes --as link                # bind an existing clone to the repo its origin names",
+    "ideaspaces get ./theone alice/theone --yes --as link   # …or to a named repo (link's second argument)",
   ],
   async run(args, flags, global) {
     const output = createOutput(global);
@@ -266,7 +266,7 @@ export const getCommand: CommandDef = {
       } else if (existsSync(address) && statSync(address).isDirectory()) {
         plan = planFolder(resolve(address));
       } else {
-        output.error(`Not a Space URL or an existing folder: ${address}`);
+        output.error(`Not a repo URL or an existing folder: ${address}`);
         return 1;
       }
     } catch (err) {

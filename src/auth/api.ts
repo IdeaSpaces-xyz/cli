@@ -465,16 +465,16 @@ export function describeTrailRefusal(
   const message = err instanceof Error ? err.message : String(err);
   if (!message.includes("→ 404")) return null;
 
-  const subject = context === "source" ? "source Space" : "Space";
+  const subject = context === "source" ? "source repo" : "repo";
   if (message.includes("no_history_relation")) {
     return (
-      `The ${subject}'s trail has not been shared with you — reading its content and reading how it got ` +
+      `The ${subject}'s history has not been shared with you — reading its content and reading how it got ` +
       "here are separate permissions. Ask whoever owns it to share history, then try again."
     );
   }
   if (message.includes("no_read_relation")) {
     return (
-      `You no longer have read access to the ${subject}, so its trail is out of reach too. ` +
+      `You no longer have read access to the ${subject}, so its history is out of reach too. ` +
       "Your local clone is unaffected — ask whoever owns it to share it again."
     );
   }
@@ -482,9 +482,9 @@ export function describeTrailRefusal(
   // coordinate no longer resolves. A fork's source coordinate cannot be
   // repaired by re-linking the fork, so the two contexts need different exits.
   return context === "source"
-    ? "The recorded source Space could not be found. It may have been deleted or its recorded coordinate may be stale."
+    ? "The recorded source repo could not be found. It may have been deleted or its recorded coordinate may be stale."
     : (
-        "The Space this clone points at could not be found. It may have been deleted, or this clone's " +
+        "The repo this clone points at could not be found. It may have been deleted, or this clone's " +
         "record may be stale — `ideaspaces link .` re-binds it."
       );
 }

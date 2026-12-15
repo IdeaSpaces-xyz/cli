@@ -44,7 +44,7 @@ export const clonesCommand: CommandDef = {
                 : `${clone.namespace}/${clone.slug}  ${clone.path}`,
             )
             .join("\n")
-        : "No local clones or forks yet. `ideaspaces clone <space>` to make one.",
+        : "No local clones or forks yet. `ideaspaces clone <repo>` to make one.",
     );
     return 0;
   },

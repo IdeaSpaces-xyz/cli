@@ -509,7 +509,7 @@ describe("share person — a grade on a Space, not a seat in a repo", () => {
     resolveSpaceBindingMock.mockResolvedValue({ failure: "unpublished" });
 
     expect(await shareCommand.run(["person", "@bob"], {}, JSON_G)).toBe(1);
-    expect(stderr).toContain("unpublished local fork");
+    expect(stderr).toContain("local fork that isn't published");
     expect(stderr).toContain("Publish it before sharing");
     expect(addPersonShareMock).not.toHaveBeenCalled();
   });
@@ -588,7 +588,7 @@ describe("the product Share surface", () => {
     );
 
     expect(await shareCommand.run(["team", "acme.com"], {}, JSON_G)).toBe(1);
-    expect(stderr).toContain("Team sharing is not available");
+    expect(stderr).toContain("Team sharing isn't available");
     expect(stderr).not.toContain("share with a person");
   });
 
@@ -777,7 +777,7 @@ describe("the product Share surface", () => {
     );
 
     expect(await shareCommand.run(["remove", "TEAM:acme.com"], {}, JSON_G)).toBe(1);
-    expect(stderr).toContain("Team sharing is not available");
+    expect(stderr).toContain("Team sharing isn't available");
     expect(stderr).not.toContain("share with a person");
   });
 
@@ -809,7 +809,7 @@ describe("the product Share surface", () => {
     fetchAuthMeMock.mockResolvedValue({ username: "owner", repos: [] });
 
     expect(await shareCommand.run(["visibility", "public"], {}, JSON_G)).toBe(1);
-    expect(stderr).toContain("not in your managed repository catalog");
+    expect(stderr).toContain("isn't a repo you manage");
     expect(setSpaceAccessMock).not.toHaveBeenCalled();
   });
 });

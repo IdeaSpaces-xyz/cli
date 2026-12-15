@@ -173,7 +173,7 @@ export const statusCommand: CommandDef = {
     try {
       rootIdentity = inspectLocalRootIdentity(root);
     } catch (err) {
-      output.error(`Could not inspect Space identity: ${err instanceof Error ? err.message : String(err)}`);
+      output.error(`Couldn't tell which repo this folder is: ${err instanceof Error ? err.message : String(err)}`);
       return 1;
     }
 

@@ -127,7 +127,7 @@ describe("a place's first Thread", () => {
     expect(result.code).toBe(0);
     // Git never guesses on the CLI's commits, so each post's own save would stop: said once, in a person's words.
     const words = "Your changes aren't signed yet, so posts here are written but not saved to history. Nothing is signed with a guessed name. " +
-      "Have the person who owns this Space set how their changes are signed, then try again. Signing your work does not require sharing it.";
+      "Have the person who owns this folder set how their changes are signed, then try again. Signing your work does not require sharing it.";
     expect(result.json.warnings).toEqual([words]);
     expect(result.err).toContain(words);
     const bare = place("Keeps the reading notes.", { repo: false });

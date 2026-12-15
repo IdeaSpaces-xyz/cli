@@ -1,5 +1,5 @@
 /**
- * `ideaspaces share` — manage who can use a Space and whether it is public.
+ * `ideaspaces share` — manage who can use a repo, and whether it is public.
  *
  * The product surface is recipient-shaped: `person`, `team`, `list`, `remove`,
  * `resend`, `history`, and `visibility`. People and teams receive one exact level, Explore, Copy or
@@ -238,21 +238,21 @@ async function resolveTarget(
   if ("rootNodeId" in binding) return binding.rootNodeId;
   output.error(
     binding.failure === "unpublished"
-      ? "This is an unpublished local fork. Publish it before sharing the destination Space."
+      ? "This is a local fork that isn't published. Publish it before sharing."
       : binding.failure === "local-only"
-        ? "This Space has local identity but no hosted destination. Publish it before sharing."
+        ? "This repo isn't on IdeaSpaces yet. Publish it before sharing."
         : binding.failure === "identity-dirty"
         ? "The root identity declaration has an uncommitted change. Commit or restore the selected _agent entrypoint before sharing."
         : binding.failure === "identity-drift"
-          ? "The contract entrypoint, canonical origin, and local registry disagree on Space identity. Refusing to choose one."
+          ? "This folder's files name a different repo than its remote or its saved link. Nothing was changed. Fix that first."
           : binding.failure === "identity-ambiguous"
-            ? "The canonical origin and local registry name different Spaces. Repair the binding before sharing."
+            ? "This folder's remote and its saved link name different repos. Fix the link before sharing."
             : binding.failure === "identity-entrypoint-conflict"
               ? "Agreement and Foundation declare different root identities. Align them before sharing."
               : binding.failure === "identity-invalid"
-                ? "Space identity evidence is invalid. Inspect the selected Agreement or Foundation before sharing."
+                ? "Couldn't tell which repo this is from its Agreement. Check the Agreement, then share."
               : binding.failure === "unreachable"
-                ? "Could not reach your account to work out which Space this is. Retry when you're back online."
+                ? "Couldn't reach IdeaSpaces to work out which repo this is. Try again when you're back online."
                 : binding.failure === "ambiguous"
                   ? "This clone's origin matches more than one of your repositories. Name one: --repo <url>"
                   : "Could not tell which repository this clone belongs to. Name one: --repo <url>",
@@ -285,12 +285,12 @@ function describeShare(res: PersonShareAddResult, spaceLink?: string): string {
       // a relationship someone granted before.
       return `${who} already has direct access here. Nothing changed.`;
     case "self":
-      return "That is your own address — you already have this Space.";
+      return "That's your own address. You already have this repo.";
     case "no_match":
       return (
         "No IdeaSpaces account has that address, so nothing was shared. IdeaSpaces sends no invitation emails: " +
         "share with their @handle once they have an account" +
-        (spaceLink ? `, or send them the Space's link and they can ask for access:\n${spaceLink}` : ".")
+        (spaceLink ? `, or send them the repo's link and they can ask for access:\n${spaceLink}` : ".")
       );
     case "recipient_unavailable":
       return `${who}'s account cannot receive access right now.`;
@@ -317,9 +317,9 @@ async function repoIdForRoot(config: LoadedConfig, rootNodeId: string): Promise<
   const matches = me.repos.filter((repo) => repo.root_node_id === rootNodeId);
   if (matches.length === 1) return matches[0].repo_id;
   if (matches.length > 1) {
-    throw new Error("This Space matches more than one managed repository. Re-link the clone before changing visibility.");
+    throw new Error("This folder matches more than one of your repos. Re-link it before changing who can see it.");
   }
-  throw new Error("This Space is not in your managed repository catalog, so its visibility cannot be changed here.");
+  throw new Error("This isn't a repo you manage, so who can see it can't be changed here.");
 }
 
 function describeTeamShareRefusal(err: unknown): string | null {
@@ -328,10 +328,10 @@ function describeTeamShareRefusal(err: unknown): string | null {
     return "You must be an active member of that registered team to share with it.";
   }
   if (message.includes("git_authority_not_established")) {
-    return "Collaborate is not available for this Space yet. Choose Explore or Copy.";
+    return "Collaborate isn't available for this repo yet. Choose Explore or Copy.";
   }
   if (message.includes("root_governance_unestablished")) {
-    return "Team sharing is not available for this Space yet.";
+    return "Team sharing isn't available for this repo yet.";
   }
   if (message.includes("organization_unregistered") || message.includes("organization_invalid")) {
     return "That team is not available for sharing.";
@@ -579,7 +579,7 @@ async function accessTargets(config: LoadedConfig, root: string): Promise<Array<
     }));
     for (const tree of trees) for (const child of tree.children) {
       if (!child.node_id) {
-        throw new Error(`Cannot inspect access at ${child.path}: the hosted path has no Node identity yet. Retry after indexing completes.`);
+        throw new Error(`Cannot inspect access at ${child.path}: the hosted path has no Node identity yet. Try again after indexing completes.`);
       }
       // One identity is inspected once even if the tree aliases it at another path.
       if (!seen.has(child.node_id)) {
@@ -618,7 +618,7 @@ async function accessStatus(rest: string[], flags: Flags, output: Output): Promi
     listTeamShares(config, target), listPersonShareInvites(config, target),
     listNodeGrants(config, repoId, target),
   ]);
-  output.log("Walking hosted paths for access inspection; large Spaces may take a while…");
+  output.log("Checking who can open each path; large repos may take a while…");
   const targets = await accessTargets(config, target);
   // Bound in-flight calls, not coverage. An inaccessible path is an error,
   // never a silently missing private/public item in an agent's answer.
@@ -669,7 +669,7 @@ async function accessLog(rest: string[], flags: Flags, output: Output): Promise<
   if (!root) return 1;
   const nodeId = flagStr(flags, "node") ?? root;
   if (!NODE_ID.test(nodeId)) {
-    output.error(`Invalid Node id: ${nodeId}. Use a n_… id from this Space (for example, from share status --json).`);
+    output.error(`Invalid Node id: ${nodeId}. Use an n_… id from this repo (for example, from share status --json).`);
     return 1;
   }
   const repoId = await repoIdForRoot(config, root);
@@ -894,7 +894,7 @@ async function setVisibility(
     output.result(
       { plan: { action: "visibility", visibility: "public", repo_id: repoId }, applied: false },
       [
-        "Plan — make this Space public.",
+        "Plan — make this repo public.",
         "",
         "  Anyone can read and copy it without an account; sharing a copy",
         "  requires sign-in and its earlier versions stay private.",
@@ -1009,7 +1009,7 @@ export const shareCommand: CommandDef = {
     "ideaspaces share person @someone --grade copy",
     `ideaspaces share person @someone --grade collaborate --history  # ${COLLABORATE_HISTORY_WARNING}`,
     "ideaspaces share team acme.com --grade collaborate",
-    "ideaspaces share status --repo https://ideaspaces.xyz/repos/n_0123456789abcdef01234567  # crawls the whole Space; may take a while, exits nonzero on failure",
+    "ideaspaces share status --repo https://ideaspaces.xyz/repos/n_0123456789abcdef01234567  # crawls the whole repo; may take a while, exits nonzero on failure",
     "ideaspaces share log --node n_0123456789abcdef01234567 --json  # per-node events; scope identifies this partial log",
     "ideaspaces share list",
     "ideaspaces share resend someone@example.com",

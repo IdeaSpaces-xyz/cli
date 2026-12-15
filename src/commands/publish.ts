@@ -128,13 +128,13 @@ export function renderSizeProblems(offenders: SizeOffender[]): string {
     "",
     "Fix: add the offending paths to `.gitignore` (especially vault config",
     "like `.obsidian/`), untrack with `git rm --cached -r <path>`, commit,",
-    "and retry publish. Or shrink the file, store it externally, and link",
+    "and run publish again. Or shrink the file, store it externally, and link",
     "it via frontmatter (`attached_to:`).",
   ].join("\n");
 }
 
 const SESSION_EXPIRED_MSG =
-  "Your IdeaSpaces session has expired. Run `ideaspaces login` to refresh, then retry publish.";
+  "Your IdeaSpaces session has expired. Run `ideaspaces login` to refresh, then run publish again.";
 
 /** Coerce a folder basename into a server-acceptable slug.
  *
@@ -170,10 +170,10 @@ function rootIdentityProblem(identity: LocalRootIdentityReport): string | null {
     return "Root identity evidence is invalid. Fix the selected contract declaration before publishing.";
   }
   if (identity.state === "drift") {
-    return "Root identity drift: the committed contract entrypoint disagrees with the hosted origin or local registry. Refusing to rebind or rekey the Space.";
+    return "This folder's files name a different repo than its remote or its saved link. Nothing was changed.";
   }
   if (identity.state === "ambiguous") {
-    return "Root identity is ambiguous: the canonical origin and local registry name different Spaces. Refusing to choose one.";
+    return "This folder's remote and its saved link name different repos. Nothing was changed.";
   }
   return null;
 }
@@ -243,7 +243,7 @@ export const publishCommand: CommandDef = {
     "ideaspaces publish                     # show the plan, change nothing",
     "ideaspaces publish --yes               # publish current directory",
     "ideaspaces publish --yes --slug my-notes     # explicit slug",
-    "ideaspaces publish --yes --hostname acme.com # publish into an org space (must be a member)",
+    "ideaspaces publish --yes --hostname acme.com # publish into an organization's repo (you must be a member)",
   ],
   async run(_args, rawFlags, global) {
     const output = createOutput(global);
@@ -275,7 +275,7 @@ export const publishCommand: CommandDef = {
     if (branch !== "main") {
       output.error(
         `Local branch is \`${branch}\`; IdeaSpaces uses \`main\` as the default. ` +
-          `Rename with \`git branch -m main\` and retry, or use \`/is-publish\` from Claude Code which offers to rename for you.`,
+          `Rename with \`git branch -m main\` and try again, or use \`/is-publish\` from Claude Code which offers to rename for you.`,
       );
       return 1;
     }
@@ -287,7 +287,7 @@ export const publishCommand: CommandDef = {
     try {
       rootIdentity = inspectLocalRootIdentity(cwd, loadConfig()?.apiUrl);
     } catch (err) {
-      output.error(`Could not inspect Space identity: ${err instanceof Error ? err.message : String(err)}`);
+      output.error(`Couldn't tell which repo this folder is: ${err instanceof Error ? err.message : String(err)}`);
       return 1;
     }
     const identityProblem = rootIdentityProblem(rootIdentity);
@@ -301,7 +301,7 @@ export const publishCommand: CommandDef = {
     // and a separate destination checkout.
     if (hosted && flags.force) {
       output.error(
-        `This folder is already bound to Space ${rootIdentity.root_node_id ?? hosted.root_node_id ?? hosted.repo_id}. ` +
+        `This folder is already linked to repo ${rootIdentity.root_node_id ?? hosted.root_node_id ?? hosted.repo_id}. ` +
           "`publish --force` cannot fork or rekey it. Create a local Fork in a separate destination and publish that checkout instead.",
       );
       return 1;
@@ -313,7 +313,7 @@ export const publishCommand: CommandDef = {
         `This registry entry is unpublished, but git already has origin ${currentOrigin}. ` +
           "Refusing to infer or replace a destination. If the remote is accidental, remove it with " +
           "`git remote remove origin`; if this folder is already hosted, run `ideaspaces forget .` " +
-          "then `ideaspaces link . <space>`.",
+          "then `ideaspaces link . <repo>`.",
       );
       return 1;
     }
@@ -334,7 +334,7 @@ export const publishCommand: CommandDef = {
     if (!hosted && !unpublished && currentOrigin) {
       output.error(
         rootIdentity.canonical_origin
-          ? `This checkout already has canonical origin ${currentOrigin}. Link it to that hosted Space instead of publishing a second destination.`
+          ? `This checkout already has canonical origin ${currentOrigin}. Link it to that repo instead of publishing a second one.`
           : `This checkout already has origin ${currentOrigin}. Refusing to replace an unrelated remote during publish.`,
       );
       return 1;
@@ -419,7 +419,7 @@ export const publishCommand: CommandDef = {
           ? canonicalGitUrl(apiUrl, rootId)
           : legacyGitUrl(apiUrl, hosted.namespace, hosted.slug);
         lines.push(
-          `Plan — re-publish to ${hosted.namespace}/${hosted.slug} (existing Space identity)`,
+          `Plan — re-publish to ${hosted.namespace}/${hosted.slug} (the repo it already is)`,
         );
         if (!stillVisible) {
           lines.push("");
@@ -431,7 +431,7 @@ export const publishCommand: CommandDef = {
         if (projected && !hasRootAction(projected, "collaborate")) {
           lines.push("");
           lines.push(
-            "Note: your current relationship does not allow publishing changes; --yes would refuse.",
+            "Note: your access doesn't let you publish changes to it; --yes would refuse.",
           );
         }
         // Mirror the apply path's ignored-flags rejection so the plan never
@@ -471,7 +471,7 @@ export const publishCommand: CommandDef = {
           lines.push(`  (slug normalized from "${naming.slugInput}")`);
         }
         steps.push(
-          `CREATE    remote Space ${naming.namespace}/${naming.slug}` +
+          `CREATE    remote repo ${naming.namespace}/${naming.slug}` +
             (prescribed
               ? ` — adopts the committed identity ${prescribed}`
               : " — the server mints its identity"),
@@ -499,7 +499,7 @@ export const publishCommand: CommandDef = {
       for (const step of steps) lines.push(`  ${step}`);
       lines.push("");
       lines.push(
-        "The Space stays private to your account until you share it. Nothing has changed yet — re-run with --yes to publish.",
+        "The repo stays private to your account until you share it. Nothing has changed yet. Run again with --yes to publish.",
       );
       output.result({ plan: planData, applied: false }, lines.join("\n"));
       return 0;
@@ -523,8 +523,7 @@ export const publishCommand: CommandDef = {
           `This folder is mapped to ${hosted.namespace}/${hosted.slug} ` +
             `(repo_id=${hosted.repo_id}) but that remote no longer exists ` +
             `or you no longer have access to it. Identity cannot be moved to a fresh remote. ` +
-            `Restore access or repair the binding; to publish as a new Space, create an explicit ` +
-            `local Fork in a separate destination.`,
+            `Restore access or repair the binding; to publish as a new repo, make a local Fork in a separate destination.`,
         );
         return 1;
       }
@@ -540,19 +539,19 @@ export const publishCommand: CommandDef = {
         output.error(
           `${ignored.join(", ")} only apply on first publish. ` +
             `This folder is already mapped to ${hosted.namespace}/${hosted.slug}; ` +
-            `re-publish reuses that identity. Create an explicit local Fork to publish as a new Space.`,
+            `re-publish reuses that identity. Make a local Fork to publish as a new repo.`,
         );
         return 1;
       }
 
       output.log(
         `This folder is already published as ${hosted.namespace}/${hosted.slug} ` +
-          `(repo_id=${hosted.repo_id}). Re-pushing to the same Space identity.`,
+          `(repo_id=${hosted.repo_id}). Re-pushing to the same repo identity.`,
       );
       const projected = me.repos.find((candidate) => candidate.repo_id === hosted.repo_id);
       if (projected && !hasRootAction(projected, "collaborate")) {
         output.error(
-          `This Space is in your account catalog, but your current relationship does not allow publishing changes.`,
+          `You can see this repo, but your access doesn't let you publish changes to it.`,
         );
         return 1;
       }
@@ -601,7 +600,7 @@ export const publishCommand: CommandDef = {
           output.error(SESSION_EXPIRED_MSG);
           return 1;
         }
-        output.error(`Couldn't create remote space: ${err instanceof Error ? err.message : String(err)}`);
+        output.error(`Couldn't create remote repo: ${err instanceof Error ? err.message : String(err)}`);
         return 1;
       }
     }
@@ -640,7 +639,7 @@ export const publishCommand: CommandDef = {
           if (/gpg|signing|secret key/i.test(amend.stderr)) {
             hint = `\nIf you have commit signing on (\`commit.gpgsign=true\`), either configure a key for ${identityEmail} or run \`git config --local commit.gpgsign false\` in this dir.`;
           } else if (/please tell me who you are/i.test(amend.stderr)) {
-            hint = `\nGit needs a \`user.name\` to commit. Run \`git config --local user.name "Your Name"\` and retry.`;
+            hint = `\nGit needs a \`user.name\` to commit. Run \`git config --local user.name "Your Name"\` and try again.`;
           }
           output.error(`git commit --amend failed: ${amend.stderr}${hint}`);
           return 1;
@@ -687,7 +686,7 @@ export const publishCommand: CommandDef = {
         const refreshed = await fetchAuthMe(config);
         projected = refreshed.repos.find((candidate) => candidate.repo_id === repo.repo_id);
       } catch {
-        output.log("Published successfully, but current route metadata could not be refreshed; stable Space identity was saved.");
+        output.log("Published successfully, but current route metadata could not be refreshed; stable repo identity was saved.");
       }
     }
 
@@ -732,7 +731,7 @@ export const publishCommand: CommandDef = {
       },
       [
         `Published ${repo.name}.`,
-        `Space: ${webUrl}`,
+        `Repo: ${webUrl}`,
         `Local git identity set to ${identityDisplayName} <${identityEmail}> (this dir only — your global git config is untouched).`,
       ].join("\n"),
     );

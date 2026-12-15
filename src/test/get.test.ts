@@ -88,7 +88,7 @@ describe("get plans a Space URL", () => {
     expect(forkRunMock).not.toHaveBeenCalled();
 
     const { out } = await captureStdout(() => getCommand.run([URL], {}, T));
-    expect(out).toContain("Collaborate on this Space (clone) — same identity, full history — not available");
+    expect(out).toContain("Collaborate on this repo (clone) — same identity, full history — not available");
     expect(out).toContain("Make my own version (fork) — new identity, no source history\n  copy:  allowed");
     expect(out).toContain("Nothing changed.");
     expect(out).toContain(`Choose one: ideaspaces get ${URL} --yes --as fork`);
@@ -132,7 +132,7 @@ describe("get plans a Space URL", () => {
     const { json } = await captureJson(() => getCommand.run([URL], {}, J));
     expect(json.modes.clone).toMatchObject({ available: false, fetch: "unknown", push: "unknown" });
     expect(json.modes.fork).toMatchObject({ available: true, copy: "allowed" });
-    expect(json.next).toBe("To work on this Space itself (clone), request Collaborate from its owner.");
+    expect(json.next).toBe("To work on this repo itself (clone), request Collaborate from its owner.");
 
     const { out } = await captureStdout(() => getCommand.run([URL], {}, T));
     expect(out).toContain(`Choose one: ideaspaces get ${URL} --yes --as fork`);
@@ -209,7 +209,7 @@ describe("get executes only a named mode", () => {
     expect(await getCommand.run([URL], { as: "steal" }, { ...J, yes: true })).toBe(1);
     expect(stderr).toContain("--as must be one of clone, fork, link");
     expect(await getCommand.run(["nowhere-such"], {}, J)).toBe(1);
-    expect(stderr).toContain("Not a Space URL or an existing folder");
+    expect(stderr).toContain("Not a repo URL or an existing folder");
   });
 });
 

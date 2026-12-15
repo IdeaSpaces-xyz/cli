@@ -44,7 +44,7 @@ const FOUNDATION_PATH = "_agent/foundation.md";
 const AGREEMENT_PATH = "_agent/agreement.md";
 const IMPORT_NAME = "IdeaSpaces Import";
 const IMPORT_EMAIL = "import@ideaspaces";
-const IMPORT_COMMIT = "Import Space fork";
+const IMPORT_COMMIT = "Import repo fork";
 
 function stringFlag(
   flags: Record<string, string | boolean>,
@@ -67,7 +67,7 @@ function validateSource(value: unknown, rootNodeId: string): PublicSpaceResult {
     !(value as PublicSpaceResult).name.trim() ||
     typeof (value as PublicSpaceResult).copy_enabled !== "boolean"
   ) {
-    throw new Error("The source returned an invalid Space description");
+    throw new Error("The source returned an invalid repo description");
   }
   return value as PublicSpaceResult;
 }
@@ -75,9 +75,9 @@ function validateSource(value: unknown, rootNodeId: string): PublicSpaceResult {
 function sourceReadError(err: unknown): string {
   const detail = err instanceof Error ? err.message : String(err);
   if (/→ (?:401|403|404):/.test(detail)) {
-    return "This Space is unavailable for local Fork. It may be private or not copyable.";
+    return "This repo is unavailable for local Fork. It may be private or not copyable.";
   }
-  return `The Space could not be read: ${detail}`;
+  return `The repo could not be read: ${detail}`;
 }
 
 function runGit(cwd: string, args: string[], importIdentity = false): string {
@@ -122,7 +122,7 @@ function destinationRootIdentity(
       ? FOUNDATION_PATH
       : null;
   if (!carrierPath) {
-    throw new Error("The projected Space has no root Agreement or Foundation to carry identity");
+    throw new Error("The projected repo has no root Agreement or Foundation to carry identity");
   }
   const entrypointPaths = [AGREEMENT_PATH, FOUNDATION_PATH].filter(
     (path) => markdown[path] !== undefined,
@@ -194,7 +194,7 @@ function initializeImport(root: string): void {
 function preflightDestination(path: string): string | null {
   if (existsSync(path)) return `${path} already exists. Choose another destination folder.`;
   if (findSpaceFor(path)) {
-    return `${path} still has a local Space registry record. Forget or repair that state before reusing the path.`;
+    return `${path} still has a local repo registry record. Forget or repair that state before reusing the path.`;
   }
   try {
     if (loadForkBaseline(path)) {
@@ -270,8 +270,8 @@ function installLocalFork(opts: {
 
 export const forkCommand: CommandDef = {
   name: "fork",
-  description: "Materialize an independent local Space without source history — the explicit fork mode of `get`",
-  usage: "ideaspaces fork <space-url> [dir] [--name <local-name>]",
+  description: "Materialize an independent local repo without source history — the explicit fork mode of `get`",
+  usage: "ideaspaces fork <repo-url> [dir] [--name <local-name>]",
   examples: [
     "ideaspaces fork https://ideaspaces.xyz/repos/n_0123456789abcdef01234567",
     "ideaspaces fork https://ideaspaces.xyz/repos/n_0123456789abcdef01234567 ./manual",
@@ -281,7 +281,7 @@ export const forkCommand: CommandDef = {
     const output = createOutput(global);
     const target = args[0];
     if (!target || args.length > 2) {
-      output.error("Usage: ideaspaces fork <space-url> [dir] [--name <local-name>]");
+      output.error("Usage: ideaspaces fork <repo-url> [dir] [--name <local-name>]");
       return 1;
     }
     if (flags.location !== undefined || flags.slug !== undefined) {
@@ -333,7 +333,7 @@ export const forkCommand: CommandDef = {
       return 1;
     }
     if (!source.copy_enabled) {
-      output.error("This Space is unavailable for local Fork. It may be private or not copyable.");
+      output.error("This repo is unavailable for local Fork. It may be private or not copyable.");
       return 1;
     }
 
@@ -403,9 +403,9 @@ export const forkCommand: CommandDef = {
       },
       [
         `Forked current content without source history → ${destination}`,
-        `Local Space identity: ${destinationIdentity.rootNodeId}`,
+        `Local repo identity: ${destinationIdentity.rootNodeId}`,
         `Source: ${canonicalRepoUrl(initialConfig.apiUrl, sourceRootNodeId)} @ ${prepared.sourceHead.slice(0, 12)}`,
-        "This Space is local and unpublished. Sign in and run `ideaspaces publish` when you want to host it.",
+        "This repo is local and unpublished. Sign in and run `ideaspaces publish` when you want to host it.",
       ].join("\n"),
     );
     return 0;

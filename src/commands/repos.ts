@@ -7,7 +7,7 @@ import type { CommandDef } from "../types.js";
 
 export const reposCommand: CommandDef = {
   name: "repos",
-  description: "List your spaces — relationship and available actions",
+  description: "List your repos — relationship and available actions",
   usage: "ideaspaces repos [--json]",
   examples: [
     "ideaspaces repos",
@@ -58,7 +58,7 @@ export const reposCommand: CommandDef = {
               return `${r.slug} (${r.relationship}) — ${actions}`;
             })
             .join("\n")
-        : "No spaces yet. Create one at your account, or `ideaspaces create`.",
+        : "No repos yet. Create one at your account, or `ideaspaces create`.",
     );
     return 0;
   },

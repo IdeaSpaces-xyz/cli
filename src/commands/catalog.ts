@@ -187,7 +187,7 @@ function stateLabel(entry: CatalogEntry): string {
 function formatHuman(entries: CatalogEntry[], notes: string[]): string {
   const out = [...notes];
   if (entries.length === 0) {
-    out.push("No repos — clone one (`ideaspaces clone`) or create a space.");
+    out.push("No repos — clone one (`ideaspaces clone`) or create a repo.");
     return out.join("\n");
   }
   const groups: Array<[RepoLocation, string]> = [
@@ -215,7 +215,7 @@ function formatHuman(entries: CatalogEntry[], notes: string[]): string {
 
 export const catalogCommand: CommandDef = {
   name: "catalog",
-  description: "One view of your repos — local clones and remote spaces, with sync state",
+  description: "One view of your repos — local clones and remote repos, with sync state",
   usage: "ideaspaces catalog [--fetch] [--json]",
   examples: [
     "ideaspaces catalog",
