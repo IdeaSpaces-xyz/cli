@@ -82,7 +82,7 @@ async function runThreadTree(args: string[], flags: Record<string, string | bool
   }
   const start = resolve((args[0] ?? ".").trim() || ".");
   if (!existsSync(start) || !statSync(start).isDirectory()) {
-    output.error(`Not a directory: ${start}. Give the Space root (or any folder whose repositories hold _threads/).`);
+    output.error(`Not a directory: ${start}. Give the Space root (or any folder whose repos hold _threads/).`);
     return 1;
   }
   let depth: MapDepth = "name";
@@ -188,7 +188,7 @@ export const mapCommand: CommandDef = {
   name: "map",
   description: "See what is where: a folder, a Map, a Thread, or the tree of Threads",
   usage: `ideaspaces map [<folder|map-note>] [--depth <1..4|full>] [--json]\n       ideaspaces map <thread folder> [--levels <n|all>] [--with-closed] [--json]\n       ideaspaces map <x_id | thread:x_id | link> [--json]\n       ideaspaces map <@n_<id>//path | link> [--json]  # what it is, from the copy here\n       ideaspaces map [<start>] --kind threads [--levels <n|all>] [--depth name|summary|children|surface|full] [--where open|closed|holder:<name>|no-holder|stale:<date>] [--problems] [--since <date|id|file>] [--as-of <date|id|file>] [--json]\n       ideaspaces map <map-note> --orientation [--budget <chars>] [--json]\n       ${MAP_EDIT_USAGE}\n       ${MAP_SELECT_USAGE}`,
-  help: "--kind threads maps the Thread tree: every _threads/ in the start and in the Spaces and folders with their own history within two levels of it (Home keeps them in agents/, knowledge/, clients/), each Thread by the protocol's state rule (its name from the newest reframe, else the opening post; its parent from the newest post that set one, else the Agreement, else the opening), parents resolved across all of those roots. --levels bounds how far down the tree (default all); --depth is the rung per member (default name; summary adds the summary, holder, about and current Map; children adds the child slugs; surface and full add the five newest posts as lines). --where lists only matching Threads, flat, with each one's parent; stale:<date> is an open Thread with no post since that date. --since lists the Threads with a post after the cursor, with the count; --as-of reads every Thread as it stood at the cursor. A cursor is an ISO date or instant, an entry id, or an entry's filename.\n\n" +
+  help: "--kind threads maps the Thread tree: every _threads/ in the start and in the repos and folders with their own history within two levels of it (Home keeps them in agents/, knowledge/, clients/), each Thread by the protocol's state rule (its name from the newest reframe, else the opening post; its parent from the newest post that set one, else the Agreement, else the opening), parents resolved across all of those roots. --levels bounds how far down the tree (default all); --depth is the rung per member (default name; summary adds the summary, holder, about and current Map; children adds the child slugs; surface and full add the five newest posts as lines). --where lists only matching Threads, flat, with each one's parent; stale:<date> is an open Thread with no post since that date. --since lists the Threads with a post after the cursor, with the count; --as-of reads every Thread as it stood at the cursor. A cursor is an ISO date or instant, an entry id, or an entry's filename.\n\n" +
     `--problems names what is wrong, each defined in one line, over the whole tree before any filter:\n${PROBLEM_CODES.map((code) => `  ${problemLabel(code)}: ${PROBLEM_DEFINITIONS[code]}`).join("\n")}\n\nAt a Thread on this computer, map answers its current Map, who is here and its subthreads, one level down unless --levels says further: each with its name, goal, state and folder, to open with look or to go down with map. A finished subthread is counted rather than listed unless something under it is open; --with-closed lists them all. A hosted Thread says what it is (summary, owner, your level, last change) and lists who is in it by handle; its subthreads are not listed yet. At a link to a Space or something in one (its web link or @n_<id>//path), map says what it is from the copy on this computer, found by its identity; what only IdeaSpaces knows, and anything with no copy here, comes back as can't say, with why. The answer of the tree is a Map: each root pinned to its latest point in history, with the files not yet in history counted, members at the rung, and \`map\` portable only when every root is identified and pinned. Nothing is written.`,
   subcommands: {
     ...Object.fromEntries(["create", "add", "remove"].map((verb) => [verb,
@@ -431,12 +431,12 @@ export const mapCommand: CommandDef = {
     // 2. No *.map.md — derive a local Content tree
     const resolvedRepoRoot = await resolveRepoRoot(target);
     if (!resolvedRepoRoot) {
-      output.error(`Not mapped: ${target} is not a Space or a folder that keeps its own history. Give the Space's own folder.`);
+      output.error(`Not mapped: ${target} is not a repo or a folder that keeps its own history. Give a repo's own folder.`);
       return 1;
     }
     const repoRoot = realpathSync.native(resolvedRepoRoot);
     if (repoRoot !== target) {
-      output.error(`Not mapped: ${target} is inside a Space. Give the Space's own folder: ${repoRoot}`);
+      output.error(`Not mapped: ${target} is inside a repo. Give the repo's own folder: ${repoRoot}`);
       return 1;
     }
 

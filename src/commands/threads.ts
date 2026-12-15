@@ -121,7 +121,7 @@ function yes(flags: Flags, key: string): boolean {
 }
 function selectionFlags(flags: Flags): void {
   if (flags.map === undefined && (flags.member !== undefined || flags.checkout !== undefined)) throw new Error("--member and --checkout require --map.");
-  if (flags.checkout === true) throw new Error("--checkout requires an absolute Space root path.");
+  if (flags.checkout === true) throw new Error("--checkout requires the absolute path of the repo's folder.");
 }
 type ThreadDepth = "name" | "summary" | "children" | "surface" | "full";
 function depth(flags: Flags, fallback: string): ThreadDepth {
@@ -407,7 +407,7 @@ export const threadsCommand: CommandDef = {
     ack: "ideaspaces threads ack <slug|path> (--through <id|latest> | --post <id>) [--reader <name>]\n       ideaspaces threads ack --recent <cursor> [--reader <name>]\n       ideaspaces threads ack x_<id> (--cursor <cursor>|--seq <n>)",
     close: "ideaspaces threads close <slug|path> --message <text> [--reply-to <id>] [--author <name>] [--name <title>] [--summary <text>] [--map <file>] [--no-commit]\n       ideaspaces threads close x_<id> --message <text> [--post-id <id>] [--yes]",
     rename: "ideaspaces threads rename x_<id> --name <title> --summary <text> --message <text> [--post-id <id>]",
-    locate: "ideaspaces threads locate <opening-id> <space-root> [<space-root> ...]",
+    locate: "ideaspaces threads locate <opening-id> <repo-root> [<repo-root> ...]",
     "launch-text": "ideaspaces threads launch-text <slug|path> --post <id> [--member <n>] [--pov <agent-folder>] [--budget <chars>] [--facts <json>] [--note-depth summary] [--package] [--json]",
     "home-text": "ideaspaces threads home-text [--space <folder>] [--pov <agent-folder>] [--facts <json>] [--map <space-map>] [--json]",
     here: "ideaspaces threads here <slug|path> [--you <name>] [--before <id|moment>] [--facts <json>] [--agreement-above] [--json]",
@@ -451,7 +451,7 @@ export const threadsCommand: CommandDef = {
     `ideaspaces threads post <slug|path> --message 'Which one?' --to human,d-pm  # who the post asks: a name is matched without case against this Space's person (human, or the name they sign with), its agents and whoever wrote in the Thread, and written in one spelling; a name that matches nobody is refused with the list; someone outside is asked by @handle; it grants no access and notifies no one`,
     `ideaspaces threads post <slug|path> --message 'Decision' [--reply-to msg_id|latest] [--map <note>] [--author Name] [--tags ux] [--no-check-links] [--no-commit]  # who is writing is worked out: an agent in its own folder is written beside its person, a person at a terminal by the name they sign with, and anything else carries no name; --author is for a person who types who they are; a local post is saved to history (that one file, never shared) unless --no-commit; --kind is one of ${KIND_HELP}; a label goes in --tags; a post carrying --map <note> is the Thread's current Map`,
     "ideaspaces threads close <slug|path> --message 'Rationale' [--no-commit]  # writes closed: true (beside the legacy kind closure, for older readers); committed like any local post",
-    "ideaspaces threads locate msg_opening <space-root> [<space-root> ...]",
+    "ideaspaces threads locate msg_opening <repo-root> [<repo-root> ...]",
     "ideaspaces threads launch-text <slug|path> --post msg_id [--member <ordinal>] [--pov <agent-folder>] [--budget <chars>] [--json]  # the text a session launched from that post starts with; see --help",
     "ideaspaces threads here <slug|path> [--you <name>] [--before msg_id]  # the Here block: the Thread, what it is about, where it sits, who wrote or is asked in the last 30 days, its subthreads, each a pointer look opens; --before reads an earlier 30 days; --facts adds an app's conversations",
     "ideaspaces threads attach <slug|path> post:msg_parent --message 'Why it moves'  # one reframe carrying parent, no name or summary (the Thread keeps its own); the Agreement's attached_to is written too, for older readers",
@@ -577,18 +577,18 @@ export const threadsCommand: CommandDef = {
         return 0;
       }
       if (sub === "locate") {
-        if (rest.length < 2 || !/^msg_[0-9a-f-]+$/.test(rest[0])) throw new Error("Usage: threads locate <opening-post-id> <space-root> [<space-root> ...]");
+        if (rest.length < 2 || !/^msg_[0-9a-f-]+$/.test(rest[0])) throw new Error("Usage: threads locate <opening-post-id> <repo-root> [<repo-root> ...]");
         const matches = [...new Map(rest.slice(1).flatMap((root) => {
-          if (!existsSync(resolve(root))) throw new Error(`Space root not found: ${root}. Supply an existing folder with _agent/agreement.md.`);
-          if (lstatSync(resolve(root)).isSymbolicLink()) throw new Error(`Refusing symlink Space root: ${root}`);
+          if (!existsSync(resolve(root))) throw new Error(`Repo root not found: ${root}. Supply an existing folder with _agent/agreement.md.`);
+          if (lstatSync(resolve(root)).isSymbolicLink()) throw new Error(`Refusing symlink repo root: ${root}`);
           const requested = realpathSync(resolve(root));
-          if (threadBase(requested) !== requested) throw new Error(`Not a Space root: ${root}. Supply the folder with _agent/agreement.md.`);
+          if (threadBase(requested) !== requested) throw new Error(`Not a repo root: ${root}. Supply the folder with _agent/agreement.md.`);
           return listLocal(requested);
         })
           .filter((thread) => thread.thread_id === rest[0]).map((thread) => [thread.path, thread])).values()];
         const status = matches.length === 1 ? "found" : matches.length ? "ambiguous" : "not_found";
         output.result({ status, thread_id: rest[0], matches: matches.map(({ path, slug, name }) => ({ path, slug, name })) },
-          status === "found" ? matches[0].path : status === "ambiguous" ? `Ambiguous Thread id: ${matches.length} locations. Select a Space explicitly:\n${matches.map((t) => `- ${t.path}`).join("\n")}` : "Thread not found in the supplied Space roots.");
+          status === "found" ? matches[0].path : status === "ambiguous" ? `Ambiguous Thread id: ${matches.length} locations. Name the repo explicitly:\n${matches.map((t) => `- ${t.path}`).join("\n")}` : "Thread not found in the supplied repo roots.");
         return 0;
       }
       if (sub === "recent") {
@@ -1195,20 +1195,20 @@ export const threadsCommand: CommandDef = {
         }
         if (sub === "close" && flags.kind !== undefined && flags.kind !== "closure") throw new Error("threads close always appends a closure post; omit --kind.");
         // _threads/ arrives by clone, so a folder may carry an id someone means on the service: a write says which it took.
-        if (HOSTED_THREAD_ID.test(rest[0])) output.log(`${rest[0]} is a folder in this Space's _threads/, so this writes there. To reach a hosted Thread of that id, run it outside this Space.`);
+        if (HOSTED_THREAD_ID.test(rest[0])) output.log(`${rest[0]} is a folder in this repo's _threads/, so this writes there. To reach a hosted Thread of that id, run it outside this repo.`);
         selectionFlags(flags);
         const kind = sub === "close" ? "closure" : str(flags, "kind") ?? (flags.supersedes !== undefined ? "correction" : "post");
         if (!KNOWN_POST_KINDS.has(kind)) {
           throw new Error(`--kind ${JSON.stringify(kind)} is not a kind: use ${KIND_HELP}. A label for a post goes in --tags.`);
         }
         if (kind === "snapshot") output.log("snapshot is a legacy kind: written as a post carrying the Map, which readers take as the Thread's current Map.");
-        if (sub === "close" && (flags.member !== undefined || flags.checkout !== undefined)) throw new Error("Selected cross-Space close is not supported; use the local Space's close verb.");
+        if (sub === "close" && (flags.member !== undefined || flags.checkout !== undefined)) throw new Error("Selected cross-repo close is not supported; use the local repo's close verb.");
         const map = str(flags, "map") ? loadLocalThreadMap(str(flags, "map")!) : undefined;
         const selected = flags.member !== undefined
           ? selectPinnedThreadMember(map, str(flags, "member") ?? "") : undefined;
         if (!selected && flags.checkout !== undefined) throw new Error("--checkout requires --map and --member.");
         if (selected && flags.author !== undefined) throw new Error("Selected Thread posts use the caller's Agreement name; omit --author.");
-        if (selected && kind === "closure") throw new Error("Selected cross-Space closure is not supported; use the local Space's close verb.");
+        if (selected && kind === "closure") throw new Error("Selected cross-repo closure is not supported; use the local repo's close verb.");
         const parents = str(flags, "reply-to")?.split(",").map((id) => id.trim());
         if (parents?.some((id) => !id)) throw new Error("--reply-to must name non-empty post ids, separated by commas.");
         validateMarkOptions(kind, str(flags, "mark"), parents);
@@ -1255,9 +1255,9 @@ export const threadsCommand: CommandDef = {
         // Posts are immutable by convention locally; this reads Git for the ones that were edited or deleted anyway.
         const target = rest[0] ? resolveLocalThread(rest[0]) : undefined;
         const threadsDir = target ? dirname(target) : threadsDirectory();
-        if (!existsSync(threadsDir)) throw new Error(`No _threads/ folder at ${threadsDir}. Run from a Space, or name a Thread.`);
+        if (!existsSync(threadsDir)) throw new Error(`No _threads/ folder at ${threadsDir}. Run from a repo that has Threads, or name a Thread.`);
         const result = checkThreads(threadsDir, target ? basename(target) : undefined);
-        const scope = target ? basename(target) : "This Space";
+        const scope = target ? basename(target) : "This repo";
         output.result({ schema: "ideaspaces.threads.check.v1", path: target ?? threadsDir, checked: result.checked, ...(result.note ? { note: result.note } : {}),
           clean: result.checked && result.modified.length === 0, modified: result.modified }, checkText(result, scope));
         return flags.strict === true && (!result.checked || result.modified.length > 0) ? 1 : 0;

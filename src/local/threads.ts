@@ -278,7 +278,7 @@ export function agreementLinkedTerms(agreementFile: string, agreementText: strin
       if (stat.size > MAX_POST) { skipped.push({ link, why: `past ${MAX_POST} bytes` }); continue; }
       real = realpathSync(target);
     } catch { skipped.push({ link, why: "not found" }); continue; }
-    if (real !== root && !real.startsWith(`${root}/`) && !real.startsWith(`${root}\\`)) { skipped.push({ link, why: "outside this Space" }); continue; }
+    if (real !== root && !real.startsWith(`${root}/`) && !real.startsWith(`${root}\\`)) { skipped.push({ link, why: "outside this repo" }); continue; }
     terms.push({ file: real, text: readFileSync(real, "utf8") });
   }
   return { terms, skipped };

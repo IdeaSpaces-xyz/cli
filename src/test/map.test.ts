@@ -326,7 +326,7 @@ describe("ideaspaces map", () => {
 
     const nested = await runMap(["sub"], { depth: "full" });
     expect(nested.exit).toBe(1);
-    expect(nested.stderr).toContain("is inside a Space");
+    expect(nested.stderr).toContain("is inside a repo");
 
     const outside = realpathSync.native(await mkdtemp(join(tmpdir(), "is-cli-not-repo-")));
     try {

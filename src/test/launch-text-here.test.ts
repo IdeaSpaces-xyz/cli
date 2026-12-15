@@ -153,7 +153,7 @@ describe("the four parts in a launch (AX, v26 msg_d3dd2542)", () => {
     // A skill and another Agreement are not its terms; a link that leaves the Space, or finds nothing, is named, not loaded.
     expect(result.text).not.toContain("HOME-SKILL-BODY");
     expect(result.text).not.toContain("OUTSIDE-BODY");
-    expect(result.text).toContain("Linked from the Agreement and not loaded (outside this Space):");
+    expect(result.text).toContain("Linked from the Agreement and not loaded (outside this repo):");
     expect(result.text).toContain('Linked from the Agreement and not loaded (not found): "../../../_agent/gone.md".');
     // The head counts it.
     expect(result.head.parts.map((part) => part.kind)).toEqual(["agreement", "linked"]);

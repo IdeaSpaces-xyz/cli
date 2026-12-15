@@ -91,7 +91,7 @@ describe("threads check", { timeout: GIT_INTEGRATION_TIMEOUT }, () => {
       await run({ strict: true }, 1);
       await run({ strict: true }, 0, ["beta"]);
       const human = await run({}, 0, [], { ...json, json: false, quiet: false });
-      expect(human).toContain("This Space: 1 post file was changed after it was first committed. Posts are immutable; a correction is a new post.");
+      expect(human).toContain("This repo: 1 post file was changed after it was first committed. Posts are immutable; a correction is a new post.");
       expect(human).toContain("edited in ");
     } finally { process.stdout.write = old; process.chdir(previous); }
   });
