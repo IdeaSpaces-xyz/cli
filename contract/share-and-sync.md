@@ -21,16 +21,19 @@ protocol 0.35.0; `main` now pins 0.36.0, whose `schema/verbs.md` is the same). S
 share", then "2. A ok / 3. Ok / 4. Ok / 5. ok"). Five rules move:
 1. **An agent shares at any level without the person's yes,** and the share leaves a receipt. Where an
    app has a hold on, the hold asks, for every level (3.7). **Collaborate is no longer always the
-   person's press.**
+   person's press.** *Built first for Explore and Copy:* an agent's Collaborate waits for rule 4.
 2. **A waiting share by email** (someone with no account) takes `read` or `copy` only. `collaborate`
    needs their `@handle` (3.4).
 3. **Letting someone in after a knock** is one press, at `read`. The level is raised later (3.7).
 4. **A Collaborate that includes the past** is the one level that goes to the web: the service takes
    it only from the person's web session. That is the service's refusal, not the host's hold (3.6).
+   **Agreed, not built (S3, Backend):** the service gives the whole past with Collaborate in one call
+   today. **A host keeps an agent's Collaborate refused until the service refuses a past from a
+   sign-in that isn't a web session and a test on the real service shows it** (Security, 2026-12-15 13:17).
 5. **The level words people read are Explore, Copy and Collaborate, everywhere** (3.3).
 
 What this change leaves alone, each for the family that changes it: making something public (3.2,
-3.6: its press stays until its family, the last) and who an agent may name (guard 1, 3.7). **Taking
+3.6: its press stays until its family, the last) and who an agent may name (guard 1, 3.7: it stands). **Taking
 back changed with family 3:** an agent runs `share remove` and `share door shut`, with a receipt
 (Agreed, d-pm, 2026-12-15 15:15, from the human's 11:05 full access: "taking access back", no exception;
 guard 3, 3.7).
@@ -499,7 +502,7 @@ source every layer cites (Agreed, T4.31, T4.32).
 |---|---|---|---|
 | `read`, said **Explore** | to see it as it is now: no copy, no past, no Git. "The point is that we open door" | the access, yes. What was read stays read | nothing from the person beyond the share |
 | `copy`, said **Copy** | a snapshot of the repo that becomes the taker's own, with no past. "Like a github template" | the access, yes. A copy taken stays | nothing from the person beyond the share. The receipt says a copy stays (3.5) |
-| `collaborate`, said **Collaborate** | to change it, with its whole past, and Git on a whole repo: "git history is part of collaboration" | the access, yes. **The past, once taken, stays** | nothing the host asks (Agreed, 13:07, replacing C4.7 here). **If the level includes the past, the service takes it from the person's web session only** (3.6, `person_press`) |
+| `collaborate`, said **Collaborate** | to change it, with its whole past, and Git on a whole repo: "git history is part of collaboration" | the access, yes. **The past, once taken, stays** | nothing the host asks (Agreed, 13:07, replacing C4.7 here). **If the level includes the past, the service takes it from the person's web session only** (3.6, `person_press`). **Agreed, not built:** until the service refuses it, a host keeps an agent's Collaborate refused |
 | on a Thread, `read` and `read_and_post` | to read it; or to read it and post in it | yes | Agreed (gap 11): aligned with the grant levels w-pm discussed; which words is open (Gap 11) |
 
 - **A reader is never given the past** (Agreed, T4.32). So `share` takes no `history`. "Copy is a
@@ -567,7 +570,7 @@ All Proposed: Integrator's wording to AX's rules, AX's to change.
 
 | Request | Case | `said` |
 |---|---|---|
-| `share` | to read or copy | Shared {name} with {who} to {level}, and only the person can take it back. *Where guard 3 doesn't bind (Gap 8):* …, and the person can take it back. *After this conversation's sync:* Synced {name} to IdeaSpaces, private, and then shared it with {who} to {level}; only the person can take the share back. |
+| `share` | to read or copy | Shared {name} with {who} to {level}, and it can be taken back. *After this conversation's sync:* Synced {name} to IdeaSpaces, private, and then shared it with {who} to {level}; the share can be taken back. |
 | `share` | to collaborate, with its past | Shared {name} with {who} to collaborate: they can change it and take its whole history, which can't be taken back. |
 | `share` | to collaborate, without its past | Shared {name} with {who} to collaborate: they can change it. Its history isn't included; including it is done on the web and can't be taken back. |
 
@@ -575,9 +578,9 @@ All Proposed: Integrator's wording to AX's rules, AX's to change.
 The facts carry `reaches`: `copy`, `history`, or nothing. A `said` line prints the copy or the past
 sentence only when `reaches` has it, and always prints it first. A level whose name is Collaborate
 and whose answer reaches no past never says it did (Agreed, 13:07; UI/UX's Note, section 1).
-| `share` | with a team | Shared {name} with the person's team to {level}: {n} people are in it now, and only the person can take it back. |
+| `share` | with a team | Shared {name} with the person's team to {level}: {n} people are in it now, and it can be taken back. |
 | `share` | by an address | Asked IdeaSpaces to share {name} with whoever holds that address, to {level}; it does not say whether anyone does. |
-| `share` | added to a Thread | Added {who} to {thread}, to read and post, and only the person can take that back. |
+| `share` | added to a Thread | Added {who} to {thread}, to read and post, and that can be taken back. |
 | `place` | placed | Placed {thread} under {parent}: the {n} people who read that can read and post in this now. *In a company's Space:* Placed {thread} in {name}: its {n} members can find it. |
 | `visibility` | private | {name} is private now, and only the people it's shared with can read it. |
 | `visibility` | public, by the person's press | {name} is public now, and anyone can read it. |
@@ -585,9 +588,14 @@ and whose answer reaches no past never says it did (Agreed, 13:07; UI/UX's Note,
 | `knock` | knocked | Knocked at {name} for the person; its owner decides, and nothing wakes this conversation when they do. |
 | `revoke` | taken back | Took back {name} from {who}, who can't read it any more. *After collaborate:* Took back {name} from {who}, who can't change it any more; the history they took stays with them. |
 
-**Guard 3 no longer binds an agent** (2026-12-15 15:15), so every "only the person can take it back"
-above reads "the person can take it back", and an agent can too. A receipt for a take back says
-who lost what, and that what they already read or copied stays with them (3.2, `revoke`).
+**Guard 3 changed for an agent** (2026-12-15 15:15; its conditions are in 3.7), so no sentence says
+"only the person can take it back". A receipt for a take back says who lost what, and that what they
+already read, copied or took stays with them (3.2, `revoke`).
+
+**A missing `reaches` is "unknown", never "nothing."** Until S14 answers, a receipt for a level whose
+reach the service doesn't say says that what it reaches isn't known; silence never reads as "no past".
+Explore and Copy have their reach from the level itself (Explore: what it shows now; Copy: a copy that
+stays), so they are built first; Collaborate waits (rule 4).
 
 **Facts** (Proposed, the draft verbs page):
 - `outcome`;
@@ -605,9 +613,10 @@ who lost what, and that what they already read or copied stays with them (3.2, `
 | `reason_code` | When | `next` | `said` |
 |---|---|---|---|
 | `not_on_ideaspaces` | the target is only on this computer | `sync push` with that `target` | Not shared: {name} is only on this computer, so sync it to IdeaSpaces first, then share it. |
-| `person_press` | `grade: collaborate` **with its past**, from a sign-in the service won't take that from (an agent's, or any not a web session): the **service** refuses it, not the host. Or `public: true`, from an agent's call, until the visibility family changes it (3.2). Nothing was shared. `where` gives the page to press on | `null` | Not shared: including its history is done on the web, so the person finishes it on the page this answer links. *Public:* Not public yet: anyone could read {name}, so the person confirms it on the page this answer links. *In the app, held on a card:* the answer is `pending`, not `refused` (T4.44; Gap 9). |
+| `person_press` | `grade: collaborate` **with its past**, from a sign-in the service won't take that from (an agent's, or any not a web session): the **service** refuses it, not the host. Or `public: true`, from an agent's call, until the visibility family changes it (3.2). Nothing was shared. `where` gives the page to press on, **only if it is the service's own https host**, as a link the app draws, never free text | `null` | Not shared: including its history is done on the web, so the person finishes it on the page this answer links. *Public:* Not public yet: anyone could read {name}, so the person confirms it on the page this answer links. *In the app, held on a card:* the answer is `pending`, not `refused` (T4.44; Gap 9). |
 | `not_from_person` | who, what or the act didn't come from the person's own words (guard 1) | `null` | Not done: the person hasn't named {value} in this conversation, and only the person says who and what, so ask them. |
-| ~~`person_only`~~ | ~~`revoke` from an agent (guard 3)~~ **No longer a refusal** (2026-12-15 15:15): an agent's `revoke` runs and answers `taken back`. `person_only` stays for the first send's undo (2.8) | — | — |
+| `person_only` | `revoke` of the person's own access or the last owner's, before the CLI runs; and the first send's undo (2.8). **An agent's other `revoke` runs** (2026-12-15 15:15; guard 3) | `null` | Not taken back: that is the person's own access, so ask them. |
+| `take_back_limit` | an agent's sixth removal, or second door shut, in an hour in this conversation. The person's own take back is never counted | `null` | Not taken back: this conversation has taken back as much as it may this hour, so ask the person. |
 | `new_to_person` | on a Thread: they are new to the person. The answer carries the Thread's `address` | `null` | Not added: {who} is new to the person, so give the person the address of {thread} to send; they knock, and the person lets them in. |
 | `invalid_field` | `with` is a typed email, before the service meets the three terms; or a stored id | `null` | Not shared: IdeaSpaces takes a handle here, so ask the person for it. *(AX's to word; Built as the CLI's refusal of an email)* |
 | `limit_reached` | the day's count is used. `until` says when | `null` | Not shared: today's limit is reached until {until}, and taking back still works. |
@@ -627,9 +636,9 @@ hold, and a few presses hold for them. **An agent shares at any level without th
 
 | Guard | What it says | Status |
 |---|---|---|
-| **1. Who, what and the act come from the person's words** | `with`, `under`, a `grade` above `read`, and the `target` must be names the person wrote in this conversation, never text the agent read. The act (`share`, `place`, `public`, `private`, `allow_knocks`, `knock`) must be one the person asked for. Nothing known means refused. One thing stands as named without being typed: the item this conversation's own `sync` or `start_thread` made, for the `share` the same sentence asked for | Agreed (the act rule, the human, 2026-11-17, msg_be285071); protocol 0.35.0 guard 1. The act words here are Proposed (the draft verbs page). How the CLI knows the person's words is Gap 8 |
+| **1. Who, what and the act come from the person's words** | `with`, `under` and the `target` must be names the person wrote in this conversation, or what this conversation itself made, never text the agent read. **The level is the agent's call** (13:07). **Guard 1 stands for who and what** (Security, 2026-12-15 13:17): it is the one defence against a stranger's text naming a recipient, and it binds `revoke`'s `from` too. The act (`share`, `place`, `public`, `private`, `allow_knocks`, `knock`) must be one the person asked for. Nothing known means refused. One thing stands as named without being typed: the item this conversation's own `sync` or `start_thread` made, for the `share` the same sentence asked for | Agreed (the act rule, the human, 2026-11-17, msg_be285071); protocol 0.35.0 guard 1. The act words here are Proposed (the draft verbs page). How the CLI knows the person's words is Gap 8 |
 | **2. The sign-in never reaches the model** | No credential in any request, fact, `said`, `next` or warning. Every answer is checked against the live credentials before the model reads it | protocol 0.35.0 guard 2 |
-| **3. ~~Only the person takes back~~ An agent takes back, with a receipt** | `revoke`, and `allow_knocks: false` (the door shut), run for an agent in an attended conversation like a share does: no yes of the person's, a receipt naming who lost what, and the person's own take back always works and is never counted. A take back gives nobody anything, so the hold doesn't ask for it (Proposed: Security to say if a turn that read other people's words should still be asked). Shutting the door ends access from everyone let in through it and cannot take back what was seen or copied: the receipt says so | **Agreed, 2026-12-15 15:15** (d-pm, from the human's 11:05: "taking access back", no exception). Replaces protocol 0.35.0 guard 3 for an agent in a host that keeps a receipt |
+| **3. ~~Only the person takes back~~ An agent takes back, with a receipt** | `revoke`, and `allow_knocks: false` (the door shut), run for an agent in an attended conversation like a share does: no yes of the person's, a receipt naming who lost what, and the person's own take back always works and is never counted. A take back narrows, so the hold doesn't ask for it (Security, 13:17). **Its conditions:** `from` is someone the person named, or a grant this conversation's own receipt shows it made; never the person's own access or the last owner's, which the host refuses before the CLI runs (`person_only`); at most five removals and one door shut an hour in a conversation (`take_back_limit`); an intent line before the act, and an unknown outcome says it "may have gone" and is never retried. The receipt says what stays (what was read stays; a copy taken stays; a past taken stays), who lost what, and that collaborators see the person, not the agent. **Undo is claimed only for what can be given again:** removing a Collaborate that included its past can't be undone by sharing again, so its receipt says to finish it on the web. Shutting the door ends access from everyone let in through it, cannot take back what was seen or copied, and says what happened to waiting knocks (Backend to say) | **Agreed, 2026-12-15 15:15** (d-pm, from the human's 11:05: "taking access back", no exception). Replaces protocol 0.35.0 guard 3 for an agent in a host that keeps a receipt |
 | **The hold** | Where an app has the hold on, a share at **any** level (Explore, Copy or Collaborate), and any act that lets someone in or can't be taken back, is held on a card when the turn has read other people's words: a hosted read, a knock list, a woken turn's update. The press is a one-use grant for that act. Where the turn read none, or the hold is off, the share runs and leaves a receipt. The hold goes when the label proof passes. It is the app's, not the CLI's | Agreed (the human, 13:07; 15:39 for the hold). Security's terms 11 and 14, Proposed |
 | **Making something public** | Takes the person's press: on a card in the app; from a terminal, for now, on the page the refusal links to (`where`); later, as a pending share answered in Asks you. **Unchanged by 13:07: "not a grant."** Its change is its family's, the last | Agreed (C4.7). What changes on `main` is Gap 9 |
 | **Collaborate with its past** | The service takes it from the person's web session only. An agent's call is answered with `person_press` and `where`: the card says so before the press, so it takes a trip to the web for that one level | Agreed (13:07, item 4); the service's rule, S3 |
@@ -661,7 +670,7 @@ The person is told what was done, by the receipt, and can take it back (Agreed, 
 | `place` | moving the Thread away. That is a take back, so it is the person's own | what was read | Proposed |
 | `allow_knocks` | `allow: false`, closing what it opened. That is a take back | — | Proposed |
 | `knock` | withdrawing it | — | Gap 26 |
-| `revoke` | sharing again | — | Built |
+| `revoke` | sharing again, except a Collaborate that included its past: an agent can't give the past again, so its receipt says to finish it on the web | what a person already read, copied or took | Built; the exception is Security's, 13:17 |
 
 Taking back ends the access. It doesn't undo what was read, a copy that was taken, or a past that
 was taken (protocol 0.35.0 guard 3; T4.32).
@@ -831,8 +840,8 @@ still points here.
 | 23 | **"Save" and "history" in the protocol's own write sentence** | this page says "change", and never "in history" | AX and the Protocol guardian |
 | 26 | **Withdrawing a knock:** no request does it | none | Integrator, with AX |
 | 27 | **Whether `grade`'s first value is renamed** `explore` in code, now that every word a person reads is Explore, Copy and Collaborate (13:07, item 5) | `read`, with `explore` as an alias | Integrator, with AX |
-| 28 | **Whether a receipt for an email share can name a recipient** without writing the address into the record (Security, term 15) | email sharing stays refused | Security |
-| 29 | **Whether guard 1 (who and what come from the person's words) still binds an agent under full access,** now that agents share and the hold covers other people's words (11:05, 13:07). **Guard 3 is answered:** an agent takes back with a receipt (15:15). Whether the hold asks for a take back in a tainted turn is Security's | guard 1 stands as written | the human, through d-pm; Security |
+| 28 | **Whether a receipt for an email share can name a recipient** without writing the address into the record (Security, term 15). **Answered for S4: it stays refused** (13:17); revisit with the three terms | email sharing stays refused | Security |
+| 29 | ~~Whether guard 1 still binds an agent under full access.~~ **Answered (Security, 13:17):** guard 1 stands for who and what; the level is the agent's call. **Guard 3 changed** with the conditions in 3.7, and a take back is not held | guard 1 stands for who and what | Security |
 
 ## 8. What each route picks up
 
