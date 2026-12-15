@@ -290,6 +290,15 @@ describe("ideaspaces create", () => {
     expect(JSON.parse(captured.out).nestedInRepo).toBeNull();
   });
 
+  it("calls what it makes a repo, never a Space, in its help, examples and result", async () => {
+    expect(createCommand.description).not.toMatch(/\bSpace\b/i);
+    expect((createCommand.examples ?? []).join("\n")).not.toContain("my-space");
+    const captured = await captureStdout(() => createCommand.run(["a-notes-repo"], {}, { ...baseGlobal, json: false, yes: true }));
+    expect(captured.exit).toBe(0);
+    expect(captured.out).toContain("Repo identity:");
+    expect(captured.out).not.toMatch(/Space identity|the Space is made/);
+  });
+
   it("creates `./<name>/` and scaffolds inside it", async () => {
     const exit = await createCommand.run(["my-space"], {}, { ...baseGlobal, yes: true });
     expect(exit).toBe(0);

@@ -100,7 +100,7 @@ describe("Git never guesses on the CLI's commits", { timeout: 20_000 }, () => {
     } finally { process.stdout.write = write; process.stderr.write = errWrite; process.chdir(old); }
     expect(existsSync(join(dir, "space", "_agent", "agreement.md"))).toBe(true);
     expect(commits(join(dir, "space"))).toBe("0");
-    expect(out).toContain("Working locally: the Space is made. Your changes aren't signed yet, so the new Space wasn't saved to history. Nothing is signed with a guessed name. " +
+    expect(out).toContain("Working locally: the repo is made. Your changes aren't signed yet, so the new repo wasn't saved to history. Nothing is signed with a guessed name. " +
       "Have the person who owns this Space set how their changes are signed, then try again. Signing your work does not require sharing it.");
     expect(out).not.toMatch(/tell me who you are|user\.name|user\.email|auto-detection|git init|git add/i);
   });

@@ -280,7 +280,8 @@ export const syncCommand: CommandDef = {
   description: "Report where you, the Space, and a fork's source stand — reads only, integrates nothing",
   usage: "ideaspaces sync [--limit <n>]\nideaspaces sync [status|push|pull] [<path>]   (inside an app, on its sign-in)\n" +
     "ideaspaces sync push [<path>] [--send-conversation-numbers | --strip-conversation-numbers] [--expect <root_node_id|new>]\n" +
-    "ideaspaces sync pull [<path>] [--expect <root_node_id>]",
+    "ideaspaces sync pull [<path>] [--expect <root_node_id>]\n" +
+    "  --expect holds the push or pull to the repo you checked; `new` is a push that makes a new one. In Idea Explorer the app sets it from what the person allowed, and an agent there can't pass it.",
   examples: [
     "ideaspaces sync",
     "ideaspaces sync --limit 5 # print 5 entries; source lookup still checks its bounded 100-commit window",

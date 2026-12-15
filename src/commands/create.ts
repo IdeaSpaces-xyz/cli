@@ -103,11 +103,11 @@ const OLD_AGENT_FILES = ["always.md", "rules.md", "soul.md", "guidance.md"];
 
 export const createCommand: CommandDef = {
   name: "create",
-  description: "Scaffold an ideaspace (_agent/agreement.md + CLAUDE.md + .gitignore defaults)",
+  description: "Scaffold a repo as an ideaspace (_agent/agreement.md + CLAUDE.md + .gitignore defaults)",
   usage: "ideaspaces create [name] [--yes] [--shared] [--agent] [--foundation] [--home [dir]]",
   examples: [
-    "ideaspaces create my-space             # plan in ./my-space/, exit without applying",
-    "ideaspaces create my-space --yes       # scaffold and commit",
+    "ideaspaces create my-notes             # plan in ./my-notes/, exit without applying",
+    "ideaspaces create my-notes --yes       # scaffold and commit",
     "ideaspaces create --yes                # scaffold in current directory",
     "ideaspaces create --yes --shared       # in a code repo, opt into shared (committed) _agent/",
     "ideaspaces create scribe --yes --agent # an agent: the folder IS the agent",
@@ -159,7 +159,7 @@ export const createCommand: CommandDef = {
     }
     if (agentMode && shape === "code-repo") {
       output.error(
-        `${describeTarget(targetDir, name)} looks like a code repo. An agent is its own space — the tree is the agent's memory, not a codebase. Create it in a fresh folder: \`ideaspaces create <name> --agent\`.`,
+        `${describeTarget(targetDir, name)} looks like a code repo. An agent is its own repo — the tree is the agent's memory, not a codebase. Create it in a fresh folder: \`ideaspaces create <name> --agent\`.`,
       );
       return 5;
     }
@@ -204,7 +204,7 @@ export const createCommand: CommandDef = {
     });
     const foundationNote =
       contractShape === "foundation"
-        ? "Note: `--foundation` writes the older foundation.md + guide.md shape. It goes away in a later release; new spaces are formed as `_agent/agreement.md`."
+        ? "Note: `--foundation` writes the older foundation.md + guide.md shape. It goes away in a later release; new repos are formed as `_agent/agreement.md`."
         : undefined;
 
     if (!apply) {
@@ -266,10 +266,10 @@ export const createCommand: CommandDef = {
       lines.push(nestingNotice(targetDir, inspection.nestedInRepo));
     }
     if (foundationNote) lines.push(foundationNote);
-    if (rootNodeId) lines.push(`Space identity: ${rootNodeId}`);
+    if (rootNodeId) lines.push(`Repo identity: ${rootNodeId}`);
     if (!versioned && unsigned) {
       // Git is ready and the files are in place: only the name is missing, so no Git commands are offered.
-      lines.push(`Working locally: the Space is made. ${gitNote}`);
+      lines.push(`Working locally: the repo is made. ${gitNote}`);
     } else if (!versioned) {
       lines.push(
         `Working locally — no version history yet. ${gitNote ?? ""}`.trim(),
@@ -455,7 +455,7 @@ function buildPlan(opts: {
   steps.push({
     op: inspection.hasGitignore ? "append" : "write",
     path: join(targetDir, ".gitignore"),
-    detail: privateAgent ? "private _agent/ defaults" : "content-space defaults",
+    detail: privateAgent ? "private _agent/ defaults" : "content-repo defaults",
   });
 
   steps.push({ op: "commit", detail: "Initial ideaspace scaffold (scaffold paths only)" });
@@ -480,7 +480,7 @@ function renderPlanText(opts: {
   const { targetDir, name, shape, privateAgent, plan, nestedInRepo, agentName, homeMode, existingHomeMap, foundationNote } = opts;
   const lines: string[] = [];
   lines.push(
-    `Plan for ${describeTarget(targetDir, name)} — ${homeMode ? existingHomeMap ? "home (existing home.map.md preserved)" : "home (with empty home.map.md)" : agentName ? `agent: ${agentName} (the space IS its character)` : `shape: ${shape}`}${privateAgent ? " (private _agent/)" : ""}`,
+    `Plan for ${describeTarget(targetDir, name)} — ${homeMode ? existingHomeMap ? "home (existing home.map.md preserved)" : "home (with empty home.map.md)" : agentName ? `agent: ${agentName} (the repo IS its character)` : `shape: ${shape}`}${privateAgent ? " (private _agent/)" : ""}`,
   );
   if (nestedInRepo) {
     lines.push("");
@@ -625,11 +625,11 @@ async function applyPlan(opts: {
     return { versioned: true, commitPaths, rootNodeId };
   } catch (err) {
     const said = err instanceof Error ? err.message : String(err);
-    // Git never guesses a name: with none set the Space is made and its first save stops, in the person's words.
+    // Git never guesses a name: with none set the repo is made and its first save stops, in the person's words.
     const unsigned = signing && signingIdentityMissing(targetDir);
     return {
       versioned: false,
-      gitNote: unsigned ? notSigned("the new Space wasn't saved to history") : said,
+      gitNote: unsigned ? notSigned("the new repo wasn't saved to history") : said,
       ...(unsigned ? { unsigned } : {}),
       commitPaths,
       rootNodeId,
