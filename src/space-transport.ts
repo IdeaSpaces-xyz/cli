@@ -341,8 +341,8 @@ function refusal(result: Run): TransportError {
   if (/\[remote rejected\]/.test(all)) return new TransportError("refused", "IdeaSpaces turned the send down.");
   if (/returned error: 401|Authentication failed|could not read (Username|Password)|terminal prompts disabled/i.test(all))
     return new TransportError("unauthorized", "The sign-in was refused.");
-  if (/returned error: 403/.test(all)) return new TransportError("forbidden", "This sign-in may not do that in this Space.");
-  if (/returned error: 404|repository .*not found/i.test(all)) return new TransportError("not_there", "This Space isn't on IdeaSpaces, or this sign-in can't see it.");
+  if (/returned error: 403/.test(all)) return new TransportError("forbidden", "This sign-in may not do that in this repo.");
+  if (/returned error: 404|repository .*not found/i.test(all)) return new TransportError("not_there", "This repo isn't on IdeaSpaces, or this sign-in can't see it.");
   if (/unable to access|could not resolve|failed to connect|couldn't connect|timed out/i.test(all))
     return new TransportError("unreachable", "IdeaSpaces couldn't be reached.");
   return new TransportError("refused", "IdeaSpaces turned the request down.");
@@ -394,12 +394,12 @@ export function openSpaceTransport(folder: string): SpaceTransport {
     return r.ok && r.text ? r.text : null;
   };
 
-  /** Which Space this commit is, and so where it goes. */
+  /** Which repo this commit is, and so where it goes. */
   const space = (expect?: string, created?: string): string => {
-    if (identity.problem) throw new TransportError("identity", "This folder's Agreement and its identity don't agree, so there is no one Space to send to.");
+    if (identity.problem) throw new TransportError("identity", "This folder's Agreement doesn't name one valid repo (it and the Foundation name different ones, or its id isn't valid), so there is no one repo to send to. Nothing was sent.");
     const id = identity.rootNodeId ?? created;
-    if (!id) throw new TransportError("no_identity", "This folder's Agreement doesn't say which Space it is (root_node_id), so there is nowhere to send it.");
-    if (expect !== undefined && expect !== id) throw new TransportError("other_space", "This folder declares a different Space from the one that was checked. Nothing was sent.");
+    if (!id) throw new TransportError("no_identity", "This folder's Agreement doesn't say which repo it is (root_node_id), so there is nowhere to send it.");
+    if (expect !== undefined && expect !== id) throw new TransportError("other_space", "This folder declares a different repo from the one that was checked. Nothing was sent.");
     return id;
   };
 
@@ -434,7 +434,7 @@ export function openSpaceTransport(folder: string): SpaceTransport {
     const fetched = git([...(keepPack ? ["-c", "fetch.unpackLimit=1", "-c", "transfer.unpackLimit=1"] : []), "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", url, `${MAIN}:refs/heads/there`], env);
     if (!fetched.ok) throw refusal(fetched);
     if (git(["rev-parse", "--verify", "refs/heads/there"]).text !== there)
-      throw new TransportError("unreachable", "The Space changed while it was being fetched. Try again.");
+      throw new TransportError("unreachable", "The repo changed while it was being brought in. Try again.");
   };
 
   const read = (oids: string[], timeoutMs?: number): Map<string, Buffer> => {
@@ -601,7 +601,7 @@ export function openSpaceTransport(folder: string): SpaceTransport {
       must(["read-tree", head], onIndex(index));
       must(["update-index", "--add", "--cacheinfo", `100644,${made},${path}`], onIndex(index));
       const tree = must(["write-tree"], onIndex(index)).text;
-      const commit = must([...NEVER_GUESS, "-c", `user.email=${author.email}`, "-c", `user.name=${author.name}`, "commit-tree", "-p", head, "-m", "Say which Space this is on IdeaSpaces", tree]).text;
+      const commit = must([...NEVER_GUESS, "-c", `user.email=${author.email}`, "-c", `user.name=${author.name}`, "commit-tree", "-p", head, "-m", "Say which repo this is on IdeaSpaces", tree]).text;
       if (!asCommitted(path)) throw new TransportError("git", "The folder changed while its identity was being written.");
       bringLoose(must(["rev-list", "--objects", commit, `^${head}`]).text.split("\n").map((line) => line.split(" ")[0]));
       if (!writeRef(gitDir, MAIN, commit, head)) throw new TransportError("git", "The folder changed while its identity was being written.");

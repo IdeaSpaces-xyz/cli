@@ -72,7 +72,7 @@ describe("threads check", { timeout: GIT_INTEGRATION_TIMEOUT }, () => {
     mkdirSync(join(dir, "_threads"));
     const result = checkThreads(join(dir, "_threads"));
     expect(result.checked).toBe(false);
-    expect(result.note).toMatch(/not in a Git repository/);
+    expect(result.note).toMatch(/this folder keeps no history/);
   });
 
   it("reports through the command: JSON, text, and an exit code only under --strict", async () => {

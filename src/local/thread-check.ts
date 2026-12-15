@@ -70,7 +70,7 @@ export function checkThreads(threadsDir: string, only?: string): ThreadCheck {
 function scan(threadsDir: string, only?: string): ThreadCheck {
   const inside = git(threadsDir, ["rev-parse", "--is-inside-work-tree"]);
   if (!inside.ok || inside.out.trim() !== "true") {
-    return { checked: false, note: "this Space is not in a Git repository, so there is no history to check; posts here cannot be shown to be unchanged", modified: [] };
+    return { checked: false, note: "this folder keeps no history, so there is nothing to check; posts here can't be shown to be unchanged", modified: [] };
   }
   // A literal pathspec: a slug with glob characters must match only itself.
   const scope = only ? [`:(literal)${only}`] : ["."];

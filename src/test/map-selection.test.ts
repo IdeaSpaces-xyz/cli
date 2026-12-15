@@ -212,7 +212,7 @@ describe("ideaspaces map select", { timeout: GIT_INTEGRATION_TIMEOUT }, () => {
     });
     let result = await run();
     expect(result.code).toBe(1);
-    expect(result.stderr).toContain("Hosted history is not available");
+    expect(result.stderr).toContain("Hosted history isn't available");
 
     fetchContentTreeMock.mockResolvedValue({
       root_node_id: ROOT_NODE_ID,

@@ -50,22 +50,23 @@ function bindingFailure(failure: BindingFailure): string {
   switch (failure) {
     case "unpublished":
     case "local-only":
-      return "This Space is local or unpublished. Publish it before selecting exact Thread context.";
+      return "This repo isn't on IdeaSpaces yet. Publish it before selecting exact Thread context.";
     case "identity-dirty":
       return "The root identity declaration differs from HEAD. Commit or restore it before selecting context.";
     case "identity-drift":
+      return "This folder's files name a different repo than its remote or its saved link. Nothing was changed. Fix that first.";
     case "identity-ambiguous":
-      return "The checkout identity and canonical origin disagree. Repair the Space binding before selecting context.";
+      return "This folder's remote and its saved link name different repos. Fix the link before selecting context.";
     case "identity-entrypoint-conflict":
       return "Agreement and Foundation declare different root identities. Align them before selecting context.";
     case "identity-invalid":
-      return "Space identity evidence is invalid. Inspect the selected Agreement or Foundation before selecting context.";
+      return "Couldn't tell which repo this is from its Agreement. Check the Agreement, then select.";
     case "unreachable":
-      return "Could not reach the account needed to resolve this hosted Space. Retry when online.";
+      return "Couldn't reach IdeaSpaces to work out which repo this is. Try again when you're back online.";
     case "ambiguous":
-      return "The checkout matches more than one hosted Space. Repair its local binding before selecting context.";
+      return "This folder matches more than one repo. Re-link it before selecting context.";
     case "no-match":
-      return "Could not bind this checkout to a hosted Space. Run `ideaspaces link .` or publish it first.";
+      return "Couldn't link this folder to a repo. Run `ideaspaces link .` or publish it first.";
   }
 }
 
@@ -261,7 +262,7 @@ export async function runMapSelection(
           throw new Error("The hosted Content tree returned a different root identity");
         }
         if (!hostedTree.hosted_history_available) {
-          throw new Error("Hosted history is not available for this Space. Share history before selecting context.");
+          throw new Error("Hosted history isn't available for this repo. Share history before selecting context.");
         }
         // Look for entry note
         const candidates = ["_agent/agreement.md", "_agent/foundation.md", "README.md"];
@@ -408,7 +409,7 @@ export async function runMapSelection(
           throw new Error("The hosted Content tree returned a different root identity");
         }
         if (!tree.hosted_history_available) {
-          throw new Error("Hosted history is not available for this Space. Share history before selecting an exact Note.");
+          throw new Error("Hosted history isn't available for this repo. Share history before selecting an exact Note.");
         }
         const matches = tree.children.filter(
           (child) => child.path === position && child.type === "file" && child.node_type === "note" && child.node_id,
