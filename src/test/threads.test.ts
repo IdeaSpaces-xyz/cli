@@ -946,6 +946,11 @@ describe("local Threads", () => {
       const after = await run(["open", "work"], { post: t.opening_post_id });
       expect(after.posts[0].marks).toHaveLength(1);
       expect(after.posts[0].marks[0].id).not.toBe(first.id);
+      // --supersedes alone writes a correction (the protocol's own form for a change), name and summary before references.
+      const replacing = await run(["post", "work"], { supersedes: first.id, "reply-to": t.opening_post_id, name: "Replaces", summary: "Takes the claim back.", message: "Again", author: "Integrator" });
+      expect(replacing.kind).toBe("correction");
+      const replacingKeys = readFileSync(replacing.path, "utf8").split("---")[1].split("\n").filter((l: string) => /^[a-z_]+:/.test(l)).map((l: string) => l.split(":")[0]);
+      expect(replacingKeys.slice(0, 5)).toEqual(["id", "date", "kind", "name", "summary"]);
       expect(loadThread(join(root, "_threads", "work")).allPosts.some((p) => p.id === first.id)).toBe(true);
       expect((await run(["open", "work"], { post: first.id })).posts[0]).toMatchObject({ id: first.id, kind: "mark", mark: "claimed" });
       out = ""; err = "";

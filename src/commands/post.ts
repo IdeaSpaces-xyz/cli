@@ -79,6 +79,7 @@ export const postCommand: CommandDef = {
     "ideaspaces post 2026-11-16-protocol-revision --kind reframe --name 'A wider title' --summary 'One line' --message 'Why'  # a rename",
     "ideaspaces post 2026-11-16-protocol-revision --closed true --message 'Done when held; closing.'",
     "ideaspaces post memory --message 'The first draft ran long.' --name 'Say the point first' --author Integrator  # a folder whose Agreement says keeps_time: true",
+    "ideaspaces post memory --supersedes msg_1b7f2056 --name 'One point a page' --message 'A page holds one.'  # replaces that entry; written as a correction",
     "ideaspaces post memory --kind correction --supersedes msg_1b7f2056 --name 'One point a page' --message 'A page holds one.'",
     "ideaspaces post --new 2026-11-17-a-topic --name 'A topic' --parent post:msg_c0946031 --about note:@home//notes/why.md --message 'Where this starts.'",
     "ideaspaces post x_0123456789abcdef01234567 --reply-to msg_parent --message 'Answer'  # hosted, through the service",
@@ -105,7 +106,7 @@ export const postCommand: CommandDef = {
     }
 
     try {
-      const kind = str(flags, "kind") ?? "post";
+      const kind = str(flags, "kind") ?? (flags.supersedes !== undefined ? "correction" : "post");
       if (!WRITER_KINDS.has(kind)) throw new Error(`--kind ${JSON.stringify(kind)} is not a kind: use ${KIND_HELP}. A label goes in --tags.`);
       const closed = parseClosed(flags.closed);
       const parentRef = str(flags, "parent");
