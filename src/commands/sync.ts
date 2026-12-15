@@ -435,7 +435,7 @@ export const syncCommand: CommandDef = {
         incomingNote = failure === "identity-dirty"
           ? "The root identity declaration has an uncommitted change. Commit or restore the selected _agent entrypoint before syncing."
           : failure === "identity-drift"
-            ? "This folder's files, its remote and its saved link name different repos. Nothing was changed. Fix that first."
+            ? "This folder's files name a different repo than its remote or its saved link. Nothing was changed. Fix that first."
             : failure === "identity-ambiguous"
               ? "This folder's remote and its saved link name different repos. Fix the link before syncing."
               : failure === "identity-entrypoint-conflict"
@@ -451,7 +451,7 @@ export const syncCommand: CommandDef = {
                       : failure === "unpublished"
                         ? "This unpublished local fork has no hosted destination. Publish it before syncing with a Keeper."
                         : failure === "local-only"
-                          ? "This repo has local identity but no hosted destination. Publish it before syncing with a Keeper."
+                          ? "This repo isn't on IdeaSpaces yet. Publish it before syncing with a Keeper."
                           : "Could not tell which repo this clone belongs to — its origin isn't a canonical repo URL " +
                           "and no repo on your account matches it. Bind it explicitly: ideaspaces link . <repo>";
       } else if (!config) {

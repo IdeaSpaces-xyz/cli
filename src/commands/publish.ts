@@ -128,13 +128,13 @@ export function renderSizeProblems(offenders: SizeOffender[]): string {
     "",
     "Fix: add the offending paths to `.gitignore` (especially vault config",
     "like `.obsidian/`), untrack with `git rm --cached -r <path>`, commit,",
-    "and retry publish. Or shrink the file, store it externally, and link",
+    "and run publish again. Or shrink the file, store it externally, and link",
     "it via frontmatter (`attached_to:`).",
   ].join("\n");
 }
 
 const SESSION_EXPIRED_MSG =
-  "Your IdeaSpaces session has expired. Run `ideaspaces login` to refresh, then retry publish.";
+  "Your IdeaSpaces session has expired. Run `ideaspaces login` to refresh, then run publish again.";
 
 /** Coerce a folder basename into a server-acceptable slug.
  *
@@ -170,7 +170,7 @@ function rootIdentityProblem(identity: LocalRootIdentityReport): string | null {
     return "Root identity evidence is invalid. Fix the selected contract declaration before publishing.";
   }
   if (identity.state === "drift") {
-    return "This folder's files and its saved link to IdeaSpaces name different repos. Nothing was changed.";
+    return "This folder's files name a different repo than its remote or its saved link. Nothing was changed.";
   }
   if (identity.state === "ambiguous") {
     return "This folder's remote and its saved link name different repos. Nothing was changed.";
@@ -275,7 +275,7 @@ export const publishCommand: CommandDef = {
     if (branch !== "main") {
       output.error(
         `Local branch is \`${branch}\`; IdeaSpaces uses \`main\` as the default. ` +
-          `Rename with \`git branch -m main\` and retry, or use \`/is-publish\` from Claude Code which offers to rename for you.`,
+          `Rename with \`git branch -m main\` and try again, or use \`/is-publish\` from Claude Code which offers to rename for you.`,
       );
       return 1;
     }
@@ -639,7 +639,7 @@ export const publishCommand: CommandDef = {
           if (/gpg|signing|secret key/i.test(amend.stderr)) {
             hint = `\nIf you have commit signing on (\`commit.gpgsign=true\`), either configure a key for ${identityEmail} or run \`git config --local commit.gpgsign false\` in this dir.`;
           } else if (/please tell me who you are/i.test(amend.stderr)) {
-            hint = `\nGit needs a \`user.name\` to commit. Run \`git config --local user.name "Your Name"\` and retry.`;
+            hint = `\nGit needs a \`user.name\` to commit. Run \`git config --local user.name "Your Name"\` and try again.`;
           }
           output.error(`git commit --amend failed: ${amend.stderr}${hint}`);
           return 1;

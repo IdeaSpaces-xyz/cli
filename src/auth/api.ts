@@ -468,13 +468,13 @@ export function describeTrailRefusal(
   const subject = context === "source" ? "source repo" : "repo";
   if (message.includes("no_history_relation")) {
     return (
-      `The ${subject}'s trail has not been shared with you — reading its content and reading how it got ` +
+      `The ${subject}'s history has not been shared with you — reading its content and reading how it got ` +
       "here are separate permissions. Ask whoever owns it to share history, then try again."
     );
   }
   if (message.includes("no_read_relation")) {
     return (
-      `You no longer have read access to the ${subject}, so its trail is out of reach too. ` +
+      `You no longer have read access to the ${subject}, so its history is out of reach too. ` +
       "Your local clone is unaffected — ask whoever owns it to share it again."
     );
   }

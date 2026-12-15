@@ -533,7 +533,7 @@ describe("describeTrailRefusal", () => {
   it("separates 'not shared' from 'does not exist'", async () => {
     const { describeTrailRefusal } = await import("../auth/api.js");
     const note = describeTrailRefusal(notFound("Space not found (no_history_relation)"));
-    expect(note).toContain("trail has not been shared with you");
+    expect(note).toContain("history has not been shared with you");
     // The thing a person standing in a clone must never be told.
     expect(note).not.toContain("could not be found");
   });

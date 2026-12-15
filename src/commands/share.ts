@@ -240,11 +240,11 @@ async function resolveTarget(
     binding.failure === "unpublished"
       ? "This is a local fork that isn't published. Publish it before sharing."
       : binding.failure === "local-only"
-        ? "This repo is only on this Mac. Publish it before sharing."
+        ? "This repo isn't on IdeaSpaces yet. Publish it before sharing."
         : binding.failure === "identity-dirty"
         ? "The root identity declaration has an uncommitted change. Commit or restore the selected _agent entrypoint before sharing."
         : binding.failure === "identity-drift"
-          ? "This folder's files, its remote and its saved link name different repos. Nothing was changed. Fix that first."
+          ? "This folder's files name a different repo than its remote or its saved link. Nothing was changed. Fix that first."
           : binding.failure === "identity-ambiguous"
             ? "This folder's remote and its saved link name different repos. Fix the link before sharing."
             : binding.failure === "identity-entrypoint-conflict"
@@ -579,7 +579,7 @@ async function accessTargets(config: LoadedConfig, root: string): Promise<Array<
     }));
     for (const tree of trees) for (const child of tree.children) {
       if (!child.node_id) {
-        throw new Error(`Cannot inspect access at ${child.path}: the hosted path has no Node identity yet. Retry after indexing completes.`);
+        throw new Error(`Cannot inspect access at ${child.path}: the hosted path has no Node identity yet. Try again after indexing completes.`);
       }
       // One identity is inspected once even if the tree aliases it at another path.
       if (!seen.has(child.node_id)) {

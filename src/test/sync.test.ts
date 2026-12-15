@@ -283,7 +283,7 @@ describe("ideaspaces sync — awareness, not integration", () => {
     expect(await syncCommand.run([], {}, TEXT_G)).toBe(0);
 
     expect(stdout).toContain("Fork source:");
-    expect(stdout).toContain("source repo's trail has not been shared with you");
+    expect(stdout).toContain("source repo's history has not been shared with you");
     expect(stdout).not.toContain("recorded source repo could not be found");
   });
 
@@ -677,7 +677,7 @@ describe("ideaspaces sync — awareness, not integration", () => {
 
     const out = JSON.parse(stdout);
     expect(out.behind).toBe(1);
-    expect(out.incoming_unavailable).toContain("trail has not been shared with you");
+    expect(out.incoming_unavailable).toContain("history has not been shared with you");
     expect(out.incoming_unavailable).not.toContain("404");
     expect(out.incoming_unavailable).not.toContain("Space not found");
   });
@@ -693,7 +693,7 @@ describe("ideaspaces sync — awareness, not integration", () => {
     const out = JSON.parse(stdout);
     // The commits still arrived; the note explains what is missing and why.
     expect(out.incoming.commits).toHaveLength(1);
-    expect(out.incoming_unavailable).toContain("trail has not been shared with you");
+    expect(out.incoming_unavailable).toContain("history has not been shared with you");
   });
 
   it("lists only what is genuinely incoming, not the trail's recent history", async () => {
