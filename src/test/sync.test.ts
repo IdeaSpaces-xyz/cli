@@ -283,8 +283,8 @@ describe("ideaspaces sync — awareness, not integration", () => {
     expect(await syncCommand.run([], {}, TEXT_G)).toBe(0);
 
     expect(stdout).toContain("Fork source:");
-    expect(stdout).toContain("source Space's trail has not been shared with you");
-    expect(stdout).not.toContain("recorded source Space could not be found");
+    expect(stdout).toContain("source repo's trail has not been shared with you");
+    expect(stdout).not.toContain("recorded source repo could not be found");
   });
 
   it("reports source awareness on the no-upstream early-return path", async () => {
@@ -364,8 +364,8 @@ describe("ideaspaces sync — awareness, not integration", () => {
 
     expect(await syncCommand.run([], {}, TEXT_G)).toBe(0);
 
-    expect(stdout).toContain("Session expired");
-    expect(stdout).toContain("to read the source Space's trail");
+    expect(stdout).toContain("Your session expired");
+    expect(stdout).toContain("to read the source repo's history");
   });
 
   it("explains when the recorded source point was rewritten away", async () => {
@@ -408,7 +408,7 @@ describe("ideaspaces sync — awareness, not integration", () => {
     expect(await syncCommand.run([], {}, TEXT_G)).toBe(0);
 
     expect(stdout).toContain("source moved");
-    expect(stdout).toContain("Partial: Could not read the source Space's trail: changes timed out");
+    expect(stdout).toContain("Partial: Couldn't read the source repo's history: changes timed out");
   });
 
   it("fails a deleted or stale source coordinate closed with a source-specific reason", async () => {
@@ -428,7 +428,7 @@ describe("ideaspaces sync — awareness, not integration", () => {
 
     expect(await syncCommand.run([], {}, TEXT_G)).toBe(0);
 
-    expect(stdout).toContain("The recorded source Space could not be found");
+    expect(stdout).toContain("The recorded source repo could not be found");
     expect(stdout).not.toContain("ideaspaces link");
   });
 
@@ -499,8 +499,8 @@ describe("ideaspaces sync — awareness, not integration", () => {
     expect(out.source.moved).toBeNull();
     expect(out.source.commits).toBeNull();
     expect(out.source.changes).toBeNull();
-    expect(out.source.unavailable).toContain("invalid commit list");
-    expect(out.source.unavailable).toContain("invalid changed-path list");
+    expect(out.source.unavailable).toContain("list of commits came back");
+    expect(out.source.unavailable).toContain("list of changed files came back");
   });
 
   it("keeps a fork's files and lineage byte-identical while checking its source", async () => {
@@ -808,7 +808,7 @@ describe("ideaspaces sync — awareness, not integration", () => {
     expect(existsSync(bait)).toBe(false);
     const out = JSON.parse(stdout);
     expect(out.incoming.commits).toEqual([]);
-    expect(out.incoming_unavailable).toContain("invalid commit list");
+    expect(out.incoming_unavailable).toContain("list of commits came back");
   });
 
   it("rejects a malformed incoming changed-path list", async () => {
@@ -819,7 +819,7 @@ describe("ideaspaces sync — awareness, not integration", () => {
 
     const out = JSON.parse(stdout);
     expect(out.incoming.changes).toEqual([]);
-    expect(out.incoming_unavailable).toContain("invalid changed-path list");
+    expect(out.incoming_unavailable).toContain("list of changed files came back");
   });
 
   it("reads the trail for a clone with no record, using its canonical origin", async () => {

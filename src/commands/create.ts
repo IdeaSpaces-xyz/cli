@@ -103,7 +103,7 @@ const OLD_AGENT_FILES = ["always.md", "rules.md", "soul.md", "guidance.md"];
 
 export const createCommand: CommandDef = {
   name: "create",
-  description: "Scaffold a repo as an ideaspace (_agent/agreement.md + CLAUDE.md + .gitignore defaults)",
+  description: "Create a repo set up for agents: _agent/agreement.md, CLAUDE.md and .gitignore defaults",
   usage: "ideaspaces create [name] [--yes] [--shared] [--agent] [--foundation] [--home [dir]]",
   examples: [
     "ideaspaces create my-notes             # plan in ./my-notes/, exit without applying",

@@ -284,7 +284,7 @@ describe("clone", () => {
     const code = await cloneCommand.run(["notes"], {}, JSON_GLOBAL);
 
     expect(code).toBe(1);
-    expect(stderr()).toContain("ambiguous");
+    expect(stderr()).toContain("more than one repo");
     expect(cloneRepoMock).not.toHaveBeenCalled();
   });
 
@@ -322,7 +322,7 @@ describe("clone", () => {
     const code = await cloneCommand.run(["nope"], {}, JSON_GLOBAL);
 
     expect(code).toBe(1);
-    expect(stderr()).toContain("No space matches");
+    expect(stderr()).toContain("No repo matches");
   });
 
   it("requires a target argument", async () => {

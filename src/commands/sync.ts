@@ -108,7 +108,7 @@ function isTrailChange(value: unknown): value is TrailChange {
 
 function describeSourceFailure(err: unknown): string {
   if (err instanceof UnauthorizedError) {
-    return "Session expired — run `ideaspaces login` to read the source Space's trail.";
+    return "Your session expired. Run `ideaspaces login` to read the source repo's history.";
   }
   const refusal = describeTrailRefusal(err, "source");
   if (refusal) return refusal;
@@ -116,7 +116,7 @@ function describeSourceFailure(err: unknown): string {
   if (message.includes("→ 422")) {
     return "The recorded source point is no longer available in the source trail; the source may have been rewritten.";
   }
-  return `Could not read the source Space's trail: ${message}`;
+  return `Couldn't read the source repo's history: ${message}`;
 }
 
 async function readSourceAwareness(
@@ -161,10 +161,10 @@ async function readSourceAwareness(
       : null;
   const validationFailures = [
     ...(log.status === "fulfilled" && entries === null
-      ? ["The source Space returned an invalid commit list."]
+      ? ["The source repo's list of commits came back in a form this CLI can't read."]
       : []),
     ...(changes.status === "fulfilled" && changedPaths === null
-      ? ["The source Space returned an invalid changed-path list."]
+      ? ["The source repo's list of changed files came back in a form this CLI can't read."]
       : []),
   ];
   const failures = [...new Set([
@@ -211,7 +211,7 @@ function sourceAwarenessFor(
       commits: null,
       commits_complete: false,
       changes: null,
-      unavailable: "Log in to read the source Space's trail: ideaspaces login",
+      unavailable: "Log in to read the source repo's history: `ideaspaces login`",
     });
   }
   return readSourceAwareness(config, record.source_root_node_id, record.source_head);
@@ -277,11 +277,11 @@ function describeTrailCommit(commit: TrailCommit): string {
 
 export const syncCommand: CommandDef = {
   name: "sync",
-  description: "Report where you, the Space, and a fork's source stand — reads only, integrates nothing",
+  description: "Report where this folder, IdeaSpaces and a fork's source stand — reads only, changes nothing",
   usage: "ideaspaces sync [--limit <n>]\nideaspaces sync [status|push|pull] [<path>]   (inside an app, on its sign-in)\n" +
     "ideaspaces sync push [<path>] [--send-conversation-numbers | --strip-conversation-numbers] [--expect <root_node_id|new>]\n" +
     "ideaspaces sync pull [<path>] [--expect <root_node_id>]\n" +
-    "  --expect holds the push or pull to the repo you checked; `new` is a push that makes a new one. In Idea Explorer the app sets it from what the person allowed, and an agent there can't pass it.",
+    "  --expect <root_node_id|new> stops the push or pull unless this folder is that repo. new is for a first push that creates the repo. In Idea Explorer the app sets --expect itself, from what the person allowed; an agent there can't pass it.",
   examples: [
     "ideaspaces sync",
     "ideaspaces sync --limit 5 # print 5 entries; source lookup still checks its bounded 100-commit window",
@@ -435,29 +435,29 @@ export const syncCommand: CommandDef = {
         incomingNote = failure === "identity-dirty"
           ? "The root identity declaration has an uncommitted change. Commit or restore the selected _agent entrypoint before syncing."
           : failure === "identity-drift"
-            ? "The contract entrypoint, canonical origin, and local registry disagree on Space identity. Refusing to choose one."
+            ? "This folder's files, its remote and its saved link name different repos. Nothing was changed. Fix that first."
             : failure === "identity-ambiguous"
-              ? "The canonical origin and local registry name different Spaces. Repair the binding before syncing."
+              ? "This folder's remote and its saved link name different repos. Fix the link before syncing."
               : failure === "identity-entrypoint-conflict"
                 ? "Agreement and Foundation declare different root identities. Align them before syncing."
                 : failure === "identity-invalid"
-                  ? "Space identity evidence is invalid. Inspect the selected Agreement or Foundation before syncing."
+                  ? "Couldn't tell which repo this is from its Agreement. Check the Agreement, then sync."
                 : !config
                   ? "Log in to see what changed on the other side: ideaspaces login"
                   : failure === "unreachable"
-                    ? "Could not reach your account to work out which Space this clone is. Retry when you're back online."
+                    ? "Couldn't reach IdeaSpaces to work out which repo this is. Try again when you're back online."
                     : failure === "ambiguous"
-                      ? "This clone's origin matches more than one of your Spaces. Name the right one: ideaspaces link . <space>"
+                      ? "This clone's remote matches more than one of your repos. Name the right one: `ideaspaces link . <repo>`"
                       : failure === "unpublished"
                         ? "This unpublished local fork has no hosted destination. Publish it before syncing with a Keeper."
                         : failure === "local-only"
-                          ? "This Space has local identity but no hosted destination. Publish it before syncing with a Keeper."
-                          : "Could not tell which Space this clone belongs to — its origin isn't a canonical Space URL " +
-                          "and no Space on your account matches it. Bind it explicitly: ideaspaces link . <space>";
+                          ? "This repo has local identity but no hosted destination. Publish it before syncing with a Keeper."
+                          : "Could not tell which repo this clone belongs to — its origin isn't a canonical repo URL " +
+                          "and no repo on your account matches it. Bind it explicitly: ideaspaces link . <repo>";
       } else if (!config) {
         // The coordinate came from the clone itself; reading the trail still
         // needs a session.
-        incomingNote = "Log in to read this Space's trail: ideaspaces login";
+        incomingNote = "Log in to read this repo's history: `ideaspaces login`";
       } else {
         const since = mergeBaseWithUpstream(root);
         // Settled independently: the commit list is worth showing even when the
@@ -480,10 +480,10 @@ export const syncCommand: CommandDef = {
           : null;
         const reasons = [
           ...(log.status === "fulfilled" && reported === null
-            ? ["The Space returned an invalid commit list."]
+            ? ["The repo's list of commits came back in a form this CLI can't read."]
             : []),
           ...(changes.status === "fulfilled" && incomingChanges === null
-            ? ["The Space returned an invalid changed-path list."]
+            ? ["The repo's list of changed files came back in a form this CLI can't read."]
             : []),
           ...[log, changes]
             .filter((result): result is PromiseRejectedResult => result.status === "rejected")
@@ -527,8 +527,8 @@ export const syncCommand: CommandDef = {
             .map((result) => result.status === "rejected" ? describeTrailRefusal(result.reason) : null)
             .find(Boolean);
           incomingNote = expired
-            ? "Session expired — run `ideaspaces login` to read the Space's trail."
-            : (refusal ?? `Could not read the Space's trail: ${reasons.join("; ")}`);
+            ? "Your session expired. Run `ideaspaces login` to read the repo's history."
+            : (refusal ?? `Couldn't read the repo's history: ${reasons.join("; ")}`);
         }
       }
 
@@ -539,11 +539,11 @@ export const syncCommand: CommandDef = {
           // the ones we lack are older than it. Gated on actually having read
           // a window: when the log call failed there is nothing to widen, and
           // the real reason follows on the next line.
-          lines.push(`  (nothing new in the Space's last ${limit} commits — raise --limit to look further back)`);
+          lines.push(`  (nothing new in the repo's last ${limit} commits — raise --limit to look further back)`);
         }
         for (const c of incoming.commits.slice(0, limit)) lines.push(describeTrailCommit(c));
         if (unfiltered) {
-          lines.push("  (showing the Space's recent commits — some may already be yours)");
+          lines.push("  (showing the repo's recent commits — some may already be yours)");
         }
         if (incoming.changes.length) {
           lines.push("", "What changed:");
@@ -563,7 +563,7 @@ export const syncCommand: CommandDef = {
       }
     }
 
-    if (!rs.ahead && !rs.behind) lines.push("", "Nothing on either side — you are level with the Space.");
+    if (!rs.ahead && !rs.behind) lines.push("", "Nothing on either side — you are level with the repo.");
     const source = await sourcePromise;
     if (source) appendSourceAwareness(lines, source, limit);
 

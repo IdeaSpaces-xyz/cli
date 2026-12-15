@@ -297,7 +297,7 @@ describe("link — auto-detect from origin", () => {
     const code = await linkCommand.run(["./elsewhere"], {}, JSON_GLOBAL);
 
     expect(code).toBe(1);
-    expect(stderr()).toContain("isn't a clone of one of your spaces");
+    expect(stderr()).toContain("isn't a clone of one of your repos");
     expect(saveSpaceMock).not.toHaveBeenCalled();
   });
 });
@@ -327,7 +327,7 @@ describe("link — explicit target", () => {
   it("errors when the named space doesn't exist", async () => {
     const code = await linkCommand.run(["./theone", "nope"], {}, JSON_GLOBAL);
     expect(code).toBe(1);
-    expect(stderr()).toContain("No space matches");
+    expect(stderr()).toContain("No repo matches");
   });
 
   it("refuses an ambiguous named space (same slug across repos)", async () => {

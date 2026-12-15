@@ -75,7 +75,7 @@ export const NEVER_GUESS: readonly string[] = ["-c", "user.useConfigOnly=true"];
 
 /** What a person does to have their work signed, in the CLI's own verbs. */
 export const SIGN_HOW =
-  "Have the person who owns this Space set how their changes are signed, then try again. Signing your work does not require sharing it.";
+  "Have the person who owns this folder set how their changes are signed, then try again. Signing your work does not require sharing it.";
 
 /** What a person reads when a save stops because nothing says who they are. No word of Git. */
 export function notSigned(what = "this wasn't saved to history"): string {
@@ -553,7 +553,7 @@ export function rebaseOntoUpstream(cwd?: string): void {
     signedOrThrow([...NEVER_GUESS, "rebase", "@{upstream}"], cwd, NOT_TAKEN_IN);
   } catch (error) {
     if (error instanceof UnsignedError && !git(["rebase", "--abort"], cwd).ok) {
-      throw new UnsignedError("The changes could not be taken in, and the interrupted attempt could not be put back. Your files are still here; ask the person who manages this Space for help.");
+      throw new UnsignedError("The changes could not be taken in, and the interrupted attempt could not be put back. Your files are still here; ask the person who manages this folder for help.");
     }
     throw error;
   }

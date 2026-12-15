@@ -170,7 +170,7 @@ describe("who is writing a post", { timeout: 20_000 }, () => {
     atTerminal(true);
     const posted = await run(threadsCommand, dir, ["post", "lane"], { message: "Blue.", "no-commit": true });
     expect(header(posted.json.path).author).toBeUndefined();
-    const words = "No name is on this post: your work isn't signed yet. Have the person who owns this Space set how their changes are signed, then try again. Signing your work does not require sharing it. Or say who you are on this one post with --author <name>.";
+    const words = "No name is on this post: your work isn't signed yet. Have the person who owns this folder set how their changes are signed, then try again. Signing your work does not require sharing it. Or say who you are on this one post with --author <name>.";
     expect(posted.err).toContain(words);
     expect(words).not.toMatch(GIT_WORDS);
   });

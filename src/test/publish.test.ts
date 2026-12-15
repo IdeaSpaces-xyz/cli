@@ -916,7 +916,7 @@ describe("ideaspaces publish", () => {
       process.stdout.write = originalStdout;
     }
     expect(planOutput).toContain(
-      "your current relationship does not allow publishing changes; --yes would refuse",
+      "your access doesn't let you publish changes to it; --yes would refuse",
     );
 
     let stderr = "";
@@ -934,7 +934,7 @@ describe("ideaspaces publish", () => {
     }
 
     expect(exit).toBe(1);
-    expect(stderr).toContain("does not allow publishing changes");
+    expect(stderr).toContain("doesn't let you publish changes");
     expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith("/repos"))).toHaveLength(1);
   }, 15_000);
 

@@ -135,6 +135,6 @@ describe("repos", () => {
     const code = await reposCommand.run([], {}, HUMAN_GLOBAL);
 
     expect(code).toBe(0);
-    expect(stdout()).toContain("No spaces yet");
+    expect(stdout()).toContain("No repos yet");
   });
 });

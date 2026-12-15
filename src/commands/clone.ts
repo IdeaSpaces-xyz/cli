@@ -20,8 +20,8 @@ import type { CommandDef } from "../types.js";
 
 export const cloneCommand: CommandDef = {
   name: "clone",
-  description: "Clone an authorized Space into a local folder — the explicit clone mode of `get`",
-  usage: "ideaspaces clone <space-url|legacy-space> [dir]",
+  description: "Clone a repo you can access into a local folder — the explicit clone mode of `get`",
+  usage: "ideaspaces clone <repo-url|legacy-repo> [dir]",
   examples: [
     "ideaspaces clone https://ideaspaces.xyz/repos/n_0123456789abcdef01234567",
     "ideaspaces clone alice/notes ./n       # legacy compatibility locator",
@@ -31,7 +31,7 @@ export const cloneCommand: CommandDef = {
 
     const target = args[0];
     if (!target) {
-      output.error("Usage: ideaspaces clone <space> [dir]");
+      output.error("Usage: ideaspaces clone <repo> [dir]");
       return 1;
     }
 
@@ -76,24 +76,24 @@ export const cloneCommand: CommandDef = {
       return r.repo_id === target || slug === target || `${namespace}/${slug}` === target;
     });
     if (!rootNodeId && matches.length === 0) {
-      output.error(`No space matches "${target}" in your account catalog. Run \`ideaspaces repos\` to list yours.`);
+      output.error(`No repo matches "${target}" in your account. Run \`ideaspaces repos\` to list yours.`);
       return 1;
     }
     if (matches.length > 1) {
-      output.error(`"${target}" is ambiguous — use its canonical Space URL.`);
+      output.error(`"${target}" matches more than one repo. Use its full URL.`);
       return 1;
     }
 
     const repo = matches[0];
     if (!rootNodeId && repo && !hasRootAction(repo, "clone")) {
-      output.error(`Space "${target}" is in your account catalog but does not allow clone.`);
+      output.error(`Your access to "${target}" doesn't allow cloning it.`);
       return 1;
     }
     const namespace = repo ? repoRouteNamespace(repo, me.username) : null;
     const slug = repo ? repoDisplaySlug(repo) : rootNodeId;
     const stableRoot = rootNodeId ?? repo?.root_node_id;
     if (!stableRoot && !namespace) {
-      output.error("Could not resolve stable Space identity or a compatibility route.");
+      output.error("Couldn't work out which repo this is, or how to reach it.");
       return 1;
     }
 
@@ -124,7 +124,7 @@ export const cloneCommand: CommandDef = {
     try {
       rootIdentity = inspectLocalRootIdentity(dir, config.apiUrl);
     } catch (err) {
-      output.error(`Clone succeeded, but Space identity could not be inspected: ${err instanceof Error ? err.message : String(err)}`);
+      output.error(`The clone worked, but couldn't tell which repo it is: ${err instanceof Error ? err.message : String(err)}`);
       return 1;
     }
     if (["invalid", "drift", "ambiguous"].includes(rootIdentity.state)) {
