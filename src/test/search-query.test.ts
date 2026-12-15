@@ -35,6 +35,16 @@ describe("parseQuery", () => {
     expect(wantsThreads(q)).toBe(true);
   });
 
+  it("in: a folder of Threads asks for Threads, as kind:post does", () => {
+    for (const raw of ["words in:_threads", "words in:_threads/2026-10-03-space-view", "words in:./agents/x/_threads/t/"]) {
+      expect(wantsThreads(parseQuery(raw))).toBe(true);
+    }
+    // Leaving a Thread folder out, or a folder that only resembles one, asks for nothing extra.
+    expect(wantsThreads(parseQuery("words -in:_threads"))).toBe(false);
+    expect(wantsThreads(parseQuery("words in:notes/_threads_old"))).toBe(false);
+    expect(wantsThreads(parseQuery("words in:agents/integrator"))).toBe(false);
+  });
+
   it("reads a comma as either and repeated tags as both", () => {
     expect(parseQuery("tag:auth,login").tags).toEqual([["auth", "login"]]);
     expect(parseQuery("tag:auth tag:#desktop").tags).toEqual([["auth"], ["desktop"]]);

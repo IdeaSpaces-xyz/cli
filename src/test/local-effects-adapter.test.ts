@@ -71,7 +71,7 @@ afterEach(async () => {
 
 describe("CLI adapter over PF0 local-effects fixtures", () => {
   it("loads the shipped language-neutral manifest, not a copied vector list", () => {
-    expect(manifest.format).toBe("ideaspaces-local-effects/v1");
+    expect(manifest.format).toBe("ideaspaces-local-effects/v2");
     expect(manifest.required_coverage).toEqual(
       expect.arrayContaining([
         "frontmatter_preserve_unknown",

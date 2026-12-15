@@ -70,7 +70,8 @@ Roots:
                    current repository.
   --threads        include local Threads: each root's own _threads/ READMEs
                    and posts. Implied by kind:thread, kind:post, kind:readme,
-                   has:map or post-kind: (including their negations).
+                   has:map or post-kind: (including their negations), and
+                   by in:_threads or in: a folder under one.
 
 Saved searches:
   --save <note.md> write this search as a Note: the query, its roots

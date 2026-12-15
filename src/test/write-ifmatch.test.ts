@@ -5,7 +5,8 @@ import { realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { writeCommand } from "../commands/write.js";
+import { withFinalNewline, writeCommand } from "../commands/write.js";
+import { lookCommand } from "../commands/look.js";
 import type { GlobalFlags } from "../types.js";
 
 const G: GlobalFlags = { json: true, quiet: true, yes: false, help: false };
@@ -98,5 +99,65 @@ describe("ideaspaces write — if_match optimistic concurrency", () => {
     });
     expect(exit).toBe(0);
     expect(await fs.readFile(join(tmp, "a.md"), "utf-8")).toContain("# forced");
+  });
+
+  it("takes the id look prints as if-match, and says so when given look's sha256 revision", async () => {
+    await fs.writeFile(join(tmp, "a.md"), "---\nname: A\n---\n# A\n\nOne.\n");
+    spawnSync("git", ["add", "a.md"], { cwd: tmp });
+    spawnSync("git", ["commit", "-qm", "seed"], { cwd: tmp });
+    let out = "";
+    const orig = process.stdout.write.bind(process.stdout);
+    (process.stdout as any).write = (s: any) => { out += s; return true; };
+    try { await lookCommand.run(["a.md"], { depth: "name" }, G); } finally { (process.stdout as any).write = orig; }
+    const looked = JSON.parse(out);
+    // The id look gives is the id write checks: the file's Git blob.
+    expect(looked.if_match).toBe(git(["hash-object", "a.md"]));
+    const saved = await writeCapture(["a.md"], { content: "# A\n\nTwo.", "if-match": looked.if_match });
+    expect(saved.exit).toBe(0);
+    // look's revision is a sha256 of what was read at one depth: refused, and the refusal says which id to use.
+    const wrong = await writeCapture(["a.md"], { content: "# A\n\nThree.", "if-match": looked.target.revision });
+    expect(wrong.exit).toBe(6);
+    expect(wrong.result.message).toContain("is look's revision");
+    expect(wrong.result.message).toContain("`if-match:` line of look");
+  });
+
+  it("keeps a file's final newline when the body arrives without one, and ends a new file with one", async () => {
+    const created = await writeCapture(["a.md"], { content: "# A", name: "A" });
+    expect(await fs.readFile(join(tmp, "a.md"), "utf-8")).toMatch(/# A\n$/);
+    // A shell argument has lost its newline; the change is one line, not one line and the end of the file.
+    const next = await writeCapture(["a.md"], { content: "# A\n\nChanged", "if-match": created.result.sha });
+    expect(next.exit).toBe(0);
+    expect(await fs.readFile(join(tmp, "a.md"), "utf-8")).toMatch(/Changed\n$/);
+    // A file that never ended in a newline keeps ending without one.
+    await fs.writeFile(join(tmp, "b.md"), "---\nname: B\n---\n# B");
+    const b = await writeCapture(["b.md"], { content: "# B2", force: true });
+    expect(b.exit).toBe(0);
+    expect(await fs.readFile(join(tmp, "b.md"), "utf-8")).toMatch(/# B2$/);
+  });
+
+  it("changes one line when one line changed: quoted frontmatter kept, no empty block for a Note with no fields", async () => {
+    await fs.writeFile(join(tmp, "q.md"), '---\nname: "Quoted Name"\n# a kept comment\nsummary:   spaced\n---\n# Q\n\nSilence is not a yes.\n');
+    const ok = await writeCapture(["q.md"], { content: "# Q\n\nSilence is not a yes, ever.", "if-match": git(["hash-object", "q.md"]) });
+    expect(ok.exit).toBe(0);
+    expect(await fs.readFile(join(tmp, "q.md"), "utf-8"))
+      .toBe('---\nname: "Quoted Name"\n# a kept comment\nsummary:   spaced\n---\n# Q\n\nSilence is not a yes, ever.\n');
+    // A Note with no fields has no frontmatter block, written new or written over.
+    await writeCapture(["plain.md"], { content: "# plain" });
+    expect(await fs.readFile(join(tmp, "plain.md"), "utf-8")).toBe("# plain\n");
+    await fs.writeFile(join(tmp, "bare.md"), "# bare\n");
+    await writeCapture(["bare.md"], { content: "# changed", force: true });
+    expect(await fs.readFile(join(tmp, "bare.md"), "utf-8")).toBe("# changed\n");
+    // Setting a field still writes the block, and keeps the fields it was not told about.
+    const named = await writeCapture(["bare.md"], { content: "# changed", name: "Bare", force: true });
+    expect(named.exit).toBe(0);
+    expect(await fs.readFile(join(tmp, "bare.md"), "utf-8")).toBe("---\nname: Bare\n---\n# changed\n");
+  });
+
+  it("withFinalNewline adds one only to a body that lacks it, for a new file or one that ended in one", () => {
+    expect(withFinalNewline("x", null)).toBe("x\n");
+    expect(withFinalNewline("x", "old\n")).toBe("x\n");
+    expect(withFinalNewline("x", "old")).toBe("x");
+    expect(withFinalNewline("x\n", "old")).toBe("x\n");
+    expect(withFinalNewline("", "old\n")).toBe("");
   });
 });

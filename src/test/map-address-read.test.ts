@@ -167,8 +167,16 @@ describe("reading a Map member by address", { timeout: 30_000 }, () => {
     expect(data.canonical).toBe(`@${ID_NOTES}//ideas/first.md`);
     expect(data.drift).toBe(true);
     expect(data.target.summary).toBe("The wording after the pin.");
-    expect(data.text).toContain("repo: @notes//");
+    // The short frame leaves the Focus lines out; the header above it already names the root, and
+    // the protocol's own frame, with its repo line, is behind --frame full.
+    expect(data.text).not.toContain("repo: @notes//");
+    expect(data.text).toContain("Look:\n  position: ideas/first.md");
+    expect(data.text).toContain("  history: read as it was at ");
+    expect(data.frame.mode).toBe("short");
+    const full = await run(lookCommand, ["@notes//ideas/first.md"], { map: join(space, "space.map.md"), frame: "full" });
+    expect(full.data.text).toContain("repo: @notes//");
     expect(JSON.stringify(data)).not.toContain("ideaspaces-commit-read-");
+    expect(JSON.stringify(full.data)).not.toContain("ideaspaces-commit-read-");
   });
 
   it("matches a path look's revision for the same bytes", async () => {

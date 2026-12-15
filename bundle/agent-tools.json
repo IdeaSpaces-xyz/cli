@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.14.0",
-    "commit": "8172fcce5c9c2acf9d42101b2925a7e567d1d49f"
+    "commit": "337428db3b290ade21befeb102152e65475980bc"
   },
   "protocol": {
-    "version": "0.36.0",
-    "commit": "7d4c0f793a5a47ceb00ceb46aa42730cc2c854c4"
+    "version": "0.37.1",
+    "commit": "4e607840e9427c4b55e9854b396f6ad61285556d"
   },
-  "digest": "sha256:deda927d01cc5078add45589b019cecd17d0db8304d46b25926bce1ff69c1525",
+  "digest": "sha256:a2ae94cfeb34053552052f8f03eb4477fab1cc6ecb4a8753d51c0fe599e37667",
   "groups": [
     {
       "id": "read",
@@ -154,6 +154,19 @@
               "full"
             ]
           },
+          "count": {
+            "type": "boolean",
+            "description": "Answer with one line: how many entries the folder holds (a Thread's posts), and nothing else. Takes no other flag."
+          },
+          "frame": {
+            "type": "string",
+            "description": "How much of the reference frame to print. short (default): the target and one line naming the Agreement to read before writing there. full: every Agreement in scope and every skill.",
+            "enum": [
+              "short",
+              "full"
+            ],
+            "default": "short"
+          },
           "limit": {
             "type": "integer",
             "description": "Maximum results in this page; inspect returned continuation/counts.",
@@ -216,6 +229,12 @@
           "agreement": {
             "flag": "--agreement"
           },
+          "frame": {
+            "flag": "--frame"
+          },
+          "count": {
+            "flag": "--count"
+          },
           "limit": {
             "flag": "--limit"
           },
@@ -250,6 +269,10 @@
           "state",
           "as_of",
           "reference",
+          "frame",
+          "count",
+          "history",
+          "if_match",
           "target",
           "target.page.shown",
           "target.page.total",

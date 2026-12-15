@@ -14,6 +14,7 @@ import {
   type MapDepth,
 } from "@ideaspaces/protocol";
 import { preferredContractSource } from "../contract-source.js";
+import { framedData, renderFramed, withPinned, type FrameMode } from "./look-frame.js";
 import { gitBinary, sanitizedGitEnvironment } from "../git.js";
 
 /**
@@ -34,7 +35,7 @@ export const COMMIT_READ_MAX_BYTES = 32 * 1024 * 1024;
 export type CommitReadFailure = { status: "too_large" | "git_error"; reason: string };
 
 export type CommitLook =
-  | { status: "ok"; text: string; result: ContentLookResult & { status: "ok" } }
+  | { status: "ok"; text: string; result: ContentLookResult & { status: "ok" }; frame: ReturnType<typeof framedData>["frame"] }
   | { status: "not_content" | "unresolved" | "ambiguous" | "invalid_post_scope"; reason: string }
   | { status: "diagnostic"; text: string }
   | CommitReadFailure;
@@ -68,6 +69,8 @@ export interface CommitLookOptions {
   since?: string;
   order?: "older" | "newer";
   postId?: string;
+  /** How much of the reference frame to print and return; the protocol's own, `full`, when not given. */
+  frame?: FrameMode;
 }
 
 /** Look at one Note or directory as it is in a commit, at one rung. */
@@ -94,7 +97,11 @@ export async function lookAtCommit(target: CommitReadTarget, options: CommitLook
     const relabel = relabeller(dir, target.label);
     if ("postId" in looked) return { status: looked.status, reason: relabel(renderContentLook(looked)) };
     if (looked.status !== "ok") return { status: "diagnostic", text: relabel(renderContentLook(looked)) };
-    return { status: "ok", text: relabel(renderContentLook(looked)), result: relabelDeep(looked, relabelValue(dir, target.label, relabel)) };
+    const mode = options.frame ?? "full";
+    const framed = framedData(looked, mode);
+    // A caller that names no frame gets the protocol's text as it renders; one that does gets the framed text.
+    const text = options.frame ? withPinned(renderFramed(looked, mode), target.commit) : renderContentLook(looked);
+    return { status: "ok", text: relabel(text), result: relabelDeep(framed.looked, relabelValue(dir, target.label, relabel)), frame: framed.frame };
   });
 }
 

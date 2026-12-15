@@ -27,6 +27,7 @@ import {
   type MapDepth,
   type MapParseIssue,
   type GitState,
+  type ContractSource,
 } from "@ideaspaces/protocol";
 import { agreementFlag, contractSourceFlag, preferredContractSource } from "../contract-source.js";
 import {
@@ -38,6 +39,7 @@ import { repoRoot } from "../git.js";
 import { lookAtAddress, looksLikeMapAddress, parseReadAt, selectReadMap, threadPostIdAddress } from "../local/address-read.js";
 import { lookAtCommit } from "../local/map-look.js";
 import { readCheckoutAt } from "../local/map-resolve.js";
+import { frameFor, framedData, lookIdentity, parseFrame, renderFramed, withIdentity } from "../local/look-frame.js";
 import { entriesAsOf, folderKeeping, folderState, renderFolderState, sinceCursorFile, type FolderState } from "../local/folder-state.js";
 import { loadThread, parseTimeCursor } from "../local/threads.js";
 import { hereFiles, renderHere, threadOwner, type HereFiles } from "../local/thread-here.js";
@@ -48,8 +50,8 @@ import { allowedFlags } from "../agent-tools/flags.js";
 
 const DEPTHS = "<name|summary|surface|children|full>";
 const USAGE =
-  `ideaspaces look [<path>] [--depth ${DEPTHS}] [--contract <foundation|agreement>] [--agreement <summary|full>] [--limit <n>] [--since <child|id|date>] [--order older|newer] [--post msg_…] [--as-of <date|id|file>] [--pin <id>] [--json]\n` +
-  `       ideaspaces look <@root//position | //position> [--map <note.md>] [--at <pin|now>] [--depth ${DEPTHS}] [--agreement <summary|full>] [--limit <n>] [--since <child>] [--order older|newer] [--post msg_…] [--json]\n` +
+  `ideaspaces look [<path>] [--depth ${DEPTHS}] [--contract <foundation|agreement>] [--agreement <summary|full>] [--frame <short|full>] [--limit <n>] [--since <child|id|date>] [--order older|newer] [--post msg_…] [--as-of <date|id|file>] [--pin <id>] [--count] [--json]\n` +
+  `       ideaspaces look <@root//position | //position> [--map <note.md>] [--at <pin|now>] [--depth ${DEPTHS}] [--agreement <summary|full>] [--frame <short|full>] [--limit <n>] [--since <child>] [--order older|newer] [--post msg_…] [--json]\n` +
   `       ideaspaces look <x_id | thread:x_id | link> [--depth ${DEPTHS}] [--limit <n>] [--since <cursor>] [--json]`;
 
 interface PortableProjection {
@@ -97,6 +99,8 @@ export const lookCommand: CommandDef = {
     "ideaspaces look @home//_threads/decision/msg_75cc2f37 --map thread.map.md --at pin --depth full",
     "ideaspaces look thread:x_0123456789abcdef01234567 --depth children  # a hosted Thread, one line a post",
     "ideaspaces look . --contract foundation --depth summary",
+    "ideaspaces look _threads/decision --count  # one line: how many posts it holds, nothing else",
+    "ideaspaces look _threads/decision --frame full  # also every Agreement in scope and every skill; a read is short by default",
     "ideaspaces look _threads/decision/2026-10-02T10-00-00Z-direction.md --agreement full  # the Thread's own Agreement in full; ancestors stay summary",
   ],
   async run(args, flags, global) {
@@ -182,8 +186,18 @@ export const lookCommand: CommandDef = {
       output.error(reference.error);
       return 1;
     }
+    const frameFlag = parseFrame(flags.frame);
+    if (frameFlag === null) {
+      output.error("--frame must be short or full. Short (the default) prints the target and the one Agreement to read before writing there; full adds every Agreement in scope and every skill.");
+      return 1;
+    }
+    const frame = frameFor(frameFlag, { agreement: reference.agreement, contract: selected.source });
 
     if (looksLikeMapAddress(raw)) {
+      if (flags.count === true) {
+        output.error("--count counts the entries of a folder on this computer; an address is read with --depth children and its page's total.");
+        return 1;
+      }
       if (threadPostIdAddress(raw) && (limit !== undefined || since || order)) {
         output.error("A post-id address selects one post; omit limit, since and order."); return 1;
       }
@@ -209,6 +223,7 @@ export const lookCommand: CommandDef = {
           ...(at ? { at } : {}),
           ...(selected.source ? { contractSource: selected.source } : {}),
           ...(reference.agreement ? { agreement: reference.agreement } : {}),
+          frame,
           ...(limit !== undefined ? { limit } : {}),
           ...(since ? { since } : {}),
           ...(order ? { order } : {}),
@@ -235,6 +250,7 @@ export const lookCommand: CommandDef = {
       output.error(`--as-of reads a folder that keeps time (a Thread, or one whose Agreement says keeps_time: true); ${raw} is not one. For a point in history, use --pin <id>.`);
       return 1;
     }
+    if (flags.count === true) return countEntries(output, global.json, raw, path, flags, selected.source);
     const asOf = asOfRaw ? parseTimeCursor(asOfRaw) : undefined;
     if (since && keeping && !since.endsWith(".md")) {
       try {
@@ -249,6 +265,7 @@ export const lookCommand: CommandDef = {
         depth,
         ...(selected.source ? { contractSource: selected.source } : {}),
         ...(reference.agreement ? { agreement: reference.agreement } : {}),
+        frame,
         ...(limit !== undefined ? { limit } : {}),
         ...(since ? { since } : {}),
         ...(order ? { order } : {}),
@@ -347,7 +364,8 @@ export const lookCommand: CommandDef = {
     // read of the posts themselves, or a later page, carries none.
     let here: (HereFiles & { text: string }) | undefined;
     // A paged look (since given) leaves it out: the first page carried it (AX msg_3edd23d5: 1,564 B of a 7,822 B page).
-    if (state && keeping === "placement" && !asOf && !since && (depth === "summary" || depth === "children")) {
+    // Nor when a --limit is given: that read is already past orientation, asking for a page of entries.
+    if (state && keeping === "placement" && !asOf && !since && limit === undefined && (depth === "summary" || depth === "children")) {
       try {
         const thread = loadThread(path);
         const owner = threadOwner(thread);
@@ -356,13 +374,20 @@ export const lookCommand: CommandDef = {
       } catch { /* the look stands on its own; the block is a pointer, never a reason to refuse it */ }
     }
     const stateText = state ? `${renderFolderState(state)}${here ? `\n\n${here.text}` : ""}` : undefined;
-    const text = stateText ? `${stateText}\n\n${renderContentLook(looked)}`
-      : stateProblem ? `State of ${raw}: not derived (${stateProblem})\n\n${renderContentLook(looked)}` : renderContentLook(looked);
+    // Where the target stands in history, and the id write takes, replace the protocol's prompt-placement line.
+    const identity = await lookIdentity(looked.reference.position.repoRoot ?? null, looked.target.position, looked.target.kind === "markdown" ? "markdown" : "directory");
+    const rendered = withIdentity(renderFramed(looked, frame), identity);
+    const framed = framedData(looked, frame);
+    const text = stateText ? `${stateText}\n\n${rendered}`
+      : stateProblem ? `State of ${raw}: not derived (${stateProblem})\n\n${rendered}` : rendered;
     const data = {
       text,
       kind: looked.kind,
       source: "local-working-tree",
       depth,
+      frame: framed.frame,
+      history: identity.history,
+      if_match: identity.if_match,
       ...(state ? { state } : {}),
       ...(here ? { here } : {}),
       ...(stateProblem ? { state_problem: stateProblem } : {}),
@@ -370,7 +395,7 @@ export const lookCommand: CommandDef = {
       portable: projection.portable,
       dirty: projection.dirty,
       local_only_paths: projection.localOnlyPaths,
-      reference: looked.reference,
+      reference: framed.looked.reference,
       target: looked.target,
       projection: {
         root: projection.root,
@@ -384,6 +409,59 @@ export const lookCommand: CommandDef = {
     return 0;
   },
 };
+
+/**
+ * `look <folder> --count`: one line, how many entries the folder holds, and nothing else. A count is the
+ * commonest small question and no frame, state or listing answers it in fewer bytes. The number is the
+ * protocol's own page total (the posts of a Thread; the files and folders of any other folder).
+ */
+async function countEntries(
+  output: Output,
+  json: boolean,
+  raw: string,
+  path: string,
+  flags: Record<string, string | boolean>,
+  contractSource: ContractSource | undefined,
+): Promise<number> {
+  const other = Object.keys(flags).find((flag) => flag !== "count" && flag !== "json");
+  if (other) {
+    output.error(`--count answers with one number and takes no other flag; --${other} reads more than that. Drop one of them.`);
+    return 1;
+  }
+  if (!existsSync(path)) {
+    output.error(`No such path: ${path}`);
+    return 1;
+  }
+  if (!statSync(path).isDirectory()) {
+    output.error(`--count counts the entries of a folder; ${raw} is a file. Read it with --depth children for its headings.`);
+    return 1;
+  }
+  let looked;
+  try {
+    const options = { position: path, depth: "children" as const, limit: 0, ...(contractSource ? { contractSource } : {}) };
+    looked = await assembleContentLook(options);
+    if (looked?.status === "contract_choice_required" && !contractSource) {
+      const preferred = preferredContractSource(looked.availableSources);
+      if (preferred) looked = await assembleContentLook({ ...options, contractSource: preferred });
+    }
+  } catch (error) {
+    output.error(`Cannot read ${path}: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  }
+  if (!looked) {
+    output.error(`Not a Content target: ${path}`);
+    return 1;
+  }
+  if (looked.status !== "ok") {
+    output.error(renderContentLook(looked));
+    return 1;
+  }
+  const count = looked.target.page?.total ?? 0;
+  const thread = Boolean(folderKeeping(path) === "placement");
+  const unit = thread ? (count === 1 ? "post" : "posts") : (count === 1 ? "item" : "items");
+  output.result({ kind: "count", position: looked.target.position, count, unit: thread ? "posts" : "items" }, `${looked.target.position}: ${count} ${unit}`);
+  return 0;
+}
 
 /** A failed read still gives --json callers its structured status on stdout, and exits 1. */
 function emit(output: Output, json: boolean, ok: boolean, data: Record<string, unknown>, text: string): number {
@@ -444,7 +522,7 @@ async function lookAtPin(
   }
   if (looked.status === "ok") {
     const { reference, target } = looked.result;
-    return emit(output, json, true, { ...base, text: looked.text, reference, target }, `${header}\n\n${looked.text}`);
+    return emit(output, json, true, { ...base, text: looked.text, reference, target, frame: looked.frame }, `${header}\n\n${looked.text}`);
   }
   const reason = "reason" in looked ? looked.reason : looked.text;
   return emit(output, json, false, { ...base, status: looked.status, reason }, `${header}\n  status: ${looked.status} — ${reason}`);
