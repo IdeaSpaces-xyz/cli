@@ -102,7 +102,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Read one local Note, Content directory, Thread or pinned Map address. A folder that keeps time (a Thread, or keeps_time: true) starts with its state from its entries: name, parent, about, closed, current Map; as_of reads it as it stood at a moment.",
-      "use_when": "Deepen one identified target; use navigate for orientation.",
+      "use_when": "Use when you need a Note, folder, Thread or post: its name, summary or whole text, at the depth you ask. Instead of cat, head or ls.",
       "check": "Check target.page.nextCursor and continue with since. A Thread's children show each post's id, kind and author; cite the id shown, never a guessed or padded one. Open the post for body evidence; a summary alone is not proof. Read state before the children: it is the folder's current truth.",
       "bound": "Rungs bound detail; directory target.page reports total, shown and nextCursor. Continue with since. With as_of, the page shows the entries at or before the cursor and state.as_of says how many were left out."
     },
@@ -288,7 +288,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Orient here or read another position as reference without changing authority.",
-      "use_when": "Change reference focus, not your working directory or operating contract.",
+      "use_when": "Use when you need a place's agent context and folder tree as reference. Not for reading a Note: use look.",
       "check": "A target Agreement is reference only. Check selected contract and tree depth.",
       "bound": "Depth 1 by default, up to 4; focus is a bounded depth-one reference view."
     },
@@ -518,7 +518,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Read a curated Map, derive a Content Map, render orientation, or map the Thread tree (kind threads): every _threads/ in the start and its repositories, each Thread by the protocol's state rule, parents resolved across them, at a rung, to a level, as of or since a moment, problems named.",
-      "use_when": "Inspect references before editing a Map or launching from it; or see where every Thread sits and what is wrong in one call (kind threads with problems).",
+      "use_when": "Use to read a Map and its members, with the file's revision. Instead of cat on the .map.md file.",
       "check": "References grant no access. Check file_sha before guarded removal; roots carry image or image_problem. With kind threads: read counts and problems with their one-line definitions; map is null (projection_pending) when a root has no identity or HEAD; uncommitted names the files Git does not have.",
       "bound": "Depth defaults to 1, max 4 or full; orientation uses a character budget. kind threads: about 70 bytes per Thread at the name rung; levels and where bound the members; surface and full show five newest posts as lines, never bodies."
     },
@@ -1100,7 +1100,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "List the skill catalog or read one skill.",
-      "use_when": "Find instructions before executing a workflow.",
+      "use_when": "Use when your Agreement names a skill you must follow: reads that skill whole, by name.",
       "check": "Read the selected skill in full before relying on it.",
       "bound": "One skill body or the complete local skill catalog; no paging."
     },
@@ -1330,7 +1330,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Create or update a Note on this computer with frontmatter, and add named files to history when asked.",
-      "use_when": "Capture durable knowledge; use if_match when updating a prior revision.",
+      "use_when": "Use to create or change a Note's body or frontmatter, guarded by --if-match. Instead of sed or an editor.",
       "check": "Check frontmatter validation and returned sha; force bypasses revision checking.",
       "bound": "One Note per call; content is supplied explicitly or on stdin."
     },
@@ -1545,7 +1545,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Commit only named staged paths, or all staged files when all is explicit.",
-      "use_when": "Save agreed captures to Git; this CLI has no session-owned capture set.",
+      "use_when": "Use to save chosen files to Git history, by path. Instead of git add and git commit.",
       "check": "Inspect selected paths. all means every staged file, not this session; check returned commit SHA.",
       "bound": "One commit; explicit paths or all, never both."
     },
@@ -1884,7 +1884,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Append an immutable local or hosted Thread post. A local post is committed on its own (only its file, never pushed) unless no_commit; a hosted post is sent.",
-      "use_when": "Reply to a specific post or branch from the post your topic serves.",
+      "use_when": "Use to reply in a local Thread: one call writes the post and commits it. Instead of writing a post file by hand.",
       "check": "Supply name, summary and reply_to; verify returned id/path and, for a local post, committed (false carries a reason: the post is written, not committed). Local author is a claim. Keep post_id for exact hosted retries.",
       "bound": "One post; local kind/mark and host metadata have distinct validation."
     },
@@ -2421,7 +2421,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Move a local Thread under another post: one reframe carrying parent and no name or summary (the Thread keeps its own); the Agreement's attached_to is written too, for older readers.",
-      "use_when": "Move a Thread direction to another parent post explicitly.",
+      "use_when": "Use only when the person asks: move a local Thread under a post of another Thread.",
       "check": "Check the parent post and rationale; the previous parent stays in history and the Thread's name is unchanged.",
       "bound": "One local Thread attachment event."
     },
@@ -3459,7 +3459,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Create a local Map Note.",
-      "use_when": "Start a local view over references.",
+      "use_when": "Use to start a Map file with a name and a summary, before map add. Instead of writing its frontmatter by hand.",
       "check": "Check path, name and summary; a Map never grants content access.",
       "bound": "One target per call; no paging."
     },
@@ -3525,7 +3525,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Add one reference or root/member to a local Map.",
-      "use_when": "Explicitly extend a local view.",
+      "use_when": "Use to add one pointer (an address, or a position in a repo) to a Map. Instead of editing the Map's YAML.",
       "check": "Check root identity, pin and position; adding a reference shares nothing.",
       "bound": "One target per call; no paging."
     },
@@ -3651,7 +3651,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Remove one local Map member or empty root.",
-      "use_when": "Explicitly narrow a view, never delete referenced content.",
+      "use_when": "Use to remove one Map member by its index, with the Map's revision.",
       "check": "Use if_match from map.read for ordinal removal; inspect address/position.",
       "bound": "One target per call; no paging."
     },
