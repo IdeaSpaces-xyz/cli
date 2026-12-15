@@ -31890,7 +31890,7 @@ function appendPost(dir, options) {
   if (options.kind === "correction" && (!options.supersedes || !byId.has(options.supersedes)))
     throw new Error("A correction requires --supersedes <existing post id>.");
   if (options.supersedes && options.kind !== "correction")
-    throw new Error("--supersedes requires --kind correction.");
+    throw new Error("--supersedes names a post this one replaces, and a post that replaces another is a correction: drop --kind, or use --kind correction.");
   if (requestedKind === "snapshot" && options.map === void 0) {
     throw new Error("A snapshot requires a Map. Add --map <note> naming a pinned Map note; no post written.");
   }
@@ -31922,6 +31922,9 @@ Fix the path (it is relative to the post file), remove the link, or pass --no-ch
     id,
     date,
     kind,
+    // name and summary first, so `head` shows what the post is before its reference ids (key order is not protocol).
+    ...options.name ? { name: options.name } : {},
+    ...options.summary ? { summary: options.summary } : {},
     ...options.mark ? { mark: options.mark } : {},
     ...closed !== void 0 ? { closed } : {},
     ...options.parent !== void 0 ? { parent: options.parent } : {},
@@ -31930,8 +31933,6 @@ Fix the path (it is relative to the post file), remove the link, or pass --no-ch
     ...parentIds.length ? { in_reply_to: parentIds.length === 1 ? parentIds[0] : parentIds } : {},
     ...parents.length ? { references: references(parents) } : {},
     ...options.supersedes ? { supersedes: options.supersedes } : {},
-    ...options.name ? { name: options.name } : {},
-    ...options.summary ? { summary: options.summary } : {},
     ...options.tags && options.tags.length ? { tags: [...new Set(options.tags)] } : {},
     ...to ? { to: to.length === 1 ? to[0] : to } : {},
     ...options.author ? { author: options.author } : {},
@@ -40925,7 +40926,7 @@ Last activity: ${nextActivity} (folded mark; use this id with --since).`;
         if (HOSTED_THREAD_ID.test(rest[0]))
           output.log(`${rest[0]} is a folder in this Space's _threads/, so this writes there. To reach a hosted Thread of that id, run it outside this Space.`);
         selectionFlags(flags2);
-        const kind = sub === "close" ? "closure" : str2(flags2, "kind") ?? "post";
+        const kind = sub === "close" ? "closure" : str2(flags2, "kind") ?? (flags2.supersedes !== void 0 ? "correction" : "post");
         if (!KNOWN_POST_KINDS.has(kind)) {
           throw new Error(`--kind ${JSON.stringify(kind)} is not a kind: use ${KIND_HELP}. A label for a post goes in --tags.`);
         }
@@ -43086,7 +43087,7 @@ function appendEntry(dir, options) {
   if (requestedKind === "correction" && (!options.supersedes || !byId.has(options.supersedes)))
     throw new Error("A correction requires --supersedes <existing entry id>.");
   if (options.supersedes && requestedKind !== "correction")
-    throw new Error("--supersedes requires --kind correction.");
+    throw new Error("--supersedes names a post this one replaces, and a post that replaces another is a correction: drop --kind, or use --kind correction.");
   if (requestedKind === "snapshot" && options.map === void 0)
     throw new Error("A snapshot requires a Map. Add --map <note>; no entry written.");
   if (options.map !== void 0)
@@ -43100,6 +43101,9 @@ function appendEntry(dir, options) {
     id,
     date,
     kind,
+    // name and summary first, so `head` shows what the post is before its reference ids (key order is not protocol).
+    ...options.name ? { name: options.name } : {},
+    ...options.summary ? { summary: options.summary } : {},
     ...options.mark ? { mark: options.mark } : {},
     ...closed !== void 0 ? { closed } : {},
     ...options.parent !== void 0 ? { parent: options.parent } : {},
@@ -43107,8 +43111,6 @@ function appendEntry(dir, options) {
     ...parentIds.length ? { in_reply_to: parentIds.length === 1 ? parentIds[0] : parentIds } : {},
     ...references2.length ? { references: references2 } : {},
     ...options.supersedes ? { supersedes: options.supersedes } : {},
-    ...options.name ? { name: options.name } : {},
-    ...options.summary ? { summary: options.summary } : {},
     ...options.tags && options.tags.length ? { tags: [...new Set(options.tags)] } : {},
     ...to ? { to: to.length === 1 ? to[0] : to } : {},
     ...options.author ? { author: options.author } : {},
@@ -43177,6 +43179,7 @@ var postCommand = {
     "ideaspaces post 2026-11-16-protocol-revision --kind reframe --name 'A wider title' --summary 'One line' --message 'Why'  # a rename",
     "ideaspaces post 2026-11-16-protocol-revision --closed true --message 'Done when held; closing.'",
     "ideaspaces post memory --message 'The first draft ran long.' --name 'Say the point first' --author Integrator  # a folder whose Agreement says keeps_time: true",
+    "ideaspaces post memory --supersedes msg_1b7f2056 --name 'One point a page' --message 'A page holds one.'  # replaces that entry; written as a correction",
     "ideaspaces post memory --kind correction --supersedes msg_1b7f2056 --name 'One point a page' --message 'A page holds one.'",
     "ideaspaces post --new 2026-11-17-a-topic --name 'A topic' --parent post:msg_c0946031 --about note:@home//notes/why.md --message 'Where this starts.'",
     "ideaspaces post x_0123456789abcdef01234567 --reply-to msg_parent --message 'Answer'  # hosted, through the service"
@@ -43218,7 +43221,7 @@ var postCommand = {
       return postVerb(output, global3.json, hostedId, flags2);
     }
     try {
-      const kind = str3(flags2, "kind") ?? "post";
+      const kind = str3(flags2, "kind") ?? (flags2.supersedes !== void 0 ? "correction" : "post");
       if (!WRITER_KINDS2.has(kind))
         throw new Error(`--kind ${JSON.stringify(kind)} is not a kind: use ${KIND_HELP}. A label goes in --tags.`);
       const closed = parseClosed(flags2.closed);

@@ -874,7 +874,7 @@ export function appendPost(dir: string, options: {
   if (new Set(parentIds).size !== parentIds.length || parentIds.some((id) => !byId.has(id))) throw new Error(`--reply-to must name distinct existing post ids in this Thread. ${REPLY_ID_FORMS}`);
   const parents = parentIds.map((id) => byId.get(id)!);
   if (options.kind === "correction" && (!options.supersedes || !byId.has(options.supersedes))) throw new Error("A correction requires --supersedes <existing post id>.");
-  if (options.supersedes && options.kind !== "correction") throw new Error("--supersedes requires --kind correction.");
+  if (options.supersedes && options.kind !== "correction") throw new Error("--supersedes names a post this one replaces, and a post that replaces another is a correction: drop --kind, or use --kind correction.");
   if (requestedKind === "snapshot" && options.map === undefined) {
     throw new Error("A snapshot requires a Map. Add --map <note> naming a pinned Map note; no post written.");
   }
@@ -900,7 +900,10 @@ export function appendPost(dir: string, options: {
   const stamp = date.replace(/[:.]/g, "-");
   const path = join(thread.path, `${stamp}-${id}.md`);
   const fields = {
-    id, date, kind, ...(options.mark ? { mark: options.mark } : {}),
+    id, date, kind,
+    // name and summary first, so `head` shows what the post is before its reference ids (key order is not protocol).
+    ...(options.name ? { name: options.name } : {}), ...(options.summary ? { summary: options.summary } : {}),
+    ...(options.mark ? { mark: options.mark } : {}),
     ...(closed !== undefined ? { closed } : {}),
     ...(options.parent !== undefined ? { parent: options.parent } : {}),
     ...(options.about !== undefined ? { about: options.about } : {}),
@@ -908,7 +911,6 @@ export function appendPost(dir: string, options: {
     ...(parentIds.length ? { in_reply_to: parentIds.length === 1 ? parentIds[0] : parentIds } : {}),
     ...(parents.length ? { references: references(parents) } : {}),
     ...(options.supersedes ? { supersedes: options.supersedes } : {}),
-    ...(options.name ? { name: options.name } : {}), ...(options.summary ? { summary: options.summary } : {}),
     ...(options.tags && options.tags.length ? { tags: [...new Set(options.tags)] } : {}),
     ...(to ? { to: to.length === 1 ? to[0] : to } : {}),
     ...(options.author ? { author: options.author } : {}),

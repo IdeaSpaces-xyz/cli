@@ -1197,7 +1197,7 @@ export const threadsCommand: CommandDef = {
         // _threads/ arrives by clone, so a folder may carry an id someone means on the service: a write says which it took.
         if (HOSTED_THREAD_ID.test(rest[0])) output.log(`${rest[0]} is a folder in this Space's _threads/, so this writes there. To reach a hosted Thread of that id, run it outside this Space.`);
         selectionFlags(flags);
-        const kind = sub === "close" ? "closure" : str(flags, "kind") ?? "post";
+        const kind = sub === "close" ? "closure" : str(flags, "kind") ?? (flags.supersedes !== undefined ? "correction" : "post");
         if (!KNOWN_POST_KINDS.has(kind)) {
           throw new Error(`--kind ${JSON.stringify(kind)} is not a kind: use ${KIND_HELP}. A label for a post goes in --tags.`);
         }

@@ -166,6 +166,29 @@ describe("ideaspaces post", () => {
     expect(plain.err).toContain("keeps_time: true");
   }, 60_000);
 
+  it("infers a correction from --supersedes, refuses another kind, and writes name and summary before references", async () => {
+    const memory = join(root, "memory");
+    mkdirSync(join(memory, "_agent"), { recursive: true });
+    writeFileSync(join(memory, "_agent", "agreement.md"), "---\nname: Agreement — Memory\nsummary: Lessons.\nkeeps_time: true\n---\n# Memory\n");
+    git("add", "-A"); git("commit", "-q", "-m", "memory");
+    const first = await post(["memory"], { message: "Use A.", name: "Use A", summary: "Decision one.", tags: "decision" });
+    expect(first.exit, first.err).toBe(0);
+    const second = await post(["memory"], { "reply-to": first.data.id, supersedes: first.data.id, message: "Use B.", name: "Use B", summary: "Replaces A.", tags: "decision" });
+    expect(second.exit, second.err).toBe(0);
+    expect(second.data.kind).toBe("correction");
+    const file = readFileSync(second.data.path, "utf8");
+    expect(file).toMatch(/^supersedes: /m);
+    expect(file).toMatch(/^tags:\n {2}- decision$/m);
+    const keys = file.split("---")[1].split("\n").filter((l) => /^[a-z_]+:/.test(l)).map((l) => l.split(":")[0]);
+    expect(keys.slice(0, 5)).toEqual(["id", "date", "kind", "name", "summary"]);
+    expect(keys.indexOf("references")).toBeGreaterThan(keys.indexOf("summary"));
+    const refused = await post(["memory"], { kind: "post", supersedes: first.data.id, message: "No." });
+    expect(refused.exit).toBe(1);
+    expect(refused.err).toContain("is a correction");
+    expect(refused.err).toContain("drop --kind");
+    expect((await post(["memory"], { supersedes: "msg_nope", message: "No." })).exit).toBe(1);
+  }, 60_000);
+
   it("opens a Thread with --new: the opening carries parent or about beside attached_to, and the three files are committed together", async () => {
     const spine = createThread("spine", "Spine", root);
     const spineOpen = appendPost(spine.path, { body: "Trunk", name: "Spine", author: "Steward" });
