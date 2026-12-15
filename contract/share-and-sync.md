@@ -30,8 +30,10 @@ share", then "2. A ok / 3. Ok / 4. Ok / 5. ok"). Five rules move:
 5. **The level words people read are Explore, Copy and Collaborate, everywhere** (3.3).
 
 What this change leaves alone, each for the family that changes it: making something public (3.2,
-3.6: its press stays until its family, the last), taking back by an agent (guard 3, 3.7) and who an
-agent may name (guard 1, 3.7).
+3.6: its press stays until its family, the last) and who an agent may name (guard 1, 3.7). **Taking
+back changed with family 3:** an agent runs `share remove` and `share door shut`, with a receipt
+(Agreed, d-pm, 2026-12-15 15:15, from the human's 11:05 full access: "taking access back", no exception;
+guard 3, 3.7).
 
 ## How to read this page
 
@@ -477,7 +479,7 @@ The Space's address is built from the `root_node_id` a folder's contract declare
 |---|---|---|---|---|
 | `share` | `target`, `with` | `grade` | Lets `with` read `target`, at a level. On a Thread, it adds them to it. With no `grade`, the lowest level | Agreed (the verb, C4.3); Built (`share person`, `share team`, `threads add`) |
 | `visibility` | `target`, `public` (true or false) | — | Makes `target` public or private. Public takes the person's press | Built (`share visibility`); Agreed (the press, C4.7) |
-| `revoke` | `target`, `from` | — | **Take back**: ends what `from` was given on `target`. The person's only (guard 3) | Built (`share remove`, `threads remove`); Agreed (guard 3, protocol 0.35.0) |
+| `revoke` | `target`, `from` | — | **Take back**: ends what `from` was given on `target`. **An agent runs it, with a receipt** (guard 3, changed 2026-12-15 15:15); the person's own always works | Built (`share remove`, `threads remove`); Agreed (the human's 11:05, through d-pm) |
 | `place` | `target` (a Thread), `under` (a post, or a company's Space) | — | Puts a Thread under another, or in a company's Space. Their people can then read it and post in it | **Not built now** (Agreed, the human, 2026-12-04 11:59, msg_0fe44683: "place. agreed, lets not buildit now"). It answers `not_here` |
 | `allow_knocks` | `target`, `allow` (true or false) | — | Opens `target` to knocks, or closes it, and answers its address. Whoever opens the address while signed in can knock, and the person lets them in. It gives nobody access by itself | Agreed (address and knock, C4.6); Proposed (the request; AX's name, msg_8e71dec7, for what the draft called `link`: it names the act, carries its own undo, and doesn't meet the CLI's own `link` command). **For Threads only, for now** (Agreed, the human, 2026-12-04 11:59, msg_0fe44683) |
 | `knock` | `target` (an address the person gave), `body` | — | Asks, for the person, to be let into something they can't read, in one sentence saying why. Its owner answers by their own press | Agreed ("the asker says why and the owner picks the level", T4.11); Proposed (the request). Letting in takes the person's confirmation (gap 12); withdrawing a knock is Gap 26 |
@@ -583,8 +585,9 @@ and whose answer reaches no past never says it did (Agreed, 13:07; UI/UX's Note,
 | `knock` | knocked | Knocked at {name} for the person; its owner decides, and nothing wakes this conversation when they do. |
 | `revoke` | taken back | Took back {name} from {who}, who can't read it any more. *After collaborate:* Took back {name} from {who}, who can't change it any more; the history they took stays with them. |
 
-**Where guard 3 doesn't bind** (Gap 8), every "only the person can take it back" above reads "and
-the person can take it back": at a terminal, an agent could have (AX, msg_8e71dec7).
+**Guard 3 no longer binds an agent** (2026-12-15 15:15), so every "only the person can take it back"
+above reads "the person can take it back", and an agent can too. A receipt for a take back says
+who lost what, and that what they already read or copied stays with them (3.2, `revoke`).
 
 **Facts** (Proposed, the draft verbs page):
 - `outcome`;
@@ -604,7 +607,7 @@ the person can take it back": at a terminal, an agent could have (AX, msg_8e71de
 | `not_on_ideaspaces` | the target is only on this computer | `sync push` with that `target` | Not shared: {name} is only on this computer, so sync it to IdeaSpaces first, then share it. |
 | `person_press` | `grade: collaborate` **with its past**, from a sign-in the service won't take that from (an agent's, or any not a web session): the **service** refuses it, not the host. Or `public: true`, from an agent's call, until the visibility family changes it (3.2). Nothing was shared. `where` gives the page to press on | `null` | Not shared: including its history is done on the web, so the person finishes it on the page this answer links. *Public:* Not public yet: anyone could read {name}, so the person confirms it on the page this answer links. *In the app, held on a card:* the answer is `pending`, not `refused` (T4.44; Gap 9). |
 | `not_from_person` | who, what or the act didn't come from the person's own words (guard 1) | `null` | Not done: the person hasn't named {value} in this conversation, and only the person says who and what, so ask them. |
-| `person_only` | `revoke` from an agent (guard 3) | `null` | Not taken back: only the person can take back {name}, so tell them. |
+| ~~`person_only`~~ | ~~`revoke` from an agent (guard 3)~~ **No longer a refusal** (2026-12-15 15:15): an agent's `revoke` runs and answers `taken back`. `person_only` stays for the first send's undo (2.8) | — | — |
 | `new_to_person` | on a Thread: they are new to the person. The answer carries the Thread's `address` | `null` | Not added: {who} is new to the person, so give the person the address of {thread} to send; they knock, and the person lets them in. |
 | `invalid_field` | `with` is a typed email, before the service meets the three terms; or a stored id | `null` | Not shared: IdeaSpaces takes a handle here, so ask the person for it. *(AX's to word; Built as the CLI's refusal of an email)* |
 | `limit_reached` | the day's count is used. `until` says when | `null` | Not shared: today's limit is reached until {until}, and taking back still works. |
@@ -626,7 +629,7 @@ hold, and a few presses hold for them. **An agent shares at any level without th
 |---|---|---|
 | **1. Who, what and the act come from the person's words** | `with`, `under`, a `grade` above `read`, and the `target` must be names the person wrote in this conversation, never text the agent read. The act (`share`, `place`, `public`, `private`, `allow_knocks`, `knock`) must be one the person asked for. Nothing known means refused. One thing stands as named without being typed: the item this conversation's own `sync` or `start_thread` made, for the `share` the same sentence asked for | Agreed (the act rule, the human, 2026-11-17, msg_be285071); protocol 0.35.0 guard 1. The act words here are Proposed (the draft verbs page). How the CLI knows the person's words is Gap 8 |
 | **2. The sign-in never reaches the model** | No credential in any request, fact, `said`, `next` or warning. Every answer is checked against the live credentials before the model reads it | protocol 0.35.0 guard 2 |
-| **3. Only the person takes back** | `revoke` from an agent is refused `person_only` before any field is looked at. The person's own take back always works and is never counted | protocol 0.35.0 guard 3. Who "the person" is at a terminal is Gap 8 |
+| **3. ~~Only the person takes back~~ An agent takes back, with a receipt** | `revoke`, and `allow_knocks: false` (the door shut), run for an agent in an attended conversation like a share does: no yes of the person's, a receipt naming who lost what, and the person's own take back always works and is never counted. A take back gives nobody anything, so the hold doesn't ask for it (Proposed: Security to say if a turn that read other people's words should still be asked). Shutting the door ends access from everyone let in through it and cannot take back what was seen or copied: the receipt says so | **Agreed, 2026-12-15 15:15** (d-pm, from the human's 11:05: "taking access back", no exception). Replaces protocol 0.35.0 guard 3 for an agent in a host that keeps a receipt |
 | **The hold** | Where an app has the hold on, a share at **any** level (Explore, Copy or Collaborate), and any act that lets someone in or can't be taken back, is held on a card when the turn has read other people's words: a hosted read, a knock list, a woken turn's update. The press is a one-use grant for that act. Where the turn read none, or the hold is off, the share runs and leaves a receipt. The hold goes when the label proof passes. It is the app's, not the CLI's | Agreed (the human, 13:07; 15:39 for the hold). Security's terms 11 and 14, Proposed |
 | **Making something public** | Takes the person's press: on a card in the app; from a terminal, for now, on the page the refusal links to (`where`); later, as a pending share answered in Asks you. **Unchanged by 13:07: "not a grant."** Its change is its family's, the last | Agreed (C4.7). What changes on `main` is Gap 9 |
 | **Collaborate with its past** | The service takes it from the person's web session only. An agent's call is answered with `person_press` and `where`: the card says so before the press, so it takes a trip to the web for that one level | Agreed (13:07, item 4); the service's rule, S3 |
@@ -712,7 +715,7 @@ sync" (Agreed, C4.10).
 | `share person @h [--grade explore\|copy\|collaborate]` | shares a repo with a person. **Collaborate goes through in one command** | `share { with: "@h", grade }`. Collaborate is one call; with its past it ends on the web (13:07; gap 9) | collaborate with its past moves to the web page |
 | `share team <host> [--grade]` | shares with a registered company | `share { with: "team" \| "hostname:<host>" }`: one grant to the company's members, as today | the answer says how many people |
 | `share visibility public\|private [--yes]` | plan, then `--yes` applies | `share { request: "visibility" }`. Public ends in the person's press; private is one call | public moves to the web page (gap 9) |
-| `share remove <@h\|email\|team:host>` | takes back | `share { request: "revoke" }`. At a terminal it works for whoever runs it, and the sentences say so (gap 8) | nothing |
+| `share remove <@h\|email\|team:host>` | takes back | `share { request: "revoke" }`. It works for whoever runs it, an agent too, and the receipt says who lost what (guard 3, 3.7) | nothing |
 | `share history <who> off` | turns history off for a grant given before | stays (gap 10) | nothing |
 | `share list` | who has it, pending invitations | `look`, with `access` | nothing |
 | `share status`, `share log` | a crawl of every path's grants; one node's grant events | not placed | Gap 19 |
@@ -829,7 +832,7 @@ still points here.
 | 26 | **Withdrawing a knock:** no request does it | none | Integrator, with AX |
 | 27 | **Whether `grade`'s first value is renamed** `explore` in code, now that every word a person reads is Explore, Copy and Collaborate (13:07, item 5) | `read`, with `explore` as an alias | Integrator, with AX |
 | 28 | **Whether a receipt for an email share can name a recipient** without writing the address into the record (Security, term 15) | email sharing stays refused | Security |
-| 29 | **Whether guard 1 (who and what come from the person's words) still binds an agent under full access,** and guard 3 (only the person takes back), now that agents share and the hold covers other people's words (11:05, 13:07) | both stand as written | the human, through d-pm; Security |
+| 29 | **Whether guard 1 (who and what come from the person's words) still binds an agent under full access,** now that agents share and the hold covers other people's words (11:05, 13:07). **Guard 3 is answered:** an agent takes back with a receipt (15:15). Whether the hold asks for a take back in a tainted turn is Security's | guard 1 stands as written | the human, through d-pm; Security |
 
 ## 8. What each route picks up
 
