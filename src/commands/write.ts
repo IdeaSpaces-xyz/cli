@@ -297,8 +297,8 @@ function writeFailure(output: Output, global: GlobalFlags, failure: Parameters<t
   emitEffectFailure(output, global, { ...failure, message, detail: detail || undefined, ...(recovery ? { recovery_hint: recovery } : {}) } as typeof failure);
 }
 
-const NOT_IN_A_SPACE = "Not saved: this folder keeps no history, so write can't be used here. Run it inside a Space.";
-const OUTSIDE = "Not saved: that path is outside this Space.";
+const NOT_IN_A_SPACE = "Not saved: this folder keeps no history, so write can't be used here. Run it inside a repo.";
+const OUTSIDE = "Not saved: that path is outside this repo.";
 
 function refused(output: Output, global: GlobalFlags, path: string, message: string): number {
   emitEffectFailure(output, global, localEffectError("write_markdown", "invalid_request", "preflight", message, path));
