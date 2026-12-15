@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.14.0",
-    "commit": "6bc731aded59fd2c9cd3aa7661d59112bf635c3d"
+    "commit": "d161477a975b938cf8abbf250c6acbd56a23714b"
   },
   "protocol": {
     "version": "0.37.1",
     "commit": "4e607840e9427c4b55e9854b396f6ad61285556d"
   },
-  "digest": "sha256:883e3876d0ff58e54f8ed7994fe616cebd95c199f5ed17007ce3e1b81ef856c5",
+  "digest": "sha256:7b6d6de82393fa6d8da554b0450280bffa62b30d1f477bdade4b58793353b92d",
   "groups": [
     {
       "id": "read",
@@ -2248,7 +2248,7 @@
           },
           "summary": {
             "type": "string",
-            "description": "Hosted: the Thread's summary. Local: one line about what the Thread is for; the opening post, the README and the Thread's Agreement say it. A place's first Thread without it opens with its Agreement's line, or else its first firefly's."
+            "description": "Hosted: the Thread's summary. Local: one line about what the Thread is for; the opening post, the README and the Thread's Agreement say it. A place's first Thread without it opens with its Agreement's line, or else its first agent's."
           },
           "message": {
             "type": "string",
