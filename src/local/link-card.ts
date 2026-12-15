@@ -130,7 +130,7 @@ export function renderCard(card: ItemCard): string {
   return [
     card.name ?? card.address,
     // A repo is a repo: Space is only the shared place (the human, 2026-12-15). `--json` keeps `repo` too.
-    fact("kind", "kind", card.kind === "repo" ? `Repo${card.repo_type ? ` (${card.repo_type})` : ""}` : card.kind),
+    fact("kind", "kind", card.kind === "repo" ? `repo${card.repo_type ? ` (${card.repo_type})` : ""}` : card.kind),
     fact("summary", "summary", card.summary),
     fact("last change", "last_change", card.last_change ? `${card.last_change.slice(0, 10)}${card.changed_since ? " (changed since, not in history yet)" : ""}` : null),
     fact("on this computer", "local", card.local),

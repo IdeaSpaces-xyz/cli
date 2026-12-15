@@ -108,7 +108,7 @@ describe("map <link> to something with a copy here", () => {
     neverEmpty(mapped.data);
     const text = await run([link]);
     expect(text.out).toContain("Product");
-    expect(text.out).toContain("kind: Repo (knowledge)");
+    expect(text.out).toContain("kind: repo (knowledge)");
     expect(text.out).not.toMatch(/kind: Space/);
     expect(text.out).toContain("owner: can't say");
     expect(text.out).toContain(`ideaspaces look ${product}`);
