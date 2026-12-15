@@ -3,7 +3,7 @@
   "version": 1,
   "cli": {
     "version": "0.14.0",
-    "commit": "576ddc30142be9c947448aec29a6071aa5efb289"
+    "commit": "f53b95560b554be154ba55a26219fb6043584af2"
   },
   "protocol": {
     "version": "0.37.1",
