@@ -396,7 +396,7 @@ export function openSpaceTransport(folder: string): SpaceTransport {
 
   /** Which repo this commit is, and so where it goes. */
   const space = (expect?: string, created?: string): string => {
-    if (identity.problem) throw new TransportError("identity", "This folder's Agreement doesn't name one valid repo (it and the Foundation name different ones, or its id isn't valid), so there is no one repo to send to. Nothing was sent.");
+    if (identity.problem) throw new TransportError("identity", "This folder doesn't say clearly which repo it is: its Agreement and its Foundation disagree, or the root_node_id isn't valid. There is nowhere to send it. Nothing was sent.");
     const id = identity.rootNodeId ?? created;
     if (!id) throw new TransportError("no_identity", "This folder's Agreement doesn't say which repo it is (root_node_id), so there is nowhere to send it.");
     if (expect !== undefined && expect !== id) throw new TransportError("other_space", "This folder declares a different repo from the one that was checked. Nothing was sent.");
