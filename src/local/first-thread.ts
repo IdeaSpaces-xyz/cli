@@ -41,10 +41,10 @@ function isAgent(agreement: string): boolean {
 
 /**
  * What the place is for, in one line, for its first Thread: the summary of the Agreement of the folder
- * that holds `_threads/`, or, when that is a scaffold's prompt, the first firefly's in its `agents/`
+ * that holds `_threads/`, or, when that is a scaffold's prompt, the first agent's in its `agents/`
  * folder (by folder name) whose summary says something. Undefined when neither says anything.
  */
-export function placeLine(place: string): { line: string; source: "agreement" | "firefly"; from: string } | undefined {
+export function placeLine(place: string): { line: string; source: "agreement" | "agent"; from: string } | undefined {
   const own = join(place, "_agent", "agreement.md");
   const ownLine = existsSync(own) ? plainLine(summaryOf(own)) : undefined;
   if (ownLine) return { line: ownLine, source: "agreement", from: own };
@@ -55,7 +55,7 @@ export function placeLine(place: string): { line: string; source: "agreement" | 
     const agreement = join(agents, name, "_agent", "agreement.md");
     if (!existsSync(agreement) || !isAgent(agreement)) continue;
     const line = plainLine(summaryOf(agreement));
-    if (line) return { line, source: "firefly", from: agreement };
+    if (line) return { line, source: "agent", from: agreement };
   }
   return undefined;
 }

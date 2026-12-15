@@ -2292,7 +2292,7 @@ export const entries: Entry[] = [
         },
         "summary": {
           "type": "string",
-          "description": "Hosted: the Thread's summary. Local: one line about what the Thread is for; the opening post, the README and the Thread's Agreement say it. A place's first Thread without it opens with its Agreement's line, or else its first firefly's."
+          "description": "Hosted: the Thread's summary. Local: one line about what the Thread is for; the opening post, the README and the Thread's Agreement say it. A place's first Thread without it opens with its Agreement's line, or else its first agent's."
         },
         "message": {
           "type": "string",

@@ -73,11 +73,11 @@ describe("a place's first Thread", () => {
     expect(t.agreement).toMatchObject({ name: "Agreement — Reading group", summary: "Keeps the reading notes for the winter term." });
   });
 
-  it("takes the firefly's line when the place's Agreement is still the scaffold's prompt, whole to its first sentence", async () => {
+  it("takes the first agent's line when the place's Agreement is still the scaffold's prompt, whole to its first sentence", async () => {
     const dir = place(SCAFFOLD, { firefly: FIREFLY });
     const { json } = await inPlace(dir, ["new", "2026-11-21-home-conversation"], { about: "Reading group" });
     const line = FIREFLY.slice(0, FIREFLY.indexOf(" Launched"));
-    expect(json).toMatchObject({ summary: line, summary_source: "firefly", summary_from: join(dir, "agents", "keeper", "_agent", "agreement.md") });
+    expect(json).toMatchObject({ summary: line, summary_source: "agent", summary_from: join(dir, "agents", "keeper", "_agent", "agreement.md") });
     const t = opened(json.path);
     expect(t.body).toBe(line);
     expect(t.agreement.summary).toBe(line);
