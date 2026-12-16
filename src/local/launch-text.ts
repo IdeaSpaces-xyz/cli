@@ -229,6 +229,13 @@ export interface LaunchTextInput {
 
 const POST_ID = /^msg_[0-9a-f-]+$/;
 
+/** The repository's HEAD at launch, which fixes what the post meant; null outside Git. Read-only. */
+function headOf(repo: string): string | null {
+  const head = spawnSync(gitBinary(), ["-C", repo, "rev-parse", "--verify", "HEAD"], { encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0" }), timeout: 5_000 });
+  const sha = head.status === 0 ? head.stdout.trim() : "";
+  return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+}
+
 /** The repository's HEAD, when the file at `position` is committed there exactly as `text`; else null. Read-only Git. */
 function committedAt(repo: string, position: string, text: string): string | null {
   const run = (args: string[]) => spawnSync(gitBinary(), ["-C", repo, ...args], { encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0" }), maxBuffer: 16 * 1024 * 1024, timeout: 5_000 });
@@ -324,6 +331,17 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   const owner = threadOwner(holder);
   const hereOf = hereFiles(holder, { holder: owner.owner_source === "readme" ? owner.owner : null });
   const since = postsSince(holder, source.post);
+  // One builder (the human, 2026-12-16 14:29): a post that carries a Map of its own is launched with it, at the depths its author
+  // wrote, whether or not the caller said package; every post is a line, the newest whole; the launch says what commit it is pinned at.
+  const asPackage = !!input.package || source.origin === "started";
+  const mapAt = holder.posts.findIndex((post) => post.id === source.post.id);
+  const before = mapAt >= 0 ? holder.posts.slice(0, mapAt) : holder.posts.filter((post) => (post.date ?? "") < (source.post.date ?? ""));
+  const newestPost = holder.posts.at(-1);
+  const newest = newestPost && newestPost.id !== started.id && newestPost.id !== source.post.id
+    ? { position: `_threads/${holder.slug}/${newestPost.path}`, pin: committedAt(base, `_threads/${holder.slug}/${newestPost.path}`, readFileSync(join(directory, newestPost.path), "utf8")), threadName: holder.name,
+      post: selectedPostLines(newestPost), summaryFromBody: newestPost.frontmatter.summary === undefined }
+    : undefined;
+  const launchPin = headOf(base);
   const noteAt = launchNote.kind === "started" ? { thread: directory, post: started.id }
     : launchNote.kind === "post" && pinned ? { thread: launchNote.directory, post: pinned.parentId } : undefined;
   const you = input.facts?.you ?? pov?.name;
@@ -343,14 +361,14 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     ? await loadMapOrientation(source.file, pov?.path ?? cwd, { only: [launchNote.parts.ordinal], budget: NO_BUDGET })
     : undefined;
   const frameOf = (sinceMax: number | undefined, caps: HereCaps, mapText?: string) => renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, sinceMax,
-    here: { files: hereOf, facts, caps }, sinceBudget: Number.POSITIVE_INFINITY, forYou, mapPointer, ...(openingPost ? { opening: openingPost } : {}), ...(input.package ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
+    here: { files: hereOf, facts, caps }, sinceBudget: Number.POSITIVE_INFINITY, forYou, mapPointer, ...(openingPost ? { opening: openingPost } : {}), before, ...(newest ? { newest } : {}), launchPin, ...(asPackage ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
     you, holderName: owner.owner, ...(input.noteDepth ? { noteDepth: input.noteDepth, ...(noteAt ? { noteAt } : {}) } : {}) });
   // Nothing gives way for size (the human, 2026-12-16: "We should allow for context closing and reload to have no limit"): every
   // post since the snapshot is a line, the Here lists keep their own counts, and a package's Map is read at the depths its author
   // wrote. An agent that wants less names a `--budget`, which still lowers the Map.
   let frame: LaunchFrame | undefined;
   let map: MapOrientationResult | undefined = noteMap;
-  if (!input.package) frame = frameOf(undefined, HERE_CAPS);
+  if (!asPackage) frame = frameOf(undefined, HERE_CAPS);
   else {
     const bare = frameOf(undefined, HERE_CAPS, "");
     map = await loadLaunchMap(source.file, pov?.path ?? cwd, { pov: pov?.text, frame: bare.text, loadedAsNote: pinned?.citation, budget: input.budget });

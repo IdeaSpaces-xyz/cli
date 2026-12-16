@@ -7482,7 +7482,7 @@ export const entries: Entry[] = [
       "does": "Assemble the launch context from one local Thread post, in a home's four parts: what this place is about, who's here, what happens and what needs you, the subthreads; the Map as one pointer.",
       "use_when": "Start a session from an explicit post, not the latest by accident.",
       "check": "Read cut diagnostics; pinned Map members are reference, not added authority.",
-      "bound": "No size limit: the head (Agreements, skills) and the card come whole and every post since the snapshot is one line. With --package the Map is read at the depths its author wrote; --budget <chars> lowers it for an agent that wants it smaller."
+      "bound": "No size limit: Agreements, skills and the card whole, every post a line (the newest whole), pinned at the Thread repo's HEAD. A post's own Map is read at its authors' depths (--package insists on one); --budget <chars> lowers it."
     },
     "bound": "n/a",
     "parameters": {

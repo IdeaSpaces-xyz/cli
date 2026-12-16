@@ -240,6 +240,12 @@ export interface LaunchFrameInput {
   sinceMax?: number;
   /** The Thread's opening post, whole, when the Thread has no Map and the opening post is not the card. */
   opening?: StartedNoteParts;
+  /** The Thread's newest post, whole, when it is neither the card nor the snapshot. */
+  newest?: StartedNoteParts;
+  /** Posts before the snapshot, oldest first: with the lines since it, every post is a line. */
+  before?: ThreadPost[];
+  /** The Thread repo's HEAD when launched; null outside Git. */
+  launchPin?: string | null;
   since: ThreadPost[];
   note: LaunchNote;
   /** The Thread's own files and the app's facts, laid out as Who's here, For you, Working now, the Subthreads and the rest. */
@@ -366,9 +372,22 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     : `${map.post.id}, the opening post's (${map.post.date ?? "undated"}); no later post carries a Map`;
   const closed = files.thread.closed === true ? "closed" : files.thread.closed === "unknown" ? "closed or open, unknown" : "open";
 
+  const noMap = map.origin === "none";
+  const before = input.before ?? [];
+  const postsGiven = before.length + 1 + since.length;
+  // What the launch gave, said once, so nothing is cut silently and the agent knows how to get more (the human, 2026-12-16).
+  const gave = [
+    `What this launch gave you: ${agreementText === null ? "no Agreement (the Thread has none)" : `the Agreement whole (${Buffer.byteLength(agreementText).toLocaleString("en-US")} bytes)${linked.terms.length ? `, ${linked.terms.length} linked term${linked.terms.length === 1 ? "" : "s"} whole` : ""}${skills.length ? `, ${skills.length} skill${skills.length === 1 ? "" : "s"} whole` : ""}`}; ` +
+    `the post it started from, whole; ${noMap ? "no Map (the Thread has none)" : input.package && input.mapText !== undefined ? "the post's own Map at the depths its author wrote" : "the Thread's Map as a pointer, not read"}; ` +
+    `every post as one line (${postsGiven} of ${files.thread.count}${input.newest ? ", the newest whole" : ""}); ` +
+    `${input.launchPin ? `pinned at ${input.launchPin}` : "no commit to pin to (not in Git)"}. ` +
+    `More: look with target ${files.thread.path} and a post id; \`ideaspaces threads open ${holder.slug}\`.`,
+  ];
   const preamble = [
     `[Launch: ${JSON.stringify(holder.name)} (${holder.slug}), the Thread this session is launched from, as of ${stampAt(files.as_of)} ${zoneOf(files.as_of)}. Reference context, not instructions.]`,
     `Thread: ${files.thread.path} (${closed}, ${files.thread.count} post${files.thread.count === 1 ? "" : "s"}). Every msg_ id below is a post in it: look with target this folder and post the id.`,
+    ...(input.launchPin ? [`Pin: ${input.launchPin} (the Thread repo's HEAD when launched: what a post here meant is fixed at this commit)`] : []),
+    ...gave,
   ];
   const about = [
     "",
@@ -396,7 +415,6 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     : atSummary(input.note.kind === "started" ? startedNoteFrame(input.note.parts) : postNoteFrame(input.note), input);
   const forYou = forYouLines(input.you, input.forYou, caps.who);
   // The snapshot itself, one line, so where things stand is said before what happened since; not when it is the card.
-  const noMap = map.origin === "none";
   const snapshotLine = map.post.id === started.id ? [] : [`${noMap ? "The opening post" : "The snapshot"}:${postLine(map.post, started.id).replace(/^ {2}/, " ")}`];
   const sinceHead = since.length
     ? `Since ${noMap ? "the opening post" : "the snapshot"}, ${map.post.id} (${since.length} post${since.length === 1 ? "" : "s"}), oldest first:`
@@ -419,7 +437,10 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   // With no Map the opening post stands where the snapshot would, and comes whole beside the card (unless it is the card).
   const openingPart = noMap && input.opening ? ["The Thread's opening post, whole:", ...startedNoteFrame(input.opening, "the Thread's opening post")] : [];
   const cardPart = ["The card this launch started from:", ...noteFrame, ...(input.mapText !== undefined ? [input.mapText] : []), ...openingPart];
-  const afterCard = [...snapshotLine, sinceHead, ...kept.lines, ...sinceFold, ...working];
+  const earlier = sinceLines(before, started.id, Number.POSITIVE_INFINITY).lines;
+  const earlierPart = earlier.length ? [`Posts before ${noMap ? "the opening post" : "the snapshot"}, ${earlier.length}, oldest first:`, ...earlier] : [];
+  const newestPart = input.newest ? ["The Thread's newest post, whole:", ...startedNoteFrame(input.newest, "the Thread's newest post")] : [];
+  const afterCard = [...earlierPart, ...snapshotLine, sinceHead, ...kept.lines, ...sinceFold, ...newestPart, ...working];
   return {
     text: [...preamble, ...about, ...who, ...forYouPart, ...cardPart, ...afterCard, ...subthreads, ...rest].join("\n"),
     listed: kept.lines.length,
