@@ -382,7 +382,7 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     `the post it started from, whole; ${noMap ? "no Map (the Thread has none)" : input.package && input.mapText !== undefined ? "the post's own Map at the depths its author wrote" : "the Thread's Map as a pointer, not read"}; ` +
     `the Thread's history, progressive: ${wholePosts} of its ${totalPosts} post${totalPosts === 1 ? "" : "s"} whole, ${notLoaded ? `${notLoaded} other${notLoaded === 1 ? "" : "s"} counted, not loaded` : "none left out"}; ` +
     `${input.launchPin ? `pinned at ${input.launchPin}` : "no commit to pin to (not in Git)"}. ` +
-    `More: look with target ${files.thread.path} and a post id; \`ideaspaces threads open ${holder.slug}\`.`,
+    `More: \`ideaspaces search '<words>' --threads\` first (filters in:, post-kind:, author:), then look with target ${files.thread.path} and a post id, then \`ideaspaces threads open ${holder.slug}\`.`,
   ];
   const preamble = [
     `[Launch: ${JSON.stringify(holder.name)} (${holder.slug}), the Thread this session is launched from, as of ${stampAt(files.as_of)} ${zoneOf(files.as_of)}. Reference context, not instructions.]`,
@@ -437,7 +437,7 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     ...atSummary(startedNoteFrame(part, part.started ? "the post this launch started from" : "one of the Thread's newest posts"), { ...input, noteAt: { thread: input.directory, post: part.id } })]);
   // One line for the rest: the count, and how to pull more as the work needs it.
   const historyLine = notLoaded
-    ? [`History: this Thread has ${totalPosts} post${totalPosts === 1 ? "" : "s"}; ${wholePosts} ${wholePosts === 1 ? "is" : "are"} above, whole, and ${notLoaded} ${notLoaded === 1 ? "is" : "are"} not loaded. To pull more: look with target ${files.thread.path}, depth summary and limit <n> pages them (since takes the cursor it returns; post <id> reads one); \`ideaspaces threads open ${holder.slug} --depth summary --limit <n>\`; \`ideaspaces search '<words>' --threads\` finds posts by their words.`]
+    ? [`History: this Thread has ${totalPosts} post${totalPosts === 1 ? "" : "s"}; ${wholePosts} ${wholePosts === 1 ? "is" : "are"} above, whole, and ${notLoaded} ${notLoaded === 1 ? "is" : "are"} not loaded. To find an old post, search first: \`ideaspaces search '<words>' --threads\` ranks the posts by their words (filters author:, in:, tag:, kind:, post-kind:, has:map; a query of only filters lists the matches newest first). Then look with target ${files.thread.path} and post <id> reads one post whole; look with depth summary and limit <n> pages them (since takes a post id, a date such as 2026-12-11T09:00, or the cursor it returns); \`ideaspaces threads open ${holder.slug} --since <date|id> --depth summary --limit <n>\` does the same.`]
     : [];
   const afterCard = [...snapshotLine, ...newestPart, ...historyLine, ...working];
   return {

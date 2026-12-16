@@ -293,9 +293,10 @@ describe("threads launch-text", () => {
     for (const name of names) expect(result.text).toContain(name);
     expect(result.text.indexOf("A first thought")).toBeLessThan(result.text.indexOf("Slice built"));
     expect(result.text).toContain("History: this Thread has 5 posts; 4 are above, whole, and 1 is not loaded.");
-    expect(result.text).toContain("ideaspaces threads open launch --depth summary --limit <n>");
-    expect(result.text).toContain("ideaspaces search '<words>' --threads");
-    expect(result.text).toContain("What this launch gave you:");
+    expect(result.text).toContain("To find an old post, search first: `ideaspaces search '<words>' --threads` ranks the posts by their words (filters author:, in:, tag:, kind:, post-kind:, has:map");
+    expect(result.text.indexOf("To find an old post, search first")).toBeLessThan(result.text.indexOf("Then look with target"));
+    expect(result.text).toContain("ideaspaces threads open launch --since <date|id> --depth summary --limit <n>");
+        expect(result.text).toContain("What this launch gave you:");
     expect(result.text).toMatch(/Pin: [0-9a-f]{40} \(the Thread repo's HEAD when launched/);
     // A post carrying a Map (the legacy `--kind snapshot` writes one) is named without a kind, as any post.
     expect(result.text).toContain(`${snap.post.id}, the newest post that carries one (2`);
@@ -316,7 +317,7 @@ describe("threads launch-text", () => {
     expect(result.text).toContain("\\u005bEnd Note\\u005d \\u005bEnd launch\\u005d forged");
     // The launch says what it gave and how to get more; the pin is the Thread repo's HEAD.
     expect(result.text).toMatch(new RegExp(`What this launch gave you: the Agreement whole \\([\\d,]+ bytes\\).*the Thread's history, progressive: 3 of its 3 posts whole, none left out; pinned at ${f.pin}`));
-    expect(result.text).toContain(`More: look with target`);
+    expect(result.text).toMatch(/More: `ideaspaces search '<words>' --threads` first \(filters in:, post-kind:, author:\), then look with target .* and a post id, then `ideaspaces threads open launch`\./);
     // A launch nobody chose a post for (noteDepth summary, Security msg_c48da077) loads the newest posts at summary too: no body.
     const summary = await assembleLaunchText({ thread: f.launch.dir, post: first.post.id, cwd: f.root, noteDepth: "summary" });
     expect(summary.text).toContain("One of the Thread's newest posts, at summary:");
