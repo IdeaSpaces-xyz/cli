@@ -7482,7 +7482,7 @@ export const entries: Entry[] = [
       "does": "Assemble the launch context from one local Thread post, in a home's four parts: what this place is about, who's here, what happens and what needs you, the subthreads; the Map as one pointer.",
       "use_when": "Start a session from an explicit post, not the latest by accident.",
       "check": "Read cut diagnostics; pinned Map members are reference, not added authority.",
-      "bound": "No size limit: the head (Agreements, skills) and the card come whole and every post since the snapshot is one line. With --package the Map is read at the depths its author wrote; --budget <chars> lowers it for an agent that wants it smaller."
+      "bound": "No size limit: Agreements, skills and the card whole, the newest few posts whole and one counted line for the rest, pinned at the Thread repo's HEAD. A post's own Map is read at its authors' depths (--package insists on one); --budget <chars> lowers it."
     },
     "bound": "n/a",
     "parameters": {
@@ -7509,6 +7509,10 @@ export const entries: Entry[] = [
           "type": "integer",
           "description": "Character budget for bounded Map/orientation rendering.",
           "minimum": 0
+        },
+        "history": {
+          "type": "string",
+          "description": "How many of the Thread's newest posts load whole besides the card (default 3); the rest are counted, with how to pull more."
         },
         "facts": {
           "type": "string",
@@ -7551,6 +7555,9 @@ export const entries: Entry[] = [
         "budget": {
           "flag": "--budget"
         },
+        "history": {
+          "flag": "--history"
+        },
         "facts": {
           "flag": "--facts"
         },
@@ -7567,6 +7574,7 @@ export const entries: Entry[] = [
         "member",
         "pov",
         "budget",
+        "history",
         "facts",
         "note-depth",
         "package"

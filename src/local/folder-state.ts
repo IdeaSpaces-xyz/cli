@@ -96,7 +96,10 @@ export function sinceCursorFile(dir: string, since: string): string | undefined 
   if (!keeping) throw new Error(`--since ${since} is not a child filename, and ${dir} keeps no time, so it cannot be an entry id or a moment. Pass the previous page's nextCursor.`);
   const position = keeping === "placement" ? `_threads/${basename(dir)}` : portablePosition(dir);
   const entries: Entry[] = declaredSources(dir, position).flatMap((source) => { const result = parseEntry(source.content, source.path, { keeping }); return result.status === "valid" ? [result.post] : []; });
-  const cursor = parseTimeCursor(since);
+  // The forms `threads open --since` takes (AX, 2026-12-16): a date-time with or without seconds or a zone, such as 2026-12-11T09:00 (read as
+  // local time without a zone, as that verb reads it). The protocol's cursor wants a full instant, so it is given one.
+  const moment = /^\d{4}-\d{2}-\d{2}T/.test(since) && !Number.isNaN(Date.parse(since)) ? new Date(Date.parse(since)).toISOString() : since;
+  const cursor = parseTimeCursor(moment);
   if ("at" in cursor) {
     // since a moment lists the entries after it: page from the newest entry at or before the moment.
     const selection = selectEntries(entries, { asOf: cursor });

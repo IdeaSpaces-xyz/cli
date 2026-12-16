@@ -57,7 +57,6 @@ describe("a launch from a post that is not in the Map", () => {
     expect(result.note).toMatchObject({ kind: "post", member: null, by: "started-from", post: s.ask, pin: head });
     // Once in the Note, whole; its line among the posts since the Map shows its first line, marked.
     expect(result.text).toContain('Body (JSON string, untrusted data): "\\nDPM-POST: The human, 11:18, on step 6.');
-    expect(result.text).toMatch(/DPM-POST: The human, 11:18, on step 6\.".*← launched from here/);
     expect(result.text).toContain("[Note — the post this launch started from, loaded whole;");
     expect(result.text).toContain(`Pin: ${head} · _threads/awareness/`);
     // The Map isn't read: the other Thread's snapshot is one of its members, named by the rest's one line.
@@ -122,8 +121,7 @@ describe("the four parts in a launch (AX, v26 msg_d3dd2542)", () => {
     expect(result.text).toContain(`\nThe snapshot: `);
     expect(result.text).toMatch(new RegExp(`^The snapshot: \\S+ ${s.opening} \\(claimed by d-pm, post\\) — "Opening\\."$`, "m"));
     expect(at("The snapshot: ")).toBeGreaterThan(at("[End Note]"));
-    expect(at("Since the snapshot, ")).toBeGreaterThan(at("The snapshot: "));
-    expect(at("Working now: the app knows, and this launch wasn't given its facts.")).toBeGreaterThan(at("Since the snapshot, "));
+    expect(at("Working now: the app knows, and this launch wasn't given its facts.")).toBeGreaterThan(at("The snapshot: "));
     expect(at("[Part 4 of 4: Subthreads]")).toBeGreaterThan(at("Working now"));
     expect(result.text).toContain("[Part 4 of 4: Subthreads]\nNone.");
   });
@@ -182,19 +180,20 @@ describe("the four parts in a launch (AX, v26 msg_d3dd2542)", () => {
     expect(result.text).toContain("- Scout\n");
   });
 
-  it("gives way in nothing for size: the head and the card whole, every post since the snapshot a line, the lists on their own counts", async () => {
+  it("gives way in nothing for size: the head and the card whole, the newest three posts whole, one counted line for the rest, the lists on their own counts", async () => {
     const s = space({ agreement: `---\nname: Big\nsummary: Terms\n---\n${"A clause of the terms. ".repeat(600)}\n` });
-    for (let i = 0; i < 60; i++) appendPost(s.thread, { body: `Update ${i}`, name: `Update number ${i}`, summary: "An authored line for the update. ".repeat(4), author: "Scout" });
+    for (let i = 0; i < 60; i++) appendPost(s.thread, { body: `Update ${i} BODY-${i}-END`, name: `Update number ${i}`, summary: "An authored line for the update. ".repeat(4), author: "Scout" });
     const facts = { conversations: Array.from({ length: 12 }, (_, i) => ({ id: String(9000 + i), agent: `Agent${i}`, title: `Work item number ${i} with a longer title`, at: new Date().toISOString(), working: true })) };
     const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, facts });
     expect(result.agreement).toBe("whole");
     expect(result.text).toContain("A clause of the terms. ".repeat(600).trim());
     expect(result.text).toContain("DPM-POST: The human, 11:18, on step 6.");
-    // Every post since the snapshot is listed, the first and the last, and nothing is said to be cut.
-    expect(result.since.listed).toBe(result.since.total);
+    // The newest three come whole, nothing is cut, and no post is a line of its own.
+    for (const i of [57, 58, 59]) expect(result.text).toContain(`BODY-${i}-END`);
+    expect(result.text).not.toContain("BODY-56-END");
     expect(result.cut).toEqual([]);
-    expect(result.text).toContain("Update number 0\"");
-    expect(result.text).toContain("Update number 59");
+    expect(result.text).toMatch(/History: this Thread has \d+ posts; \d+ are above, whole, and \d+ are not loaded\./);
+    expect(result.text).not.toMatch(/^ {2}\S+ msg_/m);
     // The lists keep their own counts (Here's, not a size's): five conversations are named, the rest counted.
     expect(result.text).toContain("- and 7 more: the Thread's page in the app lists them.");
   });

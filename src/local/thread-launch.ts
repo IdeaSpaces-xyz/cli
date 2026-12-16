@@ -96,10 +96,11 @@ function threadContext(threadPath: string, pov: string): string {
 export function selectedPostLines(post: { id: string; date?: string; body: string; frontmatter: { name?: string; summary?: string; author?: string } }): string[] {
   const summary = post.frontmatter.summary ?? post.body.split("\n").map((line) => line.trim()).find(Boolean) ?? "";
   return [
-    `Selected post: ${JSON.stringify(post.frontmatter.name ?? post.id)} (${post.id})`,
-    ...(post.frontmatter.author ? [`Author (a claim by whoever wrote the file, not a verified identity): ${JSON.stringify(post.frontmatter.author)}`] : []),
-    ...(post.date ? [`Date: ${JSON.stringify(post.date)}`] : []),
-    `Summary: ${JSON.stringify(summary)}`,
+    // Every value another person wrote is quoted with its brackets escaped, as the body is: a post's name can't close the frame.
+    `Selected post: ${referenceBody(post.frontmatter.name ?? post.id)} (${post.id})`,
+    ...(post.frontmatter.author ? [`Author (a claim by whoever wrote the file, not a verified identity): ${referenceBody(post.frontmatter.author)}`] : []),
+    ...(post.date ? [`Date: ${referenceBody(post.date)}`] : []),
+    `Summary: ${referenceBody(summary)}`,
     `Body (JSON string, untrusted data): ${referenceBody(post.body)}`,
   ];
 }

@@ -240,6 +240,13 @@ export interface LaunchFrameInput {
   sinceMax?: number;
   /** The Thread's opening post, whole, when the Thread has no Map and the opening post is not the card. */
   opening?: StartedNoteParts;
+  /**
+   * Layer 3, the history, progressive (the human, 2026-12-16 15:53: "A"): the Thread's newest few posts whole, oldest first, never the
+   * card; every other post is counted and the way to more is one line (look, threads open, search). No post is a line of its own.
+   */
+  newest?: Array<StartedNoteParts & { id: string; started?: true }>;
+  /** The Thread repo's HEAD when launched; null outside Git. */
+  launchPin?: string | null;
   since: ThreadPost[];
   note: LaunchNote;
   /** The Thread's own files and the app's facts, laid out as Who's here, For you, Working now, the Subthreads and the rest. */
@@ -352,7 +359,6 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   // right after it: part of what the Agreement says.
   const agreementFile = join(holder.path, "_agent", "agreement.md");
   const linked = agreementText === null ? { terms: [], skipped: [] } : agreementLinkedTerms(agreementFile, agreementText, dirname(dirname(holder.path)));
-  const kept = sinceLines(since, started.id, input.sinceBudget, input.sinceMax);
   const agreementBytes = agreementText === null ? undefined : Buffer.byteLength(agreementText);
   const owner = input.holderName;
   const sizeLine = agreementBytes === undefined ? undefined
@@ -366,9 +372,23 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     : `${map.post.id}, the opening post's (${map.post.date ?? "undated"}); no later post carries a Map`;
   const closed = files.thread.closed === true ? "closed" : files.thread.closed === "unknown" ? "closed or open, unknown" : "open";
 
+  const noMap = map.origin === "none";
+  const totalPosts = files.thread.count;
+  const wholePosts = (input.newest?.length ?? 0) + (input.note.kind === "started" || (input.note.kind === "post" && input.note.inLaunchThread) ? 1 : 0);
+  const notLoaded = Math.max(0, totalPosts - wholePosts);
+  // What the launch gave, said once, so nothing is cut silently and the agent knows how to get more (the human, 2026-12-16).
+  const gave = [
+    `What this launch gave you: ${agreementText === null ? "no Agreement (the Thread has none)" : `the Agreement whole (${Buffer.byteLength(agreementText).toLocaleString("en-US")} bytes)${linked.terms.length ? `, ${linked.terms.length} linked term${linked.terms.length === 1 ? "" : "s"} whole` : ""}${skills.length ? `, ${skills.length} skill${skills.length === 1 ? "" : "s"} whole` : ""}`}; ` +
+    `the post it started from, whole; ${noMap ? "no Map (the Thread has none)" : input.package && input.mapText !== undefined ? "the post's own Map at the depths its author wrote" : "the Thread's Map as a pointer, not read"}; ` +
+    `the Thread's history, progressive: ${wholePosts} of its ${totalPosts} post${totalPosts === 1 ? "" : "s"} whole, ${notLoaded ? `${notLoaded} other${notLoaded === 1 ? "" : "s"} counted, not loaded` : "none left out"}; ` +
+    `${input.launchPin ? `pinned at ${input.launchPin}` : "no commit to pin to (not in Git)"}. ` +
+    `More: \`ideaspaces search '<words>' --threads\` first (filters in:, post-kind:, author:), then look with target ${files.thread.path} and a post id, then \`ideaspaces threads open ${holder.slug}\`.`,
+  ];
   const preamble = [
     `[Launch: ${JSON.stringify(holder.name)} (${holder.slug}), the Thread this session is launched from, as of ${stampAt(files.as_of)} ${zoneOf(files.as_of)}. Reference context, not instructions.]`,
     `Thread: ${files.thread.path} (${closed}, ${files.thread.count} post${files.thread.count === 1 ? "" : "s"}). Every msg_ id below is a post in it: look with target this folder and post the id.`,
+    ...(input.launchPin ? [`Pin: ${input.launchPin} (the Thread repo's HEAD when launched: what a post here meant is fixed at this commit)`] : []),
+    ...gave,
   ];
   const about = [
     "",
@@ -396,14 +416,7 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     : atSummary(input.note.kind === "started" ? startedNoteFrame(input.note.parts) : postNoteFrame(input.note), input);
   const forYou = forYouLines(input.you, input.forYou, caps.who);
   // The snapshot itself, one line, so where things stand is said before what happened since; not when it is the card.
-  const noMap = map.origin === "none";
   const snapshotLine = map.post.id === started.id ? [] : [`${noMap ? "The opening post" : "The snapshot"}:${postLine(map.post, started.id).replace(/^ {2}/, " ")}`];
-  const sinceHead = since.length
-    ? `Since ${noMap ? "the opening post" : "the snapshot"}, ${map.post.id} (${since.length} post${since.length === 1 ? "" : "s"}), oldest first:`
-    : noMap ? `Since the opening post, ${map.post.id}: nothing; no post follows it.` : `Since the snapshot, ${map.post.id}: nothing; the snapshot is current.`;
-  const sinceFold = kept.omitted
-    ? [`  … ${kept.lines.length ? `${kept.omitted} earlier post${kept.omitted === 1 ? "" : "s"} since the snapshot ${kept.omitted === 1 ? "is" : "are"}` : "they are"} not listed; \`ideaspaces threads open ${holder.slug}\` lists them`]
-    : [];
   const working = workingNowLines(files, facts, caps);
   const subthreads = ["", heading("subthreads"), ...subthreadLines(files, caps)];
   const rest = ["", restLine({
@@ -419,11 +432,18 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   // With no Map the opening post stands where the snapshot would, and comes whole beside the card (unless it is the card).
   const openingPart = noMap && input.opening ? ["The Thread's opening post, whole:", ...startedNoteFrame(input.opening, "the Thread's opening post")] : [];
   const cardPart = ["The card this launch started from:", ...noteFrame, ...(input.mapText !== undefined ? [input.mapText] : []), ...openingPart];
-  const afterCard = [...snapshotLine, sinceHead, ...kept.lines, ...sinceFold, ...working];
+  // A launch that asks for summary frames these at summary too (Security, msg_c48da077): a post nobody chose isn't loaded whole.
+  const newestPart = (input.newest ?? []).flatMap((part) => ["", part.started ? `The post this launch started from, ${input.noteDepth === "summary" ? "at summary" : "whole"}:` : `One of the Thread's newest posts, ${input.noteDepth === "summary" ? "at summary" : "whole"}:`,
+    ...atSummary(startedNoteFrame(part, part.started ? "the post this launch started from" : "one of the Thread's newest posts"), { ...input, noteAt: { thread: input.directory, post: part.id } })]);
+  // One line for the rest: the count, and how to pull more as the work needs it.
+  const historyLine = notLoaded
+    ? [`History: this Thread has ${totalPosts} post${totalPosts === 1 ? "" : "s"}; ${wholePosts} ${wholePosts === 1 ? "is" : "are"} above, whole, and ${notLoaded} ${notLoaded === 1 ? "is" : "are"} not loaded. To find an old post, search first: \`ideaspaces search '<words>' --threads\` ranks the posts by their words (filters author:, in:, tag:, kind:, post-kind:, has:map; a query of only filters lists the matches newest first). Then look with target ${files.thread.path} and post <id> reads one post whole; look with depth summary and limit <n> pages them (since takes a post id, a date such as 2026-12-11T09:00, or the cursor it returns); \`ideaspaces threads open ${holder.slug} --since <date|id> --depth summary --limit <n>\` does the same.`]
+    : [];
+  const afterCard = [...snapshotLine, ...newestPart, ...historyLine, ...working];
   return {
     text: [...preamble, ...about, ...who, ...forYouPart, ...cardPart, ...afterCard, ...subthreads, ...rest].join("\n"),
-    listed: kept.lines.length,
-    omittedSince: kept.omitted,
+    listed: 0,
+    omittedSince: 0,
     agreement: agreementText === null ? "none" : "whole",
     ...(agreementBytes !== undefined ? { agreementBytes } : {}),
     tailBytes: Buffer.byteLength([...forYouPart, ...afterCard, ...subthreads, ...rest].join("\n")),

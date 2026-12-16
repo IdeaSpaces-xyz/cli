@@ -93,7 +93,7 @@ export const lookCommand: CommandDef = {
     "ideaspaces look _threads/decision --post msg_75cc2f37  # reads that post at --depth full; unique id, not guessed",
     "ideaspaces look _threads/decision  # a folder that keeps time starts with its state: name, parent, about, closed, current Map, from its entries",
     "ideaspaces look _threads/decision --as-of 2026-11-01  # the state and the entries as they stood at the end of that day",
-    "ideaspaces look _threads/decision --since msg_75cc2f37  # the entries after that one; a date works too",
+    "ideaspaces look _threads/decision --since msg_75cc2f37  # the entries after that one; a date or a date-time works too, as in threads open (2026-12-11 or 2026-12-11T09:00)",
     "ideaspaces look memory --depth children  # any folder whose Agreement says keeps_time: true reads the same way; files without an id are Notes",
     "ideaspaces look --post msg_75cc2f37 --depth summary  # searches only the current repo root (cwd)",
     "ideaspaces look @home//_threads/decision/msg_75cc2f37 --map thread.map.md --at pin --depth full",
