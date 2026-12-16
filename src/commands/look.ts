@@ -641,6 +641,6 @@ function portabilityLine(projection: PortableProjection): string {
       : "Map: this computer only — there are changes not yet in history";
   }
   if (!projection.root.sha) return "Map: this computer only — nothing here is in history yet";
-  if (!projection.root.root_node_id) return "Map: this computer only — this repo has no portable identity";
+  if (!projection.root.root_node_id) return "Map: this computer only — this repo has no id on IdeaSpaces yet";
   return "Map: this computer only";
 }

@@ -87,7 +87,7 @@ function memberFrom(args: string[], flags: Record<string, string | boolean>, roo
     if (checkout) {
       let path: string;
       try { path = realpathSync.native(repoRoot(checkout)); }
-      catch { throw new Error(`--folder ${checkout} must be a Space or folder with its own history and a declared root identity.`); }
+      catch { throw new Error(`--folder ${checkout} must be a repo: a folder that keeps its own history and says in its Agreement which repo it is.`); }
       const id = checkoutRootNodeId(path);
       if (!id) throw new Error(`${path} has no valid root identity; declare a root_node_id in its Agreement or Foundation first.`);
       if (requestedId && requestedId !== id) throw new Error(`--root-node-id ${requestedId} does not match ${path} (${id}).`);
