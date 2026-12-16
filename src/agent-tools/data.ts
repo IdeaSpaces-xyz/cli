@@ -7482,7 +7482,7 @@ export const entries: Entry[] = [
       "does": "Assemble the launch context from one local Thread post, in a home's four parts: what this place is about, who's here, what happens and what needs you, the subthreads; the Map as one pointer.",
       "use_when": "Start a session from an explicit post, not the latest by accident.",
       "check": "Read cut diagnostics; pinned Map members are reference, not added authority.",
-      "bound": "No size limit: Agreements, skills and the card whole, the newest posts as lines (--history all: every one), the newest whole, pinned at the Thread repo's HEAD. A post's own Map is read at its authors' depths (--package insists on one); --budget <chars> lowers it."
+      "bound": "No size limit: Agreements, skills and the card whole, the newest few posts whole and one counted line for the rest, pinned at the Thread repo's HEAD. A post's own Map is read at its authors' depths (--package insists on one); --budget <chars> lowers it."
     },
     "bound": "n/a",
     "parameters": {
@@ -7512,7 +7512,7 @@ export const entries: Entry[] = [
         },
         "history": {
           "type": "string",
-          "description": "all: every post as one line; a number: the newest that many, the rest counted with how to page them (default the newest ten)."
+          "description": "How many of the Thread's newest posts load whole besides the card (default 3); the rest are counted, with how to pull more."
         },
         "facts": {
           "type": "string",
