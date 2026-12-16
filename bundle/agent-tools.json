@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.14.0",
-    "commit": "752789833997ce4accc396bec311610330b689f7"
+    "commit": "93c35b50a87ac3170b0dd1f84ab927577c65f5df"
   },
   "protocol": {
     "version": "0.37.1",
     "commit": "4e607840e9427c4b55e9854b396f6ad61285556d"
   },
-  "digest": "sha256:22185c4baba4a87874c144bbc61bc9979f4361d2a044a311120f81312721f40f",
+  "digest": "sha256:31394e8c2f6c1c2c04e2811011210cdf5c25a8e365c68957ac8de13960fe1d33",
   "groups": [
     {
       "id": "read",
@@ -7418,7 +7418,7 @@
         "does": "Assemble the launch context from one local Thread post, in a home's four parts: what this place is about, who's here, what happens and what needs you, the subthreads; the Map as one pointer.",
         "use_when": "Start a session from an explicit post, not the latest by accident.",
         "check": "Read cut diagnostics; pinned Map members are reference, not added authority.",
-        "bound": "No size limit: Agreements, skills and the card whole, every post a line (the newest whole), pinned at the Thread repo's HEAD. A post's own Map is read at its authors' depths (--package insists on one); --budget <chars> lowers it."
+        "bound": "No size limit: Agreements, skills and the card whole, the newest posts as lines (--history all: every one), the newest whole, pinned at the Thread repo's HEAD. A post's own Map is read at its authors' depths (--package insists on one); --budget <chars> lowers it."
       },
       "bound": "n/a",
       "parameters": {
@@ -7445,6 +7445,10 @@
             "type": "integer",
             "description": "Character budget for bounded Map/orientation rendering.",
             "minimum": 0
+          },
+          "history": {
+            "type": "string",
+            "description": "all: every post as one line; a number: the newest that many, the rest counted with how to page them (default the newest ten)."
           },
           "facts": {
             "type": "string",
@@ -7489,6 +7493,9 @@
           "budget": {
             "flag": "--budget"
           },
+          "history": {
+            "flag": "--history"
+          },
           "facts": {
             "flag": "--facts"
           },
@@ -7505,6 +7512,7 @@
           "member",
           "pov",
           "budget",
+          "history",
           "facts",
           "note-depth",
           "package"
