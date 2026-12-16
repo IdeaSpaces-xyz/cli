@@ -186,7 +186,7 @@ describe("the four parts in a launch (AX, v26 msg_d3dd2542)", () => {
     const s = space({ agreement: `---\nname: Big\nsummary: Terms\n---\n${"A clause of the terms. ".repeat(600)}\n` });
     for (let i = 0; i < 60; i++) appendPost(s.thread, { body: `Update ${i}`, name: `Update number ${i}`, summary: "An authored line for the update. ".repeat(4), author: "Scout" });
     const facts = { conversations: Array.from({ length: 12 }, (_, i) => ({ id: String(9000 + i), agent: `Agent${i}`, title: `Work item number ${i} with a longer title`, at: new Date().toISOString(), working: true })) };
-    const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, facts });
+    const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, facts, history: "all" });
     expect(result.agreement).toBe("whole");
     expect(result.text).toContain("A clause of the terms. ".repeat(600).trim());
     expect(result.text).toContain("DPM-POST: The human, 11:18, on step 6.");

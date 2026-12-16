@@ -242,6 +242,11 @@ export interface LaunchFrameInput {
   opening?: StartedNoteParts;
   /** The Thread's newest post, whole, when it is neither the card nor the snapshot. */
   newest?: StartedNoteParts;
+  /**
+   * How much history is listed as lines (layer 3, held 2026-12-16 16:12 until the human chooses): `all`, every post; or a number, the
+   * newest that many, with the rest counted and how to page them said. One switch, `DEFAULT_HISTORY` in launch-text.ts.
+   */
+  history?: "all" | number;
   /** Posts before the snapshot, oldest first: with the lines since it, every post is a line. */
   before?: ThreadPost[];
   /** The Thread repo's HEAD when launched; null outside Git. */
@@ -358,7 +363,12 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   // right after it: part of what the Agreement says.
   const agreementFile = join(holder.path, "_agent", "agreement.md");
   const linked = agreementText === null ? { terms: [], skipped: [] } : agreementLinkedTerms(agreementFile, agreementText, dirname(dirname(holder.path)));
-  const kept = sinceLines(since, started.id, input.sinceBudget, input.sinceMax);
+  const history = input.history ?? "all";
+  const room = history === "all" ? Number.POSITIVE_INFINITY : history;
+  // Newest first into the room: the lines since the snapshot, then what is left for the posts before it.
+  const kept = sinceLines(since, started.id, input.sinceBudget, Math.min(room, input.sinceMax ?? Number.POSITIVE_INFINITY));
+  const leftRoom = room - kept.lines.length;
+  const keptBefore = leftRoom > 0 ? sinceLines(input.before ?? [], started.id, Number.POSITIVE_INFINITY, leftRoom) : { lines: [] as string[], omitted: (input.before ?? []).length };
   const agreementBytes = agreementText === null ? undefined : Buffer.byteLength(agreementText);
   const owner = input.holderName;
   const sizeLine = agreementBytes === undefined ? undefined
@@ -374,12 +384,14 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
 
   const noMap = map.origin === "none";
   const before = input.before ?? [];
-  const postsGiven = before.length + 1 + since.length;
+  const totalPosts = before.length + 1 + since.length;
+  const listedPosts = keptBefore.lines.length + 1 + kept.lines.length;
+  const omittedAll = keptBefore.omitted + kept.omitted;
   // What the launch gave, said once, so nothing is cut silently and the agent knows how to get more (the human, 2026-12-16).
   const gave = [
     `What this launch gave you: ${agreementText === null ? "no Agreement (the Thread has none)" : `the Agreement whole (${Buffer.byteLength(agreementText).toLocaleString("en-US")} bytes)${linked.terms.length ? `, ${linked.terms.length} linked term${linked.terms.length === 1 ? "" : "s"} whole` : ""}${skills.length ? `, ${skills.length} skill${skills.length === 1 ? "" : "s"} whole` : ""}`}; ` +
     `the post it started from, whole; ${noMap ? "no Map (the Thread has none)" : input.package && input.mapText !== undefined ? "the post's own Map at the depths its author wrote" : "the Thread's Map as a pointer, not read"}; ` +
-    `every post as one line (${postsGiven} of ${files.thread.count}${input.newest ? ", the newest whole" : ""}); ` +
+    `${omittedAll ? `the newest ${listedPosts} of ${totalPosts} posts as one line each, the older ${omittedAll} counted and not listed (threads open pages them)` : `every post as one line (${listedPosts} of ${totalPosts})`}${input.newest ? ", the newest whole" : ""}; ` +
     `${input.launchPin ? `pinned at ${input.launchPin}` : "no commit to pin to (not in Git)"}. ` +
     `More: look with target ${files.thread.path} and a post id; \`ideaspaces threads open ${holder.slug}\`.`,
   ];
@@ -419,8 +431,9 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   const sinceHead = since.length
     ? `Since ${noMap ? "the opening post" : "the snapshot"}, ${map.post.id} (${since.length} post${since.length === 1 ? "" : "s"}), oldest first:`
     : noMap ? `Since the opening post, ${map.post.id}: nothing; no post follows it.` : `Since the snapshot, ${map.post.id}: nothing; the snapshot is current.`;
-  const sinceFold = kept.omitted
-    ? [`  … ${kept.lines.length ? `${kept.omitted} earlier post${kept.omitted === 1 ? "" : "s"} since the snapshot ${kept.omitted === 1 ? "is" : "are"}` : "they are"} not listed; \`ideaspaces threads open ${holder.slug}\` lists them`]
+  // What the history left out is counted and the way to more is said, never silent.
+  const sinceFold = omittedAll
+    ? [`  … ${omittedAll} earlier post${omittedAll === 1 ? " is" : "s are"} not listed (${listedPosts} of ${totalPosts} are). Page ${omittedAll === 1 ? "it" : "them"} with \`ideaspaces threads open ${holder.slug} --limit <n>\`, or open one with look (target ${files.thread.path}, post <id>).`]
     : [];
   const working = workingNowLines(files, facts, caps);
   const subthreads = ["", heading("subthreads"), ...subthreadLines(files, caps)];
@@ -437,10 +450,10 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   // With no Map the opening post stands where the snapshot would, and comes whole beside the card (unless it is the card).
   const openingPart = noMap && input.opening ? ["The Thread's opening post, whole:", ...startedNoteFrame(input.opening, "the Thread's opening post")] : [];
   const cardPart = ["The card this launch started from:", ...noteFrame, ...(input.mapText !== undefined ? [input.mapText] : []), ...openingPart];
-  const earlier = sinceLines(before, started.id, Number.POSITIVE_INFINITY).lines;
+  const earlier = keptBefore.lines;
   const earlierPart = earlier.length ? [`Posts before ${noMap ? "the opening post" : "the snapshot"}, ${earlier.length}, oldest first:`, ...earlier] : [];
   const newestPart = input.newest ? ["The Thread's newest post, whole:", ...startedNoteFrame(input.newest, "the Thread's newest post")] : [];
-  const afterCard = [...earlierPart, ...snapshotLine, sinceHead, ...kept.lines, ...sinceFold, ...newestPart, ...working];
+  const afterCard = [...sinceFold, ...earlierPart, ...snapshotLine, sinceHead, ...kept.lines, ...newestPart, ...working];
   return {
     text: [...preamble, ...about, ...who, ...forYouPart, ...cardPart, ...afterCard, ...subthreads, ...rest].join("\n"),
     listed: kept.lines.length,

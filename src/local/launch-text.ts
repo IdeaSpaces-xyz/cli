@@ -201,6 +201,8 @@ export interface LaunchText {
 }
 
 export interface LaunchTextInput {
+  /** How much history is listed as lines: `all`, or the newest this many (default `DEFAULT_HISTORY`). */
+  history?: "all" | number;
   /** The Thread the session starts from: a slug or a path. Its Agreement, newest Map and later posts frame the launch. */
   thread: string;
   /** The post the session starts from: any post of that Thread. The Map is the Thread's newest, not this post's. */
@@ -228,6 +230,13 @@ export interface LaunchTextInput {
 }
 
 const POST_ID = /^msg_[0-9a-f-]+$/;
+
+/**
+ * How much of a Thread's history a launch lists as lines: the newest this many, the rest counted with how to page them. Layer 3 of the
+ * one builder is held (the human, 2026-12-16 16:12) until he chooses between that and every post as a line: set this to "all" for the
+ * second. `--history all|<n>` overrides it for one launch.
+ */
+export const DEFAULT_HISTORY: "all" | number = 10;
 
 /** The repository's HEAD at launch, which fixes what the post meant; null outside Git. Read-only. */
 function headOf(repo: string): string | null {
@@ -361,7 +370,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     ? await loadMapOrientation(source.file, pov?.path ?? cwd, { only: [launchNote.parts.ordinal], budget: NO_BUDGET })
     : undefined;
   const frameOf = (sinceMax: number | undefined, caps: HereCaps, mapText?: string) => renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, sinceMax,
-    here: { files: hereOf, facts, caps }, sinceBudget: Number.POSITIVE_INFINITY, forYou, mapPointer, ...(openingPost ? { opening: openingPost } : {}), before, ...(newest ? { newest } : {}), launchPin, ...(asPackage ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
+    here: { files: hereOf, facts, caps }, history: input.history ?? DEFAULT_HISTORY, sinceBudget: Number.POSITIVE_INFINITY, forYou, mapPointer, ...(openingPost ? { opening: openingPost } : {}), before, ...(newest ? { newest } : {}), launchPin, ...(asPackage ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
     you, holderName: owner.owner, ...(input.noteDepth ? { noteDepth: input.noteDepth, ...(noteAt ? { noteAt } : {}) } : {}) });
   // Nothing gives way for size (the human, 2026-12-16: "We should allow for context closing and reload to have no limit"): every
   // post since the snapshot is a line, the Here lists keep their own counts, and a package's Map is read at the depths its author
