@@ -51,7 +51,8 @@ function neverEmpty(data: Record<string, unknown> & { cantSay: Record<string, st
 
 function plainly(text: string) {
   const read = text.split(space).join("<space>").replace(/\brepo:n_[0-9a-f]+/g, "<address>").replace(/https:\/\/ideaspaces\.xyz\/repos\/n_[0-9a-f]+/g, "<link>");
-  for (const word of SAID_FORBIDDEN_WORDS) expect(read, `"${word}" in:\n${read}`).not.toMatch(new RegExp(`(?<![\\w-])${word}(?![\\w-])`, "i"));
+  // "repo" is the card's own word for a repo (the human, 2026-12-15); the protocol list still forbids it elsewhere.
+  for (const word of SAID_FORBIDDEN_WORDS.filter((w) => w !== "repo")) expect(read, `"${word}" in:\n${read}`).not.toMatch(new RegExp(`(?<![\\w-])${word}(?![\\w-])`, "i"));
 }
 
 beforeEach(() => {
@@ -107,6 +108,8 @@ describe("map <link> to something with a copy here", () => {
     neverEmpty(mapped.data);
     const text = await run([link]);
     expect(text.out).toContain("Product");
+    expect(text.out).toContain("kind: repo (knowledge)");
+    expect(text.out).not.toMatch(/kind: Space/);
     expect(text.out).toContain("owner: can't say");
     expect(text.out).toContain(`ideaspaces look ${product}`);
     plainly(text.out + text.err);

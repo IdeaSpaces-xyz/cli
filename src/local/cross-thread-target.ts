@@ -54,9 +54,9 @@ function locate(root: MapRoot, hint?: string): string {
     const caller = threadBase();
     const callerId = inspectLocalRootIdentity(caller).root_node_id;
     if (callerId === id) return validatedCheckout(caller, id);
-    if (callerId === null) throw new Error(`Map root ${id} has no registered checkout and the caller has no verifiable root identity. Pass --checkout <absolute Space root> for another Space; for this Space, declare root_node_id in its Agreement (check with ideaspaces doctor).`);
+    if (callerId === null) throw new Error(`Map root ${id} has no registered checkout and the caller has no verifiable root identity. Pass --checkout <absolute repo root> for another Space; for this Space, declare root_node_id in its Agreement (check with ideaspaces doctor).`);
   }
-  if (paths.size !== 1) throw new Error(`Map root ${id} has ${paths.size} registered local checkouts; pass --checkout <absolute Space root> for an explicit validated choice.`);
+  if (paths.size !== 1) throw new Error(`Map root ${id} has ${paths.size} registered local checkouts; pass --checkout <absolute repo root> for an explicit validated choice.`);
   return validatedCheckout([...paths][0], id);
 }
 
@@ -99,7 +99,7 @@ export function selectLocalThreadTarget(input: string, root: MapRoot, member: Ma
   // Preserve same-Space paths, but never let a path locate a cross-Space
   // target. Only the hint chooses the checkout; the member chooses its slug.
   if (input !== slug && (!sameDirectory(threadBase(), checkout) || !sameDirectory(resolveLocalThread(input), directory))) {
-    throw new Error(`Selected Map member belongs to Thread ${slug}; pass that slug, not a cross-Space path.`);
+    throw new Error(`Selected Map member belongs to Thread ${slug}; pass that slug, not a cross-repo path.`);
   }
   const thread = loadThread(directory);
   const pinned = readPinnedThreadMember(checkout, pin, position);
@@ -125,7 +125,7 @@ export function selectLocalThreadTarget(input: string, root: MapRoot, member: Ma
         !safeEqual(selectedPath, pinned) || !live.posts.some((post) => post.id === parsed.post.id && post.path === basename(position))) {
       throw new Error("Selected live Thread differs from the authored pin; re-author the Map at the updated Thread commit before appending.");
     }
-    if (!parents.length || new Set(parents).size !== parents.length) throw new Error("Selected cross-Space post requires distinct explicit --reply-to ids; no implicit HEAD parent.");
+    if (!parents.length || new Set(parents).size !== parents.length) throw new Error("Selected cross-repo post requires distinct explicit --reply-to ids; no implicit HEAD parent.");
     for (const id of [...parents, ...(supersedes ? [supersedes] : [])]) {
       const parent: ThreadPost | undefined = live.posts.find((post) => post.id === id);
       if (!parent || !safeEqual(join(directory, parent.path), readPinnedThreadMember(checkout, pin, `${prefix}${parent.path}`))) {

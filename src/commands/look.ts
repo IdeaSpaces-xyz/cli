@@ -95,7 +95,7 @@ export const lookCommand: CommandDef = {
     "ideaspaces look _threads/decision --as-of 2026-11-01  # the state and the entries as they stood at the end of that day",
     "ideaspaces look _threads/decision --since msg_75cc2f37  # the entries after that one; a date works too",
     "ideaspaces look memory --depth children  # any folder whose Agreement says keeps_time: true reads the same way; files without an id are Notes",
-    "ideaspaces look --post msg_75cc2f37 --depth summary  # searches only the current Space root (cwd)",
+    "ideaspaces look --post msg_75cc2f37 --depth summary  # searches only the current repo root (cwd)",
     "ideaspaces look @home//_threads/decision/msg_75cc2f37 --map thread.map.md --at pin --depth full",
     "ideaspaces look thread:x_0123456789abcdef01234567 --depth children  # a hosted Thread, one line a post",
     "ideaspaces look . --contract foundation --depth summary",
@@ -493,12 +493,12 @@ async function lookAtPin(
     while (!existsSync(probe) || !statSync(probe).isDirectory()) probe = dirname(probe);
     checkout = repoRoot(probe);
   } catch {
-    output.error(`${path} is not inside a Space that keeps history; a pinned read needs one.`);
+    output.error(`${path} is not inside a repo that keeps history; a pinned read needs one.`);
     return 1;
   }
   const local = relative(checkout, path);
   if (local === ".." || local.startsWith(`..${sep}`)) {
-    output.error(`${path} is outside the Space at ${checkout}.`);
+    output.error(`${path} is outside the repo at ${checkout}.`);
     return 1;
   }
   const position = local.split(sep).join("/") || ".";
@@ -641,6 +641,6 @@ function portabilityLine(projection: PortableProjection): string {
       : "Map: this computer only — there are changes not yet in history";
   }
   if (!projection.root.sha) return "Map: this computer only — nothing here is in history yet";
-  if (!projection.root.root_node_id) return "Map: this computer only — this Space has no portable identity";
+  if (!projection.root.root_node_id) return "Map: this computer only — this repo has no portable identity";
   return "Map: this computer only";
 }

@@ -231,5 +231,5 @@ it("accepts a same-Space aliased absolute pinned path but never a cross-Space al
   process.chdir(f.agent);
   const cross = await run(["open", input], { map: f.map, member: "0", checkout: f.home, depth: "full" });
   expect(cross.status).toBe(1);
-  expect(cross.error).toContain("not a cross-Space path");
+  expect(cross.error).toContain("not a cross-repo path");
 }, GIT_INTEGRATION_TIMEOUT);
