@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.14.0",
-    "commit": "93c35b50a87ac3170b0dd1f84ab927577c65f5df"
+    "commit": "b310c6d621fcf0c349318bd6f8cb1679c0aa59dd"
   },
   "protocol": {
     "version": "0.37.1",
     "commit": "4e607840e9427c4b55e9854b396f6ad61285556d"
   },
-  "digest": "sha256:31394e8c2f6c1c2c04e2811011210cdf5c25a8e365c68957ac8de13960fe1d33",
+  "digest": "sha256:83991098ff2786e9dd41a3b6729af60d4e96f98c9f18b94061861647d21ecf65",
   "groups": [
     {
       "id": "read",
@@ -7418,7 +7418,7 @@
         "does": "Assemble the launch context from one local Thread post, in a home's four parts: what this place is about, who's here, what happens and what needs you, the subthreads; the Map as one pointer.",
         "use_when": "Start a session from an explicit post, not the latest by accident.",
         "check": "Read cut diagnostics; pinned Map members are reference, not added authority.",
-        "bound": "No size limit: Agreements, skills and the card whole, the newest posts as lines (--history all: every one), the newest whole, pinned at the Thread repo's HEAD. A post's own Map is read at its authors' depths (--package insists on one); --budget <chars> lowers it."
+        "bound": "No size limit: Agreements, skills and the card whole, the newest few posts whole and one counted line for the rest, pinned at the Thread repo's HEAD. A post's own Map is read at its authors' depths (--package insists on one); --budget <chars> lowers it."
       },
       "bound": "n/a",
       "parameters": {
@@ -7448,7 +7448,7 @@
           },
           "history": {
             "type": "string",
-            "description": "all: every post as one line; a number: the newest that many, the rest counted with how to page them (default the newest ten)."
+            "description": "How many of the Thread's newest posts load whole besides the card (default 3); the rest are counted, with how to pull more."
           },
           "facts": {
             "type": "string",
