@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { assembleContentReference, HOSTED_THREAD_ID, isPostReference, parseFrontmatter, parseThreadAttachment, parseThreadPost, renderContentFocus, THREAD_KINDS, type ContentFocusResult, type ContentRepresentation, type ThreadKind } from "@ideaspaces/protocol";
 import { agreementFlag, preferredContractSource } from "../contract-source.js";
 import { loadLocalThreadMap, selectPinnedThreadMember } from "../local/thread-map-member.js";
-import { assembleLaunchText, MAX_LAUNCH_BYTES, MAX_ORIENTATION_BYTES } from "../local/launch-text.js";
+import { assembleLaunchText, MAX_LAUNCH_BYTES } from "../local/launch-text.js";
 import { assembleSpaceLaunchText } from "../local/space-launch.js";
 import { hereFiles, parseHereFacts, renderHere, threadOwner } from "../local/thread-here.js";
 export { threadOwner };
@@ -390,7 +390,7 @@ export const threadsCommand: CommandDef = {
   help: "For hosted new or send, --home map:<id> places the Thread in a hosted Space. Placement is not a grant and does not add a Map member. Local and remote Spaces remain independent; local Threads do not accept --home.\n\n" +
     "launch-text builds the text a session starts with when it is launched from a post of a local Thread, in the four parts a home shows, in this order (AX, v26 msg_d3dd2542). Part 1, what this place is about: the Thread's Agreement in full, as it is now, each Note it links for its terms in full (a .md directly in an _agent/ folder of the Space, not an Agreement or a skill), its skills (_agent/skills/*.md) in full, and where it sits; --json's head counts them. Part 2, who's here: one line per actor and what they are to it (the person, you, who holds it, who listens). Part 3, what happens and what needs me: For you (open asks to you and replies to you since the snapshot), the card the launch started from, loaded whole, the snapshot in one line and the posts since it one line each, and who's working now and lately (the app's conversations here, with their titles). Part 4, the subthreads, one row each. Then the rest, one line of pointers: the Map, the older posts, the conversations. " +
     "The snapshot is the post's own Map when the post launched from carries one; else the Thread's current Map (the newest post that carries one, of any kind, else the opening post's). The Map is not read: the rest names it, and look or map read opens it. The card is the post launched from, or the post the Map's member names: the Map's own post, a post either is attached to, else the Note the Thread is about (read alone in the Map at its declared depth); --member <ordinal> names another. Who you are comes from --facts' you or --pov; --facts <json> adds the app's half (its conversations, who's working, who listens). Any other Thread's Agreement is one line and where to read it. " +
-    "A launch is never refused for size. The tail (parts 3 and 4 and the rest, past the card) is held to 8 KiB: the posts-since lines give way first, oldest first, then the lists. The head and the card never do: an Agreement past 10,240 bytes comes whole with one line that says so, and when they pass 16 KiB the cap gives way instead (core_over_cap). With --package the Map is a package handed to the session (Continue from here): it is read whole under the card, with its own budget past the head; --budget lowers it. launch-text returns the text whatever its size; past what a runtime takes on its command line here (over_runtime_bound), agent run can't start it and says so. What did not arrive whole is named, with where to read it. Reads the card at its authored pin and writes nothing. " +
+    "A launch has no size limit (the human, 2026-12-16: \"allow for context closing and reload to have no limit\"): nothing is lowered, dropped or cut for size. The head and the card come whole; every post since the snapshot is one line; the lists (who's here, subthreads, conversations) keep their own counts. With --package the Map is a package handed to the session (Continue from here): it is read under the card at the depths its author wrote; --budget <chars> is for an agent that wants it smaller, and lowers the Map to fit, last member first. launch-text returns the text whatever its size; past what one command-line argument takes here (over_runtime_bound), agent run hands the runtime the text as a file instead. Anything not listed is named, with where to read it. Reads the card at its authored pin and writes nothing. " +
     "home-text is the same four parts for a session launched from a Space's home, with no Thread: the Space's Agreement whole and its skills one line each; the person and the Space's agents; For you across every Thread (the Inbox's open asks to you and replies you haven't seen) and who's working; the Threads that moved in the last 14 days, newest first; then the rest (the Space's Map with --map, every Thread). --space names a folder of the Space (default: here). It writes nothing.",
   subcommands: {
     capabilities: "ideaspaces threads capabilities --json",
@@ -522,7 +522,7 @@ export const threadsCommand: CommandDef = {
         const where = str(flags, "space");
         const launch = assembleSpaceLaunchText({ ...(where ? { cwd: where } : {}), pov: str(flags, "pov"), ...(facts ? { facts } : {}), map: str(flags, "map") });
         for (const warning of launch.warnings) output.log(warning);
-        if (launch.over_runtime_bound) output.log(`This launch is ${launch.bytes} bytes, past the ${MAX_LAUNCH_BYTES} a runtime takes on its command line on this system: agent run can't start it. Close what is settled in the Agreement to one line and a link.`);
+        if (launch.over_runtime_bound) output.log(`This launch is ${launch.bytes} bytes, past the ${MAX_LAUNCH_BYTES} one command-line argument takes on this system: agent run hands the runtime the text as a file.`);
         output.result(launch, launch.text);
         return 0;
       }
@@ -553,11 +553,7 @@ export const threadsCommand: CommandDef = {
                 ? `Legend left out: ${entry.reason}`
                 : `Posts not listed (${entry.omitted}): ${entry.reason}`);
         }
-        if (launch.over_runtime_bound) output.log(`This launch is ${launch.bytes} bytes, past the ${MAX_LAUNCH_BYTES} a runtime takes on its command line on this system: agent run can't start it. Close what is settled in the Agreement to one line and a link.`);
-        if (launch.core_over_cap) output.log(yes(flags, "package")
-          ? `The head (the Agreements and skills) and the card alone pass ${MAX_ORIENTATION_BYTES} bytes, so the cap gave way to ${launch.max_bytes}: they are never cut, and the package's Map got its room past them.`
-          : `The head (the Agreements and skills) and the card come to more than ${MAX_ORIENTATION_BYTES} bytes (${launch.bytes} in all): they are never cut. Only the tail gives way, to its 8 KiB.`);
-        else if (launch.max_bytes > MAX_ORIENTATION_BYTES) output.log(`The head and the card left the package's Map no room for even a pointer in ${MAX_ORIENTATION_BYTES} bytes, so the cap gave way to ${launch.max_bytes}: they are never cut.`);
+        if (launch.over_runtime_bound) output.log(`This launch is ${launch.bytes} bytes, past the ${MAX_LAUNCH_BYTES} one command-line argument takes on this system: agent run hands the runtime the text as a file.`);
         for (const entry of launch.merged) output.log(`Not repeated ${entry.address} [${entry.index}]: it is this launch's Note`);
         output.result(launch, launch.text);
         return 0;

@@ -6,13 +6,12 @@ import { validateAgentPov } from "./agent-pov.js";
 import { agreementSizeLine, aboutMember, type HeadPart, findLaunchMap, isThreadPostPosition, memberMatches, noteCandidates, postsSince, renderLaunchFrame, type LaunchFrame, type LaunchNote, type NoteChoice } from "./launch-point.js";
 import { inspectLocalRootIdentity } from "../root-identity.js";
 import { gitBinary, sanitizedGitEnvironment } from "../git.js";
-import { hereFiles, threadOwner, HERE_CAPS, HERE_CAPS_SMALL, type HereCaps, type HereFacts } from "./thread-here.js";
-import { TAIL_BYTES } from "./launch-parts.js";
+import { hereFiles, threadOwner, HERE_CAPS, type HereCaps, type HereFacts } from "./thread-here.js";
 import { repliesTo } from "./inbox.js";
 import { loadMapNote } from "./map-note.js";
 import {
   loadMapOrientation,
-  MAP_ORIENTATION_BUDGET,
+  NO_BUDGET,
   MapBudgetError,
   type MapOrientationDropped,
   type MapOrientationLowered,
@@ -23,39 +22,18 @@ import { prepareThreadLaunch, selectedPostLines, type ThreadReadReceipt } from "
 import { loadThread, resolveLocalThread, threadBase } from "./threads.js";
 
 /**
- * What a launch may add to a runtime's argv in bytes: the Map, the Agreement and the Thread frame
- * together. Both runtimes receive it through `--append-system-prompt`; the message is separate.
+ * What a launch used to be held to, in bytes: the Map, the Agreement and the Thread frame together. Nothing is held to it any
+ * more: it is the default `launchSizeError` measures against when a caller names no cap, and the size past which a launch is
+ * said to be large.
  */
 export const MAX_ORIENTATION_BYTES = 16 * 1024;
 /**
- * When the core alone (the Agreement of the one who launches, the Thread's Agreement, the Note) passes the cap, the cap
- * gives way instead of the core: the Map gets this much room past the core, as a pointer at least (v26 V3; the cap bounds
- * only what can give way).
- */
-const MAP_ROOM_PAST_CORE = [4096, 8192] as const;
-/**
- * The room past the core when the Map is the package (`package`, Continue from here). Then the Map is what
- * the session was handed, not context beside it, so it gets its own budget's worth (12,000 characters, up to 3 bytes each),
- * whole when it fits, before 4 KiB (v26, Continue from here: d-pm's 15 members all dropped at 4 KiB).
- */
-const PACKAGE_ROOM_PAST_CORE = [3 * MAP_ORIENTATION_BUDGET, MAP_ORIENTATION_BUDGET + 4096, 8192, 4096] as const;
-
-/**
- * The bound no launch passes: both runtimes take the orientation as one `--append-system-prompt` argument, whose room the OS
- * bounds: Windows' whole command line is 32,767 characters, and Linux takes at most 128 KiB in one argument (macOS more). Past it
- * a launch can't start at all, so it is refused with the sizes, before a spawn that would fail with E2BIG. It is a limit of the
- * runtime, never a cut of the core. Each figure leaves room for the rest of the command line.
+ * What one command-line argument may carry on this system: Windows' whole command line is 32,767 characters, and Linux takes at
+ * most 128 KiB in one argument (macOS more). It is no limit on a launch (the human, 2026-12-16): past it `agent run` hands the
+ * runtime the text as a file (`--append-system-prompt-file` on Claude Code, a file path on Pi), and `over_runtime_bound` says
+ * which launches that was. Each figure leaves room for the rest of the command line.
  */
 export const MAX_LAUNCH_BYTES = process.platform === "win32" ? 28 * 1024 : 120 * 1024;
-
-/**
- * The cap a launch's Map is held to, for both routes (`threads launch-text`, `agent run`): 16 KiB, unless the core alone (the
- * Agreement of the one who launches, and the Thread frame with its Agreement and Note) passes it, when the cap gives way to the
- * core and `room` past it. The core is never cut (the human, 2026-12-04, v26 V3).
- */
-export function capFor(core: { pov?: string; frame?: string }, room: number = MAP_ROOM_PAST_CORE[0]): number {
-  return Math.max(MAX_ORIENTATION_BYTES, Buffer.byteLength([core.pov, core.frame].filter(Boolean).join("\n\n")) + 2 + room);
-}
 
 /**
  * The selected Agreement as `agent run` appends it, so the two routes cannot drift. It always comes whole; past the size an
@@ -112,23 +90,24 @@ export function launchSizeError(sizes: LaunchSizes, max = MAX_ORIENTATION_BYTES)
 }
 
 /**
- * The launch Map, read so that the whole launch fits `MAX_ORIENTATION_BYTES`: the Map takes the room
- * the Agreement and the Thread frame leave, up to its own budget. When that is less than it needs,
- * members are lowered and then dropped, the last first, and the Map says which. A frame and Agreement
- * that do not fit alone throw `LaunchSizeError`, since no Map can help; a room too small for even a
- * pointer to the Map throws `MapBudgetError`.
+ * The launch Map, read at the depths its author wrote. No limit by default (the human, 2026-12-16: "We should allow for context
+ * closing and reload to have no limit"): the agent shapes what it carries, so nothing is lowered or dropped for size. An explicit
+ * `budget` (a character count, from an agent that wants it smaller) or `max` (a byte cap, from a caller whose runtime has one)
+ * brings the old behaviour back for that call: members are lowered, then dropped, the last first, and the Map says which; a
+ * frame and Agreement that do not fit a `max` alone throw `LaunchSizeError`; a room too small for even a pointer throws
+ * `MapBudgetError`.
  */
 export async function loadLaunchMap(
   reference: string,
   context: string,
   parts: { pov?: string; frame: string; loadedAsNote?: MapBlock; budget?: number; max?: number },
 ): Promise<MapOrientationResult> {
-  const cap = parts.max ?? MAX_ORIENTATION_BYTES;
+  const cap = parts.max ?? Number.POSITIVE_INFINITY;
   const alone = launchSizes({ pov: parts.pov, frame: parts.frame });
   const refusal = launchSizeError(alone, cap);
   if (refusal) throw new LaunchSizeError(refusal, alone);
   const room = cap - Buffer.byteLength([parts.pov, parts.frame].filter(Boolean).join("\n\n")) - 2;
-  let limit = Math.min(parts.budget ?? MAP_ORIENTATION_BUDGET, room);
+  let limit = Math.min(parts.budget ?? NO_BUDGET, room);
   // The budget counts characters and the cap counts bytes. A read that comes out over the room by `over`
   // bytes is read again with its character limit lowered by `over`: every byte over is at least one
   // character over, so the second read lands inside the room unless the Map's multi-byte share moved
@@ -179,7 +158,8 @@ export interface LaunchText {
   text: string;
   chars: number;
   bytes: number;
-  max_bytes: number;
+  /** Always null: no launch is held to a byte cap any more. Kept so a reader of the old schema finds the field. */
+  max_bytes: null;
   /** The Thread the session is launched from: its Agreement, Map and later posts frame the launch. */
   thread: { slug: string; path: string };
   /** The post the session starts from. */
@@ -205,15 +185,10 @@ export interface LaunchText {
    * skills. It never gives way; this is what it costs.
    */
   head: { bytes: number; parts: HeadPart[] };
-  /**
-   * True when the core alone (both Agreements and the Note) passed `MAX_ORIENTATION_BYTES`. The cap gave way, not the core, and
-   * `max_bytes` says to what. `max_bytes` can also pass the cap with the core under it, when what the core left wasn't room for
-   * even a pointer to the Map; then this is absent.
-   */
-  core_over_cap?: true;
   /** True when the text passes `MAX_LAUNCH_BYTES`, what a runtime takes on its command line here: `agent run` can't start it. */
   over_runtime_bound?: true;
-  map: { budget: number; chars: number };
+  /** The Map's character budget when the agent chose one; null for no limit. */
+  map: { budget: number | null; chars: number };
   /** The Map's own record of members read at a lower depth than declared. `cut` carries the same members, each with the reason and where to read it. */
   lowered: MapOrientationLowered[];
   /** Members the Map dropped to fit, the last first. */
@@ -358,61 +333,21 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   const mapPointer = { members: note.map.members.length, file: source.file };
   // A card that is a Note in the Map, no post, is read there at its declared depth: that member alone.
   const noteMap = launchNote.kind === "note"
-    ? await loadMapOrientation(source.file, pov?.path ?? cwd, { only: [launchNote.parts.ordinal] })
+    ? await loadMapOrientation(source.file, pov?.path ?? cwd, { only: [launchNote.parts.ordinal], budget: NO_BUDGET })
     : undefined;
   const frameOf = (sinceMax: number | undefined, caps: HereCaps, mapText?: string) => renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, sinceMax,
-    here: { files: hereOf, facts, caps }, forYou, mapPointer, ...(input.package ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
+    here: { files: hereOf, facts, caps }, sinceBudget: Number.POSITIVE_INFINITY, forYou, mapPointer, ...(input.package ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
     you, holderName: owner.owner, ...(input.noteDepth ? { noteDepth: input.noteDepth, ...(noteAt ? { noteAt } : {}) } : {}) });
-  const listable = frameOf(undefined, HERE_CAPS).listed;
-  // The tail gives way in this order: the lines of posts since the snapshot, then its lists. The head (both Agreements, the
-  // skills, who's here) and the card never do (the human, 2026-12-04, v26 V3).
-  const steps: Array<{ sinceMax: number; caps: HereCaps }> = [
-    ...Array.from({ length: listable + 1 }, (_, i) => ({ sinceMax: listable - i, caps: HERE_CAPS })),
-    { sinceMax: 0, caps: HERE_CAPS_SMALL },
-  ];
+  // Nothing gives way for size (the human, 2026-12-16: "We should allow for context closing and reload to have no limit"): every
+  // post since the snapshot is a line, the Here lists keep their own counts, and a package's Map is read at the depths its author
+  // wrote. An agent that wants less names a `--budget`, which still lowers the Map.
   let frame: LaunchFrame | undefined;
   let map: MapOrientationResult | undefined = noteMap;
-  let max = MAX_ORIENTATION_BYTES;
-  let coreBytes = 0;
-  if (!input.package) {
-    for (const step of steps) { frame = frameOf(step.sinceMax, step.caps); if (frame.tailBytes <= TAIL_BYTES) break; }
-    const total = Buffer.byteLength([pov?.text, frame!.text].filter(Boolean).join("\n\n"));
-    if (total > MAX_ORIENTATION_BYTES) { max = total; coreBytes = total; }
-  } else {
-    // A package is what the session was handed: its Map goes under the card, with its own budget past the core at every step.
-    let failure: unknown;
-    const attempt = async (step: { sinceMax: number; caps: HereCaps }, cap: number) => {
-      const bare = frameOf(step.sinceMax, step.caps, "");
-      try {
-        map = await loadLaunchMap(source.file, pov?.path ?? cwd, { pov: pov?.text, frame: bare.text, loadedAsNote: pinned?.citation, budget: input.budget, max: cap });
-        frame = frameOf(step.sinceMax, step.caps, map.text);
-        max = cap;
-        return true;
-      } catch (error) {
-        if (!(error instanceof LaunchSizeError) && !(error instanceof MapBudgetError)) throw error;
-        failure = error;
-        return false;
-      }
-    };
-    let fitted = false;
-    const stepCap = (step: { sinceMax: number; caps: HereCaps }) => capFor({ pov: pov?.text, frame: frameOf(step.sinceMax, step.caps, "").text }, PACKAGE_ROOM_PAST_CORE[0]);
-    // The tail keeps its budget here too: the steps whose tail passes it are skipped, the smallest always tried.
-    const within = steps.filter((step, i) => i === steps.length - 1 || frameOf(step.sinceMax, step.caps, "").tailBytes <= TAIL_BYTES);
-    for (const step of within) if ((fitted = await attempt(step, stepCap(step)))) break;
-    if (!fitted) {
-      const smallest = steps.at(-1)!;
-      const core = { pov: pov?.text, frame: frameOf(smallest.sinceMax, smallest.caps, "").text };
-      coreBytes = Buffer.byteLength([core.pov, core.frame].filter(Boolean).join("\n\n"));
-      for (const room of PACKAGE_ROOM_PAST_CORE) if (await attempt(smallest, capFor(core, room))) break;
-    }
-    if (!map || !frame) {
-      const sizes = launchSizes({ pov: pov?.text, frame: frame?.text });
-      throw new LaunchSizeError(
-        `The Agreement of the one who launches (${sizes.pov} bytes) and the Thread's four parts (${sizes.frame} bytes) leave no room for even a pointer to the package's Map. ` +
-        `${failure instanceof Error ? failure.message : ""} Launch with a shorter Agreement, or from a Thread whose Note is shorter.`.trim(),
-        sizes,
-      );
-    }
+  if (!input.package) frame = frameOf(undefined, HERE_CAPS);
+  else {
+    const bare = frameOf(undefined, HERE_CAPS, "");
+    map = await loadLaunchMap(source.file, pov?.path ?? cwd, { pov: pov?.text, frame: bare.text, loadedAsNote: pinned?.citation, budget: input.budget });
+    frame = frameOf(undefined, HERE_CAPS, map.text);
   }
   if (!frame) throw new Error("The launch's four parts could not be laid out.");
 
@@ -426,14 +361,14 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     ...(map?.lowered ?? []).map((entry) => ({
       kind: "depth" as const,
       ...entry,
-      reason: `over the Map's ${budget}-character budget; read it whole at ${readAt(entry)}`,
+      reason: `over the Map's ${budget}-character budget (the agent chose it); read it whole at ${readAt(entry)}`,
     })),
     ...(map?.dropped ?? []).map((entry) => ({
       kind: "dropped" as const,
       ...entry,
-      reason: `over the Map's ${budget}-character budget even at name; read it at ${readAt(entry)}`,
+      reason: `over the Map's ${budget}-character budget (the agent chose it) even at name; read it at ${readAt(entry)}`,
     })),
-    ...(map?.legendOmitted ? [{ kind: "legend" as const, reason: `over the Map's ${budget}-character budget; the legend is in ${basename(source.file)}` }] : []),
+    ...(map?.legendOmitted ? [{ kind: "legend" as const, reason: `over the Map's ${budget}-character budget (the agent chose it); the legend is in ${basename(source.file)}` }] : []),
     ...(frame.omittedSince ? [{
       kind: "posts" as const,
       omitted: frame.omittedSince,
@@ -446,8 +381,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     text,
     chars: text.length,
     bytes: sizes.total,
-    max_bytes: max,
-    ...(coreBytes > MAX_ORIENTATION_BYTES ? { core_over_cap: true as const } : {}),
+    max_bytes: null,
     ...(sizes.total > MAX_LAUNCH_BYTES ? { over_runtime_bound: true as const } : {}),
     thread: { slug: holder.slug, path: directory },
     post: { id: started.id, path: startedFile },
@@ -460,7 +394,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
         : { kind: "note", member: ordinal!, by: chosen.by, position: selected!.position, pin: pin! },
     agreement: frame.agreement,
     head: frame.head,
-    map: { budget, chars: map?.text.length ?? 0 },
+    map: { budget: Number.isFinite(budget) ? budget : null, chars: map?.text.length ?? 0 },
     lowered: map?.lowered ?? [],
     dropped: map?.dropped ?? [],
     cut,

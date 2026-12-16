@@ -1,6 +1,6 @@
 import { parseFrontmatter } from "@ideaspaces/protocol";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import type { KeeperStreamEvent } from "@ideaspaces/sdk";
 import type { LocalMessageStartEvent } from "../local/send-options.js";
@@ -9,7 +9,7 @@ import { discoverAgentReach } from "../local/agent-reach.js";
 import { CLAUDE_HANDOVER_TOOLS, CLAUDE_READ_TOOLS } from "../local/claude-tool-policy.js";
 import { preferredContractSource } from "../contract-source.js";
 import { loadMapNote } from "../local/map-note.js";
-import { capFor, launchSizeError, launchSizes, loadLaunchMap, MAX_LAUNCH_BYTES, renderPovOrientation } from "../local/launch-text.js";
+import { loadLaunchMap, renderPovOrientation } from "../local/launch-text.js";
 import type { LocalSendOptions } from "../local/send-options.js";
 import { mapContextDir } from "../local/space-map.js";
 import { enteredThroughRoot, isContained } from "../local/contained-path.js";
@@ -169,13 +169,8 @@ async function cmdRun(
   // other harness has no IdeaSpaces plugin installed yet.
   let povOrientation: string;
   try {
-    // An Agreement is never cut, and its size alone never refuses a launch (v26 V3): past 10 KB it says so on its header. Only
-    // the runtime's own bound, the command line it takes the orientation on, refuses; preflight before reading it into memory.
-    const size = statSync(povResult.contractPath).size;
-    if (size > MAX_LAUNCH_BYTES) {
-      output.error(`Selected POV Agreement is ${size} bytes, past the ${MAX_LAUNCH_BYTES} a runtime takes on its command line on this system; it can't start. Close what is settled in it to one line and a link, then launch again.`);
-      return 1;
-    }
+    // An Agreement is never cut, and its size alone never refuses a launch (v26 V3): past 10 KB it says so on its header, and past what
+    // an argument takes the runtime is handed it as a file.
     const contract = readFileSync(povResult.contractPath, "utf8");
     povOrientation = renderPovOrientation({ path: povPath, contractType: povResult.contractType }, contract);
   } catch (err) {
@@ -218,23 +213,16 @@ async function cmdRun(
     }
   }
 
-  // The Map goes in the same argv as the Agreement and the frame, so the cap counts it: the Map takes
-  // the room they leave. When the pinned post is also a member of the Map, the Map does not read it twice.
+  // The Map is read at the depths its author wrote. When the pinned post is also a member of the Map, the Map does not read it twice.
   // The check reads the Map once here and `local.send` reads it again with the budget found. Both read
   // at the Map's pins, so the bytes agree; passing the text through would widen LocalSendOptions for both runtimes.
   let launchMap: LocalSendOptions["launchMap"];
   if (thread) {
     try {
       if (thread.kind === "local" && typeof flags.map === "string" && flags.map.trim()) {
-        // The cap gives way to the core as `threads launch-text`'s does: the Agreements and the Note whole, the Map in what is left.
-        const loaded = await loadLaunchMap(flags.map, povPath, { pov: povOrientation, frame: thread.orientation, loadedAsNote: thread.citation,
-          max: Math.min(MAX_LAUNCH_BYTES, capFor({ pov: povOrientation, frame: thread.orientation })) });
+        // The Agreements and the Note whole, the Map at the depths its author wrote: nothing is lowered or dropped for size.
+        const loaded = await loadLaunchMap(flags.map, povPath, { pov: povOrientation, frame: thread.orientation, loadedAsNote: thread.citation });
         launchMap = { budget: loaded.budget, loadedAsNote: thread.citation };
-      } else {
-        // Deliberate: a hosted Thread with --map, and a Space-only --map launch, are not counted against the cap (unchanged by this check).
-        // Nothing here gives way, so only the runtime's bound refuses.
-        const tooLarge = launchSizeError(launchSizes({ pov: povOrientation, frame: thread.orientation }), MAX_LAUNCH_BYTES);
-        if (tooLarge) throw new Error(tooLarge);
       }
     } catch (err) {
       output.error(err instanceof Error ? err.message : String(err));

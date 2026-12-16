@@ -387,15 +387,15 @@ describe("agent run — command options & validation", () => {
     expect(mockSend).not.toHaveBeenCalled();
   });
 
-  it("never refuses an Agreement for being past 16 KiB, and refuses one past the runtime's command line before any spawn", async () => {
+  it("never refuses an Agreement for its size: past the runtime's command line the runtime is handed a file (the human, 2026-12-16)", async () => {
     const big = makeAgentDir("large-agreement-", `---\nname: Agreement — Big\nruntime: claude\n---\n${"x".repeat(16 * 1024 + 1)}`);
     expect(await agentCmd.run(["run", big], { message: "Hi" }, JSON_GLOBAL), stderr()).toBe(0);
     expect(mockSend).toHaveBeenCalledTimes(1);
     mockSend.mockClear();
-    const huge = makeAgentDir("huge-agreement-", "x".repeat(MAX_LAUNCH_BYTES + 1));
-    expect(await agentCmd.run(["run", huge], { message: "Hi" }, JSON_GLOBAL)).toBe(1);
-    expect(stderr()).toContain(`past the ${MAX_LAUNCH_BYTES} a runtime takes on its command line on this system; it can't start`);
-    expect(mockSend).not.toHaveBeenCalled();
+    const huge = makeAgentDir("huge-agreement-", `---\nname: Agreement — Huge\nruntime: claude\n---\n${"x".repeat(MAX_LAUNCH_BYTES + 1)}`);
+    expect(await agentCmd.run(["run", huge], { message: "Hi" }, JSON_GLOBAL), stderr()).toBe(0);
+    expect(stderr()).not.toContain("can't start");
+    expect(mockSend).toHaveBeenCalledTimes(1);
   });
 
   it("refuses launch when target has missing Agreement contract", async () => {

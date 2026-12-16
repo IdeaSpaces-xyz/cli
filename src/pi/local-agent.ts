@@ -36,6 +36,7 @@ import {
   type ToolInvocation,
 } from "@ideaspaces/sdk";
 import { launchMapEnv } from "../local/address-read.js";
+import { holdOrientation } from "../local/orientation-file.js";
 import { discloseLaunch, piStateModel, type ThreadReadReceipt } from "../local/send-options.js";
 
 /** Non-agent stdout kinds we skip (command acks + fire-and-forget UI chrome). */
@@ -91,6 +92,8 @@ export interface LocalTurnOptions {
   modelTier?: string;
   /** File-first Map rendered as user-authored navigation data for this launch. */
   mapOrientation?: string;
+  /** Where the orientation is when it is too large for an argument: `runLocalTurn` writes it, `buildPiArgs` names it (Pi reads a file path given to `--append-system-prompt`). */
+  orientationFile?: string;
   /** The launch Map's absolute path: the default Map for address reads in the session. */
   mapPath?: string;
   /** Validated local working coordinates; appended to orientation, never to user messages. */
@@ -155,7 +158,8 @@ export function buildPiArgs(opts: LocalTurnOptions): string[] {
   if (opts.disableSkillDiscovery) args.push("--no-skills");
   for (const skill of opts.skillPaths ?? []) args.push("--skill", skill);
   const orientation = [opts.mapOrientation, opts.launchOrientation].filter(Boolean).join("\n\n");
-  if (orientation) args.push("--append-system-prompt", orientation);
+  if (opts.orientationFile) args.push("--append-system-prompt", opts.orientationFile);
+  else if (orientation) args.push("--append-system-prompt", orientation);
   if (opts.piModel) args.push("--model", opts.piModel);
   if (opts.thinkingLevel) args.push("--thinking", opts.thinkingLevel);
   return args;
@@ -191,6 +195,12 @@ function terminalExit(
  * (agent_end), `cancelled` (abort), or `error` (failed prompt / pi exit).
  */
 export async function* runLocalTurn(opts: LocalTurnOptions): AsyncGenerator<KeeperStreamEvent> {
+  // Past what an argument takes the orientation is a file Pi reads; it goes when the turn does.
+  const held = holdOrientation([opts.mapOrientation, opts.launchOrientation]);
+  try { yield* runLocalTurnWith({ ...opts, ...(held.file ? { orientationFile: held.file } : {}) }); } finally { held.release(); }
+}
+
+async function* runLocalTurnWith(opts: LocalTurnOptions): AsyncGenerator<KeeperStreamEvent> {
   const modelTier = opts.modelTier ?? "local";
   // Captured at agent_end (when harvest runs) so we can patch position on the
   // way out — the translator snapshots its config, so we can't feed it lazily.
