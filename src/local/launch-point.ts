@@ -240,15 +240,11 @@ export interface LaunchFrameInput {
   sinceMax?: number;
   /** The Thread's opening post, whole, when the Thread has no Map and the opening post is not the card. */
   opening?: StartedNoteParts;
-  /** The Thread's newest post, whole, when it is neither the card nor the snapshot. */
-  newest?: StartedNoteParts;
   /**
-   * How much history is listed as lines (layer 3, held 2026-12-16 16:12 until the human chooses): `all`, every post; or a number, the
-   * newest that many, with the rest counted and how to page them said. One switch, `DEFAULT_HISTORY` in launch-text.ts.
+   * Layer 3, the history, progressive (the human, 2026-12-16 15:53: "A"): the Thread's newest few posts whole, oldest first, never the
+   * card; every other post is counted and the way to more is one line (look, threads open, search). No post is a line of its own.
    */
-  history?: "all" | number;
-  /** Posts before the snapshot, oldest first: with the lines since it, every post is a line. */
-  before?: ThreadPost[];
+  newest?: Array<StartedNoteParts & { id: string; started?: true }>;
   /** The Thread repo's HEAD when launched; null outside Git. */
   launchPin?: string | null;
   since: ThreadPost[];
@@ -363,12 +359,6 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   // right after it: part of what the Agreement says.
   const agreementFile = join(holder.path, "_agent", "agreement.md");
   const linked = agreementText === null ? { terms: [], skipped: [] } : agreementLinkedTerms(agreementFile, agreementText, dirname(dirname(holder.path)));
-  const history = input.history ?? "all";
-  const room = history === "all" ? Number.POSITIVE_INFINITY : history;
-  // Newest first into the room: the lines since the snapshot, then what is left for the posts before it.
-  const kept = sinceLines(since, started.id, input.sinceBudget, Math.min(room, input.sinceMax ?? Number.POSITIVE_INFINITY));
-  const leftRoom = room - kept.lines.length;
-  const keptBefore = leftRoom > 0 ? sinceLines(input.before ?? [], started.id, Number.POSITIVE_INFINITY, leftRoom) : { lines: [] as string[], omitted: (input.before ?? []).length };
   const agreementBytes = agreementText === null ? undefined : Buffer.byteLength(agreementText);
   const owner = input.holderName;
   const sizeLine = agreementBytes === undefined ? undefined
@@ -383,15 +373,14 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   const closed = files.thread.closed === true ? "closed" : files.thread.closed === "unknown" ? "closed or open, unknown" : "open";
 
   const noMap = map.origin === "none";
-  const before = input.before ?? [];
-  const totalPosts = before.length + 1 + since.length;
-  const listedPosts = keptBefore.lines.length + 1 + kept.lines.length;
-  const omittedAll = keptBefore.omitted + kept.omitted;
+  const totalPosts = files.thread.count;
+  const wholePosts = (input.newest?.length ?? 0) + (input.note.kind === "started" || (input.note.kind === "post" && input.note.inLaunchThread) ? 1 : 0);
+  const notLoaded = Math.max(0, totalPosts - wholePosts);
   // What the launch gave, said once, so nothing is cut silently and the agent knows how to get more (the human, 2026-12-16).
   const gave = [
     `What this launch gave you: ${agreementText === null ? "no Agreement (the Thread has none)" : `the Agreement whole (${Buffer.byteLength(agreementText).toLocaleString("en-US")} bytes)${linked.terms.length ? `, ${linked.terms.length} linked term${linked.terms.length === 1 ? "" : "s"} whole` : ""}${skills.length ? `, ${skills.length} skill${skills.length === 1 ? "" : "s"} whole` : ""}`}; ` +
     `the post it started from, whole; ${noMap ? "no Map (the Thread has none)" : input.package && input.mapText !== undefined ? "the post's own Map at the depths its author wrote" : "the Thread's Map as a pointer, not read"}; ` +
-    `${omittedAll ? `the newest ${listedPosts} of ${totalPosts} posts as one line each, the older ${omittedAll} counted and not listed (threads open pages them)` : `every post as one line (${listedPosts} of ${totalPosts})`}${input.newest ? ", the newest whole" : ""}; ` +
+    `the Thread's history, progressive: ${wholePosts} of its ${totalPosts} post${totalPosts === 1 ? "" : "s"} whole, ${notLoaded ? `${notLoaded} other${notLoaded === 1 ? "" : "s"} counted, not loaded` : "none left out"}; ` +
     `${input.launchPin ? `pinned at ${input.launchPin}` : "no commit to pin to (not in Git)"}. ` +
     `More: look with target ${files.thread.path} and a post id; \`ideaspaces threads open ${holder.slug}\`.`,
   ];
@@ -428,13 +417,6 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   const forYou = forYouLines(input.you, input.forYou, caps.who);
   // The snapshot itself, one line, so where things stand is said before what happened since; not when it is the card.
   const snapshotLine = map.post.id === started.id ? [] : [`${noMap ? "The opening post" : "The snapshot"}:${postLine(map.post, started.id).replace(/^ {2}/, " ")}`];
-  const sinceHead = since.length
-    ? `Since ${noMap ? "the opening post" : "the snapshot"}, ${map.post.id} (${since.length} post${since.length === 1 ? "" : "s"}), oldest first:`
-    : noMap ? `Since the opening post, ${map.post.id}: nothing; no post follows it.` : `Since the snapshot, ${map.post.id}: nothing; the snapshot is current.`;
-  // What the history left out is counted and the way to more is said, never silent.
-  const sinceFold = omittedAll
-    ? [`  … ${omittedAll} earlier post${omittedAll === 1 ? " is" : "s are"} not listed (${listedPosts} of ${totalPosts} are). Page ${omittedAll === 1 ? "it" : "them"} with \`ideaspaces threads open ${holder.slug} --limit <n>\`, or open one with look (target ${files.thread.path}, post <id>).`]
-    : [];
   const working = workingNowLines(files, facts, caps);
   const subthreads = ["", heading("subthreads"), ...subthreadLines(files, caps)];
   const rest = ["", restLine({
@@ -450,14 +432,18 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   // With no Map the opening post stands where the snapshot would, and comes whole beside the card (unless it is the card).
   const openingPart = noMap && input.opening ? ["The Thread's opening post, whole:", ...startedNoteFrame(input.opening, "the Thread's opening post")] : [];
   const cardPart = ["The card this launch started from:", ...noteFrame, ...(input.mapText !== undefined ? [input.mapText] : []), ...openingPart];
-  const earlier = keptBefore.lines;
-  const earlierPart = earlier.length ? [`Posts before ${noMap ? "the opening post" : "the snapshot"}, ${earlier.length}, oldest first:`, ...earlier] : [];
-  const newestPart = input.newest ? ["The Thread's newest post, whole:", ...startedNoteFrame(input.newest, "the Thread's newest post")] : [];
-  const afterCard = [...sinceFold, ...earlierPart, ...snapshotLine, sinceHead, ...kept.lines, ...newestPart, ...working];
+  // A launch that asks for summary frames these at summary too (Security, msg_c48da077): a post nobody chose isn't loaded whole.
+  const newestPart = (input.newest ?? []).flatMap((part) => ["", part.started ? `The post this launch started from, ${input.noteDepth === "summary" ? "at summary" : "whole"}:` : `One of the Thread's newest posts, ${input.noteDepth === "summary" ? "at summary" : "whole"}:`,
+    ...atSummary(startedNoteFrame(part, part.started ? "the post this launch started from" : "one of the Thread's newest posts"), { ...input, noteAt: { thread: input.directory, post: part.id } })]);
+  // One line for the rest: the count, and how to pull more as the work needs it.
+  const historyLine = notLoaded
+    ? [`History: this Thread has ${totalPosts} post${totalPosts === 1 ? "" : "s"}; ${wholePosts} ${wholePosts === 1 ? "is" : "are"} above, whole, and ${notLoaded} ${notLoaded === 1 ? "is" : "are"} not loaded. To pull more: look with target ${files.thread.path}, depth summary and limit <n> pages them (since takes the cursor it returns; post <id> reads one); \`ideaspaces threads open ${holder.slug} --depth summary --limit <n>\`; \`ideaspaces search '<words>' --threads\` finds posts by their words.`]
+    : [];
+  const afterCard = [...snapshotLine, ...newestPart, ...historyLine, ...working];
   return {
     text: [...preamble, ...about, ...who, ...forYouPart, ...cardPart, ...afterCard, ...subthreads, ...rest].join("\n"),
-    listed: kept.lines.length,
-    omittedSince: kept.omitted,
+    listed: 0,
+    omittedSince: 0,
     agreement: agreementText === null ? "none" : "whole",
     ...(agreementBytes !== undefined ? { agreementBytes } : {}),
     tailBytes: Buffer.byteLength([...forYouPart, ...afterCard, ...subthreads, ...rest].join("\n")),

@@ -201,8 +201,8 @@ export interface LaunchText {
 }
 
 export interface LaunchTextInput {
-  /** How much history is listed as lines: `all`, or the newest this many (default `DEFAULT_HISTORY`). */
-  history?: "all" | number;
+  /** How many of the Thread's newest posts are loaded whole besides the card (default `DEFAULT_NEWEST`); the rest are counted. */
+  history?: number;
   /** The Thread the session starts from: a slug or a path. Its Agreement, newest Map and later posts frame the launch. */
   thread: string;
   /** The post the session starts from: any post of that Thread. The Map is the Thread's newest, not this post's. */
@@ -232,11 +232,10 @@ export interface LaunchTextInput {
 const POST_ID = /^msg_[0-9a-f-]+$/;
 
 /**
- * How much of a Thread's history a launch lists as lines: the newest this many, the rest counted with how to page them. Layer 3 of the
- * one builder is held (the human, 2026-12-16 16:12) until he chooses between that and every post as a line: set this to "all" for the
- * second. `--history all|<n>` overrides it for one launch.
+ * How many of a Thread's newest posts a launch loads whole, besides the card (layer 3, progressive: the human, 2026-12-16 15:53). The rest
+ * are one counted line with how to pull more (look, threads open, search); no post is a line of its own. `--history <n>` sets it for one launch.
  */
-export const DEFAULT_HISTORY: "all" | number = 10;
+export const DEFAULT_NEWEST = 3;
 
 /** The repository's HEAD at launch, which fixes what the post meant; null outside Git. Read-only. */
 function headOf(repo: string): string | null {
@@ -343,13 +342,16 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   // One builder (the human, 2026-12-16 14:29): a post that carries a Map of its own is launched with it, at the depths its author
   // wrote, whether or not the caller said package; every post is a line, the newest whole; the launch says what commit it is pinned at.
   const asPackage = !!input.package || source.origin === "started";
-  const mapAt = holder.posts.findIndex((post) => post.id === source.post.id);
-  const before = mapAt >= 0 ? holder.posts.slice(0, mapAt) : holder.posts.filter((post) => (post.date ?? "") < (source.post.date ?? ""));
-  const newestPost = holder.posts.at(-1);
-  const newest = newestPost && newestPost.id !== started.id && newestPost.id !== source.post.id
-    ? { position: `_threads/${holder.slug}/${newestPost.path}`, pin: committedAt(base, `_threads/${holder.slug}/${newestPost.path}`, readFileSync(join(directory, newestPost.path), "utf8")), threadName: holder.name,
-      post: selectedPostLines(newestPost), summaryFromBody: newestPost.frontmatter.summary === undefined }
-    : undefined;
+  // Layer 3 is progressive (the human, 2026-12-16 15:53): the newest few posts whole (never the card), and a line for the rest.
+  // The card is what the launch loads whole as the Note: the post launched from, or a Map member. When it is not the post launched from, that
+  // post still comes whole (it is what the agent chose to carry), then the newest few; the card is never repeated.
+  const cardId = launchNote.kind === "started" ? started.id : launchNote.kind === "post" && pinned ? pinned.parentId : undefined;
+  const wanted = input.history ?? DEFAULT_NEWEST;
+  const wholePart = (post: (typeof holder.posts)[number], fromCard = false) => ({ id: post.id, ...(fromCard ? { started: true as const } : {}), position: `_threads/${holder.slug}/${post.path}`,
+    pin: committedAt(base, `_threads/${holder.slug}/${post.path}`, readFileSync(join(directory, post.path), "utf8")), threadName: holder.name, post: selectedPostLines(post), summaryFromBody: post.frontmatter.summary === undefined });
+  const shown = new Set([cardId, started.id, ...(noMap ? [source.post.id] : [])]);
+  const newestPosts = wanted <= 0 ? [] : holder.posts.filter((post) => !shown.has(post.id)).slice(-wanted);
+  const newest = [...(cardId !== started.id ? [wholePart(started, true)] : []), ...newestPosts.map((post) => wholePart(post))];
   const launchPin = headOf(base);
   const noteAt = launchNote.kind === "started" ? { thread: directory, post: started.id }
     : launchNote.kind === "post" && pinned ? { thread: launchNote.directory, post: pinned.parentId } : undefined;
@@ -370,7 +372,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     ? await loadMapOrientation(source.file, pov?.path ?? cwd, { only: [launchNote.parts.ordinal], budget: NO_BUDGET })
     : undefined;
   const frameOf = (sinceMax: number | undefined, caps: HereCaps, mapText?: string) => renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, sinceMax,
-    here: { files: hereOf, facts, caps }, history: input.history ?? DEFAULT_HISTORY, sinceBudget: Number.POSITIVE_INFINITY, forYou, mapPointer, ...(openingPost ? { opening: openingPost } : {}), before, ...(newest ? { newest } : {}), launchPin, ...(asPackage ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
+    here: { files: hereOf, facts, caps }, sinceBudget: Number.POSITIVE_INFINITY, forYou, mapPointer, ...(openingPost ? { opening: openingPost } : {}), newest, launchPin, ...(asPackage ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
     you, holderName: owner.owner, ...(input.noteDepth ? { noteDepth: input.noteDepth, ...(noteAt ? { noteAt } : {}) } : {}) });
   // Nothing gives way for size (the human, 2026-12-16: "We should allow for context closing and reload to have no limit"): every
   // post since the snapshot is a line, the Here lists keep their own counts, and a package's Map is read at the depths its author
@@ -420,7 +422,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     thread: { slug: holder.slug, path: directory },
     post: { id: started.id, path: startedFile },
     map_post: { id: source.post.id, path: source.file, kind: source.post.kind, origin: source.origin },
-    since: { total: since.length, listed: since.length - frame.omittedSince },
+    since: { total: since.length, listed: 0 },
     note: !chosen
       ? { kind: "post", thread: holder.slug, post: started.id, member: null, by: "started-from", position: startedPosition, pin: launchNote.kind === "started" ? launchNote.parts.pin : null, closed: holder.closed }
       : pinned
