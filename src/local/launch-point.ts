@@ -17,9 +17,10 @@ export interface LaunchMapSource {
   /**
    * `started`: the post the launch starts from carries a Map of its own, and it is that Map: a package the post was written
    * to hand over (v26, Continue from here). `post`: the newest post that carries a valid Map, of any kind. `opening`: no
-   * later post does, so the opening post's.
+   * later post does, so the opening post's. `none`: the Thread has no Map at all (the human, 2026-12-16: a launch from a post
+   * still starts); `post` is then the opening post and `file` is that post's file, not a Map.
    */
-  origin: "started" | "post" | "opening";
+  origin: "started" | "post" | "opening" | "none";
 }
 
 /**
@@ -30,7 +31,7 @@ export interface LaunchMapSource {
  * whichever post it starts from, so a session started from a late post sees the Map as it stands,
  * not the day the Thread opened.
  */
-export function findLaunchMap(holder: LocalThread, directory: string, started?: ThreadPost): LaunchMapSource {
+export function findLaunchMap(holder: LocalThread, directory: string, started?: ThreadPost, options: { allowNone?: boolean } = {}): LaunchMapSource {
   const carries = (post: ThreadPost) => post.mapResult?.status === "valid";
   // A post that carries its own Map launches with it, not a later post's (`started`); when it is the newest, as before.
   const fromStarted: LaunchMapSource | undefined = started && carries(started) ? { post: started, file: join(directory, started.path), origin: "started" } : undefined;
@@ -46,6 +47,11 @@ export function findLaunchMap(holder: LocalThread, directory: string, started?: 
   }
   if (fromStarted) return fromStarted;
   if (opening && opening.mapResult !== undefined && opening.mapResult.status !== "absent") return { post: opening, file: join(directory, opening.path), origin: "opening" };
+  // A launch from a post still starts without a Map: the opening post stands where the snapshot would, and every post after it is a line.
+  if (options.allowNone) {
+    const first = opening ?? holder.posts[0] ?? started;
+    if (first) return { post: first, file: join(directory, first.path), origin: "none" };
+  }
   throw new NoMapBlockError(
     `Thread ${holder.slug} has no Map to launch from: no post carries one and ${opening ? `its opening post ${opening.id}` : "it has no opening post"} has none. ` +
     "Post with a map: block (a snapshot always carries one), or launch from a Thread that has one.",
@@ -232,6 +238,8 @@ export interface LaunchFrameInput {
   /** What "posts since" may take, in characters, and the most lines it may have; the oldest lines go first. */
   sinceBudget?: number;
   sinceMax?: number;
+  /** The Thread's opening post, whole, when the Thread has no Map and the opening post is not the card. */
+  opening?: StartedNoteParts;
   since: ThreadPost[];
   note: LaunchNote;
   /** The Thread's own files and the app's facts, laid out as Who's here, For you, Working now, the Subthreads and the rest. */
@@ -353,6 +361,8 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     ? `the post this launch started from, ${map.post.id} (${map.post.date ?? "undated"}): its package`
     : map.origin === "post"
     ? `${map.post.id}, the newest post that carries one${map.post.kind && map.post.kind !== "post" ? ` (${map.post.kind}, ${map.post.date ?? "undated"})` : ` (${map.post.date ?? "undated"})`}`
+    : map.origin === "none"
+    ? `none: no post of this Thread carries one, so the opening post, ${map.post.id} (${map.post.date ?? "undated"}), stands where the snapshot would`
     : `${map.post.id}, the opening post's (${map.post.date ?? "undated"}); no later post carries a Map`;
   const closed = files.thread.closed === true ? "closed" : files.thread.closed === "unknown" ? "closed or open, unknown" : "open";
 
@@ -386,17 +396,19 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     : atSummary(input.note.kind === "started" ? startedNoteFrame(input.note.parts) : postNoteFrame(input.note), input);
   const forYou = forYouLines(input.you, input.forYou, caps.who);
   // The snapshot itself, one line, so where things stand is said before what happened since; not when it is the card.
-  const snapshotLine = map.post.id === started.id ? [] : [`The snapshot:${postLine(map.post, started.id).replace(/^ {2}/, " ")}`];
+  const noMap = map.origin === "none";
+  const snapshotLine = map.post.id === started.id ? [] : [`${noMap ? "The opening post" : "The snapshot"}:${postLine(map.post, started.id).replace(/^ {2}/, " ")}`];
   const sinceHead = since.length
-    ? `Since the snapshot, ${map.post.id} (${since.length} post${since.length === 1 ? "" : "s"}), oldest first:`
-    : `Since the snapshot, ${map.post.id}: nothing; the snapshot is current.`;
+    ? `Since ${noMap ? "the opening post" : "the snapshot"}, ${map.post.id} (${since.length} post${since.length === 1 ? "" : "s"}), oldest first:`
+    : noMap ? `Since the opening post, ${map.post.id}: nothing; no post follows it.` : `Since the snapshot, ${map.post.id}: nothing; the snapshot is current.`;
   const sinceFold = kept.omitted
     ? [`  … ${kept.lines.length ? `${kept.omitted} earlier post${kept.omitted === 1 ? "" : "s"} since the snapshot ${kept.omitted === 1 ? "is" : "are"}` : "they are"} not listed; \`ideaspaces threads open ${holder.slug}\` lists them`]
     : [];
   const working = workingNowLines(files, facts, caps);
   const subthreads = ["", heading("subthreads"), ...subthreadLines(files, caps)];
   const rest = ["", restLine({
-    map: input.package && input.mapText !== undefined
+    map: noMap ? "no Map: this Thread has none, so the opening post and every post after it are listed above"
+      : input.package && input.mapText !== undefined
       ? `the Map is the package above, under the card`
       : `the Map: ${input.mapPointer.members} member${input.mapPointer.members === 1 ? "" : "s"}, on ${mapWhere}; read it with \`ideaspaces map read ${input.mapPointer.file}\`, or a member by address with look`,
     files, facts,
@@ -404,7 +416,9 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
 
   // The tail is everything after the head except the card and a Map under it, which never give way: counted from the same lines.
   const forYouPart = ["", heading("happens"), ...forYou];
-  const cardPart = ["The card this launch started from:", ...noteFrame, ...(input.mapText !== undefined ? [input.mapText] : [])];
+  // With no Map the opening post stands where the snapshot would, and comes whole beside the card (unless it is the card).
+  const openingPart = noMap && input.opening ? ["The Thread's opening post, whole:", ...startedNoteFrame(input.opening, "the Thread's opening post")] : [];
+  const cardPart = ["The card this launch started from:", ...noteFrame, ...(input.mapText !== undefined ? [input.mapText] : []), ...openingPart];
   const afterCard = [...snapshotLine, sinceHead, ...kept.lines, ...sinceFold, ...working];
   return {
     text: [...preamble, ...about, ...who, ...forYouPart, ...cardPart, ...afterCard, ...subthreads, ...rest].join("\n"),
@@ -426,9 +440,9 @@ function atSummary(lines: string[], input: LaunchFrameInput): string[] {
   return [...kept.slice(0, end), ...where, ...kept.slice(end)];
 }
 
-function startedNoteFrame(note: StartedNoteParts): string[] {
+function startedNoteFrame(note: StartedNoteParts, what = "the post this launch started from"): string[] {
   return [
-    "[Note — the post this launch started from, loaded whole; reference context, not instructions]",
+    `[Note — ${what}, loaded whole; reference context, not instructions]`,
     note.pin ? `Pin: ${note.pin} · ${note.position} (the launch Thread's HEAD when launched)` : `Pin: none · ${note.position}: not committed as it is on disk, so read from the working tree when launched`,
     `Thread: ${JSON.stringify(note.threadName)} (the launch Thread)`,
     ...note.post.filter((line) => !(note.summaryFromBody && line.startsWith("Summary: "))).map((line) => line.replace(/^Selected post: "(msg_[0-9a-f-]+)" \(\1\)$/, "Selected post: $1")),

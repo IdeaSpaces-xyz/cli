@@ -164,8 +164,8 @@ export interface LaunchText {
   thread: { slug: string; path: string };
   /** The post the session starts from. */
   post: { id: string; path: string };
-  /** The post whose Map was read: the post launched from when it carries one (`started`); else the Thread's newest post that carries one, of any kind (`post`), else its opening post (`opening`). */
-  map_post: { id: string; path: string; kind: string; origin: "started" | "post" | "opening" };
+  /** The post whose Map was read: the post launched from when it carries one (`started`); else the Thread's newest post that carries one, of any kind (`post`), else its opening post (`opening`); `none` when no post carries a Map: the opening post then, and `path` is its file. */
+  map_post: { id: string; path: string; kind: string; origin: "started" | "post" | "opening" | "none" };
   /** Posts written after the Map's post: how many, and how many the frame lists. */
   since: { total: number; listed: number };
   /**
@@ -282,16 +282,19 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   if (!started) throw new Error(`Thread ${holder.slug} has no post ${input.post}. Run \`ideaspaces threads open ${holder.slug}\` to see its posts.`);
   const startedFile = join(directory, started.path);
 
-  const source = findLaunchMap(holder, directory, started);
-  const note = loadMapNote(source.file, cwd);
+  // A package is a Map handed over, so it needs one; any other launch from a post starts without (the human, 2026-12-16).
+  const source = findLaunchMap(holder, directory, started, { allowNone: !input.package });
+  const noMap = source.origin === "none";
+  if (noMap && input.member !== undefined) throw new Error(`--member names a member of the Thread's Map, and ${holder.slug} has none: launch without it, from the post.`);
+  const note = noMap ? undefined : loadMapNote(source.file, cwd);
   const base = threadBase(dirname(dirname(directory)));
   const about = { links: holder.about, localRoot: inspectLocalRootIdentity(base).root_node_id ?? undefined };
-  const choice = selectNote(note.map, noteCandidates(holder, started, source.post), input.member, about);
+  const choice = note ? selectNote(note.map, noteCandidates(holder, started, source.post), input.member, about) : { started: true as const };
   const chosen = "started" in choice ? undefined : choice;
   const ordinal = chosen?.index;
-  const selected = ordinal === undefined ? undefined : note.map.members[ordinal] as MapPositionMember;
+  const selected = ordinal === undefined || !note ? undefined : note.map.members[ordinal] as MapPositionMember;
   if (selected && typeof selected.position !== "string") throw new Error(`Map member ${ordinal} is an address, not a Note at a position; choose a position member with --member.`);
-  const pin = selected ? note.map.roots[selected.root]?.sha : undefined;
+  const pin = selected && note ? note.map.roots[selected.root]?.sha : undefined;
   if (selected && !pin) throw new Error(`Map member ${ordinal} is in root ${selected.root}, which has no pin; a launch reads its Note at a pin.`);
   // A post is loaded whole in its pinned Thread; any other Note (the one a Thread was opened on, one in a
   // Thread's notes/) is read by the Map at its declared depth, and the frame names it.
@@ -330,13 +333,17 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     asks: (hereOf.who.find((row) => row.name === you)?.asked ?? []).map((ask) => ({ ...ask, ...(byId.get(ask.id)?.frontmatter.name ? { name: String(byId.get(ask.id)!.frontmatter.name) } : {}) })),
     replies: repliesTo(holder, since.length, new Set([you])),
   } : undefined;
-  const mapPointer = { members: note.map.members.length, file: source.file };
+  const mapPointer = { members: note?.map.members.length ?? 0, file: source.file };
+  const openingPost = noMap && source.post.id !== started.id
+    ? { position: `_threads/${holder.slug}/${source.post.path}`, pin: committedAt(base, `_threads/${holder.slug}/${source.post.path}`, readFileSync(join(directory, source.post.path), "utf8")), threadName: holder.name,
+      post: selectedPostLines(source.post), summaryFromBody: source.post.frontmatter.summary === undefined }
+    : undefined;
   // A card that is a Note in the Map, no post, is read there at its declared depth: that member alone.
   const noteMap = launchNote.kind === "note"
     ? await loadMapOrientation(source.file, pov?.path ?? cwd, { only: [launchNote.parts.ordinal], budget: NO_BUDGET })
     : undefined;
   const frameOf = (sinceMax: number | undefined, caps: HereCaps, mapText?: string) => renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, sinceMax,
-    here: { files: hereOf, facts, caps }, sinceBudget: Number.POSITIVE_INFINITY, forYou, mapPointer, ...(input.package ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
+    here: { files: hereOf, facts, caps }, sinceBudget: Number.POSITIVE_INFINITY, forYou, mapPointer, ...(openingPost ? { opening: openingPost } : {}), ...(input.package ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
     you, holderName: owner.owner, ...(input.noteDepth ? { noteDepth: input.noteDepth, ...(noteAt ? { noteAt } : {}) } : {}) });
   // Nothing gives way for size (the human, 2026-12-16: "We should allow for context closing and reload to have no limit"): every
   // post since the snapshot is a line, the Here lists keep their own counts, and a package's Map is read at the depths its author

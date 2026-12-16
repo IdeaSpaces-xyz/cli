@@ -572,13 +572,53 @@ describe("threads launch-text", () => {
     expect(asked.merged).toEqual([]);
   });
 
-  it("tells a Thread with no Map by type, an unknown post and a malformed id by what to do", async () => {
+  it("starts from a post of a Thread with no Map: its Agreement, the opening post whole, a line for each post, and the post launched from whole (the human, 2026-12-16)", async () => {
+    const f = fixture();
+    const bare = createThread("bare", "A Thread without a Map", f.root);
+    const opening = appendPost(bare.path, { body: "OPENING-WORDS: what this Thread is for.", summary: "Opening", author: "Scout" });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const middle = appendPost(bare.path, { body: "MIDDLE-WORDS: a step along the way.", name: "A middle step", author: "Scout" });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const chosen = appendPost(bare.path, { body: "CHOSEN-WORDS: the post the session starts from.", name: "The chosen post", author: "Scout" });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    appendPost(bare.path, { body: "AFTER-WORDS.", name: "A later post", author: "Scout" });
+    const result = await assembleLaunchText({ thread: bare.path, post: chosen.post.id, cwd: f.root });
+    expect(result.map_post).toMatchObject({ id: opening.post.id, origin: "none" });
+    expect(result.map).toEqual({ budget: 0, chars: 0 });
+    // The Agreement, the opening post whole, the chosen post whole.
+    expect(result.agreement).toBe("whole");
+    expect(result.text).toContain("OPENING-WORDS: what this Thread is for.");
+    expect(result.text).toContain("CHOSEN-WORDS: the post the session starts from.");
+    expect(result.text).toContain("The Thread's opening post, whole:");
+    expect(result.text).toContain("The card this launch started from:");
+    // A line for each post: the opening as the stand-in for the snapshot, then every one after it, the chosen one marked.
+    expect(result.text).toContain(`The opening post: `.trimEnd());
+    expect(result.text).toContain(`Since the opening post, ${opening.post.id} (3 posts), oldest first:`);
+    expect(result.text).toContain("A middle step");
+    expect(result.text).toContain("← launched from here");
+    expect(result.text).toContain("A later post");
+    expect(result.text).not.toContain("MIDDLE-WORDS");
+    expect(result.text).toContain("no Map: this Thread has none");
+    expect(result.since).toEqual({ total: 3, listed: 3 });
+    expect(result.cut).toEqual([]);
+    // From the opening post itself: the card is the opening post, and it isn't loaded twice.
+    const first = await assembleLaunchText({ thread: bare.path, post: opening.post.id, cwd: f.root });
+    expect(first.text).not.toContain("The Thread's opening post, whole:");
+    expect(first.text.match(/OPENING-WORDS/g)).toHaveLength(1);
+    expect(first.since.total).toBe(3);
+    void middle;
+  });
+
+  it("still refuses what a Thread without a Map can't do, and says what to do", async () => {
     const f = fixture();
     const bare = createThread("bare", "A Thread without a Map", f.root);
     const opening = appendPost(bare.path, { body: "Just talk.", summary: "No Map here" });
-    const failure = await assembleLaunchText({ thread: bare.path, post: opening.post.id, cwd: f.root }).catch((e: unknown) => e);
+    // A package is a Map handed over: without one it is refused, by type, with what to do.
+    const failure = await assembleLaunchText({ thread: bare.path, post: opening.post.id, cwd: f.root, package: true }).catch((e: unknown) => e);
     expect(failure).toBeInstanceOf(NoMapBlockError);
     expect((failure as Error).message).toMatch(/no post carries one and its opening post msg_[0-9a-f-]+ has none/);
+    // A member is a member of a Map.
+    await expect(assembleLaunchText({ thread: bare.path, post: opening.post.id, cwd: f.root, member: "0" })).rejects.toThrow(/has none/);
     await expect(assembleLaunchText({ thread: f.launch.dir, post: "msg_00000000-0000-0000-0000-000000000000", cwd: f.root })).rejects.toThrow(/has no post msg_0+/);
     await expect(assembleLaunchText({ thread: f.launch.dir, post: "latest", cwd: f.root })).rejects.toThrow(/needs a post id/);
   });
