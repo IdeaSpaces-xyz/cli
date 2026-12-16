@@ -84,6 +84,14 @@ describe("look on a folder that keeps time", () => {
     expect(files(sinceId.data)).toEqual(["2026-10-10-moved.md", "2026-10-20-closed.md"]);
     const sinceDate = await look(["_threads/decision"], { since: "2026-10-10" });
     expect(files(sinceDate.data)).toEqual(["2026-10-20-closed.md"]);
+    // The date-time forms `threads open --since` takes work here too: with no seconds, with seconds, with a zone (AX, 2026-12-16).
+    for (const form of ["2026-10-10T09:00", "2026-10-10T09:00:00", "2026-10-10T23:59:59Z", "2026-10-10T23:59:59.000+00:00"]) {
+      const moment = await look(["_threads/decision"], { since: form });
+      expect(moment.exit, `${form}: ${moment.err}`).toBe(0);
+    }
+    // The last instant of that day pages exactly as the day does; a date-time before the day's entries lists them.
+    expect(files((await look(["_threads/decision"], { since: "2026-10-10T23:59:59Z" })).data)).toEqual(files(sinceDate.data));
+    expect(files((await look(["_threads/decision"], { since: "2026-10-05T23:59" })).data)).toEqual(["2026-10-10-moved.md", "2026-10-20-closed.md"]);
     const sinceFile = await look(["_threads/decision"], { since: "2026-10-05-reply.md" });
     expect(files(sinceFile.data)).toEqual(["2026-10-10-moved.md", "2026-10-20-closed.md"]);
     // Refusals say what to do instead.
