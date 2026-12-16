@@ -22,6 +22,9 @@ import { inspectSpaceMapRoots, mapContextDir, type SpaceMapRootDrift } from "./s
  */
 export const MAP_ORIENTATION_BUDGET = 12_000;
 
+/** No budget: a launch from a post reads its Map at the depths its author wrote (the human, 2026-12-16). */
+export const NO_BUDGET = Number.POSITIVE_INFINITY;
+
 /** The order depths are lowered in when over budget: the most text first. Raising walks it the other way. */
 const LADDER: readonly MapDepth[] = ["full", "children", "surface", "summary", "name"];
 
@@ -363,7 +366,7 @@ function render(
     `Map note: ${quoted(note.path)} (a ${kind}'s Map: members read at ${at === "pin" ? "the pin" : "HEAD, drift shown"})`,
     // The read tools are named alike in every consumer of this launch (MCP server and Pi).
     `Read any member by address with is_look or is_navigate (address "@<root>//<position>"); this Map is the default. ${LAUNCH_MAP_ENV} names it.`,
-    `Budget: ${state.budget} characters${lowered.length ? `; lowered to fit: ${lowered.join(", ")}` : ""}${state.dropped.size ? `; dropped to fit: ${[...state.dropped].sort((a, b) => a - b).map((index) => `[${index}]`).join(", ")}` : ""}${state.legend ? "" : "; legend omitted"}`,
+    `Budget: ${Number.isFinite(state.budget) ? `${state.budget} characters` : "none"}${lowered.length ? `; lowered to fit: ${lowered.join(", ")}` : ""}${state.dropped.size ? `; dropped to fit: ${[...state.dropped].sort((a, b) => a - b).map((index) => `[${index}]`).join(", ")}` : ""}${state.legend ? "" : "; legend omitted"}`,
   ];
   if (note.name) lines.push(`Name: ${quoted(note.name)}`);
   if (note.summary) lines.push(`Summary: ${quoted(note.summary)}`);

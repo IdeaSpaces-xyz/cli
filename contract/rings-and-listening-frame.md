@@ -24,7 +24,7 @@ A window is assembled in rings, inner first:
 | **2. Its Thread** | The Thread's Agreement whole, then what is near: the Here block (who is here, the holder, subthreads, conversations by title), the Thread's Map, the lines of posts since it, and the Note it started from | The Agreement and the Note never; the rest gives way | Agreed, 11-17, 11-29 11:18 and 11:49; the Agreement whole, 12-04 (msg_f791fc6e) |
 | **3. The session** | The session's current Map, at its depths: what it has open | Members lower, then drop, last first | Agreed, 11-16 (msg_8cafe390): it starts at `name` |
 
-**1.1 The core is rings 1 and 2's Agreements and the Note.** They are never cut. When they alone pass the cap, the cap gives way instead, and the session's Map gets a fixed room past them. *Built in CLI #363:* 16 KiB cap, 4 KiB for the Map, `core_over_cap`.
+**1.1 The core is rings 1 and 2's Agreements and the Note.** They are never cut. When they alone pass the cap, the cap gives way instead, and the session's Map gets a fixed room past them. *Built in CLI #363:* 16 KiB cap, 4 KiB for the Map, `core_over_cap`. *Replaced 2026-12-16:* a launch from a post has no cap (agreement-size rule 9).
 
 **1.2 Past 10,240 bytes an Agreement says so.** One line on its header: its size, "Loaded whole", and who may close what is settled (you hold it; another holds it; the human, for an agent's own). *Agreed,* 12-04 09:40 (msg_56312bf0). AX's words, msg_47c0d917 §2. *Built in #363* for the launch; not yet on `look … agreement: full`.
 

@@ -26,6 +26,7 @@ d-pm holds it. Sources are cited as the [index](README.md) says.
 | 6 | **The record of changes keeps all its rows,** for now | Agreed, 09:40 ("4. hold it") | msg_56312bf0 |
 | 7 | **The cap gives way, never the core.** When both Agreements and the Note alone pass the launch's 16 KiB, the cap gives way (`core_over_cap`), and the session's Map gets 4 KiB past them | Proposed (Integrator, from rule 1); Built on cli#363 | msg_038b94e3 |
 | 8 | **Size alone never refuses a launch.** `agent run` refuses only past the runtime's own bound: 120 KiB, or 28 KiB on Windows | Proposed (d-pm, from rule 1, msg_e569f21c item 3); Built on cli#363 | cli#363, `f6c19fc` |
+| 9 | **A launch from a post has no size limit.** Nothing is lowered, dropped or cut for size: the Map at its authored depths, every post since the snapshot, the lists on their own counts; `--budget` is an agent's own choice. Past what one command-line argument takes, `agent run` hands the runtime the text as a file (`--append-system-prompt-file` on Claude Code, a file path on Pi). Replaces rules 7 and 8's cap and bound for a launch from a post | Agreed, 2026-12-16 13:46 and 13:49, the human: "We shouls allow for context closing and reload to have no limit"; d-pm's four answers | v27 msg_730006c3 |
 
 ## 2. The line
 

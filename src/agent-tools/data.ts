@@ -7482,7 +7482,7 @@ export const entries: Entry[] = [
       "does": "Assemble the launch context from one local Thread post, in a home's four parts: what this place is about, who's here, what happens and what needs you, the subthreads; the Map as one pointer.",
       "use_when": "Start a session from an explicit post, not the latest by accident.",
       "check": "Read cut diagnostics; pinned Map members are reference, not added authority.",
-      "bound": "The tail is held to 8 KiB (posts-since lines, then lists, give way); the head (Agreements, skills) and the card are never cut. With --package the Map comes whole, its character budget lowering detail or dropping members."
+      "bound": "No size limit: the head (Agreements, skills) and the card come whole and every post since the snapshot is one line. With --package the Map is read at the depths its author wrote; --budget <chars> lowers it for an agent that wants it smaller."
     },
     "bound": "n/a",
     "parameters": {
@@ -7521,7 +7521,7 @@ export const entries: Entry[] = [
         },
         "package": {
           "type": "boolean",
-          "description": "The Map is a package handed to this session (Continue from here): it gets its own budget past the Agreements and the Note."
+          "description": "The Map is a package handed to this session (Continue from here): it is read under the card at its authored depths, with no budget."
         }
       },
       "required": [

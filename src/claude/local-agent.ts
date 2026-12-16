@@ -38,6 +38,7 @@ import { harvestLocalFiles } from "../local/workspace-files.js";
 import { claudeSessionFile } from "./local-conversations.js";
 import { claudeToolBaseName, normalizeClaudeInvocation } from "./tool-names.js";
 import { launchMapEnv } from "../local/address-read.js";
+import { holdOrientation } from "../local/orientation-file.js";
 
 /** Claude Code's `--permission-mode` choices (`claude --help`, 2.1.270). Headless
  * runs never prompt — checked live: `manual` and `dontAsk` under `-p` run or deny
@@ -108,6 +109,8 @@ export interface ClaudeTurnOptions {
   modelTier?: string;
   /** File-first Map rendered as user-authored navigation data for this launch. */
   mapOrientation?: string;
+  /** Where the orientation is when it is too large for an argument: `runClaudeTurn` writes it, `buildClaudeArgs` names it. */
+  orientationFile?: string;
   /** The launch Map's absolute path: the default Map for address reads in the session. */
   mapPath?: string;
   /** Validated local working coordinates; appended to the system prompt, never to user messages. */
@@ -167,7 +170,8 @@ export function buildClaudeArgs(opts: ClaudeTurnOptions & { sessionExists: boole
 
   if (opts.autocompact) args.push("--autocompact", opts.autocompact);
   const orientation = [opts.mapOrientation, opts.launchOrientation].filter(Boolean).join("\n\n");
-  if (orientation) args.push("--append-system-prompt", orientation);
+  if (opts.orientationFile) args.push("--append-system-prompt-file", opts.orientationFile);
+  else if (orientation) args.push("--append-system-prompt", orientation);
   return args;
 }
 
@@ -224,6 +228,12 @@ function terminalExit(
  * (failed result / claude exit).
  */
 export async function* runClaudeTurn(opts: ClaudeTurnOptions): AsyncGenerator<KeeperStreamEvent> {
+  // Past what an argument takes the orientation is a file Claude Code reads; it goes when the turn does.
+  const held = holdOrientation([opts.mapOrientation, opts.launchOrientation]);
+  try { yield* runClaudeTurnWith({ ...opts, ...(held.file ? { orientationFile: held.file } : {}) }); } finally { held.release(); }
+}
+
+async function* runClaudeTurnWith(opts: ClaudeTurnOptions): AsyncGenerator<KeeperStreamEvent> {
   const sessionExists = opts.sessionExists ?? claudeSessionFile(opts.repoPath, opts.conversationId) !== null;
   let turnTools: ToolInvocation[] = [];
   const translator = new ClaudeTranslator({

@@ -182,7 +182,7 @@ describe("the four parts in a launch (AX, v26 msg_d3dd2542)", () => {
     expect(result.text).toContain("- Scout\n");
   });
 
-  it("gives way in the tail, never in the head or the card: the posts' lines first, then the lists", async () => {
+  it("gives way in nothing for size: the head and the card whole, every post since the snapshot a line, the lists on their own counts", async () => {
     const s = space({ agreement: `---\nname: Big\nsummary: Terms\n---\n${"A clause of the terms. ".repeat(600)}\n` });
     for (let i = 0; i < 60; i++) appendPost(s.thread, { body: `Update ${i}`, name: `Update number ${i}`, summary: "An authored line for the update. ".repeat(4), author: "Scout" });
     const facts = { conversations: Array.from({ length: 12 }, (_, i) => ({ id: String(9000 + i), agent: `Agent${i}`, title: `Work item number ${i} with a longer title`, at: new Date().toISOString(), working: true })) };
@@ -190,12 +190,12 @@ describe("the four parts in a launch (AX, v26 msg_d3dd2542)", () => {
     expect(result.agreement).toBe("whole");
     expect(result.text).toContain("A clause of the terms. ".repeat(600).trim());
     expect(result.text).toContain("DPM-POST: The human, 11:18, on step 6.");
-    expect(result.since.listed).toBeLessThan(result.since.total);
-    expect(result.cut).toContainEqual(expect.objectContaining({ kind: "posts" }));
-    const tail = result.text.slice(result.text.indexOf("[Part 3 of 4"));
-    const card = tail.slice(tail.indexOf("[Note —"), tail.indexOf("[End Note]") + "[End Note]".length);
-    expect(Buffer.byteLength(tail) - Buffer.byteLength(card)).toBeLessThanOrEqual(8 * 1024 + 200);
+    // Every post since the snapshot is listed, the first and the last, and nothing is said to be cut.
+    expect(result.since.listed).toBe(result.since.total);
+    expect(result.cut).toEqual([]);
+    expect(result.text).toContain("Update number 0\"");
+    expect(result.text).toContain("Update number 59");
+    // The lists keep their own counts (Here's, not a size's): five conversations are named, the rest counted.
     expect(result.text).toContain("- and 7 more: the Thread's page in the app lists them.");
-    expect(MAX_ORIENTATION_BYTES).toBe(16 * 1024);
   });
 });

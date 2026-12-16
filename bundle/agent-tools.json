@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.14.0",
-    "commit": "ad159ea3d701b02b0f4943e6bd70ef06748ba2ae"
+    "commit": "13a3ab4602c8fd96c7d89797da50bd977ae0ab2b"
   },
   "protocol": {
     "version": "0.37.1",
     "commit": "4e607840e9427c4b55e9854b396f6ad61285556d"
   },
-  "digest": "sha256:7b6d6de82393fa6d8da554b0450280bffa62b30d1f477bdade4b58793353b92d",
+  "digest": "sha256:a03b84b42439029904953cc2f83f9f33df5b6128314bb00c5054b343cf84f74f",
   "groups": [
     {
       "id": "read",
@@ -7418,7 +7418,7 @@
         "does": "Assemble the launch context from one local Thread post, in a home's four parts: what this place is about, who's here, what happens and what needs you, the subthreads; the Map as one pointer.",
         "use_when": "Start a session from an explicit post, not the latest by accident.",
         "check": "Read cut diagnostics; pinned Map members are reference, not added authority.",
-        "bound": "The tail is held to 8 KiB (posts-since lines, then lists, give way); the head (Agreements, skills) and the card are never cut. With --package the Map comes whole, its character budget lowering detail or dropping members."
+        "bound": "No size limit: the head (Agreements, skills) and the card come whole and every post since the snapshot is one line. With --package the Map is read at the depths its author wrote; --budget <chars> lowers it for an agent that wants it smaller."
       },
       "bound": "n/a",
       "parameters": {
@@ -7459,7 +7459,7 @@
           },
           "package": {
             "type": "boolean",
-            "description": "The Map is a package handed to this session (Continue from here): it gets its own budget past the Agreements and the Note."
+            "description": "The Map is a package handed to this session (Continue from here): it is read under the card at its authored depths, with no budget."
           }
         },
         "required": [
