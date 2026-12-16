@@ -318,7 +318,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   // A post Note is read the way `agent run` reads it: pinned, in its own Thread. Its frame is laid out here.
   const noteDirectory = home ? join(dirname(directory), home) : undefined;
   const pinned = noteDirectory
-    ? prepareThreadLaunch(pov?.path ?? base, noteDirectory, source.file, String(ordinal), { requireAuthor: false, readOnly: true, frameLimit: false })
+    ? prepareThreadLaunch(pov?.path ?? base, noteDirectory, source.file, String(ordinal), { requireAuthor: false, readOnly: true })
     : undefined;
   const startedPosition = `_threads/${holder.slug}/${started.path}`;
   const launchNote: LaunchNote = !chosen

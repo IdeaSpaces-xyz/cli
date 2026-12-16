@@ -111,7 +111,7 @@ export function prepareThreadLaunch(
   threadPath: string,
   mapPath: string,
   ordinal: string,
-  options?: { requireAuthor?: boolean; readOnly?: boolean; frameLimit?: false },
+  options?: { requireAuthor?: boolean; readOnly?: boolean },
 ): PinnedThreadLaunch {
   if (!existsSync(mapPath) || !lstatSync(mapPath).isFile() || lstatSync(mapPath).isSymbolicLink()) {
     throw new Error("--thread-map must name a regular authored Map file; inline YAML is not a launch coordinate.");
@@ -169,8 +169,8 @@ export function prepareThreadLaunch(
       "Read this frame at its authored pin; do not replace it with the working tree or HEAD.",
       "[End pinned local Thread]",
     ].join("\n");
-  // `agent run` and the conversation ops refuse a frame this long; a launch that frames itself checks the whole against the cap instead.
-  if (options?.frameLimit !== false && orientation.length > 12_000) throw new Error("Pinned Thread frame exceeds 12,000 characters; shorten the Thread Agreement or post summary before launching.");
+  // No size limit (the human, 2026-12-16): `agent run` used to refuse a frame past 12,000 characters. A launch is never refused for size; past
+  // what one argument takes the runtime is handed the text as a file (orientation-file.ts).
   const agreementFrontmatter = parseFrontmatter(agreement);
   const parts: PinnedFrameParts = {
     map: basename(mapPath),

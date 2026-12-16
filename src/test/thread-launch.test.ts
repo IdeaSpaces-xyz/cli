@@ -81,6 +81,28 @@ describe("Thread launch (local and hosted)", () => {
     }
   });
 
+  it("never refuses a pinned frame for its size (the human, 2026-12-16): a 30,000-character post and Agreement are the frame, whole", () => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), "thread-launch-big-")));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+    const ROOT_ID = "n_0935a5df1f883eeb60bcdfbb";
+    git("init"); git("config", "user.name", "Tester"); git("config", "user.email", "tester@example.com");
+    mkdirSync(join(root, "_agent"));
+    writeFileSync(join(root, "_agent", "agreement.md"), `---\nname: Agreement — Test\nroot_node_id: ${ROOT_ID}\n---\n# Space\n`);
+    const thread = createThread("big", "Big Thread", root);
+    writeFileSync(join(thread.path, "_agent", "agreement.md"), `---\nname: Thread Agreement\n---\n# Thread\n${"A clause of the terms. ".repeat(800)}\n`);
+    const post = appendPost(thread.path, { body: `${"A long body line. ".repeat(900)}BODY-END`, author: "Tester", summary: "Long" });
+    git("add", "."); git("commit", "-m", "pin");
+    const map = join(root, "space.map.md");
+    writeFileSync(map, `---\n${stringify({ map: { roots: [{ root_node_id: ROOT_ID, sha: git("rev-parse", "HEAD") }], members: [{ root: 0, position: `_threads/big/${post.post.path}`, depth: "summary" }] } })}---\n`);
+    const previous = process.cwd();
+    process.chdir(root);
+    try {
+      const launch = prepareThreadLaunch(root, thread.path, map, "0");
+      expect(launch.orientation.length).toBeGreaterThan(30_000);
+      expect(launch.orientation).toContain("BODY-END");
+    } finally { process.chdir(previous); }
+  });
+
   it("prepares unpinned local Thread launch without an authored Map", () => {
     const root = realpathSync.native(mkdtempSync(join(tmpdir(), "thread-launch-unpinned-")));
     const ROOT_ID = "n_0935a5df1f883eeb60bcdfbb";
