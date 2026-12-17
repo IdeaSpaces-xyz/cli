@@ -5919,7 +5919,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Ask an owner for access.",
-      "use_when": "Not open to agents in an app yet: tell the person. Elsewhere, need access that is not granted yet.",
+      "use_when": "Need access that is not granted yet. An app's door takes it: `request ask <n_ id> [--grade] [--reason]`, or `request <n_ id>`, and leaves a receipt.",
       "check": "A request is not a grant; check target, grade and returned request id.",
       "bound": "One request per call."
     },
