@@ -423,7 +423,7 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     map: noMap ? "no Map: this Thread has none, so the opening post and every post after it are listed above"
       : input.package && input.mapText !== undefined
       ? `the Map is the package above, under the card`
-      : `the Map: ${input.mapPointer.members} member${input.mapPointer.members === 1 ? "" : "s"}, on ${mapWhere}; read it with \`ideaspaces map read ${input.mapPointer.file}\`, or a member by address with look`,
+      : `the Map: ${input.mapPointer.members} member${input.mapPointer.members === 1 ? "" : "s"}, on ${mapWhere}; read it with \`ideaspaces map ${input.mapPointer.file}\`, or a member by address with look`,
     files, facts,
   }), "[End launch]"];
 

@@ -163,7 +163,7 @@ export function assembleSpaceLaunchText(input: SpaceLaunchInput = {}): SpaceLaun
     const who = ["", heading("who"), ...whoLines(caps)];
     const tail = ["", heading("happens"), ...forYouRows(you, inbox, forYouMax), ...workingNowLines(filesFor, facts, caps),
       "", heading("subthreads"), ...threadLines(caps),
-      "", `The rest: ${[input.map ? `the Space's Map: ${input.map}; read it with \`ideaspaces map read ${input.map}\`` : undefined,
+      "", `The rest: ${[input.map ? `the Space's Map: ${input.map}; read it with \`ideaspaces map ${input.map}\`` : undefined,
         `every Thread (${threads.length}): \`ideaspaces threads list\``,
         facts.conversations?.length ? `conversations here (${facts.conversations.length}): the app lists them` : undefined].filter(Boolean).join("; ")}.`,
       "[End launch]"];

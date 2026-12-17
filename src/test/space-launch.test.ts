@@ -82,7 +82,7 @@ describe("a launch from a Space's home (threads home-text)", () => {
     const result = assembleSpaceLaunchText({ cwd: s.dir, map: join(s.dir, "home.map.md") });
     expect(result.text).toContain("For you: who you are isn't known to this launch");
     expect(result.for_you).toBeNull();
-    expect(result.text).toContain(`The rest: the Space's Map: ${join(s.dir, "home.map.md")}; read it with \`ideaspaces map read ${join(s.dir, "home.map.md")}\`; every Thread (2)`);
+    expect(result.text).toContain(`The rest: the Space's Map: ${join(s.dir, "home.map.md")}; read it with \`ideaspaces map ${join(s.dir, "home.map.md")}\`; every Thread (2)`);
   });
 
   it("is a threads verb with its own flags, and refuses a Thread or a post", async () => {
