@@ -40,6 +40,8 @@ import {
 } from "../git.js";
 import { isHostAuth, loadConfig } from "../auth/credentials.js";
 import { syncInHost } from "./sync-host.js";
+import { copyAtTerminal } from "./sync-copy-terminal.js";
+import { isRepoAddress } from "../sync-copy.js";
 import { resolveSpaceBinding } from "../auth/resolve-space.js";
 import {
   findSpaceFor,
@@ -281,6 +283,8 @@ export const syncCommand: CommandDef = {
   usage: "ideaspaces sync [--limit <n>]\nideaspaces sync [status|push|pull] [<path>]   (inside an app, on its sign-in)\n" +
     "ideaspaces sync push [<path>] [--send-conversation-numbers | --strip-conversation-numbers] [--expect <root_node_id|new>]\n" +
     "ideaspaces sync pull [<path>] [--expect <root_node_id>]\n" +
+    "ideaspaces sync pull <repo link or id> [--into <folder>] [--expect <root_node_id>]\n" +
+    "  sync pull <repo link or id> makes a copy of a repo you can read on IdeaSpaces and don't have yet: in a new folder named for the repo, here, or in the folder --into names. The answer says where.\n" +
     "  --expect <root_node_id|new> stops the push or pull unless this folder is that repo. new is for a first push that creates the repo. In Idea Explorer the app sets --expect itself, from what the person allowed; an agent there can't pass it.",
   examples: [
     "ideaspaces sync",
@@ -292,6 +296,14 @@ export const syncCommand: CommandDef = {
 
     // Before anything below starts Git in the folder with this process's environment.
     if (isHostAuth()) return syncInHost(args, flags, global);
+    // `sync pull <repo link or id>` makes a copy of a repo that isn't here yet.
+    if ((args[0] === "pull" || args[0] === "bring_in") && isRepoAddress(args[1])) {
+      if (args.length > 2) {
+        output.error("sync pull takes one repo's link or id, so name only that one.");
+        return 1;
+      }
+      return copyAtTerminal(args[1], flags, global);
+    }
 
     let root: string;
     try {

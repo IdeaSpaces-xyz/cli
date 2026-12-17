@@ -202,9 +202,9 @@ export function carriesConversationNumber(raw: Buffer): boolean {
   return splitCommit(raw).message.search(CONVERSATION_LINE) !== -1;
 }
 
-interface Run { ok: boolean; stdout: Buffer; text: string; stderr: string }
+export interface Run { ok: boolean; stdout: Buffer; text: string; stderr: string }
 
-function run(cwd: string, args: string[], env: NodeJS.ProcessEnv = isolatedGitEnv(), input?: string | Buffer, timeout?: number): Run {
+export function run(cwd: string, args: string[], env: NodeJS.ProcessEnv = isolatedGitEnv(), input?: string | Buffer, timeout?: number): Run {
   const r = spawnSync(gitBinary(), args, { cwd, env, input, maxBuffer: MAX_OUTPUT, ...(timeout === undefined ? {} : { timeout, killSignal: "SIGKILL" }) });
   if (r.error) throw new TransportError("git", `Git couldn't run: ${r.error.message}`);
   const stdout = r.stdout ?? Buffer.alloc(0);
@@ -331,7 +331,7 @@ export function gitRejectedSignIn(stderr: string): boolean {
 }
 
 /** Why a request to the Space failed, in our words. */
-function refusal(result: Run): TransportError {
+export function refusal(result: Run): TransportError {
   // An app reads a rejected sign-in from the exit code (host-signal.ts), and Git's requests are not the API's.
   if (isHostAuth() && gitRejectedSignIn(result.stderr)) noteSignInRefused();
   const all = `${result.text}\n${result.stderr}`;
@@ -349,7 +349,7 @@ function refusal(result: Run): TransportError {
 }
 
 /** The address of one Space and the environment that carries the sign-in to it, and to nothing else. */
-function route(signIn: TransportSignIn, rootNodeId: string): { url: string; env: NodeJS.ProcessEnv } {
+export function route(signIn: TransportSignIn, rootNodeId: string): { url: string; env: NodeJS.ProcessEnv } {
   // The Git service beside the sign-in's own API: never an IS_GIT_URL from the environment.
   const url = canonicalGitUrl(signIn.apiUrl, rootNodeId, "");
   const loopback = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(url);
