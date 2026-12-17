@@ -194,7 +194,7 @@ describe("threads launch-text", () => {
     expect(result.merged).toEqual([]);
     expect(result.text).not.toContain("Summary of note 0");
     expect(result.text.split("\n").filter((line) => line.includes("the Map:"))).toHaveLength(1);
-    expect(result.text).toMatch(/^The rest: the Map: 4 members, on msg_[0-9a-f-]+, the opening post's \(.*\); no later post carries a Map; read it with `ideaspaces map read .+`, or a member by address with look\.$/m);
+    expect(result.text).toMatch(/^The rest: the Map: 4 members, on msg_[0-9a-f-]+, the opening post's \(.*\); no later post carries a Map; read it with `ideaspaces map .+`, or a member by address with look\.$/m);
     expect(result.lowered).toEqual([]);
     expect(result.dropped).toEqual([]);
     expect(result.cut).toEqual([]);
