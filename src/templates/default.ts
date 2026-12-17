@@ -172,7 +172,7 @@ export const KIND_REFERENCES = Object.freeze({
 export type Kind = keyof typeof KIND_REFERENCES;
 
 /** Public page of each kind — where the shape the prompts ask for is explained. */
-const KIND_PAGES: Record<Kind, string> = {
+export const KIND_PAGES: Record<Kind, string> = {
   knowledge: "https://ideaspaces.xyz/repos/n_f1511280efecd7fcff155152",
   agent: "https://ideaspaces.xyz/repos/n_0935a5df1f883eeb60bcdfbb",
 };
@@ -191,7 +191,7 @@ function agreementTitle(name: string): string {
 const PROMPTS_NOTE = `> Every section below is a prompt, not content. Draw it out in conversation — cases, in the owner's
 > own words — and replace it. Thin is honest; invented is not.`;
 
-const AGREEMENT_TAIL = (page: string) => `## Alone, and brought back
+export const AGREEMENT_TAIL = (page: string) => `## Alone, and brought back
 
 Alone: _what may be done without asking_. Brought back: _what must be shown first_, and any change to
 this file.

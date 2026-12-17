@@ -9,7 +9,7 @@
     "version": "0.37.1",
     "commit": "4e607840e9427c4b55e9854b396f6ad61285556d"
   },
-  "digest": "sha256:ce134f1a85d7240f9c8c78922eb1ccf28c3e9c907d8544c86f7ecb0bc40c9da4",
+  "digest": "sha256:497abd9b5c87faff1fb0014cd23aeb20fa3a393fd4f9fd82c84f01643c2dc6fb",
   "groups": [
     {
       "id": "read",
@@ -8362,6 +8362,10 @@
           "yes": {
             "type": "boolean",
             "description": "Explicit application of the previously read plan."
+          },
+          "why": {
+            "type": "string",
+            "description": "A Space from the person's sentence: its why, verbatim; its name and folder from the first words."
           }
         },
         "required": [],
@@ -8393,6 +8397,9 @@
           "yes": {
             "flag": "--yes",
             "boolean": "bare"
+          },
+          "why": {
+            "flag": "--why"
           }
         }
       },
@@ -8402,6 +8409,8 @@
           "shape",
           "plan",
           "scaffolded",
+          "name",
+          "home_ignore",
           "root_node_id",
           "identity_state"
         ]
