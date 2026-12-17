@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.14.0",
-    "commit": "771163ef62e47b9182400bb8f837664cdbcba1ca"
+    "commit": "de1c37cd4c22f16c8c5584d8ef2a46f0ad0ba348"
   },
   "protocol": {
     "version": "0.37.1",
     "commit": "4e607840e9427c4b55e9854b396f6ad61285556d"
   },
-  "digest": "sha256:5c9c1464102369f13574eb8ab5e6134c620cf09684b0ea60e95e9164c45622fa",
+  "digest": "sha256:59c05ce22254d3f12bbaab0f36c7a56c32ad0ebcb3d6874190ba75ec450858ac",
   "groups": [
     {
       "id": "read",
@@ -5855,7 +5855,7 @@
       },
       "text": {
         "does": "Ask an owner for access.",
-        "use_when": "Not open to agents in an app yet: tell the person. Elsewhere, need access that is not granted yet.",
+        "use_when": "Need access that is not granted yet. An app's door takes it: `request ask <n_ id> [--grade] [--reason]`, or `request <n_ id>`, and leaves a receipt.",
         "check": "A request is not a grant; check target, grade and returned request id.",
         "bound": "One request per call."
       },
