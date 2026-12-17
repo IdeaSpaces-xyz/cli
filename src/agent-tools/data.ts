@@ -54,7 +54,7 @@ export const groups: Group[] = [
     "id": "repositories",
     "job": "J9",
     "name": "Repositories",
-    "use_when": "Bring repos home, inspect sync state, integrate, push or publish."
+    "use_when": "Make a copy of a repo (`sync pull <id or link>`), see where it stands, send it (`sync push`) or bring changes in. In an app, `get`, `clone`, `fork`, `link`, `integrate` and `update` are a terminal's."
   },
   {
     "id": "share",
@@ -4385,7 +4385,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Preview bringing a Space home; yes plus as selects clone, fork or link.",
-      "use_when": "Start from a shared URL or existing directory.",
+      "use_when": "At a terminal only: an app's door doesn't take it. In an app, `sync pull <repo id or link>` brings a repo home.",
       "check": "Read proposed action and destination before yes.",
       "bound": "One target per call; no paging."
     },
@@ -4464,7 +4464,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Clone an authorized repo into a local folder.",
-      "use_when": "Need remote history and an ongoing Git remote.",
+      "use_when": "At a terminal only: an app's door doesn't take it. In an app, `sync pull <repo id or link>` makes the local copy, and says where.",
       "check": "Check destination and authorization; cloning does not widen access.",
       "bound": "One target per call; no paging."
     },
@@ -4519,7 +4519,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Materialize an independent local copy without source history.",
-      "use_when": "Need an independent Space rather than a remote clone.",
+      "use_when": "At a terminal only: an app's door doesn't take it. Need an independent Space rather than a copy of the repo.",
       "check": "Check source lineage and destination; no implicit publish or sharing.",
       "bound": "One target per call; no paging."
     },
@@ -4582,7 +4582,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Bind an existing local clone to a hosted repo.",
-      "use_when": "Already have a checkout to register.",
+      "use_when": "At a terminal only: an app's door doesn't take it. Already have a checkout to register.",
       "check": "Check the checkout identity and selected hosted repo.",
       "bound": "One target per call; no paging."
     },
@@ -4730,7 +4730,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Preview or apply remote/source updates for this checkout.",
-      "use_when": "Bring content up to date using the checkout kind.",
+      "use_when": "At a terminal only: an app's door doesn't take it. In an app, `sync pull` brings the repo's changes in.",
       "check": "Read preview before yes; check from and conflict results.",
       "bound": "One target per call; no paging."
     },
@@ -4790,7 +4790,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Preview or apply source updates to a fork.",
-      "use_when": "Need a three-way fork source update, not a CLI upgrade.",
+      "use_when": "At a terminal only: an app's door doesn't take it. Need a three-way fork source update, not a CLI upgrade.",
       "check": "Read plan before yes; resolve conflicts deliberately.",
       "bound": "One target per call; no paging."
     },
@@ -4941,8 +4941,8 @@ export const entries: Entry[] = [
       "cli": ">=0.9.0"
     },
     "text": {
-      "does": "Report local, remote and fork-source state without integrating.",
-      "use_when": "Need a sync plan rather than an update.",
+      "does": "Report where a repo stands. `sync push` sends the person's changes; `sync pull` brings changes in, or with a repo's id or link makes a copy.",
+      "use_when": "Before sending or bringing in, to see what differs; and `sync pull <repo id or link>` to get a repo you don't have.",
       "check": "Bare sync does not integrate content. In an app, read said first: facts.in_sync and changes say what differs. `sync push` sends the person's changes; `sync pull` brings theirs in, or with a repo's link or id makes a copy of it, in a new folder or --into.",
       "bound": "Unbounded result for the selected scope; no client continuation."
     },
@@ -5919,7 +5919,7 @@ export const entries: Entry[] = [
     },
     "text": {
       "does": "Ask an owner for access.",
-      "use_when": "Need access that is not granted yet.",
+      "use_when": "Not open to agents in an app yet: tell the person. Elsewhere, need access that is not granted yet.",
       "check": "A request is not a grant; check target, grade and returned request id.",
       "bound": "One request per call."
     },
