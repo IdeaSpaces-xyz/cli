@@ -162,6 +162,17 @@ describe("ideaspaces create --why", () => {
     expect(spawnSync("ls", ["-A", tmp], { encoding: "utf-8" }).stdout.trim()).toBe("");
   });
 
+  it("a plain create inside a Home leaves Home's files alone: the app's settings Space writes its own line", async () => {
+    const home = await makeHome();
+    const before = readFileSync(join(home, ".gitignore"), "utf-8");
+    process.chdir(home);
+    const run = await captureStdout(() => createCommand.run(["settings"], {}, yes));
+    expect(run.exit).toBe(0);
+    expect(JSON.parse(run.out).home_ignore).toBeNull();
+    expect(readFileSync(join(home, ".gitignore"), "utf-8")).toBe(before);
+    expect(git(home, "log", "--format=%s").stdout).not.toContain("out of Home's Git");
+  });
+
   it("outside a Home, a repo it lands in keeps the notice and its .gitignore is untouched", async () => {
     const repo = join(tmp, "code");
     spawnSync("git", ["init", "-q", "-b", "main", repo]);

@@ -282,8 +282,10 @@ export const createCommand: CommandDef = {
       return 1;
     }
 
-    // A Space made inside Home is its own repo: Home's Git leaves it out, so one `git add -A` in Home never takes it in.
-    const homeIgnore = inspection.nestedInRepo ? leaveOutOfHome(inspection.nestedInRepo, targetDir) : null;
+    // A Space from a sentence made inside Home is its own repo: Home's Git leaves it out, so one `git add -A` in Home never takes it in.
+    // Only with --why: a plain `create` in a Home is how the app makes its `settings` Space, whose ignore line and commit the app
+    // writes itself (idea-explorer's settings_bridge.rs), and leaves Home's files to it.
+    const homeIgnore = whyGiven && inspection.nestedInRepo ? leaveOutOfHome(inspection.nestedInRepo, targetDir) : null;
     const where = name ? `./${name}` : "this directory";
     const lines = [
       `Scaffolded ${homeMode ? "Home ideaspace" : describeTarget(targetDir, name)} (${homeMode ? existingHomeMap ? "existing home.map.md preserved" : "home with empty home.map.md" : agentMode ? `agent: ${agentName}` : shape}${privateAgent ? ", private _agent/" : ""}).`,
@@ -751,7 +753,7 @@ function enclosingRepoRoot(targetDir: string): string | null {
 }
 
 /**
- * Home's own Git leaves a Space made inside it out: Home's words say a child is "never tracked by Home's own Git". Only a Home (its
+ * `create --why` only. Home's own Git leaves a Space made inside it out: Home's words say a child is "never tracked by Home's own Git". Only a Home (its
  * root holds `home.map.md`, Home's mark while it lasts) is changed; any other repo keeps the notice. The line is committed by itself,
  * and only when the .gitignore had no other change. `null`: not a Home, left as the notice says.
  */
