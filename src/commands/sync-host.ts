@@ -6,6 +6,7 @@ import { existsSync } from "node:fs";
 import { hostedConfig } from "../auth/credentials.js";
 import { createOutput } from "../output.js";
 import { asText, refused, syncTarget, type SyncAnswer, type SyncRequest } from "../sync-answer.js";
+import { isRepoAddress, syncCopy } from "../sync-copy.js";
 import { syncPull } from "../sync-pull.js";
 import { syncPush } from "../sync-push.js";
 import { person } from "../sync-space.js";
@@ -51,6 +52,19 @@ async function answerFor(args: string[], flags: Record<string, string | boolean>
   // Never run without the check that was asked for.
   if (expect !== undefined && !(typeof expect === "string" && (ROOT_ID.test(expect) || (request === "push" && expect === "new"))))
     return refused(request, "invalid_field", request === "push" ? "Not done: --expect takes a root id or `new`." : "Not done: --expect takes the root id of the repo that was checked.");
+
+  // `--into` says where a copy goes, so it belongs to a pull of a repo that isn't here yet.
+  const copying = request === "pull" && isRepoAddress(paths[0]);
+  const into = flags.into;
+  if (into !== undefined && !copying)
+    return refused(request, "unexpected_field", "Not done: --into says where a copy of a repo from IdeaSpaces goes, so use it with sync pull and that repo's link or id.");
+  if (into !== undefined && !(typeof into === "string" && into.trim() !== ""))
+    return refused(request, "invalid_field", "Not done: --into takes the folder to make the copy in.");
+  if (copying) {
+    // Needs the app's token, as every remote command does. The id or link is what the person or the agent was given.
+    const signIn = hostedConfig("Bringing changes in");
+    return syncCopy({ address: paths[0], signIn, ...(typeof into === "string" ? { into } : {}), ...(typeof expect === "string" ? { expect } : {}) });
+  }
 
   const target = syncTarget(request, paths[0]);
   if ("outcome" in target) return target;

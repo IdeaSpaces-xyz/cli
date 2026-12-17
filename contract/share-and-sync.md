@@ -167,7 +167,7 @@ status (gap 1, msg_599ad44f):
 | `request` | Takes | What it does | Sends | Brings in |
 |---|---|---|---|---|
 | `status` (default: bare `sync`) | `target`, a repo, or a folder or Note in one | Says whether the two are the same, and what differs, by file and by who. Changes nothing | no | no |
-| `pull` | `target`, a repo on this computer | Brings in what is new on IdeaSpaces, and sends nothing of the person's own | no | yes |
+| `pull` | `target`, a repo on this computer; or a repo's id or link, to make a copy of one that isn't here yet (2.10) | Brings in what is new on IdeaSpaces, and sends nothing of the person's own | no | yes |
 | `push` | `target`, a repo on this computer | Sends the person's own, and brings nothing in. Refused `newer_there` when IdeaSpaces has changes this computer doesn't; `next` is `sync pull`. The first time, it puts the repo on IdeaSpaces, private. `publish` folds into it (gap 2) | yes | no |
 | a combined act, bringing in and then sending | — | **None** (Agreed, the human, 2026-12-04 11:59, msg_0fe44683): "We haven't published desktop publish button. So this is irrelevant now". An agent makes `sync pull` and then `sync push` | — | — |
 
@@ -186,6 +186,8 @@ status (gap 1, msg_599ad44f):
 `<path>` defaults to the repo the working folder is in. `--json` prints the answer object. Without
 it, `said` comes first, then one fact per line (protocol 0.35.0, "Answers"). The repo is found by
 walking up to `.git`, never by asking Git.
+
+**`sync pull` takes one flag more in an app** (Built): `--into <folder>`, only with a repo's id or link (2.10).
 
 **`sync push` takes three flags in an app** (Built):
 
@@ -458,6 +460,62 @@ The Space's address is built from the `root_node_id` a folder's contract declare
 - **Release check, against the real service:** a Space a first `sync push` makes reads back private,
   with no members, no team and no company, and the send goes through.
 - An `origin` the person already has stays theirs.
+
+### 2.10 A copy of a repo that isn't on this computer yet
+
+**What it is.** `ideaspaces sync pull <repo id | repo:<id> | link> [--into <folder>]` makes the local copy of a repo
+the person can read on IdeaSpaces and doesn't have. It is `sync pull`'s second case: the word is `pull` and Git's `clone`
+stays underneath (Agreed, the human, 2026-12-17 07:49, msg_7da09490). In an app the person's sign-in does it, for the
+person and for an agent through the app's door. At a terminal, signed in with `login`, it is the CLI's `clone` of that
+repo, to the same place (Built, `src/commands/sync-copy-terminal.ts`). `get` and `clone` stay refused in an app (their
+own reason: they hand the sign-in to Git).
+
+**Where it lands** (Agreed, the human, 2026-12-17 08:10: "This setup is my local one. We can suggest this way but user
+should have freedom to do whatever they want. So this shouldn't go into cli layer but only skill layer"):
+
+| Asked | The copy goes |
+|---|---|
+| nothing more | a new folder in the folder the call runs in, named for the repo: its slug from the person's list, kept to letters, digits, `.`, `-` and `_`; else its id |
+| `--into <folder>` | that folder: new (its parents are made) or empty. Relative to the folder the call runs in |
+
+The CLI encodes **no layout of anyone's**: no `knowledge/`, `code/` or `agents/`. A suggestion for where copies live is a
+skill's, not the CLI's. The answer says the path: in `said`, and in `facts.folder`, the real path.
+
+**What it does** (Built, `src/sync-copy.ts`):
+1. Reads the id from the address, and refuses with `invalid_field` when it isn't one, with `other_space` when `--expect`
+   names another repo (before anything is asked of the service).
+2. Reads the person's list for the repo's name, and refuses `not_allowed` without asking the Git service when the list
+   gives the repo no `clone` action. A repo that isn't on the list (shared by a link) is tried: the service decides.
+3. Refuses `folder_in_the_way` when the folder has anything in it. A folder whose Agreement already says it is this repo
+   is `already_here`, and `next` is `sync pull` there. **Nothing is made until the repo has been fetched.**
+4. **The sign-in reaches one place:** `ls-remote` and `fetch` in a bare repository made for the call
+   (`IDEASPACES_SCRATCH_DIR`, else the system's temporary folder, named `ideaspaces-send-*`), the same rule as 2.6. The
+   new folder is made after, with no template, so no hook, filter or setting of anyone's is in it. The files come in by
+   a Git that holds no sign-in, and the scratch repository is removed.
+5. Checks that the Agreement it came with doesn't declare another repo (`other_space`, nothing kept). A repo that
+   declares none is kept; `sync` in it then says how to add the line (2.9).
+6. Ties the folder to IdeaSpaces (`origin`, `main`) at the repo's address, which carries no sign-in, so the next `sync`
+   and `sync pull` find it, and the person's own tools can.
+7. Any failure after the folder is made removes what this made, and only that.
+
+**The answer.** `said`: "Made a copy of {name} from IdeaSpaces at {path}: it has {n} changes in its past, and nothing was
+sent." **AX to word.** Facts: `item`, `address`, `folder`, `counts` (`received` is the changes in its past), `steering`
+(the files in it that steer how an agent works there, so they are read as another person's words; at most 20).
+
+**Refusals** (Built; AX to word): `invalid_field`, `other_space`, `not_signed_in`, `not_known`, `redirected`, `too_large`
+and `join_failed` as in 2.6; and the five this adds:
+
+| `reason_code` | When | `next` |
+|---|---|---|
+| `not_allowed` | the list gives the repo no `clone` action, or the service says 403 | `null` |
+| `not_there` | the service says 404: the repo isn't on IdeaSpaces, or this sign-in can't see it | `null` |
+| `already_here` | the folder is already a copy of this repo | `sync pull` at that folder |
+| `folder_in_the_way` | the folder has something in it, or is a file | `null` |
+| `nothing_saved` | the repo is on IdeaSpaces with nothing saved in it | `null` |
+
+**Not yet:** the service's own 403 text for a repo shared to read only is not read: `not_allowed` is said from the status
+code and the list. Opening a request for more access is the person's or the agent's next call (`request`), and no `next`
+names it.
 
 ## 3. `share`
 
