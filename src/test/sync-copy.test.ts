@@ -64,7 +64,7 @@ const row = (extra: Record<string, unknown> = {}) => ({ repo_id: "repo_000000000
 const copy = (address: string, more: { into?: string; expect?: string } = {}) => syncCopy({ address, signIn: signIn(), cwd, ...more });
 
 beforeEach(async () => {
-  tmp = realpathSync(mkdtempSync(join(tmpdir(), "is-copy-")));
+  tmp = realpathSync.native(mkdtempSync(join(tmpdir(), "is-copy-")));
   cwd = join(tmp, "here");
   mkdirSync(cwd);
   const root = join(tmp, "space");
