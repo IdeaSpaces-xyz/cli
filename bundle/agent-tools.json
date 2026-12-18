@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.14.0",
-    "commit": "39f3b4c66a95260298b0a667274edb0fdf410808"
+    "commit": "de1c37cd4c22f16c8c5584d8ef2a46f0ad0ba348"
   },
   "protocol": {
     "version": "0.37.1",
     "commit": "4e607840e9427c4b55e9854b396f6ad61285556d"
   },
-  "digest": "sha256:ce134f1a85d7240f9c8c78922eb1ccf28c3e9c907d8544c86f7ecb0bc40c9da4",
+  "digest": "sha256:59c05ce22254d3f12bbaab0f36c7a56c32ad0ebcb3d6874190ba75ec450858ac",
   "groups": [
     {
       "id": "read",
@@ -63,7 +63,7 @@
       "id": "repositories",
       "job": "J9",
       "name": "Repositories",
-      "use_when": "Bring repos home, inspect sync state, integrate, push or publish."
+      "use_when": "Make a copy of a repo (`sync pull <id or link>`), see where it stands, send it (`sync push`) or bring changes in. In an app, `get`, `clone`, `fork`, `link`, `integrate` and `update` are a terminal's."
     },
     {
       "id": "share",
@@ -4321,7 +4321,7 @@
       },
       "text": {
         "does": "Preview bringing a Space home; yes plus as selects clone, fork or link.",
-        "use_when": "Start from a shared URL or existing directory.",
+        "use_when": "At a terminal only: an app's door doesn't take it. In an app, `sync pull <repo id or link>` brings a repo home.",
         "check": "Read proposed action and destination before yes.",
         "bound": "One target per call; no paging."
       },
@@ -4400,7 +4400,7 @@
       },
       "text": {
         "does": "Clone an authorized repo into a local folder.",
-        "use_when": "Need remote history and an ongoing Git remote.",
+        "use_when": "At a terminal only: an app's door doesn't take it. In an app, `sync pull <repo id or link>` makes the local copy, and says where.",
         "check": "Check destination and authorization; cloning does not widen access.",
         "bound": "One target per call; no paging."
       },
@@ -4455,7 +4455,7 @@
       },
       "text": {
         "does": "Materialize an independent local copy without source history.",
-        "use_when": "Need an independent Space rather than a remote clone.",
+        "use_when": "At a terminal only: an app's door doesn't take it. Need an independent Space rather than a copy of the repo.",
         "check": "Check source lineage and destination; no implicit publish or sharing.",
         "bound": "One target per call; no paging."
       },
@@ -4518,7 +4518,7 @@
       },
       "text": {
         "does": "Bind an existing local clone to a hosted repo.",
-        "use_when": "Already have a checkout to register.",
+        "use_when": "At a terminal only: an app's door doesn't take it. Already have a checkout to register.",
         "check": "Check the checkout identity and selected hosted repo.",
         "bound": "One target per call; no paging."
       },
@@ -4666,7 +4666,7 @@
       },
       "text": {
         "does": "Preview or apply remote/source updates for this checkout.",
-        "use_when": "Bring content up to date using the checkout kind.",
+        "use_when": "At a terminal only: an app's door doesn't take it. In an app, `sync pull` brings the repo's changes in.",
         "check": "Read preview before yes; check from and conflict results.",
         "bound": "One target per call; no paging."
       },
@@ -4726,7 +4726,7 @@
       },
       "text": {
         "does": "Preview or apply source updates to a fork.",
-        "use_when": "Need a three-way fork source update, not a CLI upgrade.",
+        "use_when": "At a terminal only: an app's door doesn't take it. Need a three-way fork source update, not a CLI upgrade.",
         "check": "Read plan before yes; resolve conflicts deliberately.",
         "bound": "One target per call; no paging."
       },
@@ -4877,8 +4877,8 @@
         "cli": ">=0.9.0"
       },
       "text": {
-        "does": "Report local, remote and fork-source state without integrating.",
-        "use_when": "Need a sync plan rather than an update.",
+        "does": "Report where a repo stands. `sync push` sends the person's changes; `sync pull` brings changes in, or with a repo's id or link makes a copy.",
+        "use_when": "Before sending or bringing in, to see what differs; and `sync pull <repo id or link>` to get a repo you don't have.",
         "check": "Bare sync does not integrate content. In an app, read said first: facts.in_sync and changes say what differs. `sync push` sends the person's changes; `sync pull` brings theirs in, or with a repo's link or id makes a copy of it, in a new folder or --into.",
         "bound": "Unbounded result for the selected scope; no client continuation."
       },
@@ -5855,7 +5855,7 @@
       },
       "text": {
         "does": "Ask an owner for access.",
-        "use_when": "Need access that is not granted yet.",
+        "use_when": "Need access that is not granted yet. An app's door takes it: `request ask <n_ id> [--grade] [--reason]`, or `request <n_ id>`, and leaves a receipt.",
         "check": "A request is not a grant; check target, grade and returned request id.",
         "bound": "One request per call."
       },
