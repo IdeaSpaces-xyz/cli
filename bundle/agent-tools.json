@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.14.0",
-    "commit": "de1c37cd4c22f16c8c5584d8ef2a46f0ad0ba348"
+    "commit": "b4f1e997966ea3341d3a3a31b66e08e3795e0984"
   },
   "protocol": {
     "version": "0.37.1",
     "commit": "4e607840e9427c4b55e9854b396f6ad61285556d"
   },
-  "digest": "sha256:59c05ce22254d3f12bbaab0f36c7a56c32ad0ebcb3d6874190ba75ec450858ac",
+  "digest": "sha256:c76c5f2a54f4b39373ff0541b5f6cc7c7fe9f4d87506acbe5fdd8e687003a468",
   "groups": [
     {
       "id": "read",
@@ -8362,6 +8362,10 @@
           "yes": {
             "type": "boolean",
             "description": "Explicit application of the previously read plan."
+          },
+          "why": {
+            "type": "string",
+            "description": "A Space from the person's sentence: its why, verbatim; its name and folder from the first words."
           }
         },
         "required": [],
@@ -8393,6 +8397,9 @@
           "yes": {
             "flag": "--yes",
             "boolean": "bare"
+          },
+          "why": {
+            "flag": "--why"
           }
         }
       },
@@ -8402,6 +8409,8 @@
           "shape",
           "plan",
           "scaffolded",
+          "name",
+          "home_ignore",
           "root_node_id",
           "identity_state"
         ]

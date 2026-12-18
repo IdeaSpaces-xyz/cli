@@ -8424,6 +8424,10 @@ export const entries: Entry[] = [
         "yes": {
           "type": "boolean",
           "description": "Explicit application of the previously read plan."
+        },
+        "why": {
+          "type": "string",
+          "description": "A Space from the person's sentence: its why, verbatim; its name and folder from the first words."
         }
       },
       "required": [],
@@ -8455,6 +8459,9 @@ export const entries: Entry[] = [
         "yes": {
           "flag": "--yes",
           "boolean": "bare"
+        },
+        "why": {
+          "flag": "--why"
         }
       }
     },
@@ -8464,6 +8471,8 @@ export const entries: Entry[] = [
         "shape",
         "plan",
         "scaffolded",
+        "name",
+        "home_ignore",
         "root_node_id",
         "identity_state"
       ]

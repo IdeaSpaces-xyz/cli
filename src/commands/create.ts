@@ -27,7 +27,8 @@
  */
 
 import { promises as fs } from "node:fs";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { folderFromName, freeFolder, knowledgeWhyAgreementMd, nameFromWhy, whyProblem } from "../local/space-from-why.js";
 import { spawnSync } from "node:child_process";
 import { join, resolve, relative, basename, sep } from "node:path";
 import { createOutput } from "../output.js";
@@ -104,7 +105,7 @@ const OLD_AGENT_FILES = ["always.md", "rules.md", "soul.md", "guidance.md"];
 export const createCommand: CommandDef = {
   name: "create",
   description: "Create a repo set up for agents: _agent/agreement.md, CLAUDE.md and .gitignore defaults",
-  usage: "ideaspaces create [name] [--yes] [--shared] [--agent] [--foundation] [--home [dir]]",
+  usage: "ideaspaces create [name] [--yes] [--shared] [--agent] [--foundation] [--home [dir]] [--why <sentence>]",
   examples: [
     "ideaspaces create my-notes             # plan in ./my-notes/, exit without applying",
     "ideaspaces create my-notes --yes       # scaffold and commit",
@@ -113,6 +114,8 @@ export const createCommand: CommandDef = {
     "ideaspaces create scribe --yes --agent # an agent: the folder IS the agent",
     "ideaspaces create --home ~/IdeaSpaces --yes  # scaffold Home: Agreement with three goal prompts, empty home.map.md, first-conversation skill",
     "ideaspaces create --yes --foundation   # the older foundation.md + guide.md shape (one more release)",
+    "ideaspaces create --why \"Coastal housing research: notes, interviews, drafts\" --yes  # a Space from a sentence: ./coastal-housing-research, its why the sentence",
+    "ideaspaces create --why=\"-- a sentence that starts with a dash\" --yes  # --why=… keeps any sentence one value, never a flag",
   ],
   async run(args, flags, global) {
     const output = createOutput(global);
@@ -121,7 +124,24 @@ export const createCommand: CommandDef = {
       output.error("Provide a target directory either as an argument or via --home <dir>, not both.");
       return 5;
     }
-    const name = typeof flags.home === "string" && flags.home.trim() ? flags.home.trim() : args[0];
+    // A Space from the person's sentence (space-from-why.ts): its why verbatim, its name the first words, its folder from them.
+    const whyGiven = flags.why !== undefined;
+    const why = typeof flags.why === "string" ? flags.why : "";
+    if (whyGiven) {
+      const problem = typeof flags.why === "string" ? whyProblem(why) : "--why needs the sentence that says what this Space is for.";
+      if (problem) { output.error(`${problem} Nothing was made.`); return 5; }
+      if (homeMode || flags.agent || flags.foundation) {
+        output.error("--why makes a Space from a sentence; it can't be combined with --home, --agent or --foundation. Nothing was made.");
+        return 5;
+      }
+    }
+    const spaceName = whyGiven ? nameFromWhy(why) : undefined;
+    let derived: string | undefined;
+    if (whyGiven && !args[0]) {
+      derived = freeFolder(process.cwd(), folderFromName(spaceName!));
+      if (!derived) { output.error(`Every folder from \`${folderFromName(spaceName!)}\` to \`-99\` is taken here. Name the folder: \`ideaspaces create <folder> --why …\`. Nothing was made.`); return 5; }
+    }
+    const name = typeof flags.home === "string" && flags.home.trim() ? flags.home.trim() : args[0] ?? derived;
     const targetDir = name ? resolve(process.cwd(), name) : process.cwd();
     const apply = global.yes === true;
     const sharedFlag = Boolean(flags.shared);
@@ -178,6 +198,8 @@ export const createCommand: CommandDef = {
     const contract =
       homeMode
         ? { agreement: HOME_AGREEMENT_MD }
+        : whyGiven
+          ? { agreement: knowledgeWhyAgreementMd(spaceName!, why) }
         : contractShape === "agreement"
           ? agreementContractTemplates(kind, agentName)
           : agentMode
@@ -186,6 +208,8 @@ export const createCommand: CommandDef = {
     const claudeMd =
       homeMode
         ? HOME_CLAUDE_MD
+        : whyGiven
+          ? agreementClaudeMd("knowledge", spaceName!)
         : contractShape === "agreement"
           ? agreementClaudeMd(kind, agentName)
           : agentMode
@@ -218,6 +242,7 @@ export const createCommand: CommandDef = {
           contract: contractShape,
           agreement_reference: contractShape === "agreement" ? KIND_REFERENCES[kind] : null,
           nestedInRepo: inspection.nestedInRepo,
+          ...(spaceName !== undefined ? { name: spaceName } : {}),
           plan: plan.steps,
         },
         renderPlanText({
@@ -258,12 +283,20 @@ export const createCommand: CommandDef = {
       return 1;
     }
 
+    // A Space from a sentence made inside Home is its own repo: Home's Git leaves it out, so one `git add -A` in Home never takes it in.
+    // Only with --why: a plain `create` in a Home is how the app makes its `settings` Space, whose ignore line and commit the app
+    // writes itself (idea-explorer's settings_bridge.rs), and leaves Home's files to it.
+    const homeIgnore = whyGiven && inspection.nestedInRepo ? leaveOutOfHome(inspection.nestedInRepo, targetDir) : null;
     const where = name ? `./${name}` : "this directory";
     const lines = [
       `Scaffolded ${homeMode ? "Home ideaspace" : describeTarget(targetDir, name)} (${homeMode ? existingHomeMap ? "existing home.map.md preserved" : "home with empty home.map.md" : agentMode ? `agent: ${agentName}` : shape}${privateAgent ? ", private _agent/" : ""}).`,
     ];
-    if (inspection.nestedInRepo) {
+    if (inspection.nestedInRepo && homeIgnore === null) {
       lines.push(nestingNotice(targetDir, inspection.nestedInRepo));
+    } else if (homeIgnore) {
+      lines.push(homeIgnore === "committed" ? `Home's Git leaves ./${basename(targetDir)} out: added to its .gitignore and committed.`
+        : homeIgnore === "already" ? `Home's Git already leaves ./${basename(targetDir)} out.`
+        : `Home's Git leaves ./${basename(targetDir)} out: added to its .gitignore, not committed (${homeIgnore === "written-dirty" ? "the .gitignore had other changes" : "Home's repo can't commit here"}).`);
     }
     if (foundationNote) lines.push(foundationNote);
     if (rootNodeId) lines.push(`Repo identity: ${rootNodeId}`);
@@ -306,6 +339,8 @@ export const createCommand: CommandDef = {
         contract: contractShape,
         agreement_reference: contractShape === "agreement" ? KIND_REFERENCES[kind] : null,
         scaffolded: true,
+        ...(spaceName !== undefined ? { name: spaceName } : {}),
+        home_ignore: homeIgnore,
         versioned,
         root_node_id: rootNodeId,
         identity_state: rootNodeId ? "local_only" : "unstamped_private",
@@ -716,6 +751,26 @@ function enclosingRepoRoot(targetDir: string): string | null {
   // Compare against the target's real path so "is the target itself the repo
   // root?" holds even when git's toplevel is a realpath (notably on macOS).
   return root !== effectiveRealPath(targetDir) ? root : null;
+}
+
+/**
+ * `create --why` only. Home's own Git leaves a Space made inside it out: Home's words say a child is "never tracked by Home's own Git". Only a Home (its
+ * root holds `home.map.md`, Home's mark while it lasts) is changed; any other repo keeps the notice. The line is committed by itself,
+ * and only when the .gitignore had no other change. `null`: not a Home, left as the notice says.
+ */
+function leaveOutOfHome(parentRoot: string, targetDir: string): "committed" | "already" | "written-dirty" | "written-uncommitted" | null {
+  if (!existsSync(join(parentRoot, "home.map.md"))) return null;
+  const rel = (relative(parentRoot, effectiveRealPath(targetDir)) || basename(targetDir)).split(sep).join("/");
+  const line = `/${rel}/`;
+  const file = join(parentRoot, ".gitignore");
+  const before = existsSync(file) ? readFileSync(file, "utf-8") : "";
+  if (before.split(/\r?\n/).some((existing) => existing.trim() === line || existing.trim() === `${rel}/` || existing.trim() === `/${rel}`)) return "already";
+  const status = spawnSync(gitBinary(), ["-C", parentRoot, "status", "--porcelain", "--", ".gitignore"], { encoding: "utf-8" });
+  const dirty = status.status !== 0 || status.stdout.trim() !== "";
+  writeFileSync(file, `${before}${before && !before.endsWith("\n") ? "\n" : ""}# A Space this Home holds: its own repo, never tracked here.\n${line}\n`);
+  if (dirty) return "written-dirty";
+  const commit = spawnSync(gitBinary(), ["-C", parentRoot, ...NEVER_GUESS, "commit", "-q", "-m", `Leave ${rel} out of Home's Git: it is its own repo`, "--", ".gitignore"], { encoding: "utf-8" });
+  return commit.status === 0 ? "committed" : "written-uncommitted";
 }
 
 /** Heads-up that a new repo is being nested inside an existing one. */
