@@ -6,7 +6,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { parseFrontmatter } from "@ideaspaces/protocol";
 import { createCommand } from "../commands/create.js";
 import { parseArgs } from "../argv.js";
@@ -177,13 +177,13 @@ describe("ideaspaces create --why", () => {
       const run = await captureStdout(() => createCommand.run(parsed.args, parsed.flags, parsed.global));
       expect(run.exit, sentence).toBe(0);
       const data = JSON.parse(run.out);
-      expect(data.target.startsWith(`${home}/`), sentence).toBe(true);
+      expect(dirname(data.target), sentence).toBe(home);
       const agreement = readFileSync(join(data.target, "_agent", "agreement.md"), "utf-8");
       expect((parseFrontmatter(agreement) as Record<string, unknown>).summary, sentence).toBe(sentence);
       expect(agreement, sentence).toContain(`> ${sentence}\n`);
     }
     expect(existsSync(elsewhere)).toBe(false);
-  });
+  }, 60_000); // six Spaces made with Git: past 30 s on a Windows runner is possible
 
   it("refuses --why with --home, --agent or --foundation, and an empty sentence, making nothing", async () => {
     for (const flags of [{ why: SENTENCE, agent: true }, { why: SENTENCE, foundation: true }, { why: SENTENCE, home: join(tmp, "h") }, { why: "  " }]) {
