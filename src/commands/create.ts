@@ -115,6 +115,7 @@ export const createCommand: CommandDef = {
     "ideaspaces create --home ~/IdeaSpaces --yes  # scaffold Home: Agreement with three goal prompts, empty home.map.md, first-conversation skill",
     "ideaspaces create --yes --foundation   # the older foundation.md + guide.md shape (one more release)",
     "ideaspaces create --why \"Coastal housing research: notes, interviews, drafts\" --yes  # a Space from a sentence: ./coastal-housing-research, its why the sentence",
+    "ideaspaces create --why=\"-- a sentence that starts with a dash\" --yes  # --why=… keeps any sentence one value, never a flag",
   ],
   async run(args, flags, global) {
     const output = createOutput(global);

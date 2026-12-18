@@ -43,8 +43,13 @@ export function nameFromWhy(why: string): string {
 export function folderFromName(name: string): string {
   const kebab = name.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   const cut = kebab.length <= NAME_MAX ? kebab : kebab.slice(0, NAME_MAX).replace(/-[^-]*$/, "") || kebab.slice(0, NAME_MAX);
-  return cut.replace(/-+$/g, "") || "space";
+  const folder = cut.replace(/-+$/g, "") || "space";
+  // A Space syncs to every file system: on Windows these are devices, not folders, so they get a word after them.
+  return WINDOWS_DEVICES.test(folder) ? `${folder}-space` : folder;
 }
+
+/** Windows' reserved device names, which no file or folder there may take. */
+const WINDOWS_DEVICES = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
 
 /** The first of `folder`, `folder-2`, `folder-3`, … not taken in `parent`. Undefined after 99. */
 export function freeFolder(parent: string, folder: string): string | undefined {

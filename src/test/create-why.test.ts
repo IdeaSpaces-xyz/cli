@@ -2,13 +2,14 @@
 // 2026-12-17 12:56). Its why verbatim and inert, its name the first words in its Agreement, its folder from them with -2 when taken,
 // and Home's Git leaving it out.
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseFrontmatter } from "@ideaspaces/protocol";
 import { createCommand } from "../commands/create.js";
+import { parseArgs } from "../argv.js";
 import { folderFromName, freeFolder, nameFromWhy, whyProblem, WHY_MAX } from "../local/space-from-why.js";
 import { captureStdout } from "./helpers.js";
 import type { GlobalFlags } from "../types.js";
@@ -27,7 +28,8 @@ beforeAll(() => {
   process.env.GIT_COMMITTER_EMAIL = "test@example.com";
 });
 beforeEach(async () => {
-  tmp = await mkdtemp(join(tmpdir(), "is-cli-create-why-"));
+  // Its real path: on macOS the temp folder is a link (/var → /private/var), and create answers with real paths.
+  tmp = realpathSync(await mkdtemp(join(tmpdir(), "is-cli-create-why-")));
   originalCwd = process.cwd();
   process.chdir(tmp);
 });
@@ -74,7 +76,12 @@ describe("the name and folder from the sentence", () => {
       ["🌊 Coastal", "coastal"],
       ["Ünïcödé café", "unicode-cafe"],
       ["---", "space"],
-      ["CON", "con"],
+      ["CON", "con-space"],
+      ["nul", "nul-space"],
+      ["Com1: ports", "com1-space"],
+      ["LPT9", "lpt9-space"],
+      ["console", "console"],
+      ["con2", "con2"],
       ["x".repeat(300), "x".repeat(40)],
     ] as const) {
       const made = folderFromName(nameFromWhy(typed));
@@ -152,6 +159,30 @@ describe("ideaspaces create --why", () => {
     expect(agreement).toContain("> ## Boundaries\n> # Title \"quoted\" and 🌊");
     expect(agreement.split("\n").filter((line) => line === "---").length).toBe(3);
     expect(existsSync(join(tmp, "outside"))).toBe(false);
+  });
+
+  it("takes a sentence that starts with - or -- as the why, and nothing else, when it comes as one --why= argument", async () => {
+    // The app passes the sentence as `--why=<sentence>`: the parser splits on the first `=`, so no word of it can be a flag.
+    const home = await makeHome();
+    process.chdir(home);
+    const elsewhere = join(tmp, "elsewhere");
+    for (const sentence of [`--home=${elsewhere} notes`, "--git-bin=/bin/sh and --person-fd=3", "-m a message", "- a list", "--", "--yes=no"]) {
+      const parsed = parseArgs(["create", `--why=${sentence}`, "--yes", "--json"]);
+      expect(parsed.command, sentence).toBe("create");
+      expect(parsed.args, sentence).toEqual([]);
+      expect(parsed.flags, sentence).toEqual({ why: sentence });
+      expect(parsed.global, sentence).toMatchObject({ json: true, yes: true });
+      expect(parsed.global.gitBin, sentence).toBeUndefined();
+      expect(parsed.global.personFd, sentence).toBeUndefined();
+      const run = await captureStdout(() => createCommand.run(parsed.args, parsed.flags, parsed.global));
+      expect(run.exit, sentence).toBe(0);
+      const data = JSON.parse(run.out);
+      expect(data.target.startsWith(`${home}/`), sentence).toBe(true);
+      const agreement = readFileSync(join(data.target, "_agent", "agreement.md"), "utf-8");
+      expect((parseFrontmatter(agreement) as Record<string, unknown>).summary, sentence).toBe(sentence);
+      expect(agreement, sentence).toContain(`> ${sentence}\n`);
+    }
+    expect(existsSync(elsewhere)).toBe(false);
   });
 
   it("refuses --why with --home, --agent or --foundation, and an empty sentence, making nothing", async () => {
