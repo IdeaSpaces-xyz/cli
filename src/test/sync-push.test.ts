@@ -448,3 +448,67 @@ describe("the check for sign-ins and keys", () => {
       expect(holdsSecret(plain), plain).toBe(false);
   });
 });
+
+describe("a push that makes a shared repository a Space (Security, msg_8fc6acd3)", () => {
+  const shared = (set: unknown) => writeFileSync(join(tmp, "standing.json"), JSON.stringify(set));
+  /** A repository already on IdeaSpaces, the person's alone at first, then shared as `set` says. */
+  async function onIdeaSpaces(set?: unknown) {
+    const dir = folder();
+    expect((await push(dir)).outcome).toBe("ok");
+    if (set) shared(set);
+    return dir;
+  }
+  const people = (...ids: number[]) => ({ people: { relationships: ids.map((user_id) => ({ user_id, direct_capabilities: ["read"] })), standings: [] } });
+
+  it("stops before sending, says who would also see the _agent/ folders, and sends nothing", async () => {
+    const dir = await onIdeaSpaces({ ...people(7, 8, 1), team: { relationships: [{ org_node_id: "n_org" }] } });
+    const before = there(), asked = seen().length;
+    commit(dir, "home.map.md", "---\nname: Research\nsummary: Our Space.\n---\n");
+    const answer = await push(dir);
+    expect(answer, JSON.stringify(answer)).toMatchObject({ outcome: "refused", reason_code: "becomes_space",
+      facts: { space_map: "home.map.md", shared_with: { people: 2, teams: 1 } } });
+    expect(answer.said).toBe("Not sent: this adds home.map.md to research, which makes it a Space, and the 2 people and 1 team it's shared with will also see its _agent/ folders (Agreements and skills). Nothing was sent. The person decides: send it with --make-space, or keep the Map out of it.");
+    expect(there()).toBe(before);
+    expect(seen().slice(asked).some((s) => s.path.includes("receive-pack"))).toBe(false);
+  }, 60_000);
+
+  it("sends it with the person's yes", async () => {
+    const dir = await onIdeaSpaces(people(7));
+    const head = commit(dir, "home.map.md", "map");
+    expect((await push(dir)).reason_code).toBe("becomes_space");
+    expect(await push(dir, { makeSpace: true })).toMatchObject({ outcome: "ok" });
+    expect(there()).toBe(head);
+  }, 60_000);
+
+  it("finds the Map in maps/ too, and says only what it could count", async () => {
+    const dir = await onIdeaSpaces({ fail: "people", team: { relationships: [] } });
+    mkdirSync(join(dir, "maps"));
+    commit(dir, "maps/home.map.md", "map");
+    const answer = await push(dir);
+    expect(answer).toMatchObject({ reason_code: "becomes_space", facts: { space_map: "maps/home.map.md", shared_with: { teams: 0 } } });
+    expect(answer.facts.shared_with?.people).toBeUndefined();
+    expect(answer.said).toContain("the people and teams it's shared with will also see");
+  }, 60_000);
+
+  it("says anyone, for a public repository", async () => {
+    const dir = await onIdeaSpaces({ access: { read_public: true, copy_public: false, copy_access: "owner" } });
+    commit(dir, "home.map.md", "map");
+    const answer = await push(dir);
+    expect(answer).toMatchObject({ reason_code: "becomes_space", facts: { shared_with: { public: true } } });
+    expect(answer.said).toContain("anyone who can read it, since it's public, will also see");
+  }, 60_000);
+
+  it("asks nothing and stops nothing when the repository is the person's alone, already a Space, or the push adds no Map", async () => {
+    const alone = await onIdeaSpaces();
+    commit(alone, "home.map.md", "map");
+    expect((await push(alone)).outcome).toBe("ok");
+    // Already a Space: a change to its Map is an ordinary push, whoever reads it.
+    shared(people(7));
+    commit(alone, "home.map.md", "map, changed");
+    expect((await push(alone)).outcome).toBe("ok");
+    const before = seen().length;
+    commit(alone, "notes.md");
+    expect((await push(alone)).outcome).toBe("ok");
+    expect(seen().slice(before).some((s) => /-shares$/.test(s.path))).toBe(false);
+  }, 60_000);
+});

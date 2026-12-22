@@ -49,6 +49,8 @@ async function answerFor(args: string[], flags: Record<string, string | boolean>
   if ((request !== "push" && numbers.length) || (request === "status" && expect !== undefined))
     return refused(request, "unexpected_field", "Not done: that choice belongs to sending, so use it with sync push.");
   if (numbers.length > 1) return refused(request, "invalid_field", "Not done: send the conversation numbers or take them out, not both.");
+  const makeSpace = flags["make-space"] !== undefined && flags["make-space"] !== "false";
+  if (request !== "push" && makeSpace) return refused(request, "unexpected_field", "Not done: that choice belongs to sending, so use it with sync push.");
   // Never run without the check that was asked for.
   if (expect !== undefined && !(typeof expect === "string" && (ROOT_ID.test(expect) || (request === "push" && expect === "new"))))
     return refused(request, "invalid_field", request === "push" ? "Not done: --expect takes a root id or `new`." : "Not done: --expect takes the root id of the repo that was checked.");
@@ -82,6 +84,7 @@ async function answerFor(args: string[], flags: Record<string, string | boolean>
     signIn,
     ...(typeof expect === "string" ? { expect } : {}),
     ...(numbers.length ? { numbers: numbers[0] === "send-conversation-numbers" ? "send" as const : "strip" as const } : {}),
+    ...(makeSpace ? { makeSpace: true } : {}),
   });
 }
 
