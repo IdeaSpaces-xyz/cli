@@ -62,6 +62,15 @@ describe("a launch from a post that is not in the Map", () => {
     // The Map isn't read: the other Thread's snapshot is one of its members, named by the rest's one line.
     expect(result.text).not.toContain("OTHER-SNAPSHOT");
     expect(result.text).toContain("The rest: the Map: 1 member, on ");
+    // A commit that doesn't touch the post leaves its pin where it was written, and the launch the same bytes up to the
+    // lines that change with each commit, which follow the card (the human, 2026-12-22 09:47).
+    writeFileSync(join(s.dir, "elsewhere.md"), "Unrelated.\n");
+    git(s.dir, "add", "-A"); git(s.dir, "commit", "-q", "-m", "unrelated");
+    const later = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir });
+    expect(later.note).toMatchObject({ pin: head });
+    const fixed = (text: string) => text.slice(0, text.indexOf("\nAs of "));
+    expect(fixed(later.text)).toBe(fixed(result.text));
+    expect(later.text).toContain(`Pin: ${git(s.dir, "rev-parse", "HEAD")} (the Thread repo's HEAD when launched`);
   });
 
   it("says so when the post isn't committed as it is on disk, and reads the file", async () => {

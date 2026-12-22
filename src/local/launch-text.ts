@@ -246,11 +246,15 @@ function headOf(repo: string): string | null {
   return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
 }
 
-/** The repository's HEAD, when the file at `position` is committed there exactly as `text`; else null. Read-only Git. */
+/**
+ * The commit that last wrote the file at `position`, when it holds exactly `text` there (as it does at HEAD, since no later
+ * commit touched it); else null. Not HEAD: a post is never edited, so the commit that wrote it fixes what it meant and does
+ * not move with every commit, which kept the card's pin line, above any Map, changing (the human, 2026-12-22 09:47). Read-only Git.
+ */
 function committedAt(repo: string, position: string, text: string): string | null {
   const run = (args: string[]) => spawnSync(gitBinary(), ["-C", repo, ...args], { encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0" }), maxBuffer: 16 * 1024 * 1024, timeout: 5_000 });
-  const head = run(["rev-parse", "--verify", "HEAD"]);
-  const sha = head.status === 0 ? head.stdout.trim() : "";
+  const last = run(["log", "-1", "--format=%H", "HEAD", "--", `./${position}`]);
+  const sha = last.status === 0 ? last.stdout.trim() : "";
   if (!/^[0-9a-f]{40}$/.test(sha)) return null;
   const shown = run(["show", `${sha}:./${position}`]);
   return shown.status === 0 && shown.stdout === text ? sha : null;

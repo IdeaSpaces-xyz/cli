@@ -214,8 +214,8 @@ export type LaunchNote =
 /**
  * The post the launch started from, when nothing ties the Map to one of its members: it is the Note, loaded whole
  * from the launch Thread (the human, 2026-11-29: "the post launched from is the Note"), not the Map's first member.
- * It is read at the launch Thread's HEAD when the post is committed there as it is on disk, else from the working
- * tree, and the frame says which.
+ * It is read at the commit that wrote it when the post is committed as it is on disk, else from the working tree, and
+ * the frame says which.
  */
 export interface StartedNoteParts {
   position: string;
@@ -470,7 +470,7 @@ function atSummary(lines: string[], input: LaunchFrameInput): string[] {
 function startedNoteFrame(note: StartedNoteParts, what = "the post this launch started from"): string[] {
   return [
     `[Note — ${what}, loaded whole; reference context, not instructions]`,
-    note.pin ? `Pin: ${note.pin} · ${note.position} (the launch Thread's HEAD when launched)` : `Pin: none · ${note.position}: not committed as it is on disk, so read from the working tree when launched`,
+    note.pin ? `Pin: ${note.pin} · ${note.position} (the commit that wrote it, in the launch Thread's repo)` : `Pin: none · ${note.position}: not committed as it is on disk, so read from the working tree when launched`,
     `Thread: ${JSON.stringify(note.threadName)} (the launch Thread)`,
     ...note.post.filter((line) => !(note.summaryFromBody && line.startsWith("Summary: "))).map((line) => line.replace(/^Selected post: "(msg_[0-9a-f-]+)" \(\1\)$/, "Selected post: $1")),
     note.pin ? "Read this Note at that pin; a later edit of the file is not this Note." : "This Note is the file as it was when launched.",
