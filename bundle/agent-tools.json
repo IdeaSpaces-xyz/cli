@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.15.0",
-    "commit": "147423d70e65690d3eeea52d7ff6d3834d39a4c5"
+    "commit": "63523e6b019765c3d2ea92a9fe2ff4314d7f6b2f"
   },
   "protocol": {
     "version": "0.37.1",
     "commit": "4e607840e9427c4b55e9854b396f6ad61285556d"
   },
-  "digest": "sha256:0f722ef15b295d711095900b44611cf08c7474d61ce1c4ce3b84edfa7bb8a24e",
+  "digest": "sha256:fb1b1c5e6f0fbb6607772901f33cb5f436fd02c05493b926957aac71042e3012",
   "groups": [
     {
       "id": "read",
@@ -1705,7 +1705,7 @@
           },
           "to": {
             "type": "array",
-            "description": "Local: who it asks, matched without case against this Space or Thread. Unknown names are refused with the list. An outside handle carries @. Grants no access and notifies no one.",
+            "description": "Who it asks. Local: matched without case against this Space or Thread; unknown names are refused with the list; an outside handle carries @. Hosted: by address only, @handle or agent:n_…. Grants no access.",
             "items": {
               "type": "string"
             }
@@ -1821,7 +1821,8 @@
           "summary",
           "map",
           "tags",
-          "post-id"
+          "post-id",
+          "to"
         ]
       },
       "output": {
@@ -1921,7 +1922,7 @@
           },
           "to": {
             "type": "array",
-            "description": "Local: who it asks, matched without case against this Space or Thread. Unknown names are refused with the list. An outside handle carries @. Grants no access and notifies no one.",
+            "description": "Who it asks. Local: matched without case against this Space or Thread; unknown names are refused with the list; an outside handle carries @. Hosted: by address only, @handle or agent:n_…. Grants no access.",
             "items": {
               "type": "string"
             }
@@ -2027,7 +2028,8 @@
           "summary",
           "post-id",
           "map",
-          "tags"
+          "tags",
+          "to"
         ]
       },
       "output": {
