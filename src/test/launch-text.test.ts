@@ -553,6 +553,8 @@ describe("a launch from a post someone chose, with the session's reach (Security
     // In the app's data: the same, whatever the folders say.
     expect(result.text).toMatch(/\[2\] @[^\n]*docs\/n2\.md — not read for this session: it is in the app's own data, which no agent reads/);
     expect(result.text).not.toContain("Summary of note 2");
+    // Whether a withheld file moved since the pin is about that file too: not asked, and said so.
+    expect(result.text).toMatch(/Moved since the pin: .*can't say for \[1\] @[^ ]*docs\/n1\.md \(not read for this session\), \[2\] @[^ ]*docs\/n2\.md \(not read for this session\)\./);
     expect(result.cut.filter((entry) => entry.kind === "withheld").map((entry) => [(entry as { index: number }).index, entry.reason])).toEqual([
       [1, "not read for this session: it is outside Reader's folders here"],
       [2, "not read for this session: it is in the app's own data, which no agent reads"],
