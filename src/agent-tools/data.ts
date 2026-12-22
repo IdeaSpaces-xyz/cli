@@ -1725,7 +1725,7 @@ export const entries: Entry[] = [
         },
         "to": {
           "type": "array",
-          "description": "Local: who it asks, matched without case against this Space or Thread. Unknown names are refused with the list. An outside handle carries @. Grants no access and notifies no one.",
+          "description": "Who it asks. Local: matched without case against this Space or Thread; unknown names are refused with the list; an outside handle carries @. Hosted: by address only, @handle or agent:n_…. Grants no access.",
           "items": {
             "type": "string"
           }
@@ -1849,7 +1849,8 @@ export const entries: Entry[] = [
         "summary",
         "map",
         "tags",
-        "post-id"
+        "post-id",
+        "to"
       ]
     },
     "output": {
@@ -1953,7 +1954,7 @@ export const entries: Entry[] = [
         },
         "to": {
           "type": "array",
-          "description": "Local: who it asks, matched without case against this Space or Thread. Unknown names are refused with the list. An outside handle carries @. Grants no access and notifies no one.",
+          "description": "Who it asks. Local: matched without case against this Space or Thread; unknown names are refused with the list; an outside handle carries @. Hosted: by address only, @handle or agent:n_…. Grants no access.",
           "items": {
             "type": "string"
           }
@@ -2063,7 +2064,8 @@ export const entries: Entry[] = [
         "summary",
         "post-id",
         "map",
-        "tags"
+        "tags",
+        "to"
       ]
     },
     "output": {

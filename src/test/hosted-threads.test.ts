@@ -331,6 +331,59 @@ describe("threads post x_<32hex>", () => {
   });
 });
 
+describe("threads post x_… --to: who a hosted post asks, by address", () => {
+  const AGENT = "agent:n_0123456789abcdef01234567";
+  it("writes to in the Note, as typed, and says who it asks", async () => {
+    serve({ [`POST /api/v1/threads/${T}/posts`]: "post-created" });
+    expect(await threads(["post", T], { "reply-to": "msg_reply_two", message: "Can you check?", "post-id": "msg_cli_fixed", to: ` @Reinholds , ${AGENT}` }, TEXT_FLAGS)).toBe(0);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toBe(`---\nid: msg_cli_fixed\nkind: post\nin_reply_to: msg_reply_two\nto:\n  - "@Reinholds"\n  - ${AGENT}\n---\n\nCan you check?\n`);
+    expect(stdout).toContain(`It asks @Reinholds, ${AGENT}.`);
+  });
+
+  it("is the same on reply", async () => {
+    serve({ [`POST /api/v1/threads/${T}/posts`]: "post-created" });
+    expect(await threads(["reply", T], { "reply-to": "msg_reply_two", message: "x", "post-id": "msg_cli_fixed", to: AGENT })).toBe(0);
+    expect(calls[0].body).toContain(`to:\n  - ${AGENT}\n`);
+  });
+
+  it("refuses a name that isn't an address, an empty or repeated one and more than 20, before anything is sent", async () => {
+    serve({ [`POST /api/v1/threads/${T}/posts`]: "post-created" });
+    const wrong: Array<[string | boolean, RegExp]> = [
+      ["d-pm", /names by address: @handle for a person, agent:n_… for an agent. "d-pm" isn't one/],
+      ["human", /"human" isn't one/],
+      ["ada@example.com", /isn't one/],
+      ["agent:n_0123", /isn't one/],
+      ["agent:Integrator", /isn't one/],
+      ["person:user_1", /isn't one/],
+      ["@a.b", /isn't one/],
+      ["@", /isn't one/],
+      ["", /--to (requires a value|names who the post asks)/],
+      ["@a,,@b", /no empty name/],
+      ["@a,@A", /each one once/],
+      [Array.from({ length: 21 }, (_, i) => `@p${i}`).join(","), /at most 20/],
+      [true, /--to requires a value/],
+    ];
+    for (const [to, message] of wrong) {
+      expect(await threads(["post", T], { "reply-to": "msg_a", message: "x", to } as Record<string, string | boolean>)).toBe(1);
+      expect(json().error).toMatchObject({ state: "invalid_request", message: expect.stringMatching(message) });
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("says plainly when the service refuses who it asks", async () => {
+    serve({ [`POST /api/v1/threads/${T}/posts`]: () => ({ status: 400, body: { detail: "invalid_to" } }) });
+    expect(await threads(["post", T], { "reply-to": "msg_a", message: "x", to: AGENT })).toBe(1);
+    expect(json().error.message).toContain("IdeaSpaces refused who this post asks. Nothing was sent.");
+  });
+
+  it("is still refused on a verb that doesn't post", async () => {
+    expect(await threads(["close", T], { message: "done", to: AGENT })).toBe(1);
+    expect(json().error.message).toContain("--to is not supported by hosted threads close");
+    expect(calls).toEqual([]);
+  });
+});
+
 describe("threads new --hosted and threads ack", () => {
   it("opens a hosted Thread with one opening Note", async () => {
     serve({ "POST /api/v1/threads": "thread-opened" });
