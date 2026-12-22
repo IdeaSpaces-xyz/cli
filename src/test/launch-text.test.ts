@@ -6,6 +6,7 @@ import { basename, join } from "node:path";
 import { stringify } from "yaml";
 import { makeAgentCommand } from "../commands/agent.js";
 import { threadsCommand } from "../commands/threads.js";
+import { parseArgs } from "../argv.js";
 import { claudeConversationOps } from "../claude/local-conversation-ops.js";
 import { localConversationOps as piConversationOps } from "../pi/local-conversation-ops.js";
 import { composeLocalConversationOps } from "../local/runtime.js";
@@ -564,19 +565,21 @@ describe("a launch from a post someone chose, with the session's reach (Security
     expect(viaLink.cut.filter((entry) => entry.kind === "withheld")).toEqual([]);
   });
 
-  it("refuses a card the session can't read, and a --reach that isn't its shape, before anything is read", async () => {
+  it("refuses a card the session can't read, and a --session-reach that isn't its shape, before anything is read", async () => {
     const f = fixture();
     // Member 0 is the Note, a post in another Thread: a reach without the Threads can't have it as the card.
     await expect(assembleLaunchText({ thread: f.launch.dir, post: f.launch.id, member: "0", cwd: f.root, reach: { folders: [[join(f.root, "docs")]] } }))
       .rejects.toThrow(/can't be this launch's card: it is outside this session's folders here/);
-    expect(() => parseLaunchReach("[]")).toThrow(/--reach takes .*it isn't an object/);
+    expect(() => parseLaunchReach("[]")).toThrow(/--session-reach takes .*it isn't an object/);
     expect(() => parseLaunchReach('{"folders": ["relative"]}')).toThrow(/folders\[0\] must be a list of absolute paths/);
     expect(() => parseLaunchReach('{"folders": [["/a"]], "tools": "all"}')).toThrow(/it has "tools"/);
     expect(parseLaunchReach('{"folders": [["/a"], ["/a/b"]], "appData": ["/d"], "agent": " Reader "}')).toEqual({ folders: [["/a"], ["/a/b"]], appData: ["/d"], agent: "Reader" });
+    // The flag reaches the command as one string: `--reach` is agent run's list of folders, which the parser collects.
+    expect(parseArgs(["threads", "launch-text", "t", "--post", "m", "--chosen", "--session-reach", '{"folders": [["/a"]]}']).flags["session-reach"]).toBe('{"folders": [["/a"]]}');
     // The command takes both flags, and says what it withheld.
     const older = snapshot(f, members(0, 1), "An older Map.");
     snapshot(f, members(0), "A later Map.");
-    const code = await threadsCommand.run(["launch-text", f.launch.dir], { post: older.post.id, chosen: true, reach: JSON.stringify({ folders: [[join(f.root, "docs", "n0.md")]] }) }, JSON_GLOBAL);
+    const code = await threadsCommand.run(["launch-text", f.launch.dir], { post: older.post.id, chosen: true, "session-reach": JSON.stringify({ folders: [[join(f.root, "docs", "n0.md")]] }) }, JSON_GLOBAL);
     expect(code).toBe(0);
     const data = JSON.parse(stdout());
     expect(data.cut).toEqual([expect.objectContaining({ kind: "withheld", index: 1, reason: "not read for this session: it is outside this session's folders here" })]);

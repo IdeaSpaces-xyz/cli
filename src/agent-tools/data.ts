@@ -7484,7 +7484,7 @@ export const entries: Entry[] = [
       "does": "Assemble the launch context from one local Thread post, in a home's four parts: what this place is about, who's here, what happens and what needs you, the subthreads; the Map as one pointer.",
       "use_when": "Start a session from an explicit post, not the latest by accident.",
       "check": "Read cut diagnostics; pinned Map members are reference, not added authority.",
-      "bound": "No size limit: Agreements, skills and the card whole, the newest posts whole, the rest counted. A post's own Map is read at its authors' depths (--chosen: even as the newest Map); --reach withholds members outside the session's folders; --budget <chars> lowers it."
+      "bound": "No size limit: Agreements, skills and the card whole, the newest posts whole, the rest counted. A post's own Map is read at its authors' depths (--chosen: even as the newest Map); --session-reach withholds members outside the session's folders; --budget <chars> lowers it."
     },
     "bound": "n/a",
     "parameters": {
@@ -7533,7 +7533,7 @@ export const entries: Entry[] = [
           "type": "boolean",
           "description": "Whoever launches named this post: its own Map is read at its authors' depths even when it is the Thread's newest Map. Leave it out for a post the host picked."
         },
-        "reach": {
+        "session_reach": {
           "type": "string",
           "description": "The launched session's reach, as JSON {\"folders\": [[real paths], …], \"appData\": [real paths], \"agent\": name}: a Map member whose real path is outside a folder of every layer, or inside app data, is one line saying why, with none of its content."
         }
@@ -7582,8 +7582,8 @@ export const entries: Entry[] = [
           "flag": "--chosen",
           "boolean": "bare"
         },
-        "reach": {
-          "flag": "--reach"
+        "session_reach": {
+          "flag": "--session-reach"
         }
       },
       "local_flags": [
@@ -7596,7 +7596,7 @@ export const entries: Entry[] = [
         "note-depth",
         "package",
         "chosen",
-        "reach"
+        "session-reach"
       ]
     },
     "output": {

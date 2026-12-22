@@ -149,7 +149,7 @@ export interface CutLegend {
   reason: string;
 }
 
-/** A Map member the launched session may not read (`--reach`): one line in the text saying why, none of its content. */
+/** A Map member the launched session may not read (`--session-reach`): one line in the text saying why, none of its content. */
 export interface CutWithheld extends MapOrientationWithheld {
   kind: "withheld";
 }
@@ -248,16 +248,16 @@ export interface LaunchTextInput {
   reach?: LaunchReach;
 }
 
-/** A launched session's reach, as `--reach` carries it: real paths, compared as the app's engine compares them. */
+/** A launched session's reach, as `--session-reach` carries it: real paths, compared as the app's engine compares them. */
 export interface LaunchReach {
   folders?: string[][];
   appData?: string[];
   agent?: string;
 }
 
-/** `--reach`'s JSON, checked: what isn't this shape is refused before anything is read. */
+/** `--session-reach`'s JSON, checked: what isn't this shape is refused before anything is read. */
 export function parseLaunchReach(raw: string): LaunchReach {
-  const bad = (why: string): never => { throw new Error(`--reach takes {"folders": [[absolute paths], …], "appData": [absolute paths], "agent": name}: ${why}.`); };
+  const bad = (why: string): never => { throw new Error(`--session-reach takes {"folders": [[absolute paths], …], "appData": [absolute paths], "agent": name}: ${why}.`); };
   let value: unknown;
   try { value = JSON.parse(raw); } catch { return bad("it isn't JSON"); }
   if (!value || typeof value !== "object" || Array.isArray(value)) return bad("it isn't an object");
