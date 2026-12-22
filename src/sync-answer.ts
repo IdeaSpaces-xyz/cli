@@ -15,7 +15,7 @@ export type SyncReason =
   | "not_a_repo" | "side_line" | "not_saved" | "no_identity" | "other_space" | "newer_there" | "conversation_numbers"
   | "secrets_found" | "check_failed" | "too_large" | "frontmatter" | "redirected" | "no_subscription" | "no_username"
   | "not_under_name" | "not_signed_in" | "not_known" | "turned_down" | "invalid_field" | "unknown_request" | "unexpected_field"
-  | "unfinished_here" | "git_too_old" | "different_history" | "join_failed" | "not_private"
+  | "unfinished_here" | "git_too_old" | "different_history" | "join_failed" | "not_private" | "becomes_space"
   | "not_allowed" | "not_there" | "already_here" | "folder_in_the_way" | "nothing_saved";
 
 export type SyncNext =
@@ -64,6 +64,12 @@ export interface SyncFacts {
   steering?: string[];
   kept_here?: string[];
   versions?: { there: string; before: string };
+  /**
+   * For `becomes_space`: the Space Map this push adds, and who would also see the repository's `_agent/` folders, as far as this
+   * sign-in can count them. A count that couldn't be read is left out: it isn't zero.
+   */
+  space_map?: string;
+  shared_with?: { people?: number; teams?: number; public?: true; company?: true };
   /** For a pull's `not_saved`: how many files are in the way. */
   unsaved?: number;
   /** A pull that made a copy: the folder it is in. For `already_here` and `folder_in_the_way`, the folder asked about. */

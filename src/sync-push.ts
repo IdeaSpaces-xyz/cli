@@ -14,7 +14,7 @@ import { checkForKeys, type KeyCheck, type KeyCheckResult } from "./key-check.js
 import { canonicalRepoUrl, rootNodeIdFromGitUrl } from "./repo-locator.js";
 import { carriesConversationNumber, openSpaceTransport, TransportError, type SendResult, type SpaceTransport, type TransportSignIn } from "./space-transport.js";
 import { clean, count, fromTransport, notKnown, NOT_SIGNED_IN, ok, refused, type SyncAnswer, type SyncFacts } from "./sync-answer.js";
-import { handleOf, hostedAs, noIdentity, person, standingOf, type Standing } from "./sync-space.js";
+import { handleOf, hostedAs, noIdentity, person, sharedWith, standingOf, type SharedWith, type Standing } from "./sync-space.js";
 import { worktreeIdentity } from "./sync-status.js";
 
 /** The server's cap on one file: "blobs over 200,000 bytes rejected". */
@@ -30,6 +30,11 @@ export interface SyncPushOptions {
   expect?: string;
   /** The person's choice for commits that carry conversation numbers. Without one, they are refused. */
   numbers?: "send" | "strip";
+  /**
+   * The person's yes to a push that makes a shared repository a Space: it adds a Space Map, so everyone who reads it also sees its
+   * `_agent/` folders (Security, msg_8fc6acd3). Without it, such a push is refused with who would see them.
+   */
+  makeSpace?: boolean;
   /** A name for a Space being made; the folder's own by default. */
   spaceName?: string;
   /** The check for sign-ins and keys. Left out, the built-in one; null means there is none, and nothing is sent. */
@@ -43,6 +48,28 @@ const SEEN: Record<Exclude<Standing, "alone" | "unread">, string> = {
   team: "a team has access to it",
   company: "it sits in a company's Space",
 };
+
+/** The paths that make a repository a Space (protocol: a Space Map at the root, or in `maps/`). */
+export const SPACE_MAPS = ["home.map.md", "maps/home.map.md"] as const;
+
+/** Who would also see the `_agent/` folders, in words, as far as they could be counted. */
+function whoWouldSee(shared: Exclude<SharedWith, { alone: true }>): string {
+  if (shared.public) return "anyone who can read it, since it's public,";
+  const parts = [
+    ...(shared.people ? [count(shared.people, "person").replace(/persons$/, "people")] : []),
+    ...(shared.teams ? [count(shared.teams, "team")] : []),
+  ];
+  const company = shared.company ? " and the company it sits in" : "";
+  return parts.length && shared.people !== undefined && shared.teams !== undefined ? `the ${parts.join(" and ")} it's shared with${company}`
+    : `the people and teams it's shared with${company}`;
+}
+
+/** A push that adds a Space Map to a repository others read: stopped before anything is sent, with who would see what. */
+const becomesSpace = (name: string, map: string, shared: Exclude<SharedWith, { alone: true }>): SyncAnswer =>
+  refused("push", "becomes_space",
+    `Not sent: this adds ${map} to ${name}, which makes it a Space, and ${whoWouldSee(shared)} will also see its _agent/ folders (Agreements and skills). Nothing was sent. The person decides: send it with --make-space, or keep the Map out of it.`,
+    null, { space_map: map, shared_with: { ...(shared.people !== undefined ? { people: shared.people } : {}), ...(shared.teams !== undefined ? { teams: shared.teams } : {}),
+      ...(shared.public ? { public: true as const } : {}), ...(shared.company ? { company: true as const } : {}) } });
 
 /** A first send goes only into a Space that reads back as the person's alone. */
 const notAlone = (name: string, standing: Exclude<Standing, "alone">, facts: Partial<SyncFacts>): SyncAnswer =>
@@ -150,6 +177,18 @@ export async function syncPush(options: SyncPushOptions): Promise<SyncAnswer> {
       const reader = transport;
       const stopped = checked?.found === true ? checked : { clean: false as const, found: false as const, why: checked?.why ?? "error" as const };
       return keysRefusal(stopped, name, (oid, path) => reader.tree(head).get(path)?.split(" ")[1] !== oid);
+    }
+
+    // A push that adds a Space Map to a repository already on IdeaSpaces turns it into a Space, and everyone who reads it then
+    // also sees its `_agent/` folders (sw_space #1268). Asked before anything is made or sent; the person's yes is --make-space.
+    if (!first && !options.makeSpace) {
+      const map = SPACE_MAPS.find((path) => transport!.tree(head).has(path));
+      const hadOne = SPACE_MAPS.some((path) => transport!.tree(there!).has(path));
+      if (map && !hadOne) {
+        const repoId = who.me.repos.find((repo) => repo.root_node_id === declared)?.repo_id;
+        const shared = await sharedWith(signIn, { rootNodeId: declared!, repoId, userId: who.me.user_id });
+        if (!shared.alone) return becomesSpace(name, map, shared);
+      }
     }
 
     const declaration = declared ? null : transport.declaration(name);

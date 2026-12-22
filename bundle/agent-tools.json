@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.15.0",
-    "commit": "147423d70e65690d3eeea52d7ff6d3834d39a4c5"
+    "commit": "8b9821defc557ff2f42e18dd281461369ebe8a35"
   },
   "protocol": {
     "version": "0.37.1",
     "commit": "4e607840e9427c4b55e9854b396f6ad61285556d"
   },
-  "digest": "sha256:0f722ef15b295d711095900b44611cf08c7474d61ce1c4ce3b84edfa7bb8a24e",
+  "digest": "sha256:e37c685b016463f8c5de9e3ccbddfd532834415b7e97db80f1465ed86df15f84",
   "groups": [
     {
       "id": "read",
@@ -4917,16 +4917,19 @@
           "sync push": [
             "send-conversation-numbers",
             "strip-conversation-numbers",
+            "make-space",
             "expect"
           ],
           "sync send": [
             "send-conversation-numbers",
             "strip-conversation-numbers",
+            "make-space",
             "expect"
           ],
           "sync publish": [
             "send-conversation-numbers",
             "strip-conversation-numbers",
+            "make-space",
             "expect"
           ]
         }

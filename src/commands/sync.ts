@@ -281,7 +281,8 @@ export const syncCommand: CommandDef = {
   name: "sync",
   description: "Report where this folder, IdeaSpaces and a fork's source stand — reads only, changes nothing",
   usage: "ideaspaces sync [--limit <n>]\nideaspaces sync [status|push|pull] [<path>]   (inside an app, on its sign-in)\n" +
-    "ideaspaces sync push [<path>] [--send-conversation-numbers | --strip-conversation-numbers] [--expect <root_node_id|new>]\n" +
+    "ideaspaces sync push [<path>] [--send-conversation-numbers | --strip-conversation-numbers] [--make-space] [--expect <root_node_id|new>]\n" +
+    "  --make-space is the person's yes to a push that adds home.map.md or maps/home.map.md to a repository others read: it becomes a Space, and they also see its _agent/ folders. Without it, that push stops and says who would see them.\n" +
     "ideaspaces sync pull [<path>] [--expect <root_node_id>]\n" +
     "ideaspaces sync pull <repo link or id> [--into <folder>] [--expect <root_node_id>]\n" +
     "  sync pull <repo link or id> makes a copy of a repo you can read on IdeaSpaces and don't have yet: in a new folder named for the repo, here, or in the folder --into names. The answer says where.\n" +

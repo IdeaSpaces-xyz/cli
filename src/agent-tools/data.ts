@@ -4981,16 +4981,19 @@ export const entries: Entry[] = [
         "sync push": [
           "send-conversation-numbers",
           "strip-conversation-numbers",
+          "make-space",
           "expect"
         ],
         "sync send": [
           "send-conversation-numbers",
           "strip-conversation-numbers",
+          "make-space",
           "expect"
         ],
         "sync publish": [
           "send-conversation-numbers",
           "strip-conversation-numbers",
+          "make-space",
           "expect"
         ]
       }

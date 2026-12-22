@@ -141,6 +141,25 @@ describe.skipIf(!existsSync(BUNDLE))("sync under an app's sign-in (requires npm 
     expect(stripped.answer.facts).toMatchObject({ stripped: 1 });
   }, 60_000);
 
+  it("takes the person's yes to making a shared repository a Space on sync push only (Security, msg_8fc6acd3)", async () => {
+    // On IdeaSpaces first, while it is the person's alone; then shared, for this test only.
+    commit(work, "before-the-map.md");
+    const first = await run(["sync", "push", "--strip-conversation-numbers"]);
+    expect(first.code, first.err + first.out).toBe(0);
+    writeFileSync(join(base, "standing.json"), JSON.stringify({ people: { relationships: [{ user_id: 7, direct_capabilities: ["read"] }], standings: [] } }));
+    try {
+      commit(work, "home.map.md");
+      const refused = await run(["sync", "push"]);
+      expect(refused.code).toBe(1);
+      expect(refused.answer).toMatchObject({ reason_code: "becomes_space", facts: { space_map: "home.map.md", shared_with: { people: 1, teams: 0 } } });
+      const asked = seen().length;
+      expect((await run(["sync", "status", "--make-space"])).code).toBe(1);
+      expect(seen()).toHaveLength(asked);
+      const sent = await run(["sync", "push", "--make-space", "--expect", ID]);
+      expect(sent.code, sent.err + sent.out).toBe(0);
+    } finally { rmSync(join(base, "standing.json"), { force: true }); }
+  }, 60_000);
+
   it("answers a request it doesn't have, and asks nothing of the service", async () => {
     const requestsBefore = seen().length;
     expect((await run(["sync", "frobnicate"])).answer).toMatchObject({ reason_code: "unknown_request", next: null });

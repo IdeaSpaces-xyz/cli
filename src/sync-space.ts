@@ -87,6 +87,43 @@ export async function standingOf(
   }
 }
 
+/** Who can read a repository already, as far as this sign-in can count: `alone` only when every read says so. */
+export type SharedWith = { alone: true } | { alone: false; people?: number; teams?: number; public?: true; company?: true };
+
+/**
+ * Who would also see a repository's `_agent/` folders if it became a Space (Security, msg_8fc6acd3). The reads are the ones a
+ * first send makes (`standingOf`), counted. Person shares are the owner's to read, so a member who can push but doesn't own
+ * it gets no count of people: that is unknown, never none, and the repository counts as shared.
+ */
+export async function sharedWith(
+  signIn: TransportSignIn & { host?: true },
+  { rootNodeId, repoId, userId }: { rootNodeId: string; repoId: string | undefined; userId: number },
+): Promise<SharedWith> {
+  const seen: { people?: number; teams?: number; public?: true; company?: true } = {};
+  let unknown = false;
+  try {
+    const access = repoId ? await getSpaceAccess(signIn, repoId) : undefined;
+    if (access?.read_public === true || access?.copy_public === true || access?.copy_access === "public") seen.public = true;
+    else if (access?.read_public !== false) unknown = true;
+  } catch { unknown = true; }
+  try {
+    const shares = await listPersonShares(signIn, rootNodeId);
+    if (!Array.isArray(shares?.relationships) || !Array.isArray(shares.standings)) unknown = true;
+    else seen.people = new Set([...shares.relationships, ...shares.standings].map((held) => held.user_id).filter((id) => id !== userId)).size;
+  } catch { unknown = true; }
+  try {
+    const teams = await listTeamShares(signIn, rootNodeId);
+    if (!Array.isArray(teams?.relationships)) unknown = true;
+    else seen.teams = teams.relationships.length;
+  } catch { unknown = true; }
+  try {
+    const listed = (await fetchAuthMe(signIn)).repos.find((r) => r.root_node_id === rootNodeId);
+    if (listed?.hostname || listed?.route_kind === "hostname") seen.company = true;
+  } catch { /* a company placement is seen only where the list shows it */ }
+  const anyone = !!seen.public || !!seen.company || (seen.people ?? 0) > 0 || (seen.teams ?? 0) > 0;
+  return !anyone && !unknown ? { alone: true } : { alone: false, ...seen };
+}
+
 /** The handle a change is signed with, from the identity the service gives the person who makes it. */
 export const handleOf = (email: string): string | null => {
   const found = /^person:([A-Za-z0-9._-]{1,64})@ideaspaces$/.exec(email)?.[1];
