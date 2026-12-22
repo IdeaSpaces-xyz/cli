@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { readFileSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import { parseFrontmatter, type MapBlock, type MapPositionMember, type ThreadAttachment } from "@ideaspaces/protocol";
 import { validateAgentPov } from "./agent-pov.js";
 import { agreementSizeLine, aboutMember, type HeadPart, findLaunchMap, isThreadPostPosition, memberMatches, noteCandidates, postsSince, renderLaunchFrame, type LaunchFrame, type LaunchNote, type NoteChoice } from "./launch-point.js";
@@ -13,12 +13,14 @@ import {
   APP_READ_TOOLS,
   loadMapOrientation,
   NO_BUDGET,
+  reachWithhold,
   MapBudgetError,
   type MapOrientationDropped,
   type MapOrientationLowered,
   type MapOrientationMerged,
   type MapOrientationResult,
   type MapReadTools,
+  type MapOrientationWithheld,
 } from "./map-orientation.js";
 import { prepareThreadLaunch, selectedPostLines, type ThreadReadReceipt } from "./thread-launch.js";
 import { loadThread, resolveLocalThread, threadBase } from "./threads.js";
@@ -102,7 +104,7 @@ export function launchSizeError(sizes: LaunchSizes, max = MAX_ORIENTATION_BYTES)
 export async function loadLaunchMap(
   reference: string,
   context: string,
-  parts: { pov?: string; frame: string; loadedAsNote?: MapBlock; budget?: number; max?: number; tools?: MapReadTools },
+  parts: { pov?: string; frame: string; loadedAsNote?: MapBlock; budget?: number; max?: number; tools?: MapReadTools; withhold?: (realPath: string) => string | undefined },
 ): Promise<MapOrientationResult> {
   const cap = parts.max ?? Number.POSITIVE_INFINITY;
   const alone = launchSizes({ pov: parts.pov, frame: parts.frame });
@@ -117,7 +119,7 @@ export async function loadLaunchMap(
   for (let attempt = 0; attempt < 6 && limit > 0; attempt++) {
     let loaded: MapOrientationResult;
     try {
-      loaded = await loadMapOrientation(reference, context, { budget: limit, loadedAsNote: parts.loadedAsNote, ...(parts.tools ? { tools: parts.tools } : {}) });
+      loaded = await loadMapOrientation(reference, context, { budget: limit, loadedAsNote: parts.loadedAsNote, ...(parts.tools ? { tools: parts.tools } : {}), ...(parts.withhold ? { withhold: parts.withhold } : {}) });
     } catch (error) {
       // Only a size failure is about the room; a Map that cannot be read says what it says.
       if (!(error instanceof MapBudgetError)) throw error;
@@ -145,6 +147,11 @@ export interface CutDropped extends MapOrientationDropped {
 export interface CutLegend {
   kind: "legend";
   reason: string;
+}
+
+/** A Map member the launched session may not read (`--session-reach`): one line in the text saying why, none of its content. */
+export interface CutWithheld extends MapOrientationWithheld {
+  kind: "withheld";
 }
 
 /** Lines of "posts since the Map" the launch left out, the oldest first. */
@@ -196,7 +203,7 @@ export interface LaunchText {
   /** Members the Map dropped to fit, the last first. */
   dropped: MapOrientationDropped[];
   /** Everything that did not arrive whole, so a reader can reach it: lowered and dropped members with their addresses and paths, a dropped legend, posts not listed. Never an Agreement. */
-  cut: Array<CutMember | CutDropped | CutLegend | CutPosts>;
+  cut: Array<CutMember | CutDropped | CutLegend | CutPosts | CutWithheld>;
   /** Members the Map left out because the same post is the Note. */
   merged: MapOrientationMerged[];
   receipt: ThreadReadReceipt;
@@ -229,9 +236,51 @@ export interface LaunchTextInput {
    * every step, where a Map beside the core gets what 16 KiB leaves, then 4 KiB.
    */
   package?: boolean;
+  /**
+   * Whoever launches named this post (not the host by default): its own Map is read at its authors' depths even when it is
+   * the Thread's newest Map (Security msg_199ed75a, (a) 1; the human, 2026-12-22 10:06).
+   */
+  chosen?: boolean;
+  /**
+   * The launched session's reach, as the host holds it: every Map member read into the text must be inside a folder of each
+   * layer and outside the app's own data, by its real path in the checkout read; one that isn't is a line saying why.
+   */
+  reach?: LaunchReach;
+}
+
+/** A launched session's reach, as `--session-reach` carries it: real paths, compared as the app's engine compares them. */
+export interface LaunchReach {
+  folders?: string[][];
+  appData?: string[];
+  agent?: string;
+}
+
+/** `--session-reach`'s JSON, checked: what isn't this shape is refused before anything is read. */
+export function parseLaunchReach(raw: string): LaunchReach {
+  const bad = (why: string): never => { throw new Error(`--session-reach takes {"folders": [[absolute paths], …], "appData": [absolute paths], "agent": name}: ${why}.`); };
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { return bad("it isn't JSON"); }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return bad("it isn't an object");
+  const { folders, appData, agent, ...rest } = value as Record<string, unknown>;
+  if (Object.keys(rest).length) bad(`it has ${Object.keys(rest).map((key) => JSON.stringify(key)).join(", ")}`);
+  const paths = (list: unknown, what: string): string[] => {
+    if (!Array.isArray(list) || !list.every((path) => typeof path === "string" && isAbsolute(path))) return bad(`${what} must be a list of absolute paths`);
+    return list as string[];
+  };
+  if (agent !== undefined && (typeof agent !== "string" || !agent.trim() || /[\r\n]/.test(agent))) bad("agent must be one line");
+  return {
+    ...(folders !== undefined ? { folders: (Array.isArray(folders) ? folders : bad("folders must be a list of layers")).map((layer, i) => paths(layer, `folders[${i}]`)) } : {}),
+    ...(appData !== undefined ? { appData: paths(appData, "appData") } : {}),
+    ...(typeof agent === "string" ? { agent: agent.trim() } : {}),
+  };
 }
 
 const POST_ID = /^msg_[0-9a-f-]+$/;
+
+/** A path's real path, or the path as given when it isn't there. */
+function realOrSelf(path: string): string {
+  try { return realpathSync.native(path); } catch { return path; }
+}
 
 /**
  * How many of a Thread's newest posts a launch loads whole, besides the card (layer 3, progressive: the human, 2026-12-16 15:53). The rest
@@ -304,7 +353,8 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   const startedFile = join(directory, started.path);
 
   // A package is a Map handed over, so it needs one; any other launch from a post starts without (the human, 2026-12-16).
-  const source = findLaunchMap(holder, directory, started, { allowNone: !input.package });
+  const source = findLaunchMap(holder, directory, started, { allowNone: !input.package, ...(input.chosen ? { chosen: true } : {}) });
+  const withhold = input.reach ? reachWithhold(input.reach) : undefined;
   const noMap = source.origin === "none";
   if (noMap && input.member !== undefined) throw new Error(`--member names a member of the Thread's Map, and ${holder.slug} has none: launch without it, from the post.`);
   const note = noMap ? undefined : loadMapNote(source.file, cwd);
@@ -331,6 +381,9 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
 
   // A post Note is read the way `agent run` reads it: pinned, in its own Thread. Its frame is laid out here.
   const noteDirectory = home ? join(dirname(directory), home) : undefined;
+  // A card that is a post in another Thread is read whole: the session must be able to read it, as a Map member must.
+  const cardRefused = noteDirectory && withhold ? withhold(realOrSelf(join(noteDirectory, basename(selected!.position)))) : undefined;
+  if (cardRefused) throw new Error(`Map member ${ordinal} (${selected!.position}) can't be this launch's card: ${cardRefused}. Launch from a post the session can read, or name another member.`);
   const pinned = noteDirectory
     ? prepareThreadLaunch(pov?.path ?? base, noteDirectory, source.file, String(ordinal), { requireAuthor: false, readOnly: true })
     : undefined;
@@ -375,7 +428,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     : undefined;
   // A card that is a Note in the Map, no post, is read there at its declared depth: that member alone.
   const noteMap = launchNote.kind === "note"
-    ? await loadMapOrientation(source.file, pov?.path ?? cwd, { only: [launchNote.parts.ordinal], budget: NO_BUDGET, tools: APP_READ_TOOLS })
+    ? await loadMapOrientation(source.file, pov?.path ?? cwd, { only: [launchNote.parts.ordinal], budget: NO_BUDGET, tools: APP_READ_TOOLS, ...(withhold ? { withhold } : {}) })
     : undefined;
   const frameOf = (sinceMax: number | undefined, caps: HereCaps, mapText?: string) => renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, sinceMax,
     here: { files: hereOf, facts, caps }, sinceBudget: Number.POSITIVE_INFINITY, forYou, mapPointer, ...(openingPost ? { opening: openingPost } : {}), newest, launchPin, ...(asPackage ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
@@ -389,7 +442,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   else {
     const bare = frameOf(undefined, HERE_CAPS, "");
     // The app reads this text (CONTRACT §8.4): its agents have `look`, not `agent run`'s is_look.
-    map = await loadLaunchMap(source.file, pov?.path ?? cwd, { pov: pov?.text, frame: bare.text, loadedAsNote: pinned?.citation, budget: input.budget, tools: APP_READ_TOOLS });
+    map = await loadLaunchMap(source.file, pov?.path ?? cwd, { pov: pov?.text, frame: bare.text, loadedAsNote: pinned?.citation, budget: input.budget, tools: APP_READ_TOOLS, ...(withhold ? { withhold } : {}) });
     frame = frameOf(undefined, HERE_CAPS, map.text);
   }
   if (!frame) throw new Error("The launch's four parts could not be laid out.");
@@ -410,6 +463,11 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
       kind: "dropped" as const,
       ...entry,
       reason: `over the Map's ${budget}-character budget (the agent chose it) even at name; read it at ${readAt(entry)}`,
+    })),
+    ...(map?.withheld ?? []).map((entry) => ({
+      kind: "withheld" as const,
+      ...entry,
+      reason: `not read for this session: ${entry.reason}`,
     })),
     ...(map?.legendOmitted ? [{ kind: "legend" as const, reason: `over the Map's ${budget}-character budget (the agent chose it); the legend is in ${basename(source.file)}` }] : []),
     ...(frame.omittedSince ? [{

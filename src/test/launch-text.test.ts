@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { stringify } from "yaml";
 import { makeAgentCommand } from "../commands/agent.js";
 import { threadsCommand } from "../commands/threads.js";
+import { parseArgs } from "../argv.js";
 import { claudeConversationOps } from "../claude/local-conversation-ops.js";
 import { localConversationOps as piConversationOps } from "../pi/local-conversation-ops.js";
 import { composeLocalConversationOps } from "../local/runtime.js";
-import { agreementAgentName, assembleLaunchText, LaunchSizeError, loadLaunchMap, MAX_LAUNCH_BYTES, MAX_ORIENTATION_BYTES, renderPovOrientation } from "../local/launch-text.js";
+import { agreementAgentName, assembleLaunchText, LaunchSizeError, loadLaunchMap, MAX_LAUNCH_BYTES, MAX_ORIENTATION_BYTES, parseLaunchReach, renderPovOrientation } from "../local/launch-text.js";
 import { AGREEMENT_AIM_BYTES, agreementSizeLine, holdsIt } from "../local/launch-point.js";
 import { NoMapBlockError } from "../local/map-note.js";
 import { prepareThreadLaunch } from "../local/thread-launch.js";
@@ -508,4 +509,82 @@ describe("threads launch-text", () => {
     expect(stderr()).toMatch(/(Lowered|Dropped) \[\d+\] .*over the Map's 800-character budget \(the agent chose it\)/);
   });
 
+});
+
+describe("a launch from a post someone chose, with the session's reach (Security msg_199ed75a as corrected in msg_548c0fae)", () => {
+  const members = (...indexes: number[]) => indexes.map((i) => ({ root: 0, position: `docs/n${i}.md`, depth: "summary", summary: `AUTHORED-${i}` }));
+
+  it("renders a named post's own Map when it is the Thread's newest Map; a post the host picked gets the pointer", async () => {
+    const f = fixture();
+    const pkg = snapshot(f, members(0, 1), "The newest Map.");
+    // Picked by the host (no --chosen): the newest Map comes as a pointer, as before.
+    const picked = await assembleLaunchText({ thread: f.launch.dir, post: pkg.post.id, cwd: f.root });
+    expect(picked.map_post.origin).toBe("post");
+    expect(picked.text).toContain("the Thread's Map as a pointer, not read");
+    expect(picked.text).not.toContain("[IdeaSpaces Map]");
+    expect(picked.text).not.toContain("Summary of note 0");
+    // Named by whoever launches: the same post's own Map, at its authors' depths.
+    const named = await assembleLaunchText({ thread: f.launch.dir, post: pkg.post.id, cwd: f.root, chosen: true });
+    expect(named.map_post).toMatchObject({ id: pkg.post.id, origin: "started" });
+    expect(named.text).toContain("the post's own Map at the depths its author wrote");
+    expect(named.text).toContain("[IdeaSpaces Map]");
+    expect(named.text).toContain('summary: "Summary of note 0"');
+    expect(named.text).toContain('summary: "Summary of note 1"');
+    // A named post with no Map of its own still points at the Thread's Map.
+    const plain = appendPost(f.launch.dir, { body: "No Map here.", author: "Scout" }).post;
+    const noMap = await assembleLaunchText({ thread: f.launch.dir, post: plain.id, cwd: f.root, chosen: true });
+    expect(noMap.text).toContain("the Thread's Map as a pointer, not read");
+  });
+
+  it("checks each member of a named older post against the reach: outside a narrowed parent's folders and in app data, one line each, none of their content", async () => {
+    const f = fixture();
+    const older = snapshot(f, members(0, 1, 2), "An older Map.");
+    snapshot(f, members(0), "A later Map.");
+    const docs = (i: number) => join(f.root, "docs", `n${i}.md`);
+    // Two layers, as a child's reach is: its own grant (the Space) and its narrowed parent's folders (the Threads and n0 only).
+    const reach = { folders: [[f.root], [join(f.root, "_threads"), docs(0), docs(2)]], appData: [docs(2)], agent: "Reader" };
+    const result = await assembleLaunchText({ thread: f.launch.dir, post: older.post.id, cwd: f.root, chosen: true, reach });
+    expect(result.map_post.origin).toBe("started");
+    expect(result.text).toContain('summary: "Summary of note 0"');
+    // Outside the parent's folders: the Map's own words about it, and why; nothing from the file, not even its name.
+    expect(result.text).toMatch(/\[1\] @[^\n]*docs\/n1\.md — not read for this session: it is outside Reader's folders here\n {6}map summary: "AUTHORED-1"\n/);
+    expect(result.text).not.toContain("Summary of note 1");
+    expect(result.text).not.toContain('name: "Note 1"');
+    // In the app's data: the same, whatever the folders say.
+    expect(result.text).toMatch(/\[2\] @[^\n]*docs\/n2\.md — not read for this session: it is in the app's own data, which no agent reads/);
+    expect(result.text).not.toContain("Summary of note 2");
+    // Whether a withheld file moved since the pin is about that file too: not asked, and said so.
+    expect(result.text).toMatch(/Moved since the pin: .*can't say for \[1\] @[^ ]*docs\/n1\.md \(not read for this session\), \[2\] @[^ ]*docs\/n2\.md \(not read for this session\)\./);
+    expect(result.cut.filter((entry) => entry.kind === "withheld").map((entry) => [(entry as { index: number }).index, entry.reason])).toEqual([
+      [1, "not read for this session: it is outside Reader's folders here"],
+      [2, "not read for this session: it is in the app's own data, which no agent reads"],
+    ]);
+    // Paths are compared as real paths: the Thread reached through a link is checked where it really is, as the engine stores folders.
+    const linked = join(tempDir("lt-link-"), "space");
+    // A junction on Windows (Git Bash's `ln -s` copies), a symlink elsewhere.
+    symlinkSync(f.root, linked, "junction");
+    const viaLink = await assembleLaunchText({ thread: join(linked, "_threads", "launch"), post: older.post.id, cwd: linked, chosen: true, reach: { folders: [[f.root]] } });
+    expect(viaLink.text).toContain('summary: "Summary of note 1"');
+    expect(viaLink.cut.filter((entry) => entry.kind === "withheld")).toEqual([]);
+  });
+
+  it("refuses a card the session can't read, and a --session-reach that isn't its shape, before anything is read", async () => {
+    const f = fixture();
+    // Member 0 is the Note, a post in another Thread: a reach without the Threads can't have it as the card.
+    await expect(assembleLaunchText({ thread: f.launch.dir, post: f.launch.id, member: "0", cwd: f.root, reach: { folders: [[join(f.root, "docs")]] } }))
+      .rejects.toThrow(/can't be this launch's card: it is outside this session's folders here/);
+    expect(() => parseLaunchReach("[]")).toThrow(/--session-reach takes .*it isn't an object/);
+    expect(() => parseLaunchReach('{"folders": ["relative"]}')).toThrow(/folders\[0\] must be a list of absolute paths/);
+    expect(() => parseLaunchReach('{"folders": [["/a"]], "tools": "all"}')).toThrow(/it has "tools"/);
+    expect(parseLaunchReach('{"folders": [["/a"], ["/a/b"]], "appData": ["/d"], "agent": " Reader "}')).toEqual({ folders: [["/a"], ["/a/b"]], appData: ["/d"], agent: "Reader" });
+    // The flag reaches the command as one string: `--reach` is agent run's list of folders, which the parser collects.
+    expect(parseArgs(["threads", "launch-text", "t", "--post", "m", "--chosen", "--session-reach", '{"folders": [["/a"]]}']).flags["session-reach"]).toBe('{"folders": [["/a"]]}');
+    // The command takes both flags, and says what it withheld.
+    const older = snapshot(f, members(0, 1), "An older Map.");
+    snapshot(f, members(0), "A later Map.");
+    const code = await threadsCommand.run(["launch-text", f.launch.dir], { post: older.post.id, chosen: true, "session-reach": JSON.stringify({ folders: [[join(f.root, "docs", "n0.md")]] }) }, JSON_GLOBAL);
+    expect(code).toBe(0);
+    const data = JSON.parse(stdout());
+    expect(data.cut).toEqual([expect.objectContaining({ kind: "withheld", index: 1, reason: "not read for this session: it is outside this session's folders here" })]);
+  });
 });

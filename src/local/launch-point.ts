@@ -31,10 +31,13 @@ export interface LaunchMapSource {
  * whichever post it starts from, so a session started from a late post sees the Map as it stands,
  * not the day the Thread opened.
  */
-export function findLaunchMap(holder: LocalThread, directory: string, started?: ThreadPost, options: { allowNone?: boolean } = {}): LaunchMapSource {
+export function findLaunchMap(holder: LocalThread, directory: string, started?: ThreadPost, options: { allowNone?: boolean; chosen?: boolean } = {}): LaunchMapSource {
   const carries = (post: ThreadPost) => post.mapResult?.status === "valid";
   // A post that carries its own Map launches with it, not a later post's (`started`); when it is the newest, as before.
   const fromStarted: LaunchMapSource | undefined = started && carries(started) ? { post: started, file: join(directory, started.path), origin: "started" } : undefined;
+  // Someone named this post (`chosen`): its own Map is the one they chose, newest or not (Security msg_199ed75a as corrected in
+  // msg_548c0fae; the human, 2026-12-22 10:06, "Lets do it"). A post the host picked has none of this: newest decides, as before.
+  if (fromStarted && options.chosen) return fromStarted;
   const opening = holder.allPosts.find((post) => post.id === holder.thread_id);
   // Newest by the filename's stamp, as the protocol orders them. Two posts written in the same
   // millisecond share a stamp, so the timeline decides between them rather than their random ids.

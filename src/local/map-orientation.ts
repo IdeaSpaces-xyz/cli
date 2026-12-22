@@ -1,4 +1,5 @@
-import { join } from "node:path";
+import { realpathSync } from "node:fs";
+import { basename, dirname, join, sep } from "node:path";
 import {
   type ContentLookTarget,
   type MapAddressMember,
@@ -39,6 +40,8 @@ interface MemberRead {
   looks: Map<MapDepth, ContentLookTarget | string>;
   /** The same post is loaded whole elsewhere in the launch; the Map says so and reads nothing. */
   merged: boolean;
+  /** Why this session may not read it (`withhold`): the Map says so in one line and reads none of it. */
+  withheld?: string;
 }
 
 /** The Map's header, roots and members were all dropped and still did not fit; what remains is a pointer. */
@@ -101,6 +104,15 @@ export interface MapOrientationDropped {
   path?: string;
 }
 
+/** A member the session may not read (`withhold`): one line saying why, none of its content. */
+export interface MapOrientationWithheld {
+  index: number;
+  declared: MapDepth;
+  position: string;
+  address: string;
+  reason: string;
+}
+
 /** A member the Map did not repeat because the same post is loaded whole elsewhere in the launch. */
 export interface MapOrientationMerged {
   index: number;
@@ -121,6 +133,8 @@ export interface MapOrientationResult {
   merged: MapOrientationMerged[];
   /** Members dropped to fit, the last first; each is named in the text with where to read it. */
   dropped: MapOrientationDropped[];
+  /** Members not read because the session may not read them; each is one line in the text saying why. */
+  withheld: MapOrientationWithheld[];
   legend: boolean;
   /** The Map has a legend and the budget dropped it. */
   legendOmitted: boolean;
@@ -138,6 +152,11 @@ export interface MapOrientationOptions {
   only?: readonly number[];
   /** The tools the reader has for an address; `agent run`'s when absent. */
   tools?: MapReadTools;
+  /**
+   * Why the session this Map is read for may not read a member, given the member's real path in the checkout the reader
+   * resolved for it; undefined where it may. The check and the read use the same checkout (Security msg_199ed75a, (a) 3).
+   */
+  withhold?: (realPath: string) => string | undefined;
 }
 
 /**
@@ -184,8 +203,10 @@ export async function loadMapOrientation(
     const read = root
       ? readMapRoot({ ...root.drift, rootIndex: member.root }, member.position, at, 1)
       : ({ status: "unreachable", at, drift: false, reason: `Root ${member.root} is not in the Map.` } as MapReadResult);
+    // The checkout just resolved is the one checked: by the member's real path there, links followed.
+    const withheld = options.withhold && read.checkoutPath ? options.withhold(onDisk(member.position === "." ? read.checkoutPath : join(read.checkoutPath, member.position))) : undefined;
     // Summary is this launch reader's initial rung, not an authored Map ceiling.
-    reads.push({ index, member, label, declared: member.depth ?? "summary", read, looks: new Map(), merged: isLoadedAsNote(options.loadedAsNote, note.map, member) });
+    reads.push({ index, member, label, declared: member.depth ?? "summary", read, looks: new Map(), merged: isLoadedAsNote(options.loadedAsNote, note.map, member), ...(withheld ? { withheld } : {}) });
   }
 
   // Which members moved since the pin, asked of Git once per checkout: the block's last lines, after everything fixed.
@@ -285,6 +306,9 @@ export async function loadMapOrientation(
   const dropList: MapOrientationDropped[] = reads
     .filter((entry) => !entry.merged && (stub || dropped.has(entry.index)))
     .map((entry) => ({ index: entry.index, declared: entry.declared, position: entry.member.position, address: entry.label, ...locate(entry) }));
+  const withheldList: MapOrientationWithheld[] = reads
+    .filter((entry) => entry.withheld !== undefined)
+    .map((entry) => ({ index: entry.index, declared: entry.declared, position: entry.member.position, address: entry.label, reason: entry.withheld! }));
   const merged: MapOrientationMerged[] = reads
     .filter((entry) => entry.merged)
     .map((entry) => ({ index: entry.index, declared: entry.declared, position: entry.member.position, address: entry.label }));
@@ -297,6 +321,7 @@ export async function loadMapOrientation(
     lowered,
     merged,
     dropped: dropList,
+    withheld: withheldList,
     legend: Boolean(note.legend && legend && !stub),
     legendOmitted: Boolean(note.legend) && (!legend || stub),
   };
@@ -311,6 +336,11 @@ function movedSinceOf(reads: readonly MemberRead[]): Map<number, MovedSince> {
   const groups = new Map<string, { checkout: string; pin: string; asks: { key: number; gitPath: string }[] }>();
   for (const entry of reads) {
     const { read } = entry;
+    // Whether a file the session may not read has changed is about that file too: not asked.
+    if (entry.withheld !== undefined) {
+      out.set(entry.index, { state: "unknown", reason: "not read for this session" });
+      continue;
+    }
     const atPin = read.at === "pin" && (read.status === "checkout_at_pin" || read.status === "too_large");
     if (!atPin || !read.checkoutPath || !read.commit || read.gitPath === undefined) {
       out.set(entry.index, { state: "unknown", reason: cantSay(read) });
@@ -335,6 +365,41 @@ function cantSay(read: MapReadResult): string {
   if (read.status === "pin_absent") return "the pin isn't in this checkout";
   if (read.status === "missing_path") return "not in history at the pin";
   return read.reason ?? read.status;
+}
+
+/** A path as it is on disk: its nearest existing folder's real path, with the rest as written (the engine's `onDisk`). */
+function onDisk(path: string): string {
+  let at = path;
+  const rest: string[] = [];
+  for (;;) {
+    try { return join(realpathSync.native(at), ...rest); } catch { /* not there yet: try its folder */ }
+    if (dirname(at) === at) return path;
+    rest.unshift(basename(at));
+    at = dirname(at);
+  }
+}
+
+/**
+ * The `withhold` check for a session's reach, as the app's engine holds it: a member must be inside a folder of every layer
+ * (`folderRefusal`) and outside the app's own data (`appDataRefusal`). Paths are compared as real paths.
+ */
+export function reachWithhold(reach: { folders?: readonly (readonly string[])[]; appData?: readonly string[]; agent?: string }): (realPath: string) => string | undefined {
+  // Both sides as the same resolver gives them: a folder named through a link, a short name or another case is the folder itself.
+  const fold = (path: string) => (process.platform === "win32" ? path.toLowerCase() : path);
+  const real = (dir: string) => fold(onDisk(dir));
+  const appData = (reach.appData ?? []).map(real);
+  const folders = (reach.folders ?? []).map((layer) => layer.map(real));
+  const inside = (target: string, dir: string) => target === dir || target.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+  return (path) => {
+    const target = fold(path);
+    const data = appData.find((dir) => inside(target, dir));
+    if (data) return "it is in the app's own data, which no agent reads";
+    const layers = folders;
+    if (layers.length && !layers.every((layer) => layer.some((dir) => inside(target, dir)))) {
+      return `it is outside ${reach.agent ? `${reach.agent}'s` : "this session's"} folders here`;
+    }
+    return undefined;
+  };
 }
 
 /** Where a member is on this machine, when its root has a checkout here. */
@@ -373,6 +438,11 @@ function lowerDepth(depth: MapDepth): MapDepth {
 
 async function ensureLook(entry: MemberRead, depth: MapDepth): Promise<void> {
   if (entry.looks.has(depth)) return;
+  // Nothing of a withheld member is read: not its name, not its summary.
+  if (entry.withheld !== undefined) {
+    entry.looks.set(depth, entry.withheld);
+    return;
+  }
   const { read } = entry;
   if ((read.status !== "checkout_at_pin" && read.status !== "checkout_at_head") || !read.checkoutPath || !read.commit) {
     // `too_large` only means the one-byte probe saw a file; anything else has no bytes.
@@ -582,8 +652,14 @@ function renderMember(entry: MemberRead, depth: MapDepth, type?: string): string
     if (authored) lines.push(`      map summary: ${quoted(authored)}`);
     return lines;
   }
-  const lowered = depth !== entry.declared ? ` (declared ${entry.declared})` : "";
   const authored = scalar(member.summary);
+  if (entry.withheld !== undefined) {
+    // The Map's own words about it stay (the session can read the Map); nothing from the member's file does.
+    const lines = [`  [${index}] ${label} — ${type ? `${type}, ` : ""}not read for this session: ${entry.withheld}`];
+    if (authored) lines.push(`      map summary: ${quoted(authored)}`);
+    return lines;
+  }
+  const lowered = depth !== entry.declared ? ` (declared ${entry.declared})` : "";
   const look = entry.looks.get(depth);
   // Where it is on this machine, for a shell: the file as it is now, beside what the Map read at its pin.
   // On a Thread kept on a branch of its own the file isn't at root + position, so no path is guessed.
