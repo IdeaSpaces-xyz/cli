@@ -28,6 +28,6 @@ export function hostedVerbFlagError(verb: string, flags: Flags): string | undefi
   const unknown = known && Object.keys(flags).find((flag) => !known.has(flag));
   if (!unknown) return undefined;
   const label = unknown === "kind" && known.has("tags") ? " A hosted post's kind comes from its verb; a label goes in --tags."
-    : unknown === "to" ? " The service doesn't keep who a post asks yet; --to is for local Threads." : "";
+    : unknown === "to" ? " --to asks someone in a post or a reply, by address." : "";
   return `--${unknown} is not supported by hosted threads ${verb}; it takes ${known.size ? [...known].map((f) => `--${f}`).join(", ") : "no flags"}.${label}`;
 }

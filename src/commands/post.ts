@@ -37,7 +37,7 @@ const WRITER_KINDS = new Set(["post", "reframe", "correction", "mark", "snapshot
 
 const USAGE = "ideaspaces post <thread|folder|x_id|thread:x_id|link> --message <text> [--reply-to <id>[,<id>]] [--kind post|reframe|correction|mark] [--parent <post:msg_…>] [--about <type>:<id>[,…]] [--closed true|false] [--name <title>] [--summary <text>] [--map <note>] [--mark <value>] [--supersedes <id>] [--tags <labels>] [--to <names>] [--author <name>] [--no-check-links] [--no-history]\n" +
   "       ideaspaces post --new <slug> --name <title> [--summary <text>] [--message <opening>] [--parent <post:msg_…>] [--about <type>:<id>[,…]] [--map <note>] [--author <name>] [--no-history]\n" +
-  "       ideaspaces post x_<id> --message <text> --reply-to <msg_id> [--name <title>] [--summary <text>] [--map <note>] [--tags <labels>] [--post-id <id>]";
+  "       ideaspaces post x_<id> --message <text> --reply-to <msg_id> [--to @handle,agent:n_…] [--name <title>] [--summary <text>] [--map <note>] [--tags <labels>] [--post-id <id>]";
 
 async function stdin(): Promise<string> {
   if (process.stdin.isTTY) return "";
@@ -83,6 +83,7 @@ export const postCommand: CommandDef = {
     "ideaspaces post memory --kind correction --supersedes msg_1b7f2056 --name 'One point a page' --message 'A page holds one.'",
     "ideaspaces post --new 2026-11-17-a-topic --name 'A topic' --parent post:msg_c0946031 --about note:@home//notes/why.md --message 'Where this starts.'",
     "ideaspaces post x_0123456789abcdef01234567 --reply-to msg_parent --message 'Answer'  # hosted, through the service",
+    "ideaspaces post x_0123456789abcdef01234567 --reply-to msg_parent --message 'Can you check this?' --to @reinholds,agent:n_0123456789abcdef01234567  # hosted: who it asks, by address only; it grants nothing",
   ],
   async run(args, flags, global) {
     const output = createOutput(global);
@@ -101,7 +102,7 @@ export const postCommand: CommandDef = {
     if (hostedId) {
       const hosted = allowedFlags("post", "hosted");
       const unknown = Object.keys(flags).find((flag) => !hosted.has(flag));
-      if (unknown) { output.error(`--${unknown} is not supported for a hosted Thread; post x_<id> takes ${[...hosted].map((f) => `--${f}`).join(", ")}. A hosted post's kind comes from its verb; its parent and state are kept by the service.${unknown === "to" ? " The service doesn't keep who a post asks yet; --to is for local Threads." : ""}`); return 1; }
+      if (unknown) { output.error(`--${unknown} is not supported for a hosted Thread; post x_<id> takes ${[...hosted].map((f) => `--${f}`).join(", ")}. A hosted post's kind comes from its verb; its parent and state are kept by the service.`); return 1; }
       return postVerb(output, global.json, hostedId, flags);
     }
 

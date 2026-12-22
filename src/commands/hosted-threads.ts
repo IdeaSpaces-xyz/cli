@@ -97,6 +97,7 @@ const REFUSALS: ReadonlyArray<[RegExp, (match: RegExpExecArray, retryAfterMs?: n
   [/^A knock needs a message of 1 to (\d+) characters/, (m) => `${FIRST_CONTACT}, which holds 1 to ${Number(m[1]).toLocaleString("en-US")} characters. Nothing was sent. Shorten --message and resend.`],
   [/^Recipient handle not found/, () => "Nobody has that @handle. Check the spelling and resend. Nothing was sent."],
   [/^Cannot address yourself/, () => "You can't name yourself as a recipient. Nothing was sent. Leave yourself out, or leave out --recipients for a Thread of your own."],
+  [/^invalid_to$/, () => "IdeaSpaces refused who this post asks. Nothing was sent. Name each by address, @handle or agent:n_…, at most 20."],
   [/^Knock budget exhausted/, (_, wait) => `You've reached the limit on reaching new people for now. Nothing was sent. ${tryAgain(wait)}`],
   [/^Invitation budget exhausted/, (_, wait) => `You've reached the limit on inviting new people for now. Nothing was sent. ${tryAgain(wait)} If this Thread names many email addresses, name fewer: a list over the limit never fits.`],
   [/^This person takes no more knocks for now/, (_, wait) => `This person isn't taking more knocks for now. Nothing was sent. ${tryAgain(wait)}`],
@@ -356,6 +357,29 @@ function hostedMap(flags: Record<string, string | boolean>): { map: unknown } | 
   return { map };
 }
 
+/** Who a hosted post asks: by address only, the two the service keeps an ask for. */
+const HOSTED_ADDRESS = /^(?:@[A-Za-z0-9_-]{1,64}|agent:n_[0-9a-f]{24})$/;
+/** The protocol's bound on `to`. */
+const HOSTED_TO_MAX = 20;
+
+/**
+ * `--to` on a hosted post: who it asks, as the service resolves them, `@handle` for a person and `agent:n_…` for an
+ * agent (the Agent Actor's own id). A name as an author writes it locally (`d-pm`, `human`) asks nobody there, so it
+ * is refused here, before anything is sent. Naming someone grants nothing, and the service never says whether a
+ * name matched anyone.
+ */
+export function hostedTo(flags: Record<string, string | boolean>): { to: string[] } | Record<string, never> {
+  if (flags.to === undefined) return {};
+  if (typeof flags.to !== "string") throw new HostedError("invalid_request", "--to requires a value.");
+  const named = flags.to.split(",").map((entry) => entry.trim());
+  if (!named.length || named.some((entry) => !entry)) throw new HostedError("invalid_request", "--to names who the post asks, separated by commas, with no empty name. Nothing was sent.");
+  if (named.length > HOSTED_TO_MAX) throw new HostedError("invalid_request", `--to names at most ${HOSTED_TO_MAX}. Nothing was sent.`);
+  const wrong = named.find((entry) => !HOSTED_ADDRESS.test(entry));
+  if (wrong !== undefined) throw new HostedError("invalid_request", `--to on a hosted Thread names by address: @handle for a person, agent:n_… for an agent. ${JSON.stringify(wrong.slice(0, 80))} isn't one. Nothing was sent.`);
+  if (new Set(named.map((entry) => entry.toLowerCase())).size !== named.length) throw new HostedError("invalid_request", "--to names each one once. Nothing was sent.");
+  return { to: named };
+}
+
 function messageBody(flags: Record<string, string | boolean>): string {
   const body = str(flags, "message");
   if (body === undefined || !body.trim()) throw new HostedError("invalid_request", "--message is required.");
@@ -591,7 +615,8 @@ export async function postVerb(output: Output, json: boolean, id: string, flags:
   const name = singleLine(flags, "name", false);
   const summary = singleLine(flags, "summary", false);
   const msgId = postId(flags);
-  const note = buildNote({ id: msgId, kind: "post", in_reply_to: parents.length === 1 ? parents[0] : parents, ...(name ? { name } : {}), ...(summary ? { summary } : {}), ...hostedMap(flags), ...hostedTags(flags) }, body);
+  const asks = hostedTo(flags);
+  const note = buildNote({ id: msgId, kind: "post", in_reply_to: parents.length === 1 ? parents[0] : parents, ...(name ? { name } : {}), ...(summary ? { summary } : {}), ...asks, ...hostedMap(flags), ...hostedTags(flags) }, body);
   const parsed = parseThreadPost(note, "reply.md");
   if (!(parsed.status === "valid" && parsed.post.id === msgId && parsed.post.kind === "post" && parsed.post.inReplyTo.length > 0 && parsed.post.body.trim())) {
     throw new HostedError("invalid_request", "The reply Note did not validate; check --reply-to, --name, --summary and --message.");
@@ -599,7 +624,8 @@ export async function postVerb(output: Output, json: boolean, id: string, flags:
   return runHosted(output, json, "Posting to hosted Threads", "thread", async (config) => {
     const posted = postOf(await appendHostedThreadPost(config, id, note), id);
     requireValue(posted.id === msgId);
-    return { data: { schema: "ideaspaces.hosted-thread.post.v1", thread_id: id, post: posted }, text: `Posted ${posted.id} as seq ${posted.seq} in ${id} (${posted.author}).` };
+    const asked = "to" in asks ? ` It asks ${asks.to.join(", ")}.` : "";
+    return { data: { schema: "ideaspaces.hosted-thread.post.v1", thread_id: id, post: posted }, text: `Posted ${posted.id} as seq ${posted.seq} in ${id} (${posted.author}).${asked}` };
   }, { retry: { postId: msgId, verb: "post" }, namesThread: true });
 }
 

@@ -84,11 +84,11 @@ describe("who a post asks (--to)", () => {
     expect(posts(thread).length).toBe(before);
   });
 
-  it("is local only: a hosted post refuses it before anything is sent", async () => {
+  it("on a hosted post, a local name is refused before anything is sent: there it names by address", async () => {
     const dir = space();
     const result = await run(threadsCommand, dir, ["post", HOSTED], { message: "Which one?", to: "human", "reply-to": "msg_1" });
     expect(result.code).toBe(1);
-    expect(result.err).toContain("The service doesn't keep who a post asks yet; --to is for local Threads.");
+    expect(result.err).toContain("--to on a hosted Thread names by address: @handle for a person, agent:n_… for an agent.");
   });
 
   it("is the same on the post verb", async () => {
