@@ -62,6 +62,15 @@ describe("a launch from a post that is not in the Map", () => {
     // The Map isn't read: the other Thread's snapshot is one of its members, named by the rest's one line.
     expect(result.text).not.toContain("OTHER-SNAPSHOT");
     expect(result.text).toContain("The rest: the Map: 1 member, on ");
+    // A commit that doesn't touch the post leaves its pin where it was written, and the launch the same bytes up to the
+    // lines that change with each commit, which follow the card (the human, 2026-12-22 09:47).
+    writeFileSync(join(s.dir, "elsewhere.md"), "Unrelated.\n");
+    git(s.dir, "add", "-A"); git(s.dir, "commit", "-q", "-m", "unrelated");
+    const later = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir });
+    expect(later.note).toMatchObject({ pin: head });
+    const fixed = (text: string) => text.slice(0, text.indexOf("\nAs of "));
+    expect(fixed(later.text)).toBe(fixed(result.text));
+    expect(later.text).toContain(`Pin: ${git(s.dir, "rev-parse", "HEAD")} (the Thread repo's HEAD when launched`);
   });
 
   it("says so when the post isn't committed as it is on disk, and reads the file", async () => {
@@ -105,7 +114,9 @@ describe("the four parts in a launch (AX, v26 msg_d3dd2542)", () => {
     writeFileSync(join(s.thread, "_agent", "skills", "how-we-talk.md"), "---\nname: how-we-talk\ndescription: Rules.\n---\nSKILL-BODY: reply under the ask.\n");
     const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, facts: { you: "AX" } });
     const at = (text: string) => result.text.indexOf(text);
-    expect(result.text).toContain(`Thread: ${s.thread} (open, 2 posts).`);
+    expect(result.text).toContain(`Thread: ${s.thread}. Every msg_ id below`);
+    // The count changes with each post: it is said after the card, with the minute and the pin.
+    expect(result.text).toMatch(/\nAs of [^\n]*, when this launch was made: the Thread is open, with 2 posts\./);
     // Head: the Agreement whole, then the Thread's skills whole, then who's here, with no asks or times.
     expect(at(`Agreement, as it is now (${join(s.thread, "_agent", "agreement.md")}):`)).toBeGreaterThan(at("[Part 1 of 4: What this place is about]"));
     expect(at("SKILL-BODY: reply under the ask.")).toBeGreaterThan(at("Agreement, as it is now"));

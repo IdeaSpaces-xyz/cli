@@ -65,6 +65,8 @@ export interface MapReadResult {
   checkoutPath?: string | null;
   /** The commit the bytes came from. */
   commit?: string;
+  /** The path inside the checkout the bytes came from: the position, or the same position on a threads branch rooted at `_threads/`. */
+  gitPath?: string;
   kind?: "file" | "directory";
   /** File content, UTF-8. */
   content?: string;
@@ -206,17 +208,20 @@ export function readMapRoot(
       ...base,
       status: at === "pin" ? "checkout_at_pin" : "checkout_at_head",
       commit,
+      gitPath: read.path,
       kind: read.kind,
       ...(read.kind === "file" ? { content: read.content } : { entries: read.entries }),
     };
   }
-  return { ...base, status: read.status === "git_error" ? "unreachable" : read.status, commit, reason: read.reason };
+  return { ...base, status: read.status === "git_error" ? "unreachable" : read.status, commit, ...("path" in read ? { gitPath: read.path } : {}), reason: read.reason };
 }
 
 export type CheckoutRead =
   | { status: "read"; kind: "file"; content: string; path: string }
   | { status: "read"; kind: "directory"; entries: MapTreeEntry[]; path: string }
-  | { status: "pin_absent" | "missing_path" | "too_large" | "git_error"; reason: string };
+  /** `too_large` found the object, so it says where: a one-byte probe is how a launch finds a file without reading it. */
+  | { status: "too_large"; reason: string; path: string }
+  | { status: "pin_absent" | "missing_path" | "git_error"; reason: string };
 
 /**
  * Read one position from a commit of one checkout, never from the working tree.
@@ -286,7 +291,7 @@ export function readCheckoutAt(
   }
 
   if (object.size > maxBytes) {
-    return { status: "too_large", reason: `${position} is ${object.size} bytes; the read limit is ${maxBytes}.` };
+    return { status: "too_large", reason: `${position} is ${object.size} bytes; the read limit is ${maxBytes}.`, path };
   }
   const shown = git(["cat-file", "blob", objectAt(path)], maxBytes + 1);
   if (shown.status !== 0 || shown.error) {
@@ -338,6 +343,75 @@ function nameToken(name: string): string | undefined {
     .replace(/[^a-z0-9._-]+/g, "-")
     .replace(/^[-._]+|[-._]+$/g, "");
   return isMapRootName(token) ? token : undefined;
+}
+
+/** When a pinned commit was made, as Git records it (ISO 8601 with its zone); undefined when the checkout can't say. */
+export function commitDate(checkoutPath: string, commit: string): string | undefined {
+  if (!SHA.test(commit) || gitAvailability().state !== "usable") return undefined;
+  const run = spawnSync(gitBinary(), ["-C", checkoutPath, "show", "-s", "--format=%cI", `${commit}^{commit}`], {
+    encoding: "utf8",
+    env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0" }),
+  });
+  const date = run.status === 0 ? run.stdout.trim() : "";
+  return /^\d{4}-\d{2}-\d{2}T/.test(date) ? date : undefined;
+}
+
+/** What happened to a member read at its pin, against its checkout as it is now. */
+export type MovedSince =
+  | { state: "unchanged" }
+  /** `history`: a commit between the pin and HEAD changed it. `disk`: the working tree differs from HEAD (an edit not saved to history, or a new file in a folder). */
+  | { state: "moved"; history: boolean; disk: boolean }
+  | { state: "unknown"; reason: string };
+
+/** One member to compare: a caller's key, and the path inside the checkout its bytes were read from. */
+export interface MovedSinceAsk {
+  key: number;
+  gitPath: string;
+}
+
+/**
+ * Which members of one checkout changed since one pin: in history (the pin against HEAD) and on disk (HEAD against the
+ * working tree, with files Git doesn't track yet under a folder member). Three Git calls per checkout, however many members;
+ * nothing is written, and Git is asked not to take the index lock. A Map's Note carries no content id or size for this: the
+ * pin and the checkout are enough (AX's hypothesis, Integrator's check, 2026-12-22).
+ */
+export function movedSincePin(checkoutPath: string, pin: string, asks: readonly MovedSinceAsk[]): Map<number, MovedSince> {
+  const answer = new Map<number, MovedSince>();
+  if (asks.length === 0) return answer;
+  const unknown = (reason: string) => {
+    for (const ask of asks) answer.set(ask.key, { state: "unknown", reason });
+    return answer;
+  };
+  if (!SHA.test(pin)) return unknown(`${pin} is not a full commit id.`);
+  const availability = gitAvailability();
+  if (availability.state !== "usable") return unknown(availability.hint);
+  const root = (path: string) => path === "" || path === ".";
+  // Literal pathspecs: a position is a path, never a glob.
+  const specs = [...new Set(asks.map((ask) => root(ask.gitPath) ? "." : `:(literal)${ask.gitPath}`))];
+  const names = (args: string[]): string[] | string => {
+    const run = spawnSync(gitBinary(), ["-C", checkoutPath, ...args, "--", ...specs], {
+      encoding: "utf8",
+      env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" }),
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    if (run.error) return run.error.message;
+    if (run.status !== 0) return (run.stderr ?? "").trim() || `git ${args[0]} failed in ${checkoutPath}`;
+    return run.stdout.split("\0").filter(Boolean);
+  };
+  const history = names(["diff", "--name-only", "-z", "--no-renames", pin, "HEAD"]);
+  if (typeof history === "string") return unknown(`Git could not compare the pin with HEAD here: ${history}`);
+  const edited = names(["diff", "--name-only", "-z", "--no-renames", "HEAD"]);
+  if (typeof edited === "string") return unknown(`Git could not compare HEAD with the files on disk here: ${edited}`);
+  const added = names(["ls-files", "--others", "--exclude-standard", "-z"]);
+  if (typeof added === "string") return unknown(`Git could not list the new files here: ${added}`);
+  const disk = [...edited, ...added];
+  const under = (path: string, list: readonly string[]) => root(path) ? list.length > 0 : list.some((name) => name === path || name.startsWith(`${path}/`));
+  for (const ask of asks) {
+    const inHistory = under(ask.gitPath, history);
+    const onDisk = under(ask.gitPath, disk);
+    answer.set(ask.key, inHistory || onDisk ? { state: "moved", history: inHistory, disk: onDisk } : { state: "unchanged" });
+  }
+  return answer;
 }
 
 function addressReason(code: string, address: string): string {

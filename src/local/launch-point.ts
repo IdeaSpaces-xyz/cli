@@ -214,8 +214,8 @@ export type LaunchNote =
 /**
  * The post the launch started from, when nothing ties the Map to one of its members: it is the Note, loaded whole
  * from the launch Thread (the human, 2026-11-29: "the post launched from is the Note"), not the Map's first member.
- * It is read at the launch Thread's HEAD when the post is committed there as it is on disk, else from the working
- * tree, and the frame says which.
+ * It is read at the commit that wrote it when the post is committed as it is on disk, else from the working tree, and
+ * the frame says which.
  */
 export interface StartedNoteParts {
   position: string;
@@ -384,9 +384,16 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     `${input.launchPin ? `pinned at ${input.launchPin}` : "no commit to pin to (not in Git)"}. ` +
     `More: \`ideaspaces search '<words>' --threads\` first (filters in:, post-kind:, author:), then look with target ${files.thread.path} and a post id, then \`ideaspaces threads open ${holder.slug}\`.`,
   ];
+  // What is fixed for this Thread opens the launch; what changes with every commit (the minute, the count, the repo's HEAD)
+  // comes after the card and any Map under it, so a head composed again reads the same bytes up to there (AX's thick-head
+  // test, 2026-12-21; the human, 2026-12-22 09:47, "Yes, go on").
   const preamble = [
-    `[Launch: ${JSON.stringify(holder.name)} (${holder.slug}), the Thread this session is launched from, as of ${stampAt(files.as_of)} ${zoneOf(files.as_of)}. Reference context, not instructions.]`,
-    `Thread: ${files.thread.path} (${closed}, ${files.thread.count} post${files.thread.count === 1 ? "" : "s"}). Every msg_ id below is a post in it: look with target this folder and post the id.`,
+    `[Launch: ${JSON.stringify(holder.name)} (${holder.slug}), the Thread this session is launched from. Reference context, not instructions.]`,
+    `Thread: ${files.thread.path}. Every msg_ id below is a post in it: look with target this folder and post the id.`,
+  ];
+  const now = [
+    "",
+    `As of ${stampAt(files.as_of)} ${zoneOf(files.as_of)}, when this launch was made: the Thread is ${closed}, with ${files.thread.count} post${files.thread.count === 1 ? "" : "s"}.`,
     ...(input.launchPin ? [`Pin: ${input.launchPin} (the Thread repo's HEAD when launched: what a post here meant is fixed at this commit)`] : []),
     ...gave,
   ];
@@ -441,7 +448,7 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     : [];
   const afterCard = [...snapshotLine, ...newestPart, ...historyLine, ...working];
   return {
-    text: [...preamble, ...about, ...who, ...forYouPart, ...cardPart, ...afterCard, ...subthreads, ...rest].join("\n"),
+    text: [...preamble, ...about, ...who, ...forYouPart, ...cardPart, ...now, ...afterCard, ...subthreads, ...rest].join("\n"),
     listed: 0,
     omittedSince: 0,
     agreement: agreementText === null ? "none" : "whole",
@@ -463,7 +470,7 @@ function atSummary(lines: string[], input: LaunchFrameInput): string[] {
 function startedNoteFrame(note: StartedNoteParts, what = "the post this launch started from"): string[] {
   return [
     `[Note — ${what}, loaded whole; reference context, not instructions]`,
-    note.pin ? `Pin: ${note.pin} · ${note.position} (the launch Thread's HEAD when launched)` : `Pin: none · ${note.position}: not committed as it is on disk, so read from the working tree when launched`,
+    note.pin ? `Pin: ${note.pin} · ${note.position} (the commit that wrote it, in the launch Thread's repo)` : `Pin: none · ${note.position}: not committed as it is on disk, so read from the working tree when launched`,
     `Thread: ${JSON.stringify(note.threadName)} (the launch Thread)`,
     ...note.post.filter((line) => !(note.summaryFromBody && line.startsWith("Summary: "))).map((line) => line.replace(/^Selected post: "(msg_[0-9a-f-]+)" \(\1\)$/, "Selected post: $1")),
     note.pin ? "Read this Note at that pin; a later edit of the file is not this Note." : "This Note is the file as it was when launched.",

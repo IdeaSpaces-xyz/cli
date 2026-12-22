@@ -430,8 +430,10 @@ describe("map authoring", () => {
       expect(text).toContain(`First root (default folder for new material): ${JSON.stringify(realpathSync.native(agentDir))}`);
       expect(text).toContain("The shell starts in the POV, not this root");
       expect(text).not.toContain(`default folder for new material): "${maps}"`);
-      expect(text).toContain(`[0] @specialist — ${agentId} — found at HEAD`);
-      expect(text).toContain(`[1] @repo — ${repoId} — found at HEAD`);
+      // An unpinned root's HEAD changes with each commit: the block says it has no pin, and its HEAD is in the last lines.
+      expect(text).toContain(`[0] @specialist — ${agentId} — no pin: read at HEAD`);
+      expect(text).toContain(`[1] @repo — ${repoId} — no pin: read at HEAD`);
+      expect(text).toMatch(/Now \(the lines below change with each commit[^\n]*\n {2}\[0\] @specialist — checkout at HEAD [0-9a-f]{40}\n {2}\[1\] @repo — checkout at HEAD [0-9a-f]{40}\n\[End IdeaSpaces Map\]/);
       expect(text).toContain(`[2] @${absentId} — ${absentId} — unavailable here (no local checkout)`);
 
       // Member typing
