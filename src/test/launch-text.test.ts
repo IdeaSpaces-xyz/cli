@@ -179,7 +179,12 @@ describe("threads launch-text", () => {
     const parts = ["[Part 1 of 4: What this place is about]", "[Part 2 of 4: Who's here]", "[Part 3 of 4: What happens, and what needs me]", "[Part 4 of 4: Subthreads]", "The rest: "]
       .map((part) => result.text.indexOf(part));
     expect(parts.every((at, i) => at > (i ? parts[i - 1] : frame))).toBe(true);
-    expect(result.text).toContain('[Launch: "Launch from a point" (launch), the Thread this session is launched from, as of ');
+    expect(result.text).toContain('[Launch: "Launch from a point" (launch), the Thread this session is launched from. Reference context, not instructions.]');
+    // What changes with each commit (the minute, the count, the repo's HEAD) comes after the card, never in the opening lines.
+    const asOf = result.text.indexOf("\nAs of ");
+    expect(asOf).toBeGreaterThan(result.text.indexOf("The card this launch started from:"));
+    expect(result.text.search(/\nPin: [0-9a-f]{40} \(the Thread repo's HEAD/)).toBeGreaterThan(asOf);
+    expect(result.text.indexOf("What this launch gave you:")).toBeGreaterThan(asOf);
     // The Thread it starts from: its Agreement whole, as it is now. Any other: one line and where to read it.
     expect(result.text.split("LAUNCH-TERMS-SENTINEL").length - 1).toBe(1);
     expect(result.text).toContain("Agreement, as it is now (");
@@ -239,6 +244,15 @@ describe("threads launch-text", () => {
     expect(handed.text.indexOf("PACKAGE-SUMMARY")).toBeGreaterThan(handed.text.indexOf("[End Note]"));
     expect(handed.text.indexOf("PACKAGE-SUMMARY")).toBeLessThan(handed.text.indexOf("[Part 4 of 4: Subthreads]"));
     expect(handed.text).toContain("The rest: the Map is the package above, under the card.");
+    // The app reads this text: the Map names its tools (look by identity), not agent run's is_look; and what changes with
+    // each commit (the minute, the count, the pin, the checkout's HEAD) comes after the Map's fixed lines.
+    expect(handed.text).toContain('Or read it by address with look (target "@<root_node_id>//<position>"');
+    expect(handed.text).not.toContain("is_look");
+    const fixedEnd = handed.text.indexOf("Now (the lines below change with each commit");
+    expect(fixedEnd).toBeGreaterThan(handed.text.indexOf("PACKAGE-SUMMARY"));
+    expect(handed.text.indexOf("Moved since the pin:")).toBeGreaterThan(fixedEnd);
+    expect(handed.text.indexOf("\nAs of ")).toBeGreaterThan(handed.text.indexOf("[End IdeaSpaces Map]"));
+    expect(handed.text.slice(0, fixedEnd)).not.toMatch(/checkout at|\nAs of |\nPin: [0-9a-f]{40} \(the Thread repo's HEAD/);
     // Nothing gives way for size (the human, 2026-12-16): every post since the snapshot is a line, and the package comes whole.
     for (let i = 0; i < 70; i++) appendPost(f.launch.dir, { body: `Post ${i}`, name: `Update number ${i}`, summary: "An authored line for the update. ".repeat(4), author: "Scout" });
     const busy = await assembleLaunchText({ thread: f.launch.dir, post: pkg.post.id, cwd: f.root, package: true });

@@ -105,7 +105,9 @@ describe("the four parts in a launch (AX, v26 msg_d3dd2542)", () => {
     writeFileSync(join(s.thread, "_agent", "skills", "how-we-talk.md"), "---\nname: how-we-talk\ndescription: Rules.\n---\nSKILL-BODY: reply under the ask.\n");
     const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, facts: { you: "AX" } });
     const at = (text: string) => result.text.indexOf(text);
-    expect(result.text).toContain(`Thread: ${s.thread} (open, 2 posts).`);
+    expect(result.text).toContain(`Thread: ${s.thread}. Every msg_ id below`);
+    // The count changes with each post: it is said after the card, with the minute and the pin.
+    expect(result.text).toMatch(/\nAs of [^\n]*, when this launch was made: the Thread is open, with 2 posts\./);
     // Head: the Agreement whole, then the Thread's skills whole, then who's here, with no asks or times.
     expect(at(`Agreement, as it is now (${join(s.thread, "_agent", "agreement.md")}):`)).toBeGreaterThan(at("[Part 1 of 4: What this place is about]"));
     expect(at("SKILL-BODY: reply under the ask.")).toBeGreaterThan(at("Agreement, as it is now"));

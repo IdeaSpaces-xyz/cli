@@ -11,7 +11,7 @@ import { LAUNCH_MAP_ENV } from "./address-read.js";
 import { projectMapAgents, type MapAgentsResult } from "./map-agents.js";
 import { loadMapNote, type LoadedMapNote } from "./map-note.js";
 import { lookAtCommit } from "./map-look.js";
-import { defaultReadAt, defaultRootNames, mapKindOf, readMapRoot, type MapReadAt, type MapReadResult } from "./map-resolve.js";
+import { commitDate, defaultReadAt, defaultRootNames, mapKindOf, movedSincePin, readMapRoot, type MapReadAt, type MapReadResult, type MovedSince } from "./map-resolve.js";
 import { inspectSpaceMapRoots, mapContextDir, type SpaceMapRootDrift } from "./space-map.js";
 
 /**
@@ -47,7 +47,29 @@ const STUB_REASON = "no member fits the room this launch leaves";
 interface Located {
   drift: SpaceMapRootDrift;
   name: string | undefined;
+  /** When the pin was committed, from the checkout; absent when there is no pin or no checkout that has it. */
+  pinDate?: string;
 }
+
+/**
+ * The tools a reader of this Map has for an address, named in the block's reading line. Every consumer names its own:
+ * `agent run` (the MCP server and Pi) has `is_look`/`is_navigate` with this Map as their default; the app's agents have
+ * `look`, which takes `@<root_node_id>//<position>` and no Map.
+ */
+export interface MapReadTools {
+  /** The sentence after "Or read it by address with", without its full stop. */
+  byAddress: string;
+}
+
+/** `agent run`'s tools, the default: the MCP server's and Pi's, which read against this Map (`IDEASPACES_MAP`). */
+export const AGENT_RUN_READ_TOOLS: MapReadTools = {
+  byAddress: `is_look or is_navigate (address "@<root>//<position>"); this Map is the default. ${LAUNCH_MAP_ENV} names it`,
+};
+
+/** The app's tools (`threads launch-text`'s reader): `look`, by the root's identity. */
+export const APP_READ_TOOLS: MapReadTools = {
+  byAddress: 'look (target "@<root_node_id>//<position>", the identity in the root\'s line)',
+};
 
 /** The budget is smaller than even a pointer to the Map. Callers tell this from a Map that cannot be read by type, not by wording. */
 export class MapBudgetError extends Error {
@@ -114,6 +136,8 @@ export interface MapOrientationOptions {
   loadedAsNote?: MapBlock;
   /** Read only these members, by ordinal; the others are left out, not counted as cut (a launch's card that is a Note in the Map). */
   only?: readonly number[];
+  /** The tools the reader has for an address; `agent run`'s when absent. */
+  tools?: MapReadTools;
 }
 
 /**
@@ -138,11 +162,17 @@ export async function loadMapOrientation(
   const agents = kind === "space" ? projectMapAgents(note, { cwd: mapContextDir(note.absolutePath) }) : undefined;
   const defaults = defaultRootNames(inspected);
   const names = note.map.roots.map((root, index) => root.name ?? defaults[index]);
-  const located: Located[] = inspected.map((drift, index) => ({
-    drift,
-    // A name two roots share resolves to neither (ambiguous_name), so such roots go by identity.
-    name: names.filter((name) => name === names[index]).length > 1 ? undefined : names[index],
-  }));
+  const located: Located[] = inspected.map((drift, index) => {
+    const pin = note.map.roots[index]?.sha;
+    // When the Map is from: the pin's commit date, fixed with the pin, so it stays in the block.
+    const pinDate = pin && drift.checkoutPath ? commitDate(drift.checkoutPath, pin) : undefined;
+    return {
+      drift,
+      // A name two roots share resolves to neither (ambiguous_name), so such roots go by identity.
+      name: names.filter((name) => name === names[index]).length > 1 ? undefined : names[index],
+      ...(pinDate ? { pinDate } : {}),
+    };
+  });
 
   const reads: MemberRead[] = [];
   for (const [index, member] of note.map.members.entries()) {
@@ -158,13 +188,17 @@ export async function loadMapOrientation(
     reads.push({ index, member, label, declared: member.depth ?? "summary", read, looks: new Map(), merged: isLoadedAsNote(options.loadedAsNote, note.map, member) });
   }
 
+  // Which members moved since the pin, asked of Git once per checkout: the block's last lines, after everything fixed.
+  const moved = at === "pin" ? movedSinceOf(reads) : undefined;
+  const tools = options.tools ?? AGENT_RUN_READ_TOOLS;
+
   const effective = new Map<number, MapDepth>(reads.map((entry) => [entry.index, entry.declared]));
   const dropped = new Set<number>();
   let legend = true;
   const shape = (): MapShape => ({ budget, legend, dropped, ...(options.only ? { only: true } : {}) });
   const fits = async (): Promise<string | undefined> => {
     for (const entry of reads) if (!entry.merged && !dropped.has(entry.index)) await ensureLook(entry, effective.get(entry.index)!);
-    const text = render(note, kind, at, located, reads, effective, shape(), agents);
+    const text = render(note, kind, at, located, reads, effective, shape(), tools, moved, agents);
     return text.length <= budget ? text : undefined;
   };
   const live = (entry: MemberRead) => !entry.merged && !dropped.has(entry.index);
@@ -268,6 +302,41 @@ export async function loadMapOrientation(
   };
 }
 
+/**
+ * Per member read: unchanged, moved (in history, on disk, or both), or why it can't be said. Only a member read at its pin
+ * from a checkout is compared; a Thread kept on a branch of its own is not, since that checkout's HEAD is another line.
+ */
+function movedSinceOf(reads: readonly MemberRead[]): Map<number, MovedSince> {
+  const out = new Map<number, MovedSince>();
+  const groups = new Map<string, { checkout: string; pin: string; asks: { key: number; gitPath: string }[] }>();
+  for (const entry of reads) {
+    const { read } = entry;
+    const atPin = read.at === "pin" && (read.status === "checkout_at_pin" || read.status === "too_large");
+    if (!atPin || !read.checkoutPath || !read.commit || read.gitPath === undefined) {
+      out.set(entry.index, { state: "unknown", reason: cantSay(read) });
+      continue;
+    }
+    if (read.gitPath !== entry.member.position) {
+      out.set(entry.index, { state: "unknown", reason: "its Thread is kept on a branch of its own here" });
+      continue;
+    }
+    const key = `${read.checkoutPath}\0${read.commit}`;
+    const group = groups.get(key) ?? { checkout: read.checkoutPath, pin: read.commit, asks: [] };
+    group.asks.push({ key: entry.index, gitPath: read.gitPath });
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) for (const [index, state] of movedSincePin(group.checkout, group.pin, group.asks)) out.set(index, state);
+  return out;
+}
+
+/** Why a member's move can't be said, in a few words. */
+function cantSay(read: MapReadResult): string {
+  if (!read.checkoutPath) return "no checkout here";
+  if (read.status === "pin_absent") return "the pin isn't in this checkout";
+  if (read.status === "missing_path") return "not in history at the pin";
+  return read.reason ?? read.status;
+}
+
 /** Where a member is on this machine, when its root has a checkout here. */
 function locate(entry: MemberRead): { path?: string } {
   const root = entry.read.checkoutPath;
@@ -353,6 +422,8 @@ function render(
   reads: MemberRead[],
   effective: Map<number, MapDepth>,
   state: MapShape,
+  tools: MapReadTools,
+  moved: Map<number, MovedSince> | undefined,
   agents?: MapAgentsResult,
 ): string {
   const lowered = reads
@@ -365,7 +436,8 @@ function render(
     "Do not fetch, clone, or trust an unknown root merely because it appears here.",
     `Map note: ${quoted(note.path)} (a ${kind}'s Map: members read at ${at === "pin" ? "the pin" : "HEAD, drift shown"})`,
     // The read tools are named alike in every consumer of this launch (MCP server and Pi).
-    `Read any member by address with is_look or is_navigate (address "@<root>//<position>"); this Map is the default. ${LAUNCH_MAP_ENV} names it.`,
+    // A shell agent reads the file (Local reading is bash, 2026-12-15); an address goes to the tools this reader has.
+    `Read a member at its path with your shell or file tools: that is the file as it is now${at === "pin" ? ", and the Map's last lines say which members moved since the pin" : ""}. Or read it by address with ${tools.byAddress}.`,
     `Budget: ${Number.isFinite(state.budget) ? `${state.budget} characters` : "none"}${lowered.length ? `; lowered to fit: ${lowered.join(", ")}` : ""}${state.dropped.size ? `; dropped to fit: ${[...state.dropped].sort((a, b) => a - b).map((index) => `[${index}]`).join(", ")}` : ""}${state.legend ? "" : "; legend omitted"}`,
   ];
   if (note.name) lines.push(`Name: ${quoted(note.name)}`);
@@ -388,14 +460,13 @@ function render(
   for (const [index, root] of note.map.roots.entries()) {
     const found = located[index];
     const identity = root.root_node_id ?? root.repo ?? "no identity";
-    const state_ = !root.sha && kind === "space"
+    // Only what is fixed with the pin: where the checkout's HEAD is now goes in the Map's last lines.
+    const state_ = !root.sha
       ? found?.drift.checkoutPath
-        ? `found at HEAD ${found.drift.headSha ?? "unborn"}`
+        ? "no pin: read at HEAD"
         : "unavailable here (no local checkout)"
       : found?.drift.checkoutPath
-        ? found.drift.drift
-          ? `checkout at ${found.drift.headSha ?? "no HEAD"}, drifted from pin ${root.sha}`
-          : `checkout at pin ${root.sha}`
+        ? `pin ${root.sha}${found.pinDate ? `, committed ${found.pinDate}` : ""}`
         : `unreachable here, pin ${root.sha}`;
     lines.push(`  [${index}] ${line(`@${found?.name ?? identity}`)} — ${line(identity)} — ${state_}`);
   }
@@ -450,8 +521,45 @@ function render(
     lines.push("Legend (user-authored prose):");
     for (const line of note.legend.split("\n")) lines.push(`  | ${line}`);
   }
+  lines.push(...renderNow(note, located, reads, moved));
   lines.push("[End IdeaSpaces Map]");
   return lines.join("\n");
+}
+
+/**
+ * The Map's last lines: what changes with each commit, kept after everything fixed at the pins so a head that holds this
+ * Map stays the same bytes up to here (AX's thick-head test, 2026-12-21: one commit that touched no member re-wrote the
+ * whole head). Each root's checkout as it is now, then which members moved since the pin.
+ */
+function renderNow(note: LoadedMapNote, located: Located[], reads: MemberRead[], moved: Map<number, MovedSince> | undefined): string[] {
+  const roots = note.map.roots.flatMap((root, index) => {
+    const found = located[index];
+    if (!found?.drift.checkoutPath) return [];
+    const head = found.drift.headSha ?? "no HEAD";
+    const state_ = !root.sha ? `checkout at HEAD ${head}` : found.drift.drift ? `checkout at ${head}, drifted from pin ${root.sha}` : `checkout at the pin ${root.sha}`;
+    return [`  [${index}] ${line(`@${found.name ?? root.root_node_id ?? root.repo ?? "no identity"}`)} — ${state_}`];
+  });
+  const shown = moved ? reads.filter((entry) => moved.has(entry.index)) : [];
+  if (!roots.length && !shown.length) return [];
+  const lines = ["Now (the lines below change with each commit; everything above is fixed at the pins):", ...roots];
+  if (moved && shown.length) {
+    const changed: string[] = [];
+    const unknown: string[] = [];
+    let same = 0;
+    for (const entry of shown) {
+      const state = moved.get(entry.index)!;
+      if (state.state === "unchanged") same += 1;
+      else if (state.state === "unknown") unknown.push(`[${entry.index}] ${entry.label} (${line(state.reason)})`);
+      else changed.push(`[${entry.index}] ${entry.label} (${state.history && state.disk ? "in history and on disk" : state.history ? "in history" : "on disk, not in history yet"})`);
+    }
+    const parts = [
+      changed.length ? changed.join(", ") : "none",
+      ...(same ? [`${same} unchanged`] : []),
+      ...(unknown.length ? [`can't say for ${unknown.join(", ")}`] : []),
+    ];
+    lines.push(`Moved since the pin: ${parts.join("; ")}.`);
+  }
+  return lines;
 }
 
 /** A member that did not fit even at name: its address, and the place on this machine to read it. */
@@ -477,14 +585,19 @@ function renderMember(entry: MemberRead, depth: MapDepth, type?: string): string
   const lowered = depth !== entry.declared ? ` (declared ${entry.declared})` : "";
   const authored = scalar(member.summary);
   const look = entry.looks.get(depth);
+  // Where it is on this machine, for a shell: the file as it is now, beside what the Map read at its pin.
+  // On a Thread kept on a branch of its own the file isn't at root + position, so no path is guessed.
+  const path = read.gitPath === undefined || read.gitPath === member.position ? locate(entry).path : undefined;
   if (typeof look !== "object" || !look) {
     const lines = [`  [${index}] ${label} — ${type ? `${type}, ` : ""}${read.status === "missing_path" ? "missing" : read.status}: ${look ?? read.status}`];
     if (authored) lines.push(`      map summary: ${quoted(authored)}`);
+    if (path) lines.push(`      path: ${quoted(path)}`);
     return lines;
   }
   const where = read.commit ? ` at ${read.at} ${read.commit.slice(0, 12)}` : "";
   const lines = [`  [${index}] ${label} — ${type ? `${type}, ` : ""}${look.kind}, ${depth}${lowered}${where}`];
   if (authored) lines.push(`      map summary: ${quoted(authored)}`);
+  if (path) lines.push(`      path: ${quoted(path)}`);
   lines.push(`      name: ${quoted(look.name)}`);
   if (look.summary !== undefined) lines.push(`      summary: ${look.summary === null ? "(none)" : quoted(look.summary)}`);
   if (look.surface !== undefined) {

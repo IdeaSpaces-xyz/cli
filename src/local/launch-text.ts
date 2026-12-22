@@ -10,6 +10,7 @@ import { hereFiles, threadOwner, HERE_CAPS, type HereCaps, type HereFacts } from
 import { repliesTo } from "./inbox.js";
 import { loadMapNote } from "./map-note.js";
 import {
+  APP_READ_TOOLS,
   loadMapOrientation,
   NO_BUDGET,
   MapBudgetError,
@@ -17,6 +18,7 @@ import {
   type MapOrientationLowered,
   type MapOrientationMerged,
   type MapOrientationResult,
+  type MapReadTools,
 } from "./map-orientation.js";
 import { prepareThreadLaunch, selectedPostLines, type ThreadReadReceipt } from "./thread-launch.js";
 import { loadThread, resolveLocalThread, threadBase } from "./threads.js";
@@ -100,7 +102,7 @@ export function launchSizeError(sizes: LaunchSizes, max = MAX_ORIENTATION_BYTES)
 export async function loadLaunchMap(
   reference: string,
   context: string,
-  parts: { pov?: string; frame: string; loadedAsNote?: MapBlock; budget?: number; max?: number },
+  parts: { pov?: string; frame: string; loadedAsNote?: MapBlock; budget?: number; max?: number; tools?: MapReadTools },
 ): Promise<MapOrientationResult> {
   const cap = parts.max ?? Number.POSITIVE_INFINITY;
   const alone = launchSizes({ pov: parts.pov, frame: parts.frame });
@@ -115,7 +117,7 @@ export async function loadLaunchMap(
   for (let attempt = 0; attempt < 6 && limit > 0; attempt++) {
     let loaded: MapOrientationResult;
     try {
-      loaded = await loadMapOrientation(reference, context, { budget: limit, loadedAsNote: parts.loadedAsNote });
+      loaded = await loadMapOrientation(reference, context, { budget: limit, loadedAsNote: parts.loadedAsNote, ...(parts.tools ? { tools: parts.tools } : {}) });
     } catch (error) {
       // Only a size failure is about the room; a Map that cannot be read says what it says.
       if (!(error instanceof MapBudgetError)) throw error;
@@ -369,7 +371,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     : undefined;
   // A card that is a Note in the Map, no post, is read there at its declared depth: that member alone.
   const noteMap = launchNote.kind === "note"
-    ? await loadMapOrientation(source.file, pov?.path ?? cwd, { only: [launchNote.parts.ordinal], budget: NO_BUDGET })
+    ? await loadMapOrientation(source.file, pov?.path ?? cwd, { only: [launchNote.parts.ordinal], budget: NO_BUDGET, tools: APP_READ_TOOLS })
     : undefined;
   const frameOf = (sinceMax: number | undefined, caps: HereCaps, mapText?: string) => renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, sinceMax,
     here: { files: hereOf, facts, caps }, sinceBudget: Number.POSITIVE_INFINITY, forYou, mapPointer, ...(openingPost ? { opening: openingPost } : {}), newest, launchPin, ...(asPackage ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
@@ -382,7 +384,8 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   if (!asPackage) frame = frameOf(undefined, HERE_CAPS);
   else {
     const bare = frameOf(undefined, HERE_CAPS, "");
-    map = await loadLaunchMap(source.file, pov?.path ?? cwd, { pov: pov?.text, frame: bare.text, loadedAsNote: pinned?.citation, budget: input.budget });
+    // The app reads this text (CONTRACT §8.4): its agents have `look`, not `agent run`'s is_look.
+    map = await loadLaunchMap(source.file, pov?.path ?? cwd, { pov: pov?.text, frame: bare.text, loadedAsNote: pinned?.citation, budget: input.budget, tools: APP_READ_TOOLS });
     frame = frameOf(undefined, HERE_CAPS, map.text);
   }
   if (!frame) throw new Error("The launch's four parts could not be laid out.");

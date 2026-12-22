@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { lookCommand } from "../commands/look.js";
 import { navigateCommand } from "../commands/navigate.js";
 import { LAUNCH_MAP_ENV, launchMapEnv, looksLikeMapAddress } from "../local/address-read.js";
-import { loadMapOrientation, MapBudgetError } from "../local/map-orientation.js";
+import { APP_READ_TOOLS, loadMapOrientation, MapBudgetError } from "../local/map-orientation.js";
 import { relabeller } from "../local/map-look.js";
 import type { CommandDef, GlobalFlags } from "../types.js";
 
@@ -420,6 +420,64 @@ describe("reading a Map member by address", { timeout: 30_000 }, () => {
       const { text } = await loadMapOrientation(join("_threads", "t", "_agent", "maps", "sent.md"), space);
       expect(text).toContain("a thread's Map: members read at the pin");
       expect(text).toContain('summary: "The pinned wording."');
+    });
+
+    it("keeps what changes with each commit after the Map's fixed lines, gives a path per member and says which moved since the pin", async () => {
+      // AX's thick-head test (2026-12-21) and Integrator's check (msg_3819ba0b), on the human's "Yes, go on" (2026-12-22 09:47).
+      const head = git(notes, ["rev-parse", "HEAD"]);
+      const map = writeMap(
+        join(space, "_threads", "t", "_agent", "maps", "moved.md"),
+        [
+          { root_node_id: ID_NOTES, sha: pin },
+          { root_node_id: ID_PLANS, sha: "b".repeat(40), name: "plans" },
+          { root_node_id: ID_ABSENT, sha: "a".repeat(40) },
+        ],
+        [
+          { root: 0, position: "ideas/first.md", depth: "summary" },
+          { root: 0, position: "README.md", depth: "name" },
+          { root: 0, position: "_agent/agreement.md", depth: "name" },
+          { root: 0, position: "ideas", depth: "name" },
+          { root: 2, position: ".", depth: "name" },
+          { root: 1, position: "plans/one.md", depth: "name" },
+        ],
+      );
+      // An edit not saved to history, and a new file in a folder member.
+      writeFileSync(join(notes, "README.md"), note("Notes", "Edited, not committed."));
+      writeFileSync(join(notes, "ideas", "second.md"), note("Second", "Not in history yet."));
+      const { text } = await loadMapOrientation(map, space);
+
+      // The block: the reading line, each root at its pin with when it was made, each member with its path.
+      expect(text).toContain("Read a member at its path with your shell or file tools: that is the file as it is now, and the Map's last lines say which members moved since the pin.");
+      expect(text).toContain('Or read it by address with is_look or is_navigate (address "@<root>//<position>"); this Map is the default.');
+      expect(text).toMatch(new RegExp(`\\[0\\] @notes — ${ID_NOTES} — pin ${pin}, committed \\d{4}-\\d{2}-\\d{2}T`));
+      expect(text).toContain(`[1] @plans — ${ID_PLANS} — pin ${"b".repeat(40)}\n`);
+      expect(text).toContain(`[2] @${ID_ABSENT} — ${ID_ABSENT} — unreachable here, pin ${"a".repeat(40)}`);
+      expect(text).toContain(`      path: ${JSON.stringify(join(notes, "ideas", "first.md"))}`);
+      expect(text).toContain(`      path: ${JSON.stringify(join(notes, "ideas"))}`);
+
+      // After the block's fixed lines: the checkout as it is now, then what moved.
+      const now = text.indexOf("Now (the lines below change with each commit; everything above is fixed at the pins):");
+      expect(now).toBeGreaterThan(text.indexOf("Legend (user-authored prose):"));
+      expect(text.slice(0, now)).not.toContain(head);
+      expect(text.slice(now)).toContain(`  [0] @notes — checkout at ${head}, drifted from pin ${pin}`);
+      expect(text).toContain(
+        "Moved since the pin: [0] @notes//ideas/first.md (in history), [1] @notes//README.md (on disk, not in history yet), " +
+        "[3] @notes//ideas (in history and on disk); 1 unchanged; " +
+        `can't say for [4] @${ID_ABSENT}// (no checkout here), [5] @plans//plans/one.md (the pin isn't in this checkout).\n[End IdeaSpaces Map]`,
+      );
+
+      // A commit that touches no member changes only the last lines: the bytes up to them stay the same.
+      git(notes, ["add", "README.md", "ideas/second.md"]);
+      git(notes, ["commit", "-q", "-m", "save both"]);
+      const after = (await loadMapOrientation(map, space)).text;
+      const nowAfter = after.indexOf("Now (the lines below change");
+      expect(after.slice(0, nowAfter)).toBe(text.slice(0, now));
+      expect(after).toContain("[1] @notes//README.md (in history), [3] @notes//ideas (in history)");
+
+      // The app's agents have look, which takes the root's identity: the block names it, and not is_look.
+      const app = (await loadMapOrientation(map, space, { tools: APP_READ_TOOLS })).text;
+      expect(app).toContain('Or read it by address with look (target "@<root_node_id>//<position>", the identity in the root\'s line).');
+      expect(app).not.toContain("is_look");
     });
   });
 });
