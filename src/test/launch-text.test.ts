@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -561,7 +561,8 @@ describe("a launch from a post someone chose, with the session's reach (Security
     ]);
     // Paths are compared as real paths: the Thread reached through a link is checked where it really is, as the engine stores folders.
     const linked = join(tempDir("lt-link-"), "space");
-    spawnSync("ln", ["-s", f.root, linked]);
+    // A junction on Windows (Git Bash's `ln -s` copies), a symlink elsewhere.
+    symlinkSync(f.root, linked, "junction");
     const viaLink = await assembleLaunchText({ thread: join(linked, "_threads", "launch"), post: older.post.id, cwd: linked, chosen: true, reach: { folders: [[f.root]] } });
     expect(viaLink.text).toContain('summary: "Summary of note 1"');
     expect(viaLink.cut.filter((entry) => entry.kind === "withheld")).toEqual([]);
