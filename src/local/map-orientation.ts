@@ -384,11 +384,17 @@ function onDisk(path: string): string {
  * (`folderRefusal`) and outside the app's own data (`appDataRefusal`). Paths are compared as real paths.
  */
 export function reachWithhold(reach: { folders?: readonly (readonly string[])[]; appData?: readonly string[]; agent?: string }): (realPath: string) => string | undefined {
+  // Both sides as the same resolver gives them: a folder named through a link, a short name or another case is the folder itself.
+  const fold = (path: string) => (process.platform === "win32" ? path.toLowerCase() : path);
+  const real = (dir: string) => fold(onDisk(dir));
+  const appData = (reach.appData ?? []).map(real);
+  const folders = (reach.folders ?? []).map((layer) => layer.map(real));
   const inside = (target: string, dir: string) => target === dir || target.startsWith(dir.endsWith(sep) ? dir : dir + sep);
-  return (target) => {
-    const data = reach.appData?.find((dir) => inside(target, dir));
+  return (path) => {
+    const target = fold(path);
+    const data = appData.find((dir) => inside(target, dir));
     if (data) return "it is in the app's own data, which no agent reads";
-    const layers = reach.folders ?? [];
+    const layers = folders;
     if (layers.length && !layers.every((layer) => layer.some((dir) => inside(target, dir)))) {
       return `it is outside ${reach.agent ? `${reach.agent}'s` : "this session's"} folders here`;
     }
