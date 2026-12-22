@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.15.0",
-    "commit": "9852fdd0e068ac48787b39b555ca44eab12696b6"
+    "commit": "9ac393a2d091cdd78e5f403021ef96530937fcaa"
   },
   "protocol": {
     "version": "0.37.1",
     "commit": "4e607840e9427c4b55e9854b396f6ad61285556d"
   },
-  "digest": "sha256:c76c5f2a54f4b39373ff0541b5f6cc7c7fe9f4d87506acbe5fdd8e687003a468",
+  "digest": "sha256:0f722ef15b295d711095900b44611cf08c7474d61ce1c4ce3b84edfa7bb8a24e",
   "groups": [
     {
       "id": "read",
@@ -7420,7 +7420,7 @@
         "does": "Assemble the launch context from one local Thread post, in a home's four parts: what this place is about, who's here, what happens and what needs you, the subthreads; the Map as one pointer.",
         "use_when": "Start a session from an explicit post, not the latest by accident.",
         "check": "Read cut diagnostics; pinned Map members are reference, not added authority.",
-        "bound": "No size limit: Agreements, skills and the card whole, the newest few posts whole and one counted line for the rest, pinned at the Thread repo's HEAD. A post's own Map is read at its authors' depths (--package insists on one); --budget <chars> lowers it."
+        "bound": "No size limit: Agreements, skills and the card whole, the newest posts whole, the rest counted. A post's own Map is read at its authors' depths (--chosen: even as the newest Map); --session-reach withholds members outside the session's folders; --budget <chars> lowers it."
       },
       "bound": "n/a",
       "parameters": {
@@ -7466,6 +7466,14 @@
           "package": {
             "type": "boolean",
             "description": "The Map is a package handed to this session (Continue from here): it is read under the card at its authored depths, with no budget."
+          },
+          "chosen": {
+            "type": "boolean",
+            "description": "Whoever launches named this post: its own Map is read at its authors' depths even when it is the Thread's newest Map. Leave it out for a post the host picked."
+          },
+          "session_reach": {
+            "type": "string",
+            "description": "The launched session's reach, as JSON {\"folders\": [[real paths], …], \"appData\": [real paths], \"agent\": name}: a Map member whose real path is outside a folder of every layer, or inside app data, is one line saying why, with none of its content."
           }
         },
         "required": [
@@ -7507,6 +7515,13 @@
           "package": {
             "flag": "--package",
             "boolean": "bare"
+          },
+          "chosen": {
+            "flag": "--chosen",
+            "boolean": "bare"
+          },
+          "session_reach": {
+            "flag": "--session-reach"
           }
         },
         "local_flags": [
@@ -7517,7 +7532,9 @@
           "history",
           "facts",
           "note-depth",
-          "package"
+          "package",
+          "chosen",
+          "session-reach"
         ]
       },
       "output": {
