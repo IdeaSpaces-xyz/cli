@@ -20,6 +20,7 @@ import { pushCommand } from "./commands/push.js";
 import { pullCommand } from "./commands/pull.js";
 import { skillsCommand } from "./commands/skills.js";
 import { credentialCommand } from "./commands/credential.js";
+import { connectorCommand } from "./commands/connector.js";
 import { whoamiCommand } from "./commands/whoami.js";
 import { reposCommand } from "./commands/repos.js";
 import { vaultsCommand } from "./commands/vaults.js";
@@ -124,6 +125,7 @@ const topLevel: CommandDef[] = [
   syncCommand,
   skillsCommand,
   credentialCommand,
+  connectorCommand,
 ];
 
 const power: CommandDef[] = [
