@@ -464,3 +464,53 @@ describe("ideaspaces navigate", () => {
     expect(focus.data.text).toContain("  space: home.map.md\n");
   });
 });
+
+describe("navigate and look walk up to every Agreement above (protocol 0.40.0)", () => {
+  // The protocol renders a folder above the root whole, with `/` on every system.
+  const shown = (path: string) => path.replaceAll("\\", "/");
+  async function nested(outer: string): Promise<{ base: string; inner: string }> {
+    const base = realpathSync.native(await mkdtemp(join(tmpdir(), "is-cli-walk-")));
+    await fs.mkdir(join(base, "_agent"), { recursive: true });
+    await fs.writeFile(join(base, "_agent", "agreement.md"), outer);
+    const inner = join(base, "repo");
+    await fs.mkdir(inner);
+    await fs.writeFile(join(inner, "README.md"), "# A repository with no _agent\n");
+    git(["init", "-q", "-b", "main"], inner);
+    return { base, inner };
+  }
+
+  it("gives a repository with no _agent/ of its own the Agreement above it", async () => {
+    const { base, inner } = await nested("---\nname: Outer\nsummary: Outer terms.\n---\n# Outer\nOUTER-WALK-SENTINEL\n");
+    try {
+      process.chdir(inner);
+      const human = await runNavigate(["."], {}, { ...G, json: false });
+      expect(human.exit).toBe(0);
+      expect(human.stdout).toContain("OUTER-WALK-SENTINEL");
+      expect(human.stdout).toContain(`  agreement (${shown(base)}/) [full]:`);
+      const { lookCommand } = await import("../commands/look.js");
+      const out: string[] = [];
+      const write = process.stdout.write.bind(process.stdout);
+      (process.stdout as unknown as { write: typeof process.stdout.write }).write = ((s: string) => (out.push(String(s)), true)) as typeof process.stdout.write;
+      try { expect(await lookCommand.run(["README.md"], {}, { ...G, json: false })).toBe(0); }
+      finally { (process.stdout as unknown as { write: typeof process.stdout.write }).write = write; }
+      // look's short frame names the nearest terms, here the Agreement above, relative to the repository.
+      expect(out.join("")).toContain("Terms here (reference, not yours): ../_agent/agreement.md — read it in full before writing here.");
+    } finally {
+      process.chdir(tmp);
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+
+  it("names a broken Agreement above and stays at floor, rather than failing", async () => {
+    const { base, inner } = await nested("---\ncontext: [broken\n---\n# Broken\n");
+    try {
+      process.chdir(inner);
+      const human = await runNavigate(["."], {}, { ...G, json: false });
+      expect(human.exit).toBe(0);
+      expect(human.stdout).toContain(`Couldn't read ${shown(join(base, "_agent", "agreement.md"))} (agreement_frontmatter_malformed). Look at it to see why.`);
+    } finally {
+      process.chdir(tmp);
+      await rm(base, { recursive: true, force: true });
+    }
+  });
+});
