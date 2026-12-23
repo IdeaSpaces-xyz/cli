@@ -326,7 +326,9 @@ describe.skipIf(WINDOWS)("--person-fd in process: the descriptor is closed once 
     expect(text.match(/\benv\b(?!:)/g)?.length).toBe(2); // the marks check: AGENT_MARKS.some((key) => (env[key] ?? "")…)
     expect(text).toMatch(/AGENT_MARKS\.some\(\(key\) => \(env\[key\] \?\? ""\)\.trim\(\)\)/);
     // The witness is held only from what the descriptor sent.
-    expect(text.match(/\bheld = /g)).toEqual(["held = ", "held = "]);
+    // Every other assignment empties it: the one spend, and a witness the command won't spend (dropWitness).
+    expect(text.match(/\bheld = /g)).toEqual(["held = ", "held = ", "held = "]);
+    expect(text.match(/\bheld = (?!null;)/g)).toEqual(["held = "]);
     expect(text).toMatch(/held = parsed as Witness;/);
     expect(text).toMatch(/held = null;/);
     expect(text).not.toMatch(/readFileSync|getenv|IDEASPACES_PERSON|WITNESS/);

@@ -2298,7 +2298,18 @@ export const entries: Entry[] = [
         },
         "message": {
           "type": "string",
-          "description": "Exact message/content; stdin is accepted where documented."
+          "description": "Hosted: the opening post. Local: the words that open the Thread, as its first post, signed by who writes them as a post is; without it a local Thread opens with its title."
+        },
+        "to": {
+          "type": "array",
+          "description": "Local, with message: who the opening words ask, matched without case against this Space; unknown names are refused with the list; an outside handle carries @. Grants no access.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "author": {
+          "type": "string",
+          "description": "Local, with message: author claim, not verified identity."
         },
         "post_id": {
           "type": "string",
@@ -2364,6 +2375,13 @@ export const entries: Entry[] = [
         "message": {
           "flag": "--message"
         },
+        "to": {
+          "flag": "--to",
+          "list": "csv"
+        },
+        "author": {
+          "flag": "--author"
+        },
         "post_id": {
           "flag": "--post-id"
         },
@@ -2385,7 +2403,10 @@ export const entries: Entry[] = [
         "attached-to",
         "map",
         "from-note",
-        "link"
+        "link",
+        "message",
+        "to",
+        "author"
       ],
       "hosted_flags": [
         "hosted",
