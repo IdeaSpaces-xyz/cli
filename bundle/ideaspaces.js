@@ -30949,9 +30949,14 @@ function movedSincePin(checkoutPath, pin, asks) {
       return (run3.stderr ?? "").trim() || `git ${args2[0]} failed in ${checkoutPath}`;
     return run3.stdout.split("\0").filter(Boolean);
   };
-  const history2 = names(["diff", "--name-only", "-z", "--no-renames", pin, "HEAD"]);
-  if (typeof history2 === "string")
-    return unknown(`Git could not compare the pin with HEAD here: ${history2}`);
+  const counted = names(["diff", "--numstat", "-z", "--no-renames", pin, "HEAD"]);
+  if (typeof counted === "string")
+    return unknown(`Git could not compare the pin with HEAD here: ${counted}`);
+  const numstat = counted.flatMap((row) => {
+    const match = /^(-|\d+)\t(-|\d+)\t(.+)$/s.exec(row);
+    return match ? [{ path: match[3], added: match[1] === "-" ? void 0 : Number(match[1]), removed: match[2] === "-" ? void 0 : Number(match[2]) }] : [];
+  });
+  const history2 = numstat.map((row) => row.path);
   const edited = names(["diff", "--name-only", "-z", "--no-renames", "HEAD"]);
   if (typeof edited === "string")
     return unknown(`Git could not compare HEAD with the files on disk here: ${edited}`);
@@ -30963,7 +30968,9 @@ function movedSincePin(checkoutPath, pin, asks) {
   for (const ask2 of asks) {
     const inHistory = under(ask2.gitPath, history2);
     const onDisk2 = under(ask2.gitPath, disk);
-    answer.set(ask2.key, inHistory || onDisk2 ? { state: "moved", history: inHistory, disk: onDisk2 } : { state: "unchanged" });
+    const rows = numstat.filter((row) => root(ask2.gitPath) || row.path === ask2.gitPath || row.path.startsWith(`${ask2.gitPath}/`));
+    const lines = rows.some((row) => row.added !== void 0) ? { added: rows.reduce((sum, row) => sum + (row.added ?? 0), 0), removed: rows.reduce((sum, row) => sum + (row.removed ?? 0), 0) } : void 0;
+    answer.set(ask2.key, inHistory || onDisk2 ? { state: "moved", history: inHistory, disk: onDisk2, ...inHistory && lines ? { lines } : {} } : { state: "unchanged" });
   }
   return answer;
 }
@@ -32003,7 +32010,7 @@ function validateThreadMomentMap(input) {
   if (!isPinnedMomentMap(map.map)) {
     for (const [index, root] of map.map.roots.entries()) {
       if (!root.sha)
-        throw new Error(`Thread post Map root ${index} (${root.root_node_id ?? root.repo ?? "unnamed"}) has no SHA. Pin the root before citing a moment.`);
+        throw new Error(`Thread post Map root ${index} (${root.root_node_id ?? root.repo ?? "unnamed"}) has no SHA. Pin the root before citing a moment: ideaspaces map add <map> --position <path> --folder <its checkout> --pin "$(git -C <its checkout> rev-parse HEAD)" in a Map made for the post, or add sha: <that commit> under root ${index}.`);
     }
     for (const [index, member2] of map.map.members.entries()) {
       if ("position" in member2 && !member2.depth)
@@ -36444,7 +36451,7 @@ function render(note, kind, at, located, reads, effective, state, tools, moved2,
   for (const [index, root] of note.map.roots.entries()) {
     const found = located[index];
     const identity = root.root_node_id ?? root.repo ?? "no identity";
-    const state_ = !root.sha ? found?.drift.checkoutPath ? "no pin: read at HEAD" : "unavailable here (no local checkout)" : found?.drift.checkoutPath ? `pin ${root.sha}${found.pinDate ? `, committed ${found.pinDate}` : ""}` : `unreachable here, pin ${root.sha}`;
+    const state_ = !root.sha ? found?.drift.checkoutPath ? "no pin: read at HEAD" : "unavailable here (no local checkout)" : found?.drift.checkoutPath ? `pin ${root.sha}${found.pinDate ? `, committed ${found.pinDate}${kind === "thread" ? ": its members are read at this commit" : ": the members are read at HEAD; drift is counted from this pin"}` : ""}` : `unreachable here, pin ${root.sha}`;
     lines.push(`  [${index}] ${line(`@${found?.name ?? identity}`)} \u2014 ${line(identity)} \u2014 ${state_}`);
   }
   const shownCount = note.map.members.filter((member2, index) => isAddressMember(member2) && !state.only || reads.some((entry) => entry.index === index)).length;
@@ -36509,8 +36516,10 @@ function renderNow(note, located, reads, moved2) {
         same += 1;
       else if (state.state === "unknown")
         unknown.push(`[${entry.index}] ${entry.label} (${line(state.reason)})`);
-      else
-        changed.push(`[${entry.index}] ${entry.label} (${state.history && state.disk ? "in history and on disk" : state.history ? "in history" : "on disk, not in history yet"})`);
+      else {
+        const amount = state.history && state.lines ? `, +${state.lines.added} \u2212${state.lines.removed} lines` : "";
+        changed.push(`[${entry.index}] ${entry.label} (${state.history && state.disk ? `in history${amount} and on disk` : state.history ? `in history${amount}` : "on disk, not in history yet"})`);
+      }
     }
     const parts = [
       changed.length ? changed.join(", ") : "none",
@@ -36562,7 +36571,7 @@ function renderMember(entry, depth2, type) {
   if (look.summary !== void 0)
     lines.push(`      summary: ${look.summary === null ? "(none)" : quoted2(look.summary)}`);
   if (look.surface !== void 0) {
-    lines.push("      surface:");
+    lines.push(depth2 === "full" ? "      text (whole):" : "      surface:");
     if (look.surface === null)
       lines.push("        (none)");
     else
@@ -36584,7 +36593,21 @@ function renderMember(entry, depth2, type) {
     if (look.omittedChildren)
       lines.push(`        \u2026 and ${look.omittedChildren} more`);
   }
-  return lines;
+  return sized(lines);
+}
+function sized(lines) {
+  const rest = Buffer.byteLength(lines.slice(1).map((one) => `${one}
+`).join(""));
+  let total = rest;
+  for (let pass = 0; pass < 3; pass++) {
+    const head3 = `${lines[0]}, ${total.toLocaleString("en-US")} bytes`;
+    const next = rest + Buffer.byteLength(`${head3}
+`);
+    if (next === total)
+      return [head3, ...lines.slice(1)];
+    total = next;
+  }
+  return [`${lines[0]}, ${total.toLocaleString("en-US")} bytes`, ...lines.slice(1)];
 }
 function renderAddressMember(member2, kind) {
   const addressType = member2.address.startsWith("https://") || member2.address.startsWith("http://") ? "URL (not fetched)" : member2.address.startsWith("thread:") ? "Hosted Thread" : member2.address.startsWith("agent:") ? "Agent address" : "Address (not fetched)";
@@ -40390,7 +40413,7 @@ var threadsCommand = {
     "ideaspaces threads ack <slug|path> --through <post-id|latest> [--reader <name>]  # a local read position; other readers keep theirs",
     "ideaspaces threads ack <slug|path> --post <post-id> [--reader <name>]  # that one post seen, such as a reply opened alone; nothing before it",
     "ideaspaces threads open <slug|path> --depth full --limit 30 --order newer --ack-unread [--reader <name>]  # a page, and every post new since that reader looked marked seen, named in unseen; what an app does on open",
-    "ideaspaces threads inbox [--as <names>] [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, open until you reply to it or mark it (a post with two parents answers both), the asker withdraws it, or the Thread closes, grouped by Thread, each with its age and what happened since as whole ids (replies, your later posts, corrections, a move); then the Threads that moved since your position (as threads recent), leaving out those only you wrote in; --hosted adds the service's unread. Who you are is worked out: this Space's person is asked as human, and an agent in its own folder by its name; a post an agent wrote is that agent's, never its person's, except its done mark on your ask, which ticks it off. --as types other names, compared exactly",
+    "ideaspaces threads inbox [--as <names>] [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, open until you reply to it or mark it (a post with two parents answers both), the asker withdraws it, or the Thread closes, grouped by Thread, each with its age and what happened since as whole ids (replies, your later posts, corrections, a move); then the Threads that moved since your position (as threads recent), leaving out those only you wrote in; --hosted adds the service's unread. Who you are is worked out: this Space's person is asked as human, and an agent in its own folder by its name; a post an agent wrote is that agent's, never its person's, except its done mark on your ask, which ticks it off. --as types other names, compared exactly; a name that is one of this Space's agents brings the address its Agreement gives, so a reply it signed with that address ends your ask",
     "ideaspaces threads post <slug|path> --kind mark --mark done --reply-to <post-id> --message 'Done: \u2026'  # a mark folds onto the one post it names (done, claimed, declined, any one line); a reader shows it on that post, not as a new line in the Thread. A path may be the Thread's absolute folder, from any folder",
     "ideaspaces threads inbox --cutover 2026-12-05T00:00:00.000Z  # for a host: asks written before this instant (by their file name) read by the earlier rule, under which any later post of yours ended them; the default is the CLI's own change of rules, and none reads every ask by today's",
     "ideaspaces threads inbox --only-reader-ends lane,budget  # for a host: in these Threads, by folder name, only you end asks to you, and an agent's done mark ends nothing",
@@ -40678,7 +40701,7 @@ ${matches2.map((t) => `- ${t.path}`).join("\n")}` : "Thread not found in the sup
         const typed = str2(flags2, "as")?.split(",").map((name) => name.trim()).filter(Boolean) ?? [];
         if (flags2.as !== void 0 && !typed.length)
           throw new Error("--as names who you are in a post's to: <name>[,<name>\u2026], every name you go by. Leave it out to read as this Space's person, or as the agent whose folder you are in.");
-        const names = typed.length ? typed : whoIsReading();
+        const names = typed.length ? withAgentAddresses(typed, threadBase()) : whoIsReading();
         const limit = flags2.limit === void 0 ? 50 : Number(flags2.limit);
         if (!Number.isInteger(limit) || limit < 1 || limit > 500)
           throw new Error("--limit must be a whole number from 1 to 500.");
@@ -41501,6 +41524,16 @@ function threadLinks(value4) {
       throw new Error(`--link names what the Thread is about: a web address or a typed link (note:@<root>//<position>, file:, folder:, repo:n_\u2026, thread:x_\u2026). Not a link: ${JSON.stringify(link)}, because ${problem}. No Thread created.`);
   }
   return [...new Set(links)];
+}
+function withAgentAddresses(typed, space) {
+  const names = [...typed];
+  const agents = whoCanBeAsked(space).filter((row) => row.kind === "agent" && row.address);
+  for (const name of typed) {
+    const agent = agents.find((row) => row.name === name);
+    if (agent?.address && !names.includes(agent.address))
+      names.push(agent.address);
+  }
+  return names;
 }
 
 // dist/local/thread-tree.js
