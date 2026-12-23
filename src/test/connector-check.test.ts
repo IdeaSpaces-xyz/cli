@@ -139,3 +139,76 @@ describe("connector check", () => {
     expect(json.could_not_read).toEqual({ code: "ENOENT" });
   });
 });
+
+describe("connector status and login, as commands", () => {
+  const INSTALL = `  install:
+    hole: npm_official
+    package: example-deploy
+    publisher:
+      repository: https://github.com/example/deploy
+      owner_id: "1001"
+      repository_id: "2002"
+      workflow: .github/workflows/release.yml
+      ref: refs/heads/main
+    lockfile:
+      path: package-lock.json
+      importer: "."
+      format: npm
+    run:
+      entry: node_modules/example-deploy/bin/deploy.js
+`;
+  const SIGN_IN = `      hole: own_login
+      login: [login]
+      logout: [logout]
+      hosts: [example.com]
+      options:
+        - id: keyring
+          flag: --use-keyring
+          label: Keep it in the Keychain
+          default: true
+`;
+  const ENTRY = "node_modules/example-deploy/bin/deploy.js";
+  async function withTool(body: string): Promise<string> {
+    const { createHash } = await import("node:crypto");
+    const tools = mkdtempSync(join(tmpdir(), "connector-tools-"));
+    const slot = `1.0.0-${process.platform}-${process.arch}`;
+    const folder = join(tools, "example-deploy", slot);
+    mkdirSync(join(folder, "node_modules", "example-deploy", "bin"), { recursive: true });
+    writeFileSync(join(folder, ...ENTRY.split("/")), body);
+    writeFileSync(join(folder, ".files.json"), JSON.stringify({ [ENTRY]: createHash("sha256").update(body).digest("hex") }));
+    writeFileSync(join(tools, "example-deploy", "current.json"), JSON.stringify({ version: "1.0.0", at: 1, files: 1, folder: slot }));
+    return tools;
+  }
+  beforeEach(() => {
+    writeFileSync(join(dir, "_agent", "agreement.md"), AGREEMENT
+      .replace("connector:\n  kind_version: 1\n", `connector:\n  kind_version: 1\n${INSTALL}`)
+      .replace("      plain: Connect runs the tool's own sign-in; the person approves once in the browser.\n", `      plain: Connect runs the tool's own sign-in; the person approves once in the browser.\n${SIGN_IN}`));
+  });
+
+  it("asks the installed tool its status, by the declaration", async () => {
+    const tools = await withTool("console.log(JSON.stringify({ ok: true }))\n");
+    const { exit, json } = await captureJson(() => connectorCommand.run(["status", dir], { into: tools, id: "example-deploy" }, G));
+    expect(exit).toBe(0);
+    expect(json).toEqual({ id: "example-deploy", state: "connected", version: "1.0.0" });
+    rmSync(tools, { recursive: true, force: true });
+  });
+
+  it("streams a sign-in as JSON lines, with the default option's flag, and ends with done", async () => {
+    const tools = await withTool("console.log('args ' + process.argv.slice(2).join(' ')); console.log('Open https://example.com/device?code=AB-12');\n");
+    const { exit, out } = await captureStdout(() => connectorCommand.run(["login", dir], { into: tools, id: "example-deploy" }, G));
+    expect(exit).toBe(0);
+    const lines = out.trim().split("\n").map((l) => JSON.parse(l));
+    expect(lines).toContainEqual({ type: "progress", message: "args login --use-keyring" });
+    expect(lines).toContainEqual(expect.objectContaining({ type: "auth_url", url: "https://example.com/device?code=AB-12" }));
+    expect(lines.at(-1)).toMatchObject({ type: "done", signed_in: true, exit: 0, version: "1.0.0" });
+    rmSync(tools, { recursive: true, force: true });
+  });
+
+  it("refuses an option the sign-in doesn't offer, and install without the version the plan showed", async () => {
+    const { exit, json } = await captureJson(() => connectorCommand.run(["login", dir], { option: "no_billing", id: "example-deploy" }, G));
+    expect(exit).toBe(1);
+    expect(json.error).toMatch(/no_billing isn't an option this sign-in offers. Offered: keyring/);
+    const r = await captureJson(() => connectorCommand.run(["install", dir], { id: "example-deploy" }, G));
+    expect(r.json.error).toMatch(/takes the exact version the plan showed/);
+  });
+});
