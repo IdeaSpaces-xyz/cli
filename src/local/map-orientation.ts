@@ -536,7 +536,9 @@ function render(
         ? "no pin: read at HEAD"
         : "unavailable here (no local checkout)"
       : found?.drift.checkoutPath
-        ? `pin ${root.sha}${found.pinDate ? `, committed ${found.pinDate}` : ""}`
+        // What the pin is for (AX's card, awareness-assembly msg_2b15fb18, row 8): a Thread's Map reads its members there; a
+        // Space's reads them at HEAD and counts drift from it.
+        ? `pin ${root.sha}${found.pinDate ? `, committed ${found.pinDate}${kind === "thread" ? ": its members are read at this commit" : ": the members are read at HEAD; drift is counted from this pin"}` : ""}`
         : `unreachable here, pin ${root.sha}`;
     lines.push(`  [${index}] ${line(`@${found?.name ?? identity}`)} — ${line(identity)} — ${state_}`);
   }
@@ -620,7 +622,11 @@ function renderNow(note: LoadedMapNote, located: Located[], reads: MemberRead[],
       const state = moved.get(entry.index)!;
       if (state.state === "unchanged") same += 1;
       else if (state.state === "unknown") unknown.push(`[${entry.index}] ${entry.label} (${line(state.reason)})`);
-      else changed.push(`[${entry.index}] ${entry.label} (${state.history && state.disk ? "in history and on disk" : state.history ? "in history" : "on disk, not in history yet"})`);
+      else {
+        // How much moved in history, from the same diff: lines added and removed between the pin and HEAD (row 8).
+        const amount = state.history && state.lines ? `, +${state.lines.added} −${state.lines.removed} lines` : "";
+        changed.push(`[${entry.index}] ${entry.label} (${state.history && state.disk ? `in history${amount} and on disk` : state.history ? `in history${amount}` : "on disk, not in history yet"})`);
+      }
     }
     const parts = [
       changed.length ? changed.join(", ") : "none",
@@ -677,7 +683,8 @@ function renderMember(entry: MemberRead, depth: MapDepth, type?: string): string
   lines.push(`      name: ${quoted(look.name)}`);
   if (look.summary !== undefined) lines.push(`      summary: ${look.summary === null ? "(none)" : quoted(look.summary)}`);
   if (look.surface !== undefined) {
-    lines.push("      surface:");
+    // At full the text is the whole file, so it isn't called the surface (AX's card, awareness-assembly msg_2b15fb18, row 7).
+    lines.push(depth === "full" ? "      text (whole):" : "      surface:");
     if (look.surface === null) lines.push("        (none)");
     else for (const line of look.surface.trimEnd().split("\n")) lines.push(`        | ${line}`);
   }
@@ -695,7 +702,21 @@ function renderMember(entry: MemberRead, depth: MapDepth, type?: string): string
     }
     if (look.omittedChildren) lines.push(`        … and ${look.omittedChildren} more`);
   }
-  return lines;
+  return sized(lines);
+}
+
+/** A member's first line says how many bytes its lines take here, its own line included (row 8). */
+function sized(lines: string[]): string[] {
+  const rest = Buffer.byteLength(lines.slice(1).map((one) => `${one}\n`).join(""));
+  let total = rest;
+  // The count is part of the line it sizes: settle it once, then once more if its own digits moved it.
+  for (let pass = 0; pass < 3; pass++) {
+    const head = `${lines[0]}, ${total.toLocaleString("en-US")} bytes`;
+    const next = rest + Buffer.byteLength(`${head}\n`);
+    if (next === total) return [head, ...lines.slice(1)];
+    total = next;
+  }
+  return [`${lines[0]}, ${total.toLocaleString("en-US")} bytes`, ...lines.slice(1)];
 }
 
 function renderAddressMember(member: MapAddressMember, kind?: "space" | "thread"): string {

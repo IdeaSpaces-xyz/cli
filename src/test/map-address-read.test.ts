@@ -422,6 +422,34 @@ describe("reading a Map member by address", { timeout: 30_000 }, () => {
       expect(text).toContain('summary: "The pinned wording."');
     });
 
+    it("calls a full member's text whole, says what a pin is for, sizes each member as rendered, and says how much moved (rows 7 and 8)", async () => {
+      // AX's card, awareness-assembly msg_2b15fb18, rows 7 and 8.
+      const map = writeMap(join(space, "_threads", "t", "_agent", "maps", "sized.md"), [{ root_node_id: ID_NOTES, sha: pin }], [
+        { root: 0, position: "ideas/first.md", depth: "full" },
+        { root: 0, position: "README.md", depth: "surface" },
+      ]);
+      const { text } = await loadMapOrientation(map, space);
+      expect(text).toMatch(new RegExp(`\\[0\\] @notes — ${ID_NOTES} — pin ${pin}, committed \\S+: its members are read at this commit\n`));
+      // At full the text is whole, and says so; at surface it is the surface.
+      const block = (index: number) => {
+        const start = text.indexOf(`  [${index}] @notes//`);
+        const end = text.slice(start + 1).search(/\n {2}\[\d+\] |\n[A-Z]/);
+        return text.slice(start, start + 1 + end + 1);
+      };
+      expect(block(0)).toContain("      text (whole):\n");
+      expect(block(0)).toContain("        | ## Why");
+      expect(block(0)).not.toContain("      surface:");
+      expect(block(1)).toContain("      surface:\n");
+      // Each member's first line gives the bytes its lines take, its own line included.
+      for (const index of [0, 1]) {
+        const lines = block(index);
+        const stated = Number(/, ([\d,]+) bytes\n/.exec(lines)![1]!.replace(/,/g, ""));
+        expect(stated, lines).toBe(Buffer.byteLength(lines));
+      }
+      // The member changed after the pin by one line: how much, in lines.
+      expect(text).toContain("Moved since the pin: [0] @notes//ideas/first.md (in history, +1 −1 lines); 1 unchanged.");
+    });
+
     it("keeps what changes with each commit after the Map's fixed lines, gives a path per member and says which moved since the pin", async () => {
       // AX's thick-head test (2026-12-21) and Integrator's check (msg_3819ba0b), on the human's "Yes, go on" (2026-12-22 09:47).
       const head = git(notes, ["rev-parse", "HEAD"]);
@@ -461,8 +489,8 @@ describe("reading a Map member by address", { timeout: 30_000 }, () => {
       expect(text.slice(0, now)).not.toContain(head);
       expect(text.slice(now)).toContain(`  [0] @notes — checkout at ${head}, drifted from pin ${pin}`);
       expect(text).toContain(
-        "Moved since the pin: [0] @notes//ideas/first.md (in history), [1] @notes//README.md (on disk, not in history yet), " +
-        "[3] @notes//ideas (in history and on disk); 1 unchanged; " +
+        "Moved since the pin: [0] @notes//ideas/first.md (in history, +1 −1 lines), [1] @notes//README.md (on disk, not in history yet), " +
+        "[3] @notes//ideas (in history, +1 −1 lines and on disk); 1 unchanged; " +
         `can't say for [4] @${ID_ABSENT}// (no checkout here), [5] @plans//plans/one.md (the pin isn't in this checkout).\n[End IdeaSpaces Map]`,
       );
 
@@ -472,7 +500,7 @@ describe("reading a Map member by address", { timeout: 30_000 }, () => {
       const after = (await loadMapOrientation(map, space)).text;
       const nowAfter = after.indexOf("Now (the lines below change");
       expect(after.slice(0, nowAfter)).toBe(text.slice(0, now));
-      expect(after).toContain("[1] @notes//README.md (in history), [3] @notes//ideas (in history)");
+      expect(after).toContain("[1] @notes//README.md (in history, +1 −1 lines), [3] @notes//ideas (in history, +6 −1 lines)");
 
       // The app's agents have look, which takes the root's identity: the block names it, and not is_look.
       const app = (await loadMapOrientation(map, space, { tools: APP_READ_TOOLS })).text;

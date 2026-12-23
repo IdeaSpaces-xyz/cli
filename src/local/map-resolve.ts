@@ -360,7 +360,7 @@ export function commitDate(checkoutPath: string, commit: string): string | undef
 export type MovedSince =
   | { state: "unchanged" }
   /** `history`: a commit between the pin and HEAD changed it. `disk`: the working tree differs from HEAD (an edit not saved to history, or a new file in a folder). */
-  | { state: "moved"; history: boolean; disk: boolean }
+  | { state: "moved"; history: boolean; disk: boolean; /** Lines added and removed in history, pin to HEAD; absent when only a binary file moved. */ lines?: { added: number; removed: number } }
   | { state: "unknown"; reason: string };
 
 /** One member to compare: a caller's key, and the path inside the checkout its bytes were read from. */
@@ -398,8 +398,14 @@ export function movedSincePin(checkoutPath: string, pin: string, asks: readonly 
     if (run.status !== 0) return (run.stderr ?? "").trim() || `git ${args[0]} failed in ${checkoutPath}`;
     return run.stdout.split("\0").filter(Boolean);
   };
-  const history = names(["diff", "--name-only", "-z", "--no-renames", pin, "HEAD"]);
-  if (typeof history === "string") return unknown(`Git could not compare the pin with HEAD here: ${history}`);
+  // With --numstat the same diff names each file and counts its lines: `added<TAB>removed<TAB>path`, `-` for a binary file.
+  const counted = names(["diff", "--numstat", "-z", "--no-renames", pin, "HEAD"]);
+  if (typeof counted === "string") return unknown(`Git could not compare the pin with HEAD here: ${counted}`);
+  const numstat = counted.flatMap((row) => {
+    const match = /^(-|\d+)\t(-|\d+)\t(.+)$/s.exec(row);
+    return match ? [{ path: match[3]!, added: match[1] === "-" ? undefined : Number(match[1]), removed: match[2] === "-" ? undefined : Number(match[2]) }] : [];
+  });
+  const history = numstat.map((row) => row.path);
   const edited = names(["diff", "--name-only", "-z", "--no-renames", "HEAD"]);
   if (typeof edited === "string") return unknown(`Git could not compare HEAD with the files on disk here: ${edited}`);
   const added = names(["ls-files", "--others", "--exclude-standard", "-z"]);
@@ -409,7 +415,9 @@ export function movedSincePin(checkoutPath: string, pin: string, asks: readonly 
   for (const ask of asks) {
     const inHistory = under(ask.gitPath, history);
     const onDisk = under(ask.gitPath, disk);
-    answer.set(ask.key, inHistory || onDisk ? { state: "moved", history: inHistory, disk: onDisk } : { state: "unchanged" });
+    const rows = numstat.filter((row) => root(ask.gitPath) || row.path === ask.gitPath || row.path.startsWith(`${ask.gitPath}/`));
+    const lines = rows.some((row) => row.added !== undefined) ? { added: rows.reduce((sum, row) => sum + (row.added ?? 0), 0), removed: rows.reduce((sum, row) => sum + (row.removed ?? 0), 0) } : undefined;
+    answer.set(ask.key, inHistory || onDisk ? { state: "moved", history: inHistory, disk: onDisk, ...(inHistory && lines ? { lines } : {}) } : { state: "unchanged" });
   }
   return answer;
 }
