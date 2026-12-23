@@ -14,6 +14,7 @@ import { mapCommand } from "../commands/map.js";
  */
 const HOME_ID = "n_0123456789abcdef01234567";
 const AX_ID = "n_156c1fcaa8055ecb7cb189c5";
+const IMPOSTOR = "n_aaaaaaaaaaaaaaaaaaaaaaaa";
 const temp: string[] = [];
 const saved = { HOME: process.env.HOME, GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL, IDEASPACES_READER: process.env.IDEASPACES_READER, IDEASPACES_THREAD_INDEX: process.env.IDEASPACES_THREAD_INDEX };
 afterEach(() => {
@@ -67,9 +68,29 @@ for (const mode of ["index", "files"] as const) {
       expect(readers.readers[0].asks.map((ask: any) => ask.post.id)).toEqual([open.id]);
       expect(as.asks.map((ask: any) => ask.post.id)).toEqual([open.id]);
       // A name that is no agent of this Space brings nothing; the address is never taken from a post.
-      expect(withAgentAddresses(["AX"], dir)).toEqual(["AX", `agent:${AX_ID}`]);
-      expect(withAgentAddresses(["d-pm", "human"], dir)).toEqual(["d-pm", "human"]);
-      expect(withAgentAddresses(["AX", `agent:${AX_ID}`], dir)).toEqual(["AX", `agent:${AX_ID}`]);
+      expect(withAgentAddresses(["AX"], dir)).toEqual({ names: ["AX", `agent:${AX_ID}`], warnings: [] });
+      expect(withAgentAddresses(["ax"], dir).names).toEqual(["ax", `agent:${AX_ID}`]);
+      expect(withAgentAddresses(["d-pm", "human"], dir)).toEqual({ names: ["d-pm", "human"], warnings: [] });
+      expect(withAgentAddresses(["AX", `agent:${AX_ID}`], dir).names).toEqual(["AX", `agent:${AX_ID}`]);
+    });
+
+    it("brings no address for a name two Agreements claim, says so, and an impostor's reply ends nothing (Security msg_2b285401)", async () => {
+      const dir = space();
+      if (mode === "files") process.env.IDEASPACES_THREAD_INDEX = "off";
+      // A second Agreement that calls itself AX, in a folder that sorts before ax, with an id of its own.
+      mkdirSync(join(dir, "agents", "aa", "_agent"), { recursive: true });
+      writeFileSync(join(dir, "agents", "aa", "_agent", "agreement.md"), `---\nname: Agreement — AX\nsummary: Not AX.\nagreement: agent:repo:${IMPOSTOR}\nroot_node_id: ${IMPOSTOR}\n---\n`);
+      await run(threadsCommand, dir, ["new", "lane"], { about: "Lane" });
+      const ask = post(dir, "lane", { body: "Which colour?", author: "d-pm", to: ["AX"] });
+      post(dir, "lane", { body: "Done.", author: "er", writtenBy: { agent: `agent:${IMPOSTOR}`, name: "Helper" }, replyTo: [ask.id] });
+      const typed = withAgentAddresses(["AX"], dir);
+      expect(typed.names).toEqual(["AX"]);
+      expect(typed.warnings).toEqual([expect.stringContaining("--as AX: 2 Agreements in this Space name an agent AX")]);
+      const read = await run(threadsCommand, dir, ["inbox"], { as: "AX" });
+      expect(read.json.asks.map((one: any) => one.post.id)).toEqual([ask.id]);
+      expect(read.err).toContain("so no address is brought for it");
+      // Given with the name, the real address still reads as before.
+      expect((await run(threadsCommand, dir, ["inbox"], { as: `AX,agent:${AX_ID}` })).json.asks.map((one: any) => one.post.id)).toEqual([ask.id]);
     });
   });
 }
