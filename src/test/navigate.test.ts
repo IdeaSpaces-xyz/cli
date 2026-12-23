@@ -466,6 +466,8 @@ describe("ideaspaces navigate", () => {
 });
 
 describe("navigate and look walk up to every Agreement above (protocol 0.40.0)", () => {
+  // The protocol renders a folder above the root whole, with `/` on every system.
+  const shown = (path: string) => path.replaceAll("\\", "/");
   async function nested(outer: string): Promise<{ base: string; inner: string }> {
     const base = realpathSync.native(await mkdtemp(join(tmpdir(), "is-cli-walk-")));
     await fs.mkdir(join(base, "_agent"), { recursive: true });
@@ -484,7 +486,7 @@ describe("navigate and look walk up to every Agreement above (protocol 0.40.0)",
       const human = await runNavigate(["."], {}, { ...G, json: false });
       expect(human.exit).toBe(0);
       expect(human.stdout).toContain("OUTER-WALK-SENTINEL");
-      expect(human.stdout).toContain(`  agreement (${base}/) [full]:`);
+      expect(human.stdout).toContain(`  agreement (${shown(base)}/) [full]:`);
       const { lookCommand } = await import("../commands/look.js");
       const out: string[] = [];
       const write = process.stdout.write.bind(process.stdout);
@@ -505,7 +507,7 @@ describe("navigate and look walk up to every Agreement above (protocol 0.40.0)",
       process.chdir(inner);
       const human = await runNavigate(["."], {}, { ...G, json: false });
       expect(human.exit).toBe(0);
-      expect(human.stdout).toContain(`Couldn't read ${join(base, "_agent", "agreement.md")} (agreement_frontmatter_malformed). Look at it to see why.`);
+      expect(human.stdout).toContain(`Couldn't read ${shown(join(base, "_agent", "agreement.md"))} (agreement_frontmatter_malformed). Look at it to see why.`);
     } finally {
       process.chdir(tmp);
       await rm(base, { recursive: true, force: true });
