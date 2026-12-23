@@ -1,5 +1,6 @@
+import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { parseFrontmatter, sameEntity, type MapBlock, type MapPositionMember, type ThreadAttachment } from "@ideaspaces/protocol";
+import { DEFAULT_AGREEMENT_FULL_BYTES, inspectMarkdown, parseFrontmatter, sameEntity, type MapBlock, type MapPositionMember, type ThreadAttachment } from "@ideaspaces/protocol";
 import { claimedWriter, singleLine } from "./claims.js";
 import { NoMapBlockError } from "./map-note.js";
 import type { PinnedFrameParts } from "./thread-launch.js";
@@ -272,6 +273,13 @@ export interface LaunchFrameInput {
   noteDepth?: "summary";
   /** Where the post Note is read whole: its Thread's folder and its id. */
   noteAt?: { thread: string; post: string };
+  /**
+   * The Agreement the point of view above carries whole, when the launch has one (`--pov`): when it is this Thread's own
+   * Agreement, the frame names it and does not repeat it (protocol 0.40.0: the caller does not add it twice).
+   */
+  povAgreement?: string;
+  /** Past this many bytes the Thread's Agreement loads at `children`, as the protocol's frame does. Default 12,288. */
+  agreementFullBytes?: number;
 }
 
 const CHOSEN: Record<NoteChoice, string> = {
@@ -301,8 +309,11 @@ export interface LaunchFrame {
   listed: number;
   /** How many posts since the Map the lines left out. */
   omittedSince: number;
-  /** The Thread's own Agreement always comes whole, never cut (the human, 2026-12-04, v26 V3); `none` when it has none. */
-  agreement: "whole" | "none";
+  /**
+   * How the Thread's own Agreement went in: `whole` up to the protocol's limit (12,288 bytes by default), `children` past it
+   * (its summary and headings, as the protocol's frame loads any Agreement past it), `none` when it has none. Never cut.
+   */
+  agreement: "whole" | "children" | "none";
   /** The tail's bytes: what happens and what needs you, the subthreads and the rest, past the card and any Map under it. */
   tailBytes: number;
   /** Its size in bytes, when it has one. */
@@ -337,6 +348,25 @@ export function agreementSizeLine(bytes: number, who: { kind: "thread"; holder?:
 }
 
 /** Whether the holder a README names is this agent: the same name, or that name then a session ("d-pm session 19332"). */
+function realOrSelf(path: string): string {
+  try { return realpathSync.native(path); } catch { return path; }
+}
+
+/**
+ * An Agreement past the protocol's limit, at `children`: its summary and its ATX headings, as the protocol's ambient frame
+ * loads it (0.40.0), and where to read the rest.
+ */
+export function agreementAtChildren(text: string, path: string, limit: number): string[] {
+  const summary = parseFrontmatter(text)?.summary;
+  const outline = inspectMarkdown(text, { mode: "outline" });
+  const headings = outline.mode === "outline" ? outline.headings : [];
+  return [
+    `(This Agreement is ${thousands(Buffer.byteLength(text))} bytes, past the ${thousands(limit)} an Agreement loads whole: its summary and headings only. Read it in full before you write here: ${path})`,
+    ...(typeof summary === "string" && summary.trim() ? [`Summary: ${JSON.stringify(singleLine(summary, 600))}`] : []),
+    ...headings.map((h) => `${"#".repeat(h.level)} ${h.text} (line ${h.line}${h.occurrence > 1 ? `, occurrence ${h.occurrence}` : ""})`),
+  ];
+}
+
 export function holdsIt(holder: string | null | undefined, you: string | undefined): boolean {
   if (!holder || !you) return false;
   const a = holder.trim().toLowerCase(), b = you.trim().toLowerCase();
@@ -364,8 +394,17 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   const linked = agreementText === null ? { terms: [], skipped: [] } : agreementLinkedTerms(agreementFile, agreementText, dirname(dirname(holder.path)));
   const agreementBytes = agreementText === null ? undefined : Buffer.byteLength(agreementText);
   const owner = input.holderName;
-  const sizeLine = agreementBytes === undefined ? undefined
+  const limit = input.agreementFullBytes ?? DEFAULT_AGREEMENT_FULL_BYTES;
+  // The point of view above is this Thread's own: its Agreement is already there whole, and is not added twice.
+  const repeated = agreementText !== null && input.povAgreement !== undefined && input.povAgreement === realOrSelf(agreementFile);
+  const atChildren = agreementText !== null && !repeated && agreementBytes! > limit;
+  const sizeLine = agreementBytes === undefined || atChildren ? undefined
     : agreementSizeLine(agreementBytes, { kind: "thread", holder: owner, yours: holdsIt(owner, input.you) });
+  const agreementShown = agreementText === null ? [] : repeated
+    ? [`Agreement: this Thread's own is the point of view above, whole, and is not repeated here (${files.about.agreement ?? agreementFile}).`]
+    : atChildren
+    ? [`Agreement, as it is now (${files.about.agreement ?? agreementFile}), at its summary and headings:`, ...agreementAtChildren(agreementText, agreementFile, limit)]
+    : [`Agreement, as it is now (${files.about.agreement ?? agreementFile}):`, ...(sizeLine ? [sizeLine] : []), agreementText];
   const mapWhere = map.origin === "started"
     ? `the post this launch started from, ${map.post.id} (${map.post.date ?? "undated"}): its package`
     : map.origin === "post"
@@ -381,7 +420,7 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
   const notLoaded = Math.max(0, totalPosts - wholePosts);
   // What the launch gave, said once, so nothing is cut silently and the agent knows how to get more (the human, 2026-12-16).
   const gave = [
-    `What this launch gave you: ${agreementText === null ? "no Agreement (the Thread has none)" : `the Agreement whole (${Buffer.byteLength(agreementText).toLocaleString("en-US")} bytes)${linked.terms.length ? `, ${linked.terms.length} linked term${linked.terms.length === 1 ? "" : "s"} whole` : ""}${skills.length ? `, ${skills.length} skill${skills.length === 1 ? "" : "s"} whole` : ""}`}; ` +
+    `What this launch gave you: ${agreementText === null ? "no Agreement (the Thread has none)" : `${repeated ? "the Agreement as the point of view above, not repeated" : atChildren ? `the Agreement at its summary and headings (${agreementBytes!.toLocaleString("en-US")} bytes, past ${limit.toLocaleString("en-US")})` : `the Agreement whole (${agreementBytes!.toLocaleString("en-US")} bytes)`}${linked.terms.length ? `, ${linked.terms.length} linked term${linked.terms.length === 1 ? "" : "s"} whole` : ""}${skills.length ? `, ${skills.length} skill${skills.length === 1 ? "" : "s"} whole` : ""}`}; ` +
     `the post it started from, whole; ${noMap ? "no Map (the Thread has none)" : input.package && input.mapText !== undefined ? "the post's own Map at the depths its author wrote" : "the Thread's Map as a pointer, not read"}; ` +
     `the Thread's history, progressive: ${wholePosts} of its ${totalPosts} post${totalPosts === 1 ? "" : "s"} whole, ${notLoaded ? `${notLoaded} other${notLoaded === 1 ? "" : "s"} counted, not loaded` : "none left out"}; ` +
     `${input.launchPin ? `pinned at ${input.launchPin}` : "no commit to pin to (not in Git)"}. ` +
@@ -404,19 +443,21 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     "",
     heading("about"),
     // The summary is the Agreement's own in most Threads; say it once when the Agreement comes whole.
-    ...(holder.summary && !agreementText?.includes(holder.summary) ? [`Summary: ${JSON.stringify(singleLine(holder.summary, 600))}`] : []),
+    ...(holder.summary && !agreementShown.join("\n").includes(holder.summary) && !agreementShown.join("\n").includes(JSON.stringify(singleLine(holder.summary, 600)))
+      ? [`Summary: ${JSON.stringify(singleLine(holder.summary, 600))}`] : []),
     ...(files.under ? [`Under: post ${files.under.post}${files.under.thread ? ` in ${files.under.thread}` : ", in a Thread not on this Mac"}.`] : []),
     ...(files.started_from.length ? [`Started from: ${files.started_from.join(", ")}.`] : []),
     ...(agreementText === null
       ? ["Agreement: none (this Thread has no _agent/agreement.md)."]
-      : [`Agreement, as it is now (${files.about.agreement ?? agreementFile}):`, ...(sizeLine ? [sizeLine] : []), agreementText]),
+      : agreementShown),
     ...linked.terms.flatMap((term) => [`Linked from the Agreement for its terms, whole (${term.file}):`, term.text]),
     ...linked.skipped.map((skip) => `Linked from the Agreement and not loaded (${skip.why}): ${referenceBody(skip.link)}.`),
     ...skills.flatMap((skill) => [`Skill, whole (${skill.file}):`, skill.text]),
   ];
   // What the head carries, in bytes, each part with where it is: the size a heads-up and a reader count.
   const headParts: HeadPart[] = [
-    ...(agreementText === null ? [] : [{ kind: "agreement" as const, path: agreementFile, bytes: agreementBytes! }]),
+    // A part is a file the head carries whole: an Agreement at children, or the point of view's own, is not one here.
+    ...(agreementText === null || atChildren || repeated ? [] : [{ kind: "agreement" as const, path: agreementFile, bytes: agreementBytes! }]),
     ...linked.terms.map((term) => ({ kind: "linked" as const, path: term.file, bytes: Buffer.byteLength(term.text) })),
     ...skills.map((skill) => ({ kind: "skill" as const, path: skill.file, bytes: Buffer.byteLength(skill.text) })),
   ];
@@ -454,7 +495,7 @@ export function renderLaunchFrame(input: LaunchFrameInput): LaunchFrame {
     text: [...preamble, ...about, ...who, ...forYouPart, ...cardPart, ...now, ...afterCard, ...subthreads, ...rest].join("\n"),
     listed: 0,
     omittedSince: 0,
-    agreement: agreementText === null ? "none" : "whole",
+    agreement: agreementText === null ? "none" : atChildren ? "children" : "whole",
     ...(agreementBytes !== undefined ? { agreementBytes } : {}),
     tailBytes: Buffer.byteLength([...forYouPart, ...afterCard, ...subthreads, ...rest].join("\n")),
     head: { bytes: Buffer.byteLength([...about, ...who].join("\n")), parts: headParts },

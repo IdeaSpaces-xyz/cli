@@ -187,8 +187,11 @@ export interface LaunchText {
       | { kind: "note" }))
     /** The post launched from, when nothing ties the Map to a member: no member, and `pin` null when it isn't committed as it is on disk. */
     | { kind: "post"; member: null; by: "started-from"; position: string; pin: string | null; thread: string; post: string; closed: boolean | "unknown" };
-  /** How the launch Thread's own Agreement went in: always `whole` (it is never cut, v26 V3), or `none` when it has none. */
-  agreement: "whole" | "none";
+  /**
+   * How the launch Thread's own Agreement went in: `whole`, `children` past the protocol's limit (its summary and headings;
+   * never cut, v26 V3), or `none` when it has none.
+   */
+  agreement: "whole" | "children" | "none";
   /**
    * The head, parts 1 and 2, in bytes, and each file it carries whole: the Agreement, the Notes it links for its terms, the
    * skills. It never gives way; this is what it costs.
@@ -371,12 +374,12 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   // Thread's notes/) is read by the Map at its declared depth, and the frame names it.
   const home = selected && isThreadPostPosition(selected.position) ? /^_threads\/([^/]+)\//.exec(selected.position)![1] : undefined;
 
-  let pov: { path: string; text: string; name?: string } | undefined;
+  let pov: { path: string; text: string; name?: string; agreement: string } | undefined;
   if (input.pov !== undefined) {
     const valid = validateAgentPov(input.pov, { cwd });
     if (!valid.valid) throw new Error(valid.message);
     const contract = readFileSync(valid.contractPath, "utf8");
-    pov = { path: valid.path, text: renderPovOrientation(valid, contract), name: agreementAgentName(contract) };
+    pov = { path: valid.path, text: renderPovOrientation(valid, contract), name: agreementAgentName(contract), agreement: realOrSelf(valid.contractPath) };
   }
 
   // A post Note is read the way `agent run` reads it: pinned, in its own Thread. Its frame is laid out here.
@@ -432,7 +435,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     : undefined;
   const frameOf = (sinceMax: number | undefined, caps: HereCaps, mapText?: string) => renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, sinceMax,
     here: { files: hereOf, facts, caps }, sinceBudget: Number.POSITIVE_INFINITY, forYou, mapPointer, ...(openingPost ? { opening: openingPost } : {}), newest, launchPin, ...(asPackage ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
-    you, holderName: owner.owner, ...(input.noteDepth ? { noteDepth: input.noteDepth, ...(noteAt ? { noteAt } : {}) } : {}) });
+    you, holderName: owner.owner, ...(pov ? { povAgreement: pov.agreement } : {}), ...(input.noteDepth ? { noteDepth: input.noteDepth, ...(noteAt ? { noteAt } : {}) } : {}) });
   // Nothing gives way for size (the human, 2026-12-16: "We should allow for context closing and reload to have no limit"): every
   // post since the snapshot is a line, the Here lists keep their own counts, and a package's Map is read at the depths its author
   // wrote. An agent that wants less names a `--budget`, which still lowers the Map.

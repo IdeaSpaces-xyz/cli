@@ -192,12 +192,13 @@ describe("the four parts in a launch (AX, v26 msg_d3dd2542)", () => {
   });
 
   it("gives way in nothing for size: the head and the card whole, the newest three posts whole, one counted line for the rest, the lists on their own counts", async () => {
-    const s = space({ agreement: `---\nname: Big\nsummary: Terms\n---\n${"A clause of the terms. ".repeat(600)}\n` });
+    // Past the 10,240 an Agreement aims for and under the protocol's 12,288 limit: still whole.
+    const s = space({ agreement: `---\nname: Big\nsummary: Terms\n---\n${"A clause of the terms. ".repeat(500)}\n` });
     for (let i = 0; i < 60; i++) appendPost(s.thread, { body: `Update ${i} BODY-${i}-END`, name: `Update number ${i}`, summary: "An authored line for the update. ".repeat(4), author: "Scout" });
     const facts = { conversations: Array.from({ length: 12 }, (_, i) => ({ id: String(9000 + i), agent: `Agent${i}`, title: `Work item number ${i} with a longer title`, at: new Date().toISOString(), working: true })) };
     const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, facts });
     expect(result.agreement).toBe("whole");
-    expect(result.text).toContain("A clause of the terms. ".repeat(600).trim());
+    expect(result.text).toContain("A clause of the terms. ".repeat(500).trim());
     expect(result.text).toContain("DPM-POST: The human, 11:18, on step 6.");
     // The newest three come whole, nothing is cut, and no post is a line of its own.
     for (const i of [57, 58, 59]) expect(result.text).toContain(`BODY-${i}-END`);
@@ -207,5 +208,44 @@ describe("the four parts in a launch (AX, v26 msg_d3dd2542)", () => {
     expect(result.text).not.toMatch(/^ {2}\S+ msg_/m);
     // The lists keep their own counts (Here's, not a size's): five conversations are named, the rest counted.
     expect(result.text).toContain("- and 7 more: the Thread's page in the app lists them.");
+  });
+});
+
+describe("the Thread's Agreement and the protocol's limit (0.40.0)", () => {
+  const sized = (bytes: number) => {
+    const head = "---\nname: Agreement — Sized\nsummary: SIZED-SUMMARY what the Thread is for\n---\n# Terms\n\n## Agreed\n\nSIZED-BODY ";
+    const text = head + "x".repeat(bytes - Buffer.byteLength(head) - 1) + "\n";
+    expect(Buffer.byteLength(text)).toBe(bytes);
+    return text;
+  };
+
+  it("loads an Agreement of exactly 12,288 bytes whole", async () => {
+    const s = space({ agreement: sized(12_288) });
+    const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir });
+    expect(result.agreement).toBe("whole");
+    expect(result.text).toContain("SIZED-BODY");
+  });
+
+  it("loads one byte more at its summary and headings, says where the rest is, and carries no body", async () => {
+    const s = space({ agreement: sized(12_289) });
+    const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir });
+    const file = join(s.thread, "_agent", "agreement.md");
+    expect(result.agreement).toBe("children");
+    expect(result.text).not.toContain("SIZED-BODY");
+    expect(result.text).toContain("past the 12,288 an Agreement loads whole: its summary and headings only. Read it in full before you write here: " + file);
+    expect(result.text).toContain('Summary: "SIZED-SUMMARY what the Thread is for"\n# Terms (line 5)\n## Agreed (line 7)');
+    expect(result.text).toContain("the Agreement at its summary and headings (12,289 bytes, past 12,288)");
+    expect(result.head.parts.some((part) => part.kind === "agreement")).toBe(false);
+  });
+
+  it("does not add the Thread's Agreement twice when the point of view is that Thread's own folder", async () => {
+    const s = space({ agreement: "---\nname: Agreement — Awareness\nsummary: Once.\n---\n# Terms\nONCE-SENTINEL\n" });
+    const result = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, pov: s.thread });
+    expect(result.text.split("ONCE-SENTINEL").length - 1).toBe(1);
+    expect(result.text).toContain("Agreement: this Thread's own is the point of view above, whole, and is not repeated here");
+    // Another point of view leaves the Thread's Agreement in its frame.
+    const other = await assembleLaunchText({ thread: s.thread, post: s.ask, cwd: s.dir, pov: join(s.dir, "agents", "ax") });
+    expect(other.text.split("ONCE-SENTINEL").length - 1).toBe(1);
+    expect(other.text).not.toContain("is not repeated here");
   });
 });
