@@ -210,8 +210,9 @@ describe("threads inbox runs the one rule", () => {
     const ask = appendPost(at(), { body: "Pilot, check?", author: "Scout", to: ["Pilot"] }).post;
     const open = appendPost(at("other"), { body: "Pilot, and here?", author: "Scout", to: ["Pilot"] }).post;
     appendPost(at(), { body: "Checked.", author: "er", writtenBy: { agent: PILOT, name: "Pilot" }, replyTo: [ask.id] });
-    // By its name alone the reader isn't the writer of a post its address wrote: no address is taken from a post (AR-A).
-    expect(await listed(dir, { as: "Pilot" })).toEqual([ask.id, open.id]);
+    // By its name, an agent of this Space brings the address its own Agreement gives (AX's card, awareness-assembly msg_2b15fb18,
+    // row 2), as its own folder's reading does; still no address is taken from a post (AR-A): see the next test.
+    expect(await listed(dir, { as: "Pilot" })).toEqual([open.id]);
     // The host passes what it knows: the name and the address, from its record or the Agreement's id.
     expect(await listed(dir, { as: `Pilot,${PILOT}` })).toEqual([open.id]);
     const many = await threads(dir, ["inbox"], { readers: `Pilot|${PILOT},human` });

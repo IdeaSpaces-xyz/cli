@@ -28,6 +28,7 @@ import { ASK_RULE_CUTOVER } from "../local/ask-rule.js";
 import { listIndexed, type IndexInfo } from "../local/thread-index.js";
 import { claimedWriter, markText, singleLine } from "../local/claims.js";
 import { agentIn, agentWriter, whoIsReading, whoIsWriting } from "../local/who-is-writing.js";
+import { agentsNamed } from "../local/who-can-be-asked.js";
 import { witnessedPerson } from "../local/person-witness.js";
 import { deepLine, displayPost, displayThread } from "../local/display.js";
 import { checkText, checkThreads } from "../local/thread-check.js";
@@ -432,7 +433,7 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads ack <slug|path> --through <post-id|latest> [--reader <name>]  # a local read position; other readers keep theirs",
     "ideaspaces threads ack <slug|path> --post <post-id> [--reader <name>]  # that one post seen, such as a reply opened alone; nothing before it",
     "ideaspaces threads open <slug|path> --depth full --limit 30 --order newer --ack-unread [--reader <name>]  # a page, and every post new since that reader looked marked seen, named in unseen; what an app does on open",
-    "ideaspaces threads inbox [--as <names>] [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, open until you reply to it or mark it (a post with two parents answers both), the asker withdraws it, or the Thread closes, grouped by Thread, each with its age and what happened since as whole ids (replies, your later posts, corrections, a move); then the Threads that moved since your position (as threads recent), leaving out those only you wrote in; --hosted adds the service's unread. Who you are is worked out: this Space's person is asked as human, and an agent in its own folder by its name; a post an agent wrote is that agent's, never its person's, except its done mark on your ask, which ticks it off. --as types other names, compared exactly",
+    "ideaspaces threads inbox [--as <names>] [--reader <name>] [--hosted]  # what waits for you: posts whose to names you, open until you reply to it or mark it (a post with two parents answers both), the asker withdraws it, or the Thread closes, grouped by Thread, each with its age and what happened since as whole ids (replies, your later posts, corrections, a move); then the Threads that moved since your position (as threads recent), leaving out those only you wrote in; --hosted adds the service's unread. Who you are is worked out: this Space's person is asked as human, and an agent in its own folder by its name; a post an agent wrote is that agent's, never its person's, except its done mark on your ask, which ticks it off. --as types other names, compared exactly; a name that is one of this Space's agents brings the address its Agreement gives, so a reply it signed with that address ends your ask",
     "ideaspaces threads post <slug|path> --kind mark --mark done --reply-to <post-id> --message 'Done: …'  # a mark folds onto the one post it names (done, claimed, declined, any one line); a reader shows it on that post, not as a new line in the Thread. A path may be the Thread's absolute folder, from any folder",
     "ideaspaces threads inbox --cutover 2026-12-05T00:00:00.000Z  # for a host: asks written before this instant (by their file name) read by the earlier rule, under which any later post of yours ended them; the default is the CLI's own change of rules, and none reads every ask by today's",
     "ideaspaces threads inbox --only-reader-ends lane,budget  # for a host: in these Threads, by folder name, only you end asks to you, and an agent's done mark ends nothing",
@@ -660,7 +661,9 @@ export const threadsCommand: CommandDef = {
         // human. Never the name the person set, which entries they did not write also carry (who-is-writing.ts).
         const typed = str(flags, "as")?.split(",").map((name) => name.trim()).filter(Boolean) ?? [];
         if (flags.as !== undefined && !typed.length) throw new Error("--as names who you are in a post's to: <name>[,<name>…], every name you go by. Leave it out to read as this Space's person, or as the agent whose folder you are in.");
-        const names = typed.length ? typed : whoIsReading();
+        const asTyped = typed.length ? withAgentAddresses(typed, threadBase()) : undefined;
+        for (const warning of asTyped?.warnings ?? []) output.log(warning);
+        const names = asTyped ? asTyped.names : whoIsReading();
         const limit = flags.limit === undefined ? 50 : Number(flags.limit);
         if (!Number.isInteger(limit) || limit < 1 || limit > 500) throw new Error("--limit must be a whole number from 1 to 500.");
         const reader = readerName(str(flags, "reader"));
@@ -1311,4 +1314,26 @@ function threadLinks(value: string | boolean): string[] {
     if (problem) throw new Error(`--link names what the Thread is about: a web address or a typed link (note:@<root>//<position>, file:, folder:, repo:n_…, thread:x_…). Not a link: ${JSON.stringify(link)}, because ${problem}. No Thread created.`);
   }
   return [...new Set(links)];
+}
+
+/**
+ * The names `--as` typed, each one of this Space's agents with the address its Agreement gives beside it (AX's card,
+ * awareness-assembly msg_2b15fb18, row 2): a reply that agent signed with its address (`written_by`) ends an ask, so `--as AX`
+ * counts what `--readers 'AX|agent:n_…'` counts. Only the Space's own Agreements give an address; never a post. A name two
+ * Agreements claim brings none, and says so (Security msg_2b285401): one of them could end the other's asks.
+ */
+export function withAgentAddresses(typed: readonly string[], space: string): { names: string[]; warnings: string[] } {
+  const names = [...typed];
+  const warnings: string[] = [];
+  for (const name of typed) {
+    if (/^[a-z][a-z0-9_-]*:\S+$/.test(name)) continue;
+    const claimed = agentsNamed(space, name);
+    if (claimed.length > 1) {
+      warnings.push(`--as ${name}: ${claimed.length} Agreements in this Space name an agent ${name} (${claimed.map((agent) => agent.folder).join(", ")}), so no address is brought for it. Give the address with the name: --as ${name},agent:n_….`);
+      continue;
+    }
+    const address = claimed[0]?.address;
+    if (address && !names.includes(address)) names.push(address);
+  }
+  return { names, warnings };
 }

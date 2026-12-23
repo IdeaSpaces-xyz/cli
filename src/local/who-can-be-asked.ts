@@ -73,6 +73,25 @@ export function whoCanBeAsked(dir: string, writers: readonly string[] = []): Ask
   return discoverAskable(dir, writers).list;
 }
 
+/**
+ * Every Agreement in the Space of `dir` that names an agent `name`, compared as `nameKey` compares: the Space's own and each
+ * folder of `agents/`. More than one means the name is claimed twice, and nobody may take an address from it.
+ */
+export function agentsNamed(dir: string, name: string): Array<{ name: string; address?: string; folder: string }> {
+  const space = spaceOf(dir);
+  const set = nameTheySet(space);
+  const folders = [space];
+  const agents = join(space, "agents");
+  if (existsSync(agents)) {
+    for (const entry of readdirSync(agents, { withFileTypes: true })) if (entry.isDirectory() && !entry.name.startsWith(".")) folders.push(join(agents, entry.name));
+  }
+  const key = nameKey(name);
+  return folders.flatMap((folder) => {
+    const { agent } = inspectAgent(folder, set);
+    return agent && nameKey(agent.name) === key ? [{ ...agent, folder }] : [];
+  });
+}
+
 function discoverAskable(dir: string, writers: readonly string[]): { list: Askable[]; refused: Set<string>; excluded: boolean } {
   const space = spaceOf(dir);
   const set = nameTheySet(space);

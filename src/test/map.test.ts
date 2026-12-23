@@ -699,14 +699,18 @@ map:
       depth: full
 ---
 # Home Map
+${"A long legend, so that lowering the members can never make room for it again. ".repeat(8)}
 `,
       );
 
       const unconstrained = await loadMapOrientation("home.map.md", root);
       const fullLen = unconstrained.text.length;
 
-      // Budget tight enough to trigger lowering and legend omission
-      const tightBudget = fullLen - 150;
+      // Budget tight enough to trigger lowering and legend omission: 40 characters under the Map without its legend, so a
+      // member is lowered, and the legend takes more than lowering every member can free, so it stays out.
+      const text = unconstrained.text;
+      const legendLen = text.indexOf("Now (") - text.indexOf("Legend (user-authored prose):");
+      const tightBudget = fullLen - legendLen - 40;
       const result = await runMap(
         ["home.map.md"],
         { orientation: true, budget: String(tightBudget) },

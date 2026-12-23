@@ -742,7 +742,7 @@ export function validateThreadMomentMap(input: unknown): void {
   if (map.status !== "valid") throw new Error(`--map must contain a valid protocol Map block: ${map.status === "invalid" ? map.issues.map((issue) => `${issue.path} (${issue.code})`).join(", ") : "map is absent"}. Fix the named field; no implicit HEAD pin is substituted.`);
   if (!isPinnedMomentMap(map.map)) {
     for (const [index, root] of map.map.roots.entries()) {
-      if (!root.sha) throw new Error(`Thread post Map root ${index} (${root.root_node_id ?? root.repo ?? "unnamed"}) has no SHA. Pin the root before citing a moment.`);
+      if (!root.sha) throw new Error(`Thread post Map root ${index} (${root.root_node_id ?? root.repo ?? "unnamed"}) has no SHA. Pin the root before citing a moment: ideaspaces map add <map> --position <path> --folder <its checkout> --pin "$(git -C <its checkout> rev-parse HEAD)" in a Map made for the post, or add sha: <that commit> under root ${index}.`);
     }
     for (const [index, member] of map.map.members.entries()) {
       if ("position" in member && !member.depth) throw new Error(`Thread post Map position member ${index} has no depth ceiling. Choose one before citing a moment.`);
