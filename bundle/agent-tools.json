@@ -9,7 +9,7 @@
     "version": "0.40.0",
     "commit": "4873d918c5eff3eea553f3043512d532e0642c04"
   },
-  "digest": "sha256:fb1b1c5e6f0fbb6607772901f33cb5f436fd02c05493b926957aac71042e3012",
+  "digest": "sha256:0094e1a8e869ee9ad9732413690e22a10ff236f4c88075c66f910494f25b565d",
   "groups": [
     {
       "id": "read",
@@ -2276,7 +2276,7 @@
           },
           "home": {
             "type": "string",
-            "description": "Hosted map:<id> placement, or Home scaffold destination for create."
+            "description": "Hosted placement in a Space (person:user_<n>, node:n_…, map:n_… or repo:n_…), or Home scaffold destination for create."
           }
         },
         "required": [],
@@ -2581,7 +2581,7 @@
           },
           "home": {
             "type": "string",
-            "description": "Hosted map:<id> placement, or Home scaffold destination for create."
+            "description": "Hosted placement in a Space (person:user_<n>, node:n_…, map:n_… or repo:n_…), or Home scaffold destination for create."
           }
         },
         "required": [
@@ -8376,7 +8376,7 @@
           },
           "home": {
             "type": "string",
-            "description": "Hosted map:<id> placement, or Home scaffold destination for create."
+            "description": "Hosted placement in a Space (person:user_<n>, node:n_…, map:n_… or repo:n_…), or Home scaffold destination for create."
           },
           "yes": {
             "type": "boolean",
