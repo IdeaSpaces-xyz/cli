@@ -425,6 +425,8 @@ export async function plan(install: GetDeclaration, deps: HoleDeps, { wanted, in
 export function untar(buf: Buffer, into: string, budget: { files: number; bytes: number } = { files: 0, bytes: 0 }): number {
   let off = 0, longName: string | null = null, paxPath: string | null = null, files = 0;
   const base = normalize(into);
+  // Some packages list one file twice, and npm keeps the last. Only a path this very package just wrote is written again.
+  const written = new Set<string>();
   while (off + 512 <= buf.length) {
     const h = buf.subarray(off, off + 512);
     if (h.every((b) => b === 0)) break;
@@ -446,7 +448,8 @@ export function untar(buf: Buffer, into: string, budget: { files: number; bytes:
     budget.files += 1; budget.bytes += size;
     if (budget.files > CAPS.files || budget.bytes > CAPS.unpacked) throw new Error("it unpacks to more than the install takes");
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, body, { flag: "wx" });
+    writeFileSync(target, body, { flag: written.has(target) ? "w" : "wx" });
+    written.add(target);
     chmodSync(target, (parseInt(str(100, 108).trim() || "644", 8) & 0o111) ? 0o755 : 0o644);
     files++;
   }

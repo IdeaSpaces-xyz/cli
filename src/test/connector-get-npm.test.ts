@@ -242,6 +242,13 @@ describe("unpacking: our own reader, nothing run", () => {
     expect(() => untar(tar([{ name: "package/../../escape.js", body: "x" }]), join(dir, "c"))).toThrow(/outside the package/);
     expect(readdirSync(dir).includes("escape.js")).toBe(false);
   });
+  it("keeps the last of a file one package lists twice, and never writes over another package's", async () => {
+    const dir = await temp();
+    untar(tar([{ name: "package/index.js", body: "first, and longer" }, { name: "package/index.js", body: "last" }]), join(dir, "a"));
+    expect(readFileSync(join(dir, "a", "index.js"), "utf8")).toBe("last");
+    expect(() => untar(tar([{ name: "package/index.js", body: "other" }]), join(dir, "a"))).toThrow(/EEXIST/);
+    expect(readFileSync(join(dir, "a", "index.js"), "utf8")).toBe("last");
+  });
   it("stops past the file cap", async () => {
     const dir = await temp();
     expect(() => untar(tar([{ name: "package/a", body: "x" }]), join(dir, "d"), { files: CAPS.files, bytes: 0 })).toThrow(/more than the install takes/);
