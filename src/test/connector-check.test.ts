@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "../argv.js";
 import { connectorCommand, checkConnectorFolder, describeCheck } from "../commands/connector.js";
 import { bundleHash, readConnectorFolder } from "../connector/folder.js";
@@ -250,6 +251,23 @@ describe("connector get, sign-in and status, as commands", () => {
     expect(JSON.parse((await typed("get", dir, "--tool", "example-deploy")).out).error).toMatch(/run it with --plan first, then with --version/);
   });
 
+  it("run from inside a connector with --into .., refuses and leaves the connector and its .git as they were", () => {
+    // Where a person stands while building one: the program's folder would be the connector's own.
+    const mine = join(mkdtempSync(join(tmpdir(), "connector-inside-")), "example-deploy");
+    cpSync(dir, mine, { recursive: true });
+    mkdirSync(join(mine, ".git"));
+    writeFileSync(join(mine, ".git", "HEAD"), "ref: refs/heads/main\n");
+    writeFileSync(join(mine, "notes.md"), "mine\n");
+    const everything = () => (readdirSync(join(mine, ".."), { recursive: true }) as string[]).sort().map((f) => [f, statSync(join(mine, "..", f)).isFile() ? readFileSync(join(mine, "..", f), "utf8") : null]);
+    const before = everything();
+    expect(before.map(([f]) => f)).toContain(join("example-deploy", ".git", "HEAD"));
+    for (const what of [["--version", "1.0.0"], ["--plan"]]) {
+      const ran = spawnSync(process.execPath, [resolve("bundle/ideaspaces.js"), "connector", "get", ".", ...what, "--into", ".."], { cwd: mine, encoding: "utf8" });
+      expect(ran.status, what[0]).toBe(1);
+      expect(ran.stderr, what[0]).toMatch(/example-deploy already holds files this command didn't make, so nothing was installed there and nothing was touched/);
+      expect(everything(), what[0]).toEqual(before);
+    }
+  });
   it("names a mode it can't use yet, and refuses only the command that needs it", async () => {
     declare("  get:\n    mode: found\n  sign_in:\n    - id: account\n      mode: own\n      login: [login]\n      terminal: true\n", AGREEMENT.replace("mode: cli\n    status:\n      argv: [whoami, --json]", "mode: model"));
     const report = await checkConnectorFolder(dir);
