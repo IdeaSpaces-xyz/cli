@@ -1,15 +1,15 @@
 /**
- * The own_login hole: a connector's tool signs in with its own login, when the person asks.
+ * `connector.sign_in` with `mode: own`: a connector's tool signs in with its own login, when the person asks.
  *
  * Nothing here holds a token: the tool writes its sign-in where it always does.
  *
  * - **What it runs:** the installed copy, re-hashed first, by this Node, with the connector's
- *   `connector.credential.sign_in.login` (or `.logout`), plus the flags of the options the person chose.
+ *   declared `login` (or `logout`), from that entry of the list, plus the flags of the options the person chose.
  *   An option whose flag isn't one plain argument is never offered.
  * - **What it shows:** each line the tool prints, cleaned of control characters, as a `progress` step
  *   for the person to read; a tool's device code often arrives as prose, and prose is never parsed. A
  *   web address in a line becomes an `auth_url` step only when it is https on a host the connector names
- *   (`sign_in.hosts`): each new one, up to three.
+ *   (the entry's `hosts`): each new one, up to three.
  * - **How it ends:** exit 0 is signed in; anything else, or ten minutes, or a cancel, is not, and says so.
  */
 
@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { NODE_FLAGS, toolEnvironment, verifyInstalled } from "./tools.js";
 
 /** One step the person sees. */
-export type LoginStep = { type: "progress"; message: string } | { type: "auth_url"; url: string; instructions?: string; opened: false };
+export type SignInStep = { type: "progress"; message: string } | { type: "auth_url"; url: string; instructions?: string; opened: false };
 
 /** A printed line, as a person may read it: escapes and control characters gone, at most 300 characters. */
 export function cleanLine(line: string): string {
@@ -48,8 +48,8 @@ export type Spawner = (entry: string, args: string[], cwd: string) => ChildProce
 export const spawnTool: Spawner = (entry, args, cwd) =>
   spawn(process.execPath, [...NODE_FLAGS, entry, ...args], { cwd, stdio: ["ignore", "pipe", "pipe"], env: toolEnvironment(cwd), windowsHide: true });
 
-export interface LoginEnd { exit: number | null; cancelled: boolean; timed_out: boolean }
-export interface LoginRun { version: string; done: Promise<LoginEnd>; cancel(): void }
+export interface SignInEnd { exit: number | null; cancelled: boolean; timed_out: boolean }
+export interface SignInRun { version: string; done: Promise<SignInEnd>; cancel(): void }
 
 /**
  * Run the installed copy's login or logout once, streaming its lines as steps. Refuses before running
@@ -57,11 +57,11 @@ export interface LoginRun { version: string; done: Promise<LoginEnd>; cancel(): 
  * options' flags, already checked against the declaration.
  */
 export async function runOwnLogin(
-  tools: string, id: string, entry: string, args: string[], hosts: readonly string[], step: (s: LoginStep) => void,
+  tools: string, id: string, entry: string, args: string[], hosts: readonly string[], step: (s: SignInStep) => void,
   opts: { spawner?: Spawner; timeoutMs?: number } = {},
-): Promise<LoginRun> {
+): Promise<SignInRun> {
   const check = await verifyInstalled(tools, id);
-  if (!check.ok) throw new Error(check.why === "none" ? `${id} isn't installed: run \`ideaspaces connector install\` first.` : `The installed ${id} changed on disk: install it again first.`);
+  if (!check.ok) throw new Error(check.why === "none" ? `${id} isn't installed: run \`ideaspaces connector get\` first.` : `The installed ${id} changed on disk: get it again first.`);
   const child = (opts.spawner ?? spawnTool)(join(check.folder, ...entry.split("/")), args, check.folder);
   let lines = 0, cancelled = false, timedOut = false;
   const urls = new Set<string>();
@@ -91,7 +91,7 @@ export async function runOwnLogin(
   read(child.stdout);
   read(child.stderr);
   const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, opts.timeoutMs ?? 10 * 60_000);
-  const done = new Promise<LoginEnd>((resolve) => {
+  const done = new Promise<SignInEnd>((resolve) => {
     child.on("error", () => { clearTimeout(timer); resolve({ exit: null, cancelled, timed_out: timedOut }); });
     child.on("close", (code) => { clearTimeout(timer); resolve({ exit: typeof code === "number" ? code : null, cancelled, timed_out: timedOut }); });
   });

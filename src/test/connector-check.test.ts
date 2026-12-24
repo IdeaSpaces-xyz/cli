@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { parseArgs } from "../argv.js";
 import { connectorCommand, checkConnectorFolder, describeCheck } from "../commands/connector.js";
 import { bundleHash, readConnectorFolder } from "../connector/folder.js";
 import type { GlobalFlags } from "../types.js";
@@ -17,16 +18,16 @@ root_node_id: n_0123456789abcdef01234567
 agreement: connector:repo:n_0f751b3a0d17b9028f87f8f3
 connector:
   kind_version: 1
+  run:
+    mode: cli
+    status:
+      argv: [whoami, --json]
   credential:
     kind: the OAuth token of the deploy tool's own browser sign-in
     find:
       plain: The host looks for the tool's sign-in and never opens it.
     valid:
       plain: The tool's status command says; it runs when the person presses.
-      hole: status
-      status:
-        argv: [whoami, --json]
-        reads: json
     sign_in:
       plain: Connect runs the tool's own sign-in; the person approves once in the browser.
     held:
@@ -67,12 +68,12 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("connector check", () => {
-  it("reads a ready connector, with its kind version, holes and labels", async () => {
+  it("reads a ready connector, with its kind version, what a host acts on, and labels", async () => {
     const { exit, json } = await captureJson(() => connectorCommand.run(["check", dir], {}, G));
     expect(exit).toBe(0);
     expect(json).toMatchObject({ connector: true, ready: true, missing: [], problems: [], files: 2 });
     expect(json.kind_version).toEqual({ said: 1, reads: 1, newer: false });
-    expect(json.holes.status).toEqual({ hole: "status", usable: true });
+    expect(json.holes).toEqual({ run: { mode: "cli", usable: true } });
     expect(json.warnings.map((w: { code: string }) => w.code)).toContain("kept_outside_the_host");
     expect(json.hash).toMatch(/^sha256:[0-9a-f]{64}$/);
   });
@@ -140,9 +141,9 @@ describe("connector check", () => {
   });
 });
 
-describe("connector status and login, as commands", () => {
-  const INSTALL = `  install:
-    hole: npm_official
+describe("connector get, sign-in and status, as commands", () => {
+  const GET = `  get:
+    mode: npm
     package: example-deploy
     publisher:
       repository: https://github.com/example/deploy
@@ -157,7 +158,8 @@ describe("connector status and login, as commands", () => {
     run:
       entry: node_modules/example-deploy/bin/deploy.js
 `;
-  const SIGN_IN = `      hole: own_login
+  const ACCOUNT = `    - id: account
+      mode: own
       login: [login]
       logout: [logout]
       hosts: [example.com]
@@ -168,6 +170,8 @@ describe("connector status and login, as commands", () => {
           default: true
 `;
   const ENTRY = "node_modules/example-deploy/bin/deploy.js";
+  const declare = (declarations: string, from = AGREEMENT) =>
+    writeFileSync(join(dir, "_agent", "agreement.md"), from.replace("connector:\n  kind_version: 1\n", `connector:\n  kind_version: 1\n${declarations}`));
   async function withTool(body: string): Promise<string> {
     const { createHash } = await import("node:crypto");
     const tools = mkdtempSync(join(tmpdir(), "connector-tools-"));
@@ -179,36 +183,75 @@ describe("connector status and login, as commands", () => {
     writeFileSync(join(tools, "example-deploy", "current.json"), JSON.stringify({ version: "1.0.0", at: 1, files: 1, folder: slot }));
     return tools;
   }
-  beforeEach(() => {
-    writeFileSync(join(dir, "_agent", "agreement.md"), AGREEMENT
-      .replace("connector:\n  kind_version: 1\n", `connector:\n  kind_version: 1\n${INSTALL}`)
-      .replace("      plain: Connect runs the tool's own sign-in; the person approves once in the browser.\n", `      plain: Connect runs the tool's own sign-in; the person approves once in the browser.\n${SIGN_IN}`));
-  });
+  const PRINTS_ARGS = "console.log('args ' + process.argv.slice(2).join(' ')); console.log('Open https://example.com/device?code=AB-12');\n";
+  /** The command as a person types it, through the parser. */
+  const typed = (...argv: string[]) => {
+    const p = parseArgs(["connector", ...argv, "--json"]);
+    return captureStdout(() => connectorCommand.run(p.args, p.flags, { ...G, ...p.global }));
+  };
+  const linesOf = (out: string) => out.trim().split("\n").map((l) => JSON.parse(l));
+  beforeEach(() => declare(`${GET}  sign_in:\n${ACCOUNT}`));
 
   it("asks the installed tool its status, by the declaration", async () => {
     const tools = await withTool("console.log(JSON.stringify({ ok: true }))\n");
-    const { exit, json } = await captureJson(() => connectorCommand.run(["status", dir], { into: tools, id: "example-deploy" }, G));
+    const { exit, json } = await captureJson(() => connectorCommand.run(["status", dir], { into: tools, tool: "example-deploy" }, G));
     expect(exit).toBe(0);
-    expect(json).toEqual({ id: "example-deploy", state: "connected", version: "1.0.0" });
+    expect(json).toEqual({ tool: "example-deploy", state: "connected", version: "1.0.0" });
     rmSync(tools, { recursive: true, force: true });
   });
 
   it("streams a sign-in as JSON lines, with the default option's flag, and ends with done", async () => {
-    const tools = await withTool("console.log('args ' + process.argv.slice(2).join(' ')); console.log('Open https://example.com/device?code=AB-12');\n");
-    const { exit, out } = await captureStdout(() => connectorCommand.run(["login", dir], { into: tools, id: "example-deploy" }, G));
+    const tools = await withTool(PRINTS_ARGS);
+    const { exit, out } = await typed("sign-in", dir, "--into", tools, "--tool", "example-deploy");
     expect(exit).toBe(0);
-    const lines = out.trim().split("\n").map((l) => JSON.parse(l));
+    const lines = linesOf(out);
     expect(lines).toContainEqual({ type: "progress", message: "args login --use-keyring" });
     expect(lines).toContainEqual(expect.objectContaining({ type: "auth_url", url: "https://example.com/device?code=AB-12" }));
-    expect(lines.at(-1)).toMatchObject({ type: "done", signed_in: true, exit: 0, version: "1.0.0" });
+    expect(lines.at(-1)).toMatchObject({ type: "done", id: "account", signed_in: true, exit: 0, version: "1.0.0" });
+    const signedOut = linesOf((await typed("sign-out", dir, "--into", tools, "--tool", "example-deploy")).out);
+    expect(signedOut).toContainEqual({ type: "progress", message: "args logout" });
+    expect(signedOut.at(-1)).toMatchObject({ type: "done", id: "account", signed_out: true });
     rmSync(tools, { recursive: true, force: true });
   });
 
-  it("refuses an option the sign-in doesn't offer, and install without the version the plan showed", async () => {
-    const { exit, json } = await captureJson(() => connectorCommand.run(["login", dir], { option: "no_billing", id: "example-deploy" }, G));
+  it("asks which sign-in when a connector declares several, and runs only the one named", async () => {
+    declare(`${GET}  sign_in:\n${ACCOUNT}    - id: work\n      mode: own\n      login: [login, --work]\n    - id: api_key\n      mode: key\n`);
+    const tools = await withTool(PRINTS_ARGS);
+    const at = ["--into", tools, "--tool", "example-deploy"];
+    const which = JSON.parse((await typed("sign-in", dir, ...at)).out);
+    expect(which.error).toMatch(/declares 3 sign-ins: name one with --id\. Declared: account \(own, usable\), work \(own, usable\), api_key \(key, not usable here yet\)/);
+    expect(linesOf((await typed("sign-in", dir, "--id", "work", ...at)).out)).toContainEqual({ type: "progress", message: "args login --work" });
+    expect(JSON.parse((await typed("sign-in", dir, "--id", "api_key", ...at)).out).error).toMatch(/connector\.sign_in api_key in .* is key, not usable here yet/);
+    expect(JSON.parse((await typed("sign-in", dir, "--id", "nobody", ...at)).out).error).toMatch(/nobody isn't a sign-in .* declares/);
+    rmSync(tools, { recursive: true, force: true });
+  });
+
+  it("refuses an option the sign-in doesn't offer, and get without a plan or the version it showed", async () => {
+    const { exit, out } = await typed("sign-in", dir, "--option", "no_billing", "--tool", "example-deploy");
     expect(exit).toBe(1);
-    expect(json.error).toMatch(/no_billing isn't an option this sign-in offers. Offered: keyring/);
-    const r = await captureJson(() => connectorCommand.run(["install", dir], { id: "example-deploy" }, G));
-    expect(r.json.error).toMatch(/takes the exact version the plan showed/);
+    expect(JSON.parse(out).error).toMatch(/no_billing isn't an option this sign-in offers. Offered: keyring/);
+    expect(JSON.parse((await typed("get", dir, "--tool", "example-deploy")).out).error).toMatch(/run it with --plan first, then with --version/);
+  });
+
+  it("names a mode it can't use yet, and refuses only the command that needs it", async () => {
+    declare("  get:\n    mode: found\n  sign_in:\n    - id: account\n      mode: own\n      login: [login]\n      terminal: true\n", AGREEMENT.replace("mode: cli\n    status:\n      argv: [whoami, --json]", "mode: model"));
+    const report = await checkConnectorFolder(dir);
+    expect(report.ready).toBe(true);
+    const said = describeCheck(report);
+    expect(said).toContain("  get: found, not usable here yet");
+    expect(said).toContain("  sign_in account: own, not usable here yet");
+    expect(said).toContain("  run: model, not usable here yet");
+    // `--plan` takes no value: the folder after it is still the folder.
+    const planned = await typed("get", "--plan", dir, "--tool", "example-deploy");
+    expect(planned.exit).toBe(1);
+    expect(JSON.parse(planned.out).error).toMatch(/connector\.get in .* is found, not usable here yet\. This command uses mode: npm/);
+    expect(JSON.parse((await typed("status", dir, "--tool", "example-deploy")).out).error).toMatch(/is model, not usable here yet/);
+  });
+
+  it("has no command by an earlier name", async () => {
+    for (const old of ["install-plan", "install", "login", "logout"]) {
+      const { exit } = await captureStdout(() => connectorCommand.run([old, dir], {}, G));
+      expect(exit, old).toBe(1);
+    }
   });
 });

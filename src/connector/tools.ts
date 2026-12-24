@@ -17,7 +17,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { execFile } from "node:child_process";
 import { constants, promises as fs } from "node:fs";
 import { join } from "node:path";
-import { installInto, plan, type HoleDeps, type InstallDeclaration, type Plan } from "./npm-official.js";
+import { installInto, plan, type HoleDeps, type GetDeclaration, type Plan } from "./get-npm.js";
 
 export const TOOL_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
@@ -106,7 +106,8 @@ export const versionAnswers: SmokeCheck = (entry, cwd, version) => new Promise((
 });
 
 export interface InstallResult {
-  id: string;
+  /** The program's folder under `--into`. */
+  tool: string;
   installed: string;
   folder: string;
   downloaded_bytes: number;
@@ -118,7 +119,7 @@ export interface InstallResult {
 }
 
 /** The connector's `run.check`, as this install does it: a word it doesn't know runs nothing, labelled. */
-export const runCheckOf = (decl: InstallDeclaration): "version" | "none" => ((decl.run.check ?? "version") === "version" ? "version" : "none");
+export const runCheckOf = (decl: GetDeclaration): "version" | "none" => ((decl.run.check ?? "version") === "version" ? "version" : "none");
 
 export interface ToolParts { plan: typeof plan; installInto: typeof installInto; smoke: SmokeCheck }
 const REAL: ToolParts = { plan, installInto, smoke: versionAnswers };
@@ -128,7 +129,7 @@ const REAL: ToolParts = { plan, installInto, smoke: versionAnswers };
  * is fetched, checked, staged, its program run once, and only then switched to. On any failure the copy
  * in use stays.
  */
-export async function installTool(tools: string, id: string, decl: InstallDeclaration, version: string, deps: HoleDeps, parts: ToolParts = REAL): Promise<InstallResult> {
+export async function installTool(tools: string, id: string, decl: GetDeclaration, version: string, deps: HoleDeps, parts: ToolParts = REAL): Promise<InstallResult> {
   if (!TOOL_ID.test(id)) throw new Error(`${id} isn't a tool id: lowercase letters, digits and hyphens, up to 40.`);
   if (!VERSION.test(version)) throw new Error(`${version} isn't a version to install: give the exact one the plan showed, such as 1.2.3.`);
   const current = await installedTool(tools, id);
@@ -163,7 +164,7 @@ export async function installTool(tools: string, id: string, decl: InstallDeclar
       if (name === CURRENT || keep.has(name)) continue;
       await fs.rm(join(base, name), { recursive: true, force: true });
     }
-    return { id, installed: version, folder: target, downloaded_bytes: done.downloaded_bytes, files: done.files, scripts_run: 0, checked, plan: p };
+    return { tool: id, installed: version, folder: target, downloaded_bytes: done.downloaded_bytes, files: done.files, scripts_run: 0, checked, plan: p };
   } catch (error) {
     await fs.rm(staging, { recursive: true, force: true });
     const why = error instanceof Error ? error.message : "unknown";

@@ -4,9 +4,9 @@ import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readOwnLoginDeclaration, readStatusDeclaration, type StatusDeclaration } from "@ideaspaces/protocol/connector";
+import { readSignInDeclaration, readStatusDeclaration, type StatusDeclaration } from "@ideaspaces/protocol/connector";
 import { readStatus, toolStatus, type Ran } from "../connector/status.js";
-import { cleanLine, declaredUrl, runOwnLogin, type LoginStep, type Spawner } from "../connector/login.js";
+import { cleanLine, declaredUrl, runOwnLogin, type SignInStep, type Spawner } from "../connector/sign-in.js";
 
 // wrangler 4.176.0 with no sign-in present: exit 1 and `{"loggedIn":false}`, on stderr or on stdout.
 const WRANGLER: StatusDeclaration = { argv: ["whoami", "--json"], not_connected: { exit: 1, json: { loggedIn: false } }, as: "email" };
@@ -82,24 +82,24 @@ describe("running the status", () => {
 
 // wrangler's sign-in as a connector declares it: `no_billing`'s flag is a description, not one argument.
 const SIGN_IN = {
-  hole: "own_login", login: ["login", "--device"], logout: ["logout"],
+  id: "account", mode: "own", login: ["login", "--device"], logout: ["logout"],
   options: [
     { id: "keyring", flag: "--use-keyring", label: "Keep the sign-in in the Keychain", default: true },
     { id: "no_billing", flag: "--scopes <every scope but billing:write>", label: "Leave out billing", default: false },
   ],
 };
 
-describe("the own_login declaration (the protocol's reader)", () => {
+describe("a sign-in with mode own (the protocol's reader)", () => {
   it("offers only options whose flag is one plain argument, and names the rest", () => {
-    const d = readOwnLoginDeclaration(SIGN_IN)!;
+    const d = readSignInDeclaration(SIGN_IN)!;
     expect(d.login).toEqual(["login", "--device"]);
     expect(d.options).toEqual([{ id: "keyring", flag: "--use-keyring", label: "Keep the sign-in in the Keychain", default: true }]);
     expect(d.skipped).toEqual(["no_billing"]);
     expect(d.hosts).toEqual([]);
   });
-  it("refuses another hole, a shell, a path and an empty login", () => {
-    for (const bad of [{ ...SIGN_IN, hole: "status" }, { ...SIGN_IN, login: ["login; rm -rf ~"] }, { ...SIGN_IN, login: ["/bin/sh"] }, { ...SIGN_IN, login: [] }, { ...SIGN_IN, logout: ["a b"] }])
-      expect(readOwnLoginDeclaration(bad), JSON.stringify(bad)).toBeNull();
+  it("refuses another mode, a shell, a path and an empty login", () => {
+    for (const bad of [{ ...SIGN_IN, mode: "key" }, { ...SIGN_IN, id: "Not A Word" }, { ...SIGN_IN, terminal: true }, { ...SIGN_IN, login: ["login; rm -rf ~"] }, { ...SIGN_IN, login: ["/bin/sh"] }, { ...SIGN_IN, login: [] }, { ...SIGN_IN, logout: ["a b"] }])
+      expect(readSignInDeclaration(bad), JSON.stringify(bad)).toBeNull();
   });
 });
 
@@ -129,7 +129,7 @@ const fake = (exit: number, wait = 0): Spawner => () => spawn(process.execPath, 
 describe("running a sign-in", () => {
   it("streams each line as a step, the declared address as auth_url, and reports the exit", async () => {
     const { dir } = await installed();
-    const steps: LoginStep[] = [];
+    const steps: SignInStep[] = [];
     const run = await runOwnLogin(dir, "wrangler", ENTRY, ["login", "--device"], ["dash.cloudflare.com"], (s) => steps.push(s), { spawner: fake(0) });
     expect(run.version).toBe("4.176.0");
     expect(await run.done).toEqual({ exit: 0, cancelled: false, timed_out: false });

@@ -4,16 +4,20 @@
  * A connector is a repo of the connector kind: its `_agent/agreement.md` says what a program or
  * service is, how a person signs in to it, and what an agent may do with it. The shape check is the
  * protocol's (`checkConnector`, with its conformance vectors); this command adds the parts with a
- * disk, a network or a process in them, so a builder and a host run the same checks and holes:
+ * disk, a network or a process in them, so a builder and a host run the same code:
  *
  * - `check`: the folder within the kind's bounds, then the protocol's check.
  * - `provenance`: a published npm package's build record, for a builder to copy into `publisher`.
- * - `install-plan` and `install`: the npm_official hole.
- * - `status`: the status hole. `login` and `logout`: the own_login hole.
- * - `try`: all of it into a scratch folder.
+ * - `get`: `connector.get`, the program (`--plan` says what it would install).
+ * - `sign-in` and `sign-out`: one entry of `connector.sign_in`.
+ * - `status`: `connector.run.status`.
+ * - `try`: all of it into a scratch folder, without a sign-in.
+ *
+ * This CLI gets a program from npm, runs a program's own sign-in, and asks a CLI's status. The kind's
+ * other modes are named by `check` and refused here with "not usable here yet".
  *
  * What couldn't be checked is labelled, not refused. Every subcommand answers in JSON with `--json`;
- * `login` and `logout` then write one JSON object per line as the tool runs.
+ * `sign-in` and `sign-out` then write one JSON object per line as the tool runs.
  */
 
 import { existsSync, mkdtempSync, readdirSync } from "node:fs";
@@ -22,32 +26,33 @@ import { basename, join, resolve } from "node:path";
 import { checkConnector, type ConnectorCheck, type ConnectorFinding } from "@ideaspaces/protocol";
 import {
   parseFrontmatter,
-  readInstallDeclaration,
-  readOwnLoginDeclaration,
-  readStatusDeclaration,
-  type InstallDeclaration,
-  type OwnLoginDeclaration,
-  type StatusDeclaration,
+  readGetDeclaration,
+  readRunDeclaration,
+  readSignInDeclarations,
+  type GetDeclaration,
+  type HoleReport,
+  type RunDeclaration,
+  type SignInDeclaration,
 } from "@ideaspaces/protocol/connector";
+import { parseBool } from "../argv.js";
 import { configDir } from "../auth/config-dir.js";
 import { createOutput, type Output } from "../output.js";
 import type { CommandDef, GlobalFlags } from "../types.js";
 import { BOUNDS, TooMuch, readConnectorFolder } from "../connector/folder.js";
-import { fetcher, plan, provenanceOf, type HoleDeps, type Label, type Plan } from "../connector/npm-official.js";
+import { fetcher, plan, provenanceOf, type HoleDeps, type Label, type Plan } from "../connector/get-npm.js";
 import { TOOL_ID, installTool, installedTool, type InstallResult } from "../connector/tools.js";
 import { toolStatus, type StatusAnswer } from "../connector/status.js";
-import { runOwnLogin, type LoginStep } from "../connector/login.js";
+import { runOwnLogin, type SignInStep } from "../connector/sign-in.js";
 
 type Flags = Record<string, string | boolean>;
 
 const USAGE = {
   check: "ideaspaces connector check [<dir>] [--json]",
   provenance: "ideaspaces connector provenance <package>[@<version>] [--json]",
-  "install-plan": "ideaspaces connector install-plan [<dir>] [--version <v>] [--into <tools>] [--id <id>] [--json]",
-  install: "ideaspaces connector install [<dir>] --version <v> [--into <tools>] [--id <id>] [--json]",
-  status: "ideaspaces connector status [<dir>] [--into <tools>] [--id <id>] [--json]",
-  login: "ideaspaces connector login [<dir>] [--option <id>[,<id>…]] [--into <tools>] [--id <id>] [--json]",
-  logout: "ideaspaces connector logout [<dir>] [--into <tools>] [--id <id>] [--json]",
+  get: "ideaspaces connector get [<dir>] --plan | --version <v> [--into <tools>] [--tool <name>] [--json]",
+  "sign-in": "ideaspaces connector sign-in [<dir>] [--id <sign-in>] [--option <id>[,<id>…]] [--into <tools>] [--tool <name>] [--json]",
+  "sign-out": "ideaspaces connector sign-out [<dir>] [--id <sign-in>] [--into <tools>] [--tool <name>] [--json]",
+  status: "ideaspaces connector status [<dir>] [--into <tools>] [--tool <name>] [--json]",
   try: "ideaspaces connector try [<dir>] [<empty scratch folder>] [--json]",
 };
 
@@ -103,6 +108,20 @@ function finding(f: ConnectorFinding): string {
   return `  ${f.code}${where ? `: ${where}` : ""}${f.detail ? ` (${f.detail})` : ""}`;
 }
 
+const NOT_USABLE: Record<NonNullable<HoleReport["why"]>, string> = {
+  not_here_yet: "not usable here yet",
+  unknown_mode: "not a mode the kind names",
+  not_as_declared: "not usable as declared",
+};
+
+function describeHole(h: HoleReport): string {
+  const more = [
+    ...(h.skipped?.length ? [`skipped: ${h.skipped.join(", ")}`] : []),
+    ...(h.not_yet?.length ? [`not here yet: ${h.not_yet.join(", ")}`] : []),
+  ];
+  return `${h.mode}, ${h.usable ? "usable" : NOT_USABLE[h.why ?? "not_as_declared"]}${more.length ? ` (${more.join("; ")})` : ""}`;
+}
+
 export function describeCheck(report: CheckReport): string {
   if (report.could_not_read) {
     const r = report.could_not_read;
@@ -120,13 +139,14 @@ export function describeCheck(report: CheckReport): string {
     const k = report.kind_version;
     lines.push(`kind version: ${k.said ?? "not said"}, this check reads ${k.reads}${k.newer ? " (made for a newer kind: fields this check doesn't know are not checked)" : ""}`);
   }
-  const holes = Object.entries(report.holes ?? {});
-  if (holes.length) {
-    lines.push("holes:");
-    for (const [step, h] of holes) {
-      lines.push(`  ${step}: ${h.hole}, ${h.usable ? "usable" : "not usable as declared"}${h.skipped?.length ? ` (skipped: ${h.skipped.join(", ")})` : ""}`);
-    }
-  }
+  const { get, sign_in, run } = report.holes ?? {};
+  const holes: Array<[string, HoleReport]> = [
+    ...(get ? [["get", get] as [string, HoleReport]] : []),
+    ...(sign_in ?? []).map((h): [string, HoleReport] => [`sign_in ${h.id ?? "(no id)"}`, h]),
+    ...(run ? [["run", run] as [string, HoleReport]] : []),
+  ];
+  if (holes.length) lines.push("what a host acts on:", ...holes.map(([name, h]) => `  ${name}: ${describeHole(h)}`));
+  else lines.push("what a host acts on: nothing declared (connector.get, connector.sign_in, connector.run)");
   if (report.missing.length) lines.push("missing:", ...report.missing.map((m) => `  ${m}`));
   if (report.problems.length) lines.push("problems:", ...report.problems.map(finding));
   if (report.warnings.length) lines.push("labels:", ...report.warnings.map(finding));
@@ -140,18 +160,19 @@ async function cmdCheck(args: string[], output: Output): Promise<number> {
   return report.ready ? 0 : 1;
 }
 
-// ---- what the holes need from a connector folder
+// ---- what the commands need from a connector folder
 
 /** Thrown with words for the person; the command prints it and exits 1. */
 class Refused extends Error {}
 
 interface Connector {
   dir: string;
-  id: string;
+  /** The program's folder under `--into`: `--tool`, or the connector folder's name. */
+  tool: string;
   report: CheckReport;
-  install: InstallDeclaration | null;
-  status: StatusDeclaration | null;
-  signIn: OwnLoginDeclaration | null;
+  get: GetDeclaration | null;
+  signIns: SignInDeclaration[];
+  run: RunDeclaration | null;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -159,25 +180,44 @@ const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 async function readConnector(dir: string, flags: Flags): Promise<Connector> {
   const { report, frontmatter } = await readAndCheck(dir);
   if (!report.connector || !frontmatter) throw new Refused(describeCheck(report));
-  const id = typeof flags.id === "string" ? flags.id : basename(report.path).toLowerCase();
-  if (!TOOL_ID.test(id)) throw new Refused(`${id} can't name the tool's folder: give one with --id, in lowercase letters, digits and hyphens, up to 40.`);
+  const tool = typeof flags.tool === "string" ? flags.tool : basename(report.path).toLowerCase();
+  if (!TOOL_ID.test(tool)) throw new Refused(`${tool} can't name the tool's folder: give one with --tool, in lowercase letters, digits and hyphens, up to 40.`);
   const block = isObj(frontmatter.connector) ? frontmatter.connector : {};
-  const credential = isObj(block.credential) ? block.credential : {};
-  const valid = isObj(credential.valid) ? credential.valid : {};
   return {
     dir: report.path,
-    id,
+    tool,
     report,
-    install: readInstallDeclaration(block.install),
-    status: valid.hole === "status" ? readStatusDeclaration(valid.status) : null,
-    signIn: readOwnLoginDeclaration(credential.sign_in),
+    get: readGetDeclaration(block.get),
+    signIns: readSignInDeclarations(block.sign_in),
+    run: readRunDeclaration(block.run),
   };
 }
 
-const needInstall = (c: Connector): InstallDeclaration => {
-  if (!c.install) throw new Refused(`${c.dir} declares no install this command can use: connector.install with hole: npm_official. Run \`ideaspaces connector check ${c.dir}\` to see why.`);
-  return c.install;
+/** Why a declaration can't be used, in one sentence; `reads` is what this command can use. */
+function cantUse(c: Connector, name: string, h: HoleReport | undefined, reads: string): Refused {
+  const what = !h ? `${c.dir} declares no ${name}` : `${name} in ${c.dir} is ${describeHole(h)}`;
+  return new Refused(`${what}. This command uses ${reads}. Run \`ideaspaces connector check ${c.dir}\` to see each declaration.`);
+}
+const needGet = (c: Connector): GetDeclaration => {
+  if (!c.get) throw cantUse(c, "connector.get", c.report.holes?.get, "mode: npm");
+  return c.get;
 };
+
+/** The entry `--id` names, or the only one the connector declares. */
+function needSignIn(c: Connector, flags: Flags): SignInDeclaration {
+  const declared = c.report.holes?.sign_in ?? [];
+  const reads = "mode: own";
+  if (flags.id === undefined) {
+    if (declared.length > 1) throw new Refused(`${c.dir} declares ${declared.length} sign-ins: name one with --id. Declared: ${declared.map((h) => `${h.id ?? "(no id)"} (${describeHole(h)})`).join(", ")}.`);
+    if (!c.signIns[0]) throw cantUse(c, "connector.sign_in", declared[0], reads);
+    return c.signIns[0];
+  }
+  const found = c.signIns.find((s) => s.id === flags.id);
+  if (found) return found;
+  const named = declared.find((h) => h.id === flags.id);
+  if (named) throw cantUse(c, `connector.sign_in ${named.id}`, named, reads);
+  throw new Refused(`${String(flags.id)} isn't a sign-in ${c.dir} declares. Declared: ${declared.map((h) => h.id ?? "(no id)").join(", ") || "none"}.`);
+}
 const toolsDir = (flags: Flags): string => (typeof flags.into === "string" ? resolve(flags.into) : join(configDir(), "tools"));
 const holeDeps = (): HoleDeps => ({ get: fetcher() });
 
@@ -226,36 +266,37 @@ async function cmdProvenance(args: string[], output: Output): Promise<number> {
         `  ref: "${p.ref}"`,
         ...(p.commit ? ["", `built from commit ${p.commit}: the lockfile is read there.`] : []),
       ].join("\n")
-    : `${r.package}@${r.version} has ${p ? `a build record that doesn't verify: ${p.why}` : "no build record"}, so npm_official can't install it.`;
+    : `${r.package}@${r.version} has ${p ? `a build record that doesn't verify: ${p.why}` : "no build record"}, so connector.get with mode: npm can't install it.`;
   output.result(r, human);
   return p?.verified ? 0 : 1;
 }
 
-// ---- install-plan and install
+// ---- get
 
-async function cmdInstallPlan(args: string[], flags: Flags, output: Output): Promise<number> {
+async function cmdPlan(args: string[], flags: Flags, output: Output): Promise<number> {
   const c = await readConnector(args[0] ?? ".", flags);
-  const current = await installedTool(toolsDir(flags), c.id);
-  const p = await plan(needInstall(c), holeDeps(), {
+  const current = await installedTool(toolsDir(flags), c.tool);
+  const p = await plan(needGet(c), holeDeps(), {
     ...(typeof flags.version === "string" ? { wanted: flags.version } : {}),
     ...(current ? { installed: current.version } : {}),
   });
-  output.result({ id: c.id, installed: current?.version ?? null, ...p }, describePlan(p) + (current ? `\ninstalled now: ${current.version}` : ""));
+  output.result({ tool: c.tool, installed: current?.version ?? null, ...p }, describePlan(p) + (current ? `\ninstalled now: ${current.version}` : ""));
   return p.ok ? 0 : 1;
 }
 
 function describeInstall(r: InstallResult): string {
   return [
-    `Installed ${r.plan.package}@${r.installed} for ${r.id}: ${r.files} files, ${(r.downloaded_bytes / 1024 / 1024).toFixed(1)} MB downloaded, no script run.`,
+    `Installed ${r.plan.package}@${r.installed} for ${r.tool}: ${r.files} files, ${(r.downloaded_bytes / 1024 / 1024).toFixed(1)} MB downloaded, no script run.`,
     `in: ${r.folder}`,
     ...describeLabels(r.plan.labels),
   ].join("\n");
 }
 
-async function cmdInstall(args: string[], flags: Flags, output: Output): Promise<number> {
-  if (typeof flags.version !== "string") throw new Refused(`install takes the exact version the plan showed: ${USAGE.install}. Run install-plan first.`);
+async function cmdGet(args: string[], flags: Flags, output: Output): Promise<number> {
+  if (parseBool(flags.plan, false, "plan")) return cmdPlan(args, flags, output);
+  if (typeof flags.version !== "string") throw new Refused(`get installs the exact version the plan showed: run it with --plan first, then with --version <v>. Usage: ${USAGE.get}`);
   const c = await readConnector(args[0] ?? ".", flags);
-  const r = await installTool(toolsDir(flags), c.id, needInstall(c), flags.version, holeDeps());
+  const r = await installTool(toolsDir(flags), c.tool, needGet(c), flags.version, holeDeps());
   output.result(r, describeInstall(r));
   return 0;
 }
@@ -264,7 +305,7 @@ async function cmdInstall(args: string[], flags: Flags, output: Output): Promise
 
 const STATE_WORDS: Record<StatusAnswer["state"], string> = {
   missing: "isn't installed",
-  changed: "changed on disk since it was installed: install it again",
+  changed: "changed on disk since it was installed: get it again",
   connected: "is signed in",
   not_connected: "isn't signed in",
   cant_check: "couldn't say whether it's signed in",
@@ -279,15 +320,16 @@ function describeStatus(id: string, s: StatusAnswer): string {
 
 async function cmdStatus(args: string[], flags: Flags, output: Output): Promise<number> {
   const c = await readConnector(args[0] ?? ".", flags);
-  if (!c.status || !c.install) throw new Refused(`${c.dir} declares no status this command can run: connector.credential.valid with hole: status, and an install.`);
-  const s = await toolStatus(toolsDir(flags), c.id, c.install.run.entry, c.status);
-  output.result({ id: c.id, ...s }, describeStatus(c.id, s));
+  if (!c.run) throw cantUse(c, "connector.run", c.report.holes?.run, "mode: cli");
+  if (!c.run.status) throw new Refused(`${c.dir} declares no connector.run.status, so there is no way to ask ${c.tool} whether it's signed in.`);
+  const s = await toolStatus(toolsDir(flags), c.tool, needGet(c).run.entry, c.run.status);
+  output.result({ tool: c.tool, ...s }, describeStatus(c.tool, s));
   return s.state === "connected" || s.state === "not_connected" ? 0 : 1;
 }
 
-// ---- login and logout
+// ---- sign-in and sign-out
 
-function chosenFlags(decl: OwnLoginDeclaration, flags: Flags): string[] {
+function chosenFlags(decl: SignInDeclaration, flags: Flags): string[] {
   if (flags.option === undefined) return decl.options.filter((o) => o.default).map((o) => o.flag);
   const ids = typeof flags.option === "string" ? flags.option.split(",").map((s) => s.trim()).filter(Boolean) : [];
   const out: string[] = [];
@@ -302,17 +344,18 @@ function chosenFlags(decl: OwnLoginDeclaration, flags: Flags): string[] {
   return out;
 }
 
-async function runLogin(which: "login" | "logout", args: string[], flags: Flags, global: GlobalFlags, output: Output): Promise<number> {
+async function runSignIn(which: "sign-in" | "sign-out", args: string[], flags: Flags, global: GlobalFlags, output: Output): Promise<number> {
   const c = await readConnector(args[0] ?? ".", flags);
-  if (!c.signIn || !c.install) throw new Refused(`${c.dir} declares no sign-in this command can run: connector.credential.sign_in with hole: own_login, and an install.`);
-  const argv = which === "login" ? [...c.signIn.login, ...chosenFlags(c.signIn, flags)] : c.signIn.logout;
-  if (!argv) throw new Refused(`${c.id}'s sign-in declares no logout.`);
+  const signIn = needSignIn(c, flags);
+  const { entry } = needGet(c).run;
+  const argv = which === "sign-in" ? [...signIn.login, ...chosenFlags(signIn, flags)] : signIn.logout;
+  if (!argv) throw new Refused(`${c.tool}'s sign-in ${signIn.id} declares no logout.`);
   const write = (event: Record<string, unknown>) => process.stdout.write(JSON.stringify(event) + "\n");
-  const step = (s: LoginStep) => {
+  const step = (s: SignInStep) => {
     if (global.json) write(s);
     else process.stdout.write(s.type === "auth_url" ? `Open ${s.url}\n` : `${s.message}\n`);
   };
-  const run = await runOwnLogin(toolsDir(flags), c.id, c.install.run.entry, argv, c.signIn.hosts, step);
+  const run = await runOwnLogin(toolsDir(flags), c.tool, entry, argv, signIn.hosts, step);
   const stop = () => run.cancel();
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
@@ -320,9 +363,9 @@ async function runLogin(which: "login" | "logout", args: string[], flags: Flags,
   process.off("SIGINT", stop);
   process.off("SIGTERM", stop);
   const ok = end.exit === 0 && !end.cancelled && !end.timed_out;
-  const word = which === "login" ? (ok ? "Signed in" : "Not signed in") : (ok ? "Signed out" : "Not signed out");
-  const why = end.cancelled ? ": cancelled" : end.timed_out ? ": it took more than ten minutes" : ok ? "" : `: ${c.id} exited ${end.exit ?? "without an exit code"}`;
-  if (global.json) write({ type: "done", [which === "login" ? "signed_in" : "signed_out"]: ok, version: run.version, ...end });
+  const word = which === "sign-in" ? (ok ? "Signed in" : "Not signed in") : (ok ? "Signed out" : "Not signed out");
+  const why = end.cancelled ? ": cancelled" : end.timed_out ? ": it took more than ten minutes" : ok ? "" : `: ${c.tool} exited ${end.exit ?? "without an exit code"}`;
+  if (global.json) write({ type: "done", id: signIn.id, [which === "sign-in" ? "signed_in" : "signed_out"]: ok, version: run.version, ...end });
   else output.log(`${word}${why}.`);
   return ok ? 0 : 1;
 }
@@ -342,7 +385,7 @@ function describeTry(t: TryReport): string {
   const lines = [describeCheck(t.check), ""];
   if (t.plan) lines.push(describePlan(t.plan), "");
   if (t.install) lines.push(`Installed into ${t.install.folder}: ${t.install.files} files, ${(t.install.downloaded_bytes / 1024 / 1024).toFixed(1)} MB downloaded, no script run; ${t.install.checked === "version" ? `it answered --version with ${t.install.installed}` : "it was not run before it was switched in (labelled)"}.`);
-  if (t.status) lines.push(`status: ${describeStatus(t.install?.id ?? "the tool", t.status)}`);
+  if (t.status) lines.push(`status: ${describeStatus(t.install?.tool ?? "the tool", t.status)}`);
   if (t.stopped) lines.push(`Stopped: ${t.stopped}`);
   lines.push(`scratch: ${t.scratch} (remove it when you're done)`);
   return lines.join("\n");
@@ -359,17 +402,17 @@ async function cmdTry(args: string[], flags: Flags, output: Output): Promise<num
   const done = (): number => { output.result(t, describeTry(t)); return t.stopped ? 1 : 0; };
   if (!t.check.connector) { t.stopped = "it isn't a connector"; return done(); }
   const c = await readConnector(dir, flags);
-  if (!c.install) { t.stopped = "it declares no install to try (connector.install with hole: npm_official)"; return done(); }
-  t.plan = await plan(c.install, holeDeps());
+  if (!c.get) { t.stopped = cantUse(c, "connector.get", c.report.holes?.get, "mode: npm").message; return done(); }
+  t.plan = await plan(c.get, holeDeps());
   if (!t.plan.ok || !t.plan.version) { t.stopped = "the plan can't be installed"; return done(); }
   try {
-    const { plan: _plan, ...installed } = await installTool(scratch, c.id, c.install, t.plan.version, holeDeps());
+    const { plan: _plan, ...installed } = await installTool(scratch, c.tool, c.get, t.plan.version, holeDeps());
     t.install = installed;
   } catch (error) {
     t.stopped = error instanceof Error ? error.message : String(error);
     return done();
   }
-  if (c.status) t.status = await toolStatus(scratch, c.id, c.install.run.entry, c.status);
+  if (c.run?.status) t.status = await toolStatus(scratch, c.tool, c.get.run.entry, c.run.status);
   return done();
 }
 
@@ -381,32 +424,36 @@ const HELP = [
   "check reads every file outside .git/, never through a symbolic link, within the kind's bounds",
   `(${BOUNDS.files} files, ${BOUNDS.file_bytes / 1024} KiB a file, ${BOUNDS.total_bytes / 1024 / 1024} MiB in all), and runs the protocol's connector check:`,
   "what is missing, what is wrong, the labels a host shows beside the connector's own words, the",
-  "kind version, and each declared hole. It exits 0 when the connector is ready.",
+  "kind version, and what a host acts on: connector.get, connector.sign_in and connector.run, each",
+  "with its mode. It exits 0 when the connector is ready. A mode this CLI can't use yet is named, not",
+  "refused: today it uses get: npm, sign_in: own and run: cli.",
   "",
-  "install-plan and install use the npm_official hole: the registry's signature on every package,",
+  "get --plan says what would be installed; get --version <v> installs it: the registry's signature on every package,",
   "the package's provenance against the declared publisher, the versions from the publisher's own",
   "lockfile (pnpm or npm), a waiting period, and no install script, ever. What couldn't be checked",
   "is labelled; what was checked and failed installs nothing. A tool goes into --into (default",
-  "~/.ideaspaces/tools), in <id>/<version>-<platform>-<arch>, and is checked before every run.",
+  "~/.ideaspaces/tools), in <tool>/<version>-<platform>-<arch>, and is checked before every run. --tool",
+  "names that folder; without it, the connector folder's own name does.",
   "",
-  "status, login and logout run the installed tool's own commands, as the connector declares them.",
-  "The tool keeps its own sign-in. With --json, login and logout write one JSON object per line.",
+  "status, sign-in and sign-out run the installed tool's own commands, as the connector declares them.",
+  "A connector may declare several sign-ins: --id names one. The tool keeps its own sign-in. With",
+  "--json, sign-in and sign-out write one JSON object per line.",
   "",
   "try checks, plans, installs into a scratch folder and asks the status: all a builder can measure.",
 ].join("\n");
 
 export const connectorCommand: CommandDef = {
   name: "connector",
-  description: "Check, install and try a connector repo: its shape, its bounds and the holes it declares",
-  usage: "ideaspaces connector <check|provenance|install-plan|install|status|login|logout|try> …",
+  description: "Check, install and try a connector repo: its shape, its bounds and what it declares",
+  usage: "ideaspaces connector <check|provenance|get|sign-in|sign-out|status|try> …",
   subcommands: USAGE,
   examples: [
     "ideaspaces connector check ./my-connector",
     "ideaspaces connector provenance wrangler",
     "ideaspaces connector try ./my-connector",
-    "ideaspaces connector install-plan ./wrangler --json",
-    "ideaspaces connector install ./wrangler --version 4.176.0",
-    "ideaspaces connector login ./wrangler --json",
+    "ideaspaces connector get ./wrangler --plan --json",
+    "ideaspaces connector get ./wrangler --version 4.176.0",
+    "ideaspaces connector sign-in ./wrangler --json",
   ],
   help: HELP,
   async run(args, flags: Flags, global: GlobalFlags) {
@@ -416,11 +463,10 @@ export const connectorCommand: CommandDef = {
       switch (sub) {
         case "check": return await cmdCheck(rest, output);
         case "provenance": return await cmdProvenance(rest, output);
-        case "install-plan": return await cmdInstallPlan(rest, flags, output);
-        case "install": return await cmdInstall(rest, flags, output);
+        case "get": return await cmdGet(rest, flags, output);
+        case "sign-in": return await runSignIn("sign-in", rest, flags, global, output);
+        case "sign-out": return await runSignIn("sign-out", rest, flags, global, output);
         case "status": return await cmdStatus(rest, flags, output);
-        case "login": return await runLogin("login", rest, flags, global, output);
-        case "logout": return await runLogin("logout", rest, flags, global, output);
         case "try": return await cmdTry(rest, flags, output);
         default:
           output.error(`Usage: ${connectorCommand.usage}`);

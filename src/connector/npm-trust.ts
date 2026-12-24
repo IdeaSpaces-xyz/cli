@@ -1,5 +1,5 @@
 /**
- * The trust roots the npm_official install checks against: npm's registry keys and Sigstore's trusted root.
+ * The trust roots the `npm` way to get a program checks against: npm's registry keys and Sigstore's trusted root.
  *
  * They ship with the CLI, and are never taken from the same response as a package. A key with an `expires`
  * date has expired and is kept only to vouch for what was published before it expired. They are renewed with
@@ -7,7 +7,7 @@
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const NPM_TRUST: Record<string, any> = {
- "_what": "The trust roots the npm_official install checks against, shipped with the CLI and never taken from the same response as a package.",
+ "_what": "The trust roots the `npm` way to get a program checks against, shipped with the CLI and never taken from the same response as a package.",
  "npm_registry_keys_source": "https://registry.npmjs.org/-/npm/v1/keys, read 2026-12-22. The key with an expires date has expired and is kept only for older signatures.",
  "npm_registry_keys": [
   {

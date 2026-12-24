@@ -4,16 +4,16 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readInstallDeclaration } from "@ideaspaces/protocol/connector";
+import { readGetDeclaration } from "@ideaspaces/protocol/connector";
 import { verifyBundle } from "../connector/sigstore.js";
 import { NPM_TRUST } from "../connector/npm-trust.js";
 import {
   CAPS, fetcher, matchesPolicy, npmTree, pickVersion, plan, registrySigned, untar, workspaceLock,
-  type InstallDeclaration, type Plan,
-} from "../connector/npm-official.js";
+  type GetDeclaration, type Plan,
+} from "../connector/get-npm.js";
 import { installTool, installedTool, verifyInstalled, type ToolParts } from "../connector/tools.js";
 
-/* The npm_official install's parts, offline. The fixtures are npm's own published attestations and
+/* `connector.get` with `mode: npm`, its parts, offline. The fixtures are npm's own published attestations and
  * registry signatures, saved 2026-12-22. */
 const here = dirname(fileURLToPath(import.meta.url));
 const fx = (f: string) => JSON.parse(readFileSync(join(here, "fixtures", "connector-npm", f), "utf8"));
@@ -75,11 +75,11 @@ describe("the publisher policy, the registry's signature and the version", () =>
 });
 
 describe("the declaration and the network", () => {
-  const decl: InstallDeclaration = { hole: "npm_official", package: "wrangler", publisher: { repository: "https://github.com/cloudflare/workers-sdk", owner_id: "314135", repository_id: "426659329", workflow: ".github/workflows/changesets.yml", ref: "refs/heads/main" }, lockfile: { path: "pnpm-lock.yaml", importer: "packages/wrangler" }, cooldown_days: 3, run: { entry: "node_modules/wrangler/bin/wrangler.js" } };
+  const decl: GetDeclaration = { mode: "npm", package: "wrangler", publisher: { repository: "https://github.com/cloudflare/workers-sdk", owner_id: "314135", repository_id: "426659329", workflow: ".github/workflows/changesets.yml", ref: "refs/heads/main" }, lockfile: { path: "pnpm-lock.yaml", importer: "packages/wrangler" }, cooldown_days: 3, run: { entry: "node_modules/wrangler/bin/wrangler.js" } };
   it("reads only a declaration it understands (the protocol's reader)", () => {
-    expect(readInstallDeclaration(decl)).not.toBeNull();
-    for (const bad of [{ ...decl, hole: "brew" }, { ...decl, run: { entry: "../../bin/sh" } }, { ...decl, run: { entry: "node_modules/../x" } }, { ...decl, publisher: { ...decl.publisher, repository: "https://evil.example/a/b" } }, { ...decl, package: "Wrangler; rm" }])
-      expect(readInstallDeclaration(bad), JSON.stringify(bad).slice(0, 80)).toBeNull();
+    expect(readGetDeclaration(decl)).not.toBeNull();
+    for (const bad of [{ ...decl, mode: "found" }, { ...decl, run: { entry: "../../bin/sh" } }, { ...decl, run: { entry: "node_modules/../x" } }, { ...decl, publisher: { ...decl.publisher, repository: "https://evil.example/a/b" } }, { ...decl, package: "Wrangler; rm" }])
+      expect(readGetDeclaration(bad), JSON.stringify(bad).slice(0, 80)).toBeNull();
   });
   it("reaches only the registry and the publisher's repository host, by https, never past a cap", async () => {
     const seen: string[] = [];
@@ -214,7 +214,7 @@ describe("unpacking: our own reader, nothing run", () => {
 });
 
 describe("the tools folder: staged, run once, then switched; the old copy kept", () => {
-  const decl = { hole: "npm_official", package: "tool", publisher: { repository: "https://github.com/a/b", owner_id: "1", repository_id: "2", workflow: "w.yml", ref: "refs/heads/main" }, lockfile: { path: "pnpm-lock.yaml", importer: "." }, run: { entry: "node_modules/tool/bin.js" } } as InstallDeclaration;
+  const decl = { mode: "npm", package: "tool", publisher: { repository: "https://github.com/a/b", owner_id: "1", repository_id: "2", workflow: "w.yml", ref: "refs/heads/main" }, lockfile: { path: "pnpm-lock.yaml", importer: "." }, run: { entry: "node_modules/tool/bin.js" } } as GetDeclaration;
   const okPlan = (version: string): Plan => ({ ok: true, version, blockers: [], labels: [], notes: [], packages: [], skipped: [], size_unpacked: 0 });
   const parts = (over: Partial<ToolParts> = {}): ToolParts => ({
     plan: async (_d, _deps, opts) => okPlan(opts?.wanted ?? "1.0.0"),
@@ -230,7 +230,7 @@ describe("the tools folder: staged, run once, then switched; the old copy kept",
 
   it("installs, records the version, and the files are checked before a run", async () => {
     const root = await temp();
-    expect(await installTool(root, "wrangler", decl, "1.0.0", deps, parts())).toMatchObject({ id: "wrangler", installed: "1.0.0", downloaded_bytes: 10, files: 1, scripts_run: 0, checked: "version" });
+    expect(await installTool(root, "wrangler", decl, "1.0.0", deps, parts())).toMatchObject({ tool: "wrangler", installed: "1.0.0", downloaded_bytes: 10, files: 1, scripts_run: 0, checked: "version" });
     expect(await installedTool(root, "wrangler")).toMatchObject({ version: "1.0.0", folder: `1.0.0-${process.platform}-${process.arch}` });
     expect(await verifyInstalled(root, "wrangler")).toMatchObject({ ok: true });
     // A changed byte, its time left as it was, is changed on disk.

@@ -1,8 +1,8 @@
 /**
- * The status hole: is a connector's tool signed in, asked of the tool itself, when someone asks.
+ * `connector.run.status`: is a connector's tool signed in, asked of the tool itself, when someone asks.
  *
  * - **What it runs:** the installed copy, re-hashed first (`verifyInstalled`), by this Node, with the
- *   argv the connector declares (`connector.credential.valid.status.argv`). Never a program found on
+ *   argv the connector declares (`connector.run.status.argv`). Never a program found on
  *   the machine, never a shell.
  * - **What it reads:** the exit code and both streams, as JSON only: a tool may print its answer on
  *   either. "connected" is exit 0 with a JSON object on stdout; "not connected" is only what the

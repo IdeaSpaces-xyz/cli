@@ -1,9 +1,9 @@
 /**
- * The npm_official install: a tool from its publisher's official npm package, verified.
+ * `connector.get` with `mode: npm`: a program from its publisher's official npm package, verified.
  *
- * Built once for any connector: nothing here names one. A connector declares `connector.install`
+ * Built once for any connector: nothing here names one. A connector declares `connector.get`
  * (package, publisher, other_publishers, lockfile, cooldown_days, run.entry), read by the protocol's
- * `readInstallDeclaration`, and this reads only that. Each install and update checks:
+ * `readGetDeclaration`, and this reads only that. Each install and update checks:
  *
  *  1. The version: `latest` nominates; never a prerelease, a deprecated version or a downgrade, and
  *     nothing published less than `cooldown_days` ago. When `latest` is too young, the highest older
@@ -33,13 +33,13 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "no
 import { dirname, join, normalize, posix, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { parseAllDocuments } from "yaml";
-import type { InstallDeclaration, PublisherPolicy } from "@ideaspaces/protocol/connector";
+import type { GetDeclaration, PublisherPolicy } from "@ideaspaces/protocol/connector";
 import { verifyBundle } from "./sigstore.js";
 import { NPM_TRUST } from "./npm-trust.js";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Obj = Record<string, any>;
-export type { InstallDeclaration };
+export type { GetDeclaration };
 export type Policy = PublisherPolicy;
 
 export const REGISTRY = "https://registry.npmjs.org";
@@ -178,7 +178,7 @@ export function matchesPolicy(p: Provenance | null | undefined, policy: Policy):
   return null;
 }
 
-const policyFor = (install: InstallDeclaration, name: string): Policy => {
+const policyFor = (install: GetDeclaration, name: string): Policy => {
   for (const o of install.other_publishers ?? []) if (o.packages.some((g) => (g.endsWith("*") ? name.startsWith(g.slice(0, -1)) : name === g))) return o;
   return install.publisher;
 };
@@ -325,7 +325,7 @@ export async function npmTree(text: string, importerPath: string, root: Obj, pla
   return { entries: [...out.values()], problems };
 }
 
-async function treeFromLockfile(install: InstallDeclaration, root: Obj, commit: string, deps: HoleDeps, packument: Packument): Promise<Tree & { lockfile: string }> {
+async function treeFromLockfile(install: GetDeclaration, root: Obj, commit: string, deps: HoleDeps, packument: Packument): Promise<Tree & { lockfile: string }> {
   const repoPath = new URL(install.publisher.repository).pathname.replace(/^\//, "");
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error("the provenance names no commit");
   const text = (await deps.get(`https://raw.githubusercontent.com/${repoPath}/${commit}/${install.lockfile.path}`, "buf", CAPS.json) as Buffer).toString("utf8");
@@ -340,7 +340,7 @@ async function treeFromLockfile(install: InstallDeclaration, root: Obj, commit: 
 const isScript = (k: string) => /^(pre|post)?install$/.test(k);
 
 /** Everything that can be decided before a byte of a package is opened. Never throws: what can't be read is a blocker. */
-export async function plan(install: InstallDeclaration, deps: HoleDeps, { wanted, installed }: { wanted?: string; installed?: string } = {}): Promise<Plan> {
+export async function plan(install: GetDeclaration, deps: HoleDeps, { wanted, installed }: { wanted?: string; installed?: string } = {}): Promise<Plan> {
   const empty = (why: string, extra: Partial<Plan> = {}): Plan => ({ ok: false, package: install?.package, why, blockers: [why], labels: [], notes: [], packages: [], skipped: [], size_unpacked: 0, ...extra });
   try {
     const trust = trustOf(deps);
