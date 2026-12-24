@@ -1,0 +1,14 @@
+{
+ "name": "nanoid",
+ "version": "6.0.2",
+ "published": "2026-10-05T21:23:00.134Z",
+ "dist": {
+  "integrity": "sha512-hIvVOb9Qr1p/9CNNLOe0OlWvgx/ziTsVwKN/GDSsuArN2K0wDiafP3s0SWmsm7o2BdnyS8Z9Z64NFBUbn6ziBg==",
+  "signatures": [
+   {
+    "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+    "sig": "MEQCIDbsEb3AvH151crW5Ve9ICAHEShV3YTjeqWpyce6xxhQAiB1XNYODoPyqxebRkshnIEm8UOE8qIcHLWX09P91pEa8g=="
+   }
+  ]
+ }
+}

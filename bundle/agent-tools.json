@@ -3,11 +3,11 @@
   "version": 1,
   "cli": {
     "version": "0.15.0",
-    "commit": "d66a036776fad0d26ce6ba8101a2daa36f1f7bf6"
+    "commit": "8661d267de6ab5fa45b41c2cb8122616d45f5942"
   },
   "protocol": {
     "version": "0.40.0",
-    "commit": "4873d918c5eff3eea553f3043512d532e0642c04"
+    "commit": "044e6af14efcec418a651fcf3276adabbf3dd193"
   },
   "digest": "sha256:fb1b1c5e6f0fbb6607772901f33cb5f436fd02c05493b926957aac71042e3012",
   "groups": [
