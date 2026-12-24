@@ -21,8 +21,7 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
 import type { Duplex, Readable, Writable } from "node:stream";
-import { KEY_BYTES, KeyError, type Redact } from "./key.js";
-import { cleanLine } from "./sign-in.js";
+import { KEY_BYTES, KeyError } from "./key.js";
 import { NODE_FLAGS, toolEnvironment } from "./tools.js";
 
 const KEY_FD = 3;
@@ -159,33 +158,24 @@ export async function startProgram(p: ProgramStart, timeoutMs = 15_000): Promise
   return program;
 }
 
-export interface FirstStart { running: boolean; exit?: number | null; said: string[] }
-
-/** Start the program with its key, watch it for a moment, and stop it: did it take the key, and did it stay up. */
-export async function startBriefly(p: ProgramStart, redact: Redact, ms = 3000): Promise<FirstStart> {
-  const program = await startProgram(p);
-  const said: string[] = [];
-  eachLine(program.stderr, (l) => { const line = cleanLine(redact.text(l)); if (line && said.length < 20) said.push(line); });
-  program.stdout.resume();
-  const { child } = program;
-  if (running(child)) await new Promise<void>((resolve) => { const t = setTimeout(resolve, ms); child.once("close", () => { clearTimeout(t); resolve(); }); });
-  const up = running(child);
-  await program.stop();
-  return up ? { running: true, said } : { running: false, exit: child.exitCode, said };
-}
-
-/** Whole lines of a stream, each at most 64 KiB; a longer one is dropped whole, so no part of it is shown. */
-export function eachLine(stream: Readable, line: (s: string) => void, cap = 64 * 1024): void {
-  let rest = "", skipping = false;
+/** Whole lines of a stream, each at most `cap` characters; a longer one is dropped whole, so no part of it is shown, and `over` is told. */
+export function eachLine(stream: Readable, line: (s: string) => void, cap = 64 * 1024, over?: () => void): void {
+  let parts: string[] = [], size = 0, skipping = false;
+  const add = (text: string) => {
+    if (skipping) return;
+    size += text.length;
+    if (size > cap) { parts = []; skipping = true; over?.(); } else parts.push(text);
+  };
+  const end = () => {
+    const whole = skipping ? null : parts.join("");
+    parts = []; size = 0; skipping = false;
+    if (whole !== null) line(whole.replace(/\r$/, ""));
+  };
   stream.setEncoding("utf8");
   stream.on("data", (chunk: string) => {
-    const parts = (rest + chunk).split("\n");
-    rest = parts.pop() ?? "";
-    for (const part of parts) {
-      if (skipping) { skipping = false; continue; }
-      if (part.length <= cap) line(part.replace(/\r$/, ""));
-    }
-    if (rest.length > cap) { rest = ""; skipping = true; }
+    let at = 0;
+    for (let cut = chunk.indexOf("\n"); cut >= 0; cut = chunk.indexOf("\n", at)) { add(chunk.slice(at, cut)); end(); at = cut + 1; }
+    if (at < chunk.length) add(chunk.slice(at));
   });
-  stream.on("end", () => { if (rest && !skipping) line(rest); rest = ""; });
+  stream.on("end", () => { if (size) end(); });
 }

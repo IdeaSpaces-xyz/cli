@@ -43,18 +43,22 @@ export function cleanKey(text: string): string {
   return key;
 }
 
-/** The key a host hands this process on `--key-fd <n>`: a socket or a pipe, never a file, read once and closed. */
-export function readKeyFd(raw: unknown): string {
-  if (typeof raw !== "string" || !/^\d+$/.test(raw) || Number(raw) < 3) throw new KeyError("--key-fd needs an inherited descriptor number of 3 or more. It never takes the key itself.");
+/** What a host sends this process on a descriptor it opened: a socket or a pipe, never a file, read once and closed. */
+export function readHostFd(raw: unknown, flag: string, what: string, max: number): Buffer {
+  if (typeof raw !== "string" || !/^\d+$/.test(raw) || Number(raw) < 3) throw new KeyError(`${flag} needs an inherited descriptor number of 3 or more. It never takes ${what} itself.`);
   const fd = Number(raw);
   if (process.platform !== "win32") {
     let socket = false;
     // Node's own pipes and queues are FIFOs here, and reading one of those hangs or aborts; a host's `pipe` is a socket pair.
     try { socket = fstatSync(fd).isSocket(); } catch { /* not open: refused below */ }
-    if (!socket) throw new KeyError(`--key-fd ${fd} isn't a socket a host opened, so nothing was read from it. A key is never read from a file.`);
+    if (!socket) throw new KeyError(`${flag} ${fd} isn't a socket a host opened, so nothing was read from it. ${what[0]!.toUpperCase()}${what.slice(1)} is never read from a file.`);
   }
-  let bytes: Buffer;
-  try { bytes = readFdOnce(fd, "--key-fd", "one key", KEY_BYTES + 2); } catch (error) { throw new KeyError(error instanceof Error ? error.message : "--key-fd couldn't be read."); }
+  try { return readFdOnce(fd, flag, what, max); } catch (error) { throw new KeyError(error instanceof Error ? error.message : `${flag} couldn't be read.`); }
+}
+
+/** The key a host hands this process on `--key-fd <n>`. */
+export function readKeyFd(raw: unknown): string {
+  const bytes = readHostFd(raw, "--key-fd", "a key", KEY_BYTES + 2);
   try { return cleanKey(bytes.toString("utf8")); } finally { bytes.fill(0); }
 }
 
@@ -105,12 +109,13 @@ export function shapeLabels(decl: KeySignInDeclaration, key: string): KeyLabel[]
 
 export interface Redact { text(s: string): string; value<T>(v: T): T }
 
-/** Replaces the key's exact text, as it is or as JSON writes it, with `[secret]`. With no key, changes nothing. */
+/** Replaces the key's exact text, as it is, as JSON writes it or as a number, with `[secret]`. With no key, changes nothing. */
 export function redactor(key: string | null): Redact {
   const forms = key ? [...new Set([key, JSON.stringify(key).slice(1, -1)])] : [];
   const text = (s: string) => forms.reduce((t, f) => t.split(f).join("[secret]"), s);
   const value = (v: unknown): unknown =>
     typeof v === "string" ? text(v)
+      : typeof v === "number" ? (String(v) === key ? "[secret]" : v)
       : Array.isArray(v) ? v.map(value)
         : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [text(k), value(x)]))
           : v;

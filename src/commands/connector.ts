@@ -10,7 +10,8 @@
  * - `provenance`: a published npm package's build record, for a builder to copy into `publisher`.
  * - `get`: `connector.get`, the program (`--plan` says what it would install).
  * - `sign-in` and `sign-out`: one entry of `connector.sign_in`.
- * - `status`: `connector.run.status`.
+ * - `status`: `connector.run.status`; for an MCP server, start it once and list its tools.
+ * - `serve`: one agent's way to an MCP server, at the level the person chose (serve.ts).
  * - `try`: all of it into a scratch folder, without a sign-in.
  *
  * This CLI gets a program from npm, runs a program's own sign-in, and asks a CLI's status. A key is taken
@@ -21,18 +22,21 @@
  * `sign-in` and `sign-out` then write one JSON object per line as the tool runs.
  */
 
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { existsSync, fstatSync, mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { checkConnector, type ConnectorCheck, type ConnectorFinding } from "@ideaspaces/protocol";
 import {
+  LEVELS,
   parseFrontmatter,
   readGetDeclaration,
   readRunDeclaration,
   readSignInDeclarations,
   type GetDeclaration,
   type HoleReport,
+  type KindLevel,
   type KeySignInDeclaration,
+  type McpServerRunDeclaration,
   type OwnSignInDeclaration,
   type RunDeclaration,
   type SignInDeclaration,
@@ -44,8 +48,10 @@ import type { CommandDef, GlobalFlags } from "../types.js";
 import { BOUNDS, TooMuch, readConnectorFolder, type Bound } from "../connector/folder.js";
 import { fetcher, plan, provenanceOf, type HoleDeps, type Label, type Plan } from "../connector/get-npm.js";
 import { TOOL_ID, installTool, mayInstall, needNode, notRunnable, verifyInstalled, type InstallResult } from "../connector/tools.js";
-import { askKey, readKeyFd, redactor, shapeLabels, shutDebugger, type KeyLabel } from "../connector/key.js";
-import { startBriefly, type FirstStart } from "../connector/start.js";
+import { askKey, readHostFd, readKeyFd, redactor, shapeLabels, shutDebugger, type KeyLabel } from "../connector/key.js";
+import { startServer, visitServer, type Mark, type Visit } from "../connector/mcp.js";
+import { readAccepted, recordTo, serve, type AcceptedTools, type RecordLine } from "../connector/serve.js";
+import type { ProgramStart } from "../connector/start.js";
 import { oneLine, word } from "../connector/words.js";
 import { toolStatus, type StatusAnswer } from "../connector/status.js";
 import { cleanLine, runOwnLogin, type SignInStep } from "../connector/sign-in.js";
@@ -58,8 +64,9 @@ const USAGE = {
   get: "ideaspaces connector get [<dir>] --plan | --version <v> [--into <tools>] [--tool <name>] [--json]",
   "sign-in": "ideaspaces connector sign-in [<dir>] [--id <sign-in>] [--option <id>[,<id>…]] [--into <tools>] [--tool <name>] [--json]",
   "sign-out": "ideaspaces connector sign-out [<dir>] [--id <sign-in>] [--into <tools>] [--tool <name>] [--json]",
-  status: "ideaspaces connector status [<dir>] [--into <tools>] [--tool <name>] [--json]",
-  try: "ideaspaces connector try [<dir>] [<empty scratch folder>] [--id <sign-in>] [--key-fd <n>] [--json]",
+  status: "ideaspaces connector status [<dir>] [--id <sign-in>] [--key-fd <n>] [--into <tools>] [--tool <name>] [--json]",
+  serve: "ideaspaces connector serve [<dir>] --level none|read_only|read_and_change --agent <name> [--accepted-fd <n>] [--record-fd <n>] [--id <sign-in>] [--key-fd <n>] [--into <tools>] [--tool <name>]",
+  try: "ideaspaces connector try [<dir>] [<empty scratch folder>] [--id <sign-in>] [--key-fd <n>] [--call <tool> [--arguments <json object>]] [--json]",
 };
 
 // ---- check
@@ -337,9 +344,63 @@ function describeStatus(id: string, s: StatusAnswer): string {
   return `${id}${version} ${STATE_WORDS[s.state]}${as}${why}.`;
 }
 
+const MARK_WORDS: Record<Mark, string> = {
+  reads: "only reads, the server says",
+  changes: "changes something, the server says",
+  not_marked: "not marked: treated as changing something",
+};
+
+function describeVisit(id: string, v: Visit, withKey: boolean): string[] {
+  const others = v.started_others;
+  return [
+    `${id} answers as ${v.name || "a server with no name"}${v.version ? ` ${v.version}` : ""}, over the Model Context Protocol ${v.protocol}: ${v.tools.length} tools.`,
+    ...v.tools.map((t) => `  ${oneLine(t.name)}: ${MARK_WORDS[t.mark]}`),
+    ...(v.dropped ? [`${v.dropped} listed that can't be used: listed twice, or not a tool.`] : []),
+    ...(others === null ? ["Whether it starts other programs wasn't checked."]
+      : others ? [`It had started ${others} other program${others === 1 ? "" : "s"}${withKey ? ", which got the key where other programs can read it" : ""}.`] : []),
+    ...(withKey && !v.call ? ["Whether its service accepts the key isn't known until a tool is called."] : []),
+    ...(v.call ? [`${oneLine(v.call.tool)} ${v.call.ok ? "answered" : "failed"}:`, `  ${oneLine(typeof v.call.answer === "string" ? v.call.answer : JSON.stringify(v.call.answer)).slice(0, 2000)}`] : []),
+    ...v.said.map((l) => `  it said: ${l}`),
+  ];
+}
+
+/** The key a host handed over, read before anything is started that could inherit the descriptor. */
+async function handedKey(flags: Flags): Promise<string | null> {
+  if (flags["key-fd"] === undefined) return null;
+  await shutDebugger();
+  return readKeyFd(flags["key-fd"]);
+}
+
+/** Verified again right before it is started; with its key, when it takes one. */
+async function programStart(c: Connector, tools: string, key: KeySignInDeclaration | null, value: string | null): Promise<ProgramStart & { version: string }> {
+  const get = needGet(c);
+  const copy = await verifyInstalled(tools, c.tool, get);
+  if (!copy.ok) throw new Refused(notRunnable(c.tool, copy));
+  return { name: c.tool, folder: copy.folder, version: copy.installed.version, entry: get.run.entry, args: (c.run as McpServerRunDeclaration).args, ...(key && value !== null ? { key: { env: key.env, value } } : {}) };
+}
+
+const needsKey = (c: Connector, key: KeySignInDeclaration): Refused =>
+  new Refused(`${c.tool} needs its key (${key.id}), so it wasn't started. The app that keeps the key hands it over on --key-fd. To try it with a key of your own: ideaspaces connector try ${c.dir}`);
+
+async function cmdServerStatus(c: Connector, flags: Flags, output: Output, value: string | null): Promise<number> {
+  const key = keyOf(c, flags);
+  if (key && value === null) throw needsKey(c, key);
+  const start = await programStart(c, toolsDir(flags), key, value);
+  let v: Visit;
+  try { v = await visitServer(start, redactor(value)); } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    output.result({ tool: c.tool, state: "cant_check", version: start.version, why }, `${c.tool} ${start.version} couldn't be asked: ${why}`);
+    return 1;
+  }
+  output.result({ tool: c.tool, state: "answers", version: start.version, server: v }, describeVisit(c.tool, v, key !== null).join("\n"));
+  return 0;
+}
+
 async function cmdStatus(args: string[], flags: Flags, output: Output): Promise<number> {
+  const value = await handedKey(flags);
   const c = await readConnector(args[0] ?? ".", flags);
-  if (!c.run) throw cantUse(c, "connector.run", c.report.holes?.run, "mode: cli");
+  if (!c.run) throw cantUse(c, "connector.run", c.report.holes?.run, "mode: cli and mode: mcp_server");
+  if (c.run.mode === "mcp_server") return cmdServerStatus(c, flags, output, value);
   if (!c.run.status) throw new Refused(`${c.dir} declares no connector.run.status, so there is no way to ask ${c.tool} whether it's signed in.`);
   const s = await toolStatus(toolsDir(flags), c.tool, needGet(c), c.run.status);
   output.result({ tool: c.tool, ...s }, describeStatus(c.tool, s));
@@ -389,6 +450,50 @@ async function runSignIn(which: "sign-in" | "sign-out", args: string[], flags: F
   return ok ? 0 : 1;
 }
 
+// ---- serve
+
+const isLevel = (v: unknown): v is KindLevel => typeof v === "string" && (LEVELS as readonly string[]).includes(v);
+
+/** Standard output carries the protocol from here on, so whatever else there is to say goes to the error stream. */
+async function cmdServe(args: string[], flags: Flags): Promise<number> {
+  const tell = (line: string) => process.stderr.write(`${line}\n`);
+  // The host's descriptors first, so that nothing started here could inherit them.
+  const value = await handedKey(flags);
+  const accepted: AcceptedTools = flags["accepted-fd"] === undefined ? {} : readAccepted(readHostFd(flags["accepted-fd"], "--accepted-fd", "the accepted tools", 1024 * 1024).toString("utf8"));
+  let record: (line: RecordLine) => void = () => undefined;
+  if (flags["record-fd"] !== undefined) {
+    const fd = /^\d+$/.test(String(flags["record-fd"])) ? Number(flags["record-fd"]) : 0;
+    try { if (fd < 3) throw new Error(); fstatSync(fd); } catch { throw new Refused("--record-fd needs a descriptor the host opened, 3 or more."); }
+    record = recordTo(fd);
+  }
+  const { level, agent } = flags;
+  if (!isLevel(level)) throw new Refused(`serve needs the level the person chose for this agent: --level ${LEVELS.join(", ")}.`);
+  if (typeof agent !== "string" || !oneLine(agent).trim()) throw new Refused("serve needs the name of the agent it serves, for the record: --agent <name>.");
+  const c = await readConnector(args[0] ?? ".", flags);
+  if (c.run?.mode !== "mcp_server") throw cantUse(c, "connector.run", c.report.holes?.run, "mode: mcp_server");
+  const installed = await verifyInstalled(toolsDir(flags), c.tool, needGet(c));
+  if (!installed.ok) throw new Refused(notRunnable(c.tool, installed));
+  const key = keyOf(c, flags);
+  if (key && value === null && level !== "none") throw needsKey(c, key);
+  if (flags["accepted-fd"] === undefined && level !== "none") tell(`No accepted tools were given (--accepted-fd), so every tool of ${c.tool} is off.`);
+  const who = oneLine(agent).trim().slice(0, 100);
+  const leave = () => process.exit(130);
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, leave);
+  let lines = 0;
+  const why = await serve({
+    connector: c.tool, version: installed.installed.version, agent: who, level, accepted, record,
+    input: process.stdin, output: process.stdout,
+    async start(version, onChanged) {
+      const program = await programStart(c, toolsDir(flags), key, value);
+      if (key) record({ event: "key_handed", connector: c.tool, agent: who, sign_in: key.id });
+      return startServer(program, { redact: redactor(value), onChanged, ...(version ? { version } : {}), onSaid: (l) => { if (lines++ < 200) tell(`${c.tool}: ${l}`); } });
+    },
+  });
+  if (why === "server_ended") tell(`${c.tool} stopped.`);
+  if (why === "no_record") tell("The record couldn't be written, so this stopped.");
+  return why === "closed" ? 0 : 1;
+}
+
 // ---- try
 
 interface TryReport {
@@ -397,8 +502,10 @@ interface TryReport {
   plan?: Plan;
   install?: Omit<InstallResult, "plan">;
   status?: StatusAnswer;
-  /** For a connector whose program takes a key: which one, and how a first start with it went. */
-  key?: { id: string; label: string; env: string; labels: KeyLabel[]; not_given?: true; start?: FirstStart };
+  /** For a connector whose program takes a key: which one. */
+  key?: { id: string; label: string; env: string; labels: KeyLabel[]; not_given?: true };
+  /** For an MCP server: what one start of it showed. */
+  server?: Visit;
   stopped?: string;
 }
 
@@ -406,7 +513,12 @@ interface TryReport {
 function keyOf(c: Connector, flags: Flags): KeySignInDeclaration | null {
   const usable = new Set((c.report.holes?.sign_in ?? []).filter((h) => h.usable && h.mode === "key").map((h) => h.id));
   const keys = c.signIns.filter((s): s is KeySignInDeclaration => s.mode === "key" && usable.has(s.id));
-  if (flags.id === undefined) return keys[0] ?? null;
+  if (flags.id === undefined) {
+    // One that is declared and can't be used is said, never left out: the program would start without its key.
+    const declared = (c.report.holes?.sign_in ?? []).find((h) => h.mode === "key");
+    if (!keys[0] && declared) throw cantUse(c, `connector.sign_in ${declared.id ?? "(no id)"}`, declared, "a key whose fields read");
+    return keys[0] ?? null;
+  }
   const named = keys.find((k) => k.id === flags.id);
   if (!named) throw new Refused(`${String(flags.id)} isn't a key ${c.dir} can use here. Usable keys: ${keys.map((k) => k.id).join(", ") || "none"}.`);
   return named;
@@ -414,11 +526,17 @@ function keyOf(c: Connector, flags: Flags): KeySignInDeclaration | null {
 
 function describeKey(k: NonNullable<TryReport["key"]>, tool: string): string[] {
   if (k.not_given) return [`key: ${k.id} wasn't given, so ${tool} wasn't started. Run this in a terminal to type it; it's used once and not kept.`];
-  const s = k.start;
-  return [
-    ...k.labels.map((l) => `key: ${l.detail}.`),
-    ...(s ? [`key: handed to ${tool} as ${k.env}, inside the program only. ${s.running ? "It was still running when it was stopped" : `It ended by itself, with ${s.exit === null || s.exit === undefined ? "no exit code" : `exit ${s.exit}`}`}.`, ...s.said.map((l) => `  it said: ${l}`)] : []),
-  ];
+  return k.labels.map((l) => `key: ${l.detail}.`);
+}
+
+/** The one call `try` makes: by a person at a terminal, of a tool they name, with what they typed. */
+function callOf(flags: Flags): { tool: string; arguments: Record<string, unknown> } | null {
+  if (flags.call === undefined) { if (flags.arguments !== undefined) throw new Refused("--arguments goes with --call <tool>."); return null; }
+  if (typeof flags.call !== "string" || !flags.call) throw new Refused("--call names one tool.");
+  let given: unknown = {};
+  if (flags.arguments !== undefined) try { given = JSON.parse(String(flags.arguments)); } catch { given = null; }
+  if (!isObj(given)) throw new Refused("--arguments is one JSON object, such as '{\"query\":\"tea\"}'.");
+  return { tool: flags.call, arguments: given };
 }
 
 function describeTry(t: TryReport): string {
@@ -427,6 +545,10 @@ function describeTry(t: TryReport): string {
   if (t.install) lines.push(`Installed into ${t.install.folder}: ${t.install.files} files, ${(t.install.downloaded_bytes / 1024 / 1024).toFixed(1)} MB downloaded, no script run; ${t.install.checked === "version" ? `it answered --version with ${t.install.installed}` : "it was not run before it was switched in (labelled)"}.`);
   if (t.status) lines.push(`status: ${describeStatus(t.install?.tool ?? "the tool", t.status)}`);
   if (t.key) lines.push(...describeKey(t.key, t.install?.tool ?? "the program"));
+  if (t.server) {
+    if (t.key) lines.push(`key: handed to ${t.install?.tool ?? "the program"} as ${t.key.env}, inside the program only.`);
+    lines.push(...describeVisit(t.install?.tool ?? "the program", t.server, !!t.key));
+  }
   if (t.stopped) lines.push(`Stopped: ${t.stopped}`);
   lines.push(`scratch: ${t.scratch} (remove it when you're done)`);
   return lines.join("\n");
@@ -434,9 +556,8 @@ function describeTry(t: TryReport): string {
 
 async function cmdTry(args: string[], flags: Flags, output: Output): Promise<number> {
   const dir = args[0] ?? ".";
-  // First, so that nothing this command starts could inherit the descriptor.
-  let given: string | null = null;
-  if (flags["key-fd"] !== undefined) { await shutDebugger(); given = readKeyFd(flags["key-fd"]); }
+  let given = await handedKey(flags);
+  const call = callOf(flags);
   let scratch: string;
   if (args[1]) {
     scratch = resolve(args[1]);
@@ -456,28 +577,29 @@ async function cmdTry(args: string[], flags: Flags, output: Output): Promise<num
     t.stopped = error instanceof Error ? error.message : String(error);
     return done();
   }
-  if (c.run?.status) t.status = await toolStatus(scratch, c.tool, c.get, c.run.status);
+  if (c.run?.mode === "cli" && c.run.status) t.status = await toolStatus(scratch, c.tool, c.get, c.run.status);
+  if (c.run?.mode !== "mcp_server") {
+    if (call) t.stopped = "--call needs a connector whose run is an mcp_server";
+    return done();
+  }
   const key = keyOf(c, flags);
-  if (key) {
-    t.key = { id: key.id, label: key.label, env: key.env, labels: [] };
-    if (given === null && !process.stdin.isTTY) { t.key.not_given = true; return done(); }
-    try {
+  try {
+    if (key) {
+      t.key = { id: key.id, label: key.label, env: key.env, labels: [] };
+      if (given === null && !process.stdin.isTTY) { t.key.not_given = true; return done(); }
       if (given === null) {
         await shutDebugger();
         given = await askKey(`${cleanLine(key.label)}, for ${c.get.package}@${t.install.installed} as ${key.env} (not shown, not kept): `);
       }
       t.key.labels = shapeLabels(key, given);
-      // Hashed again right before it gets the key.
-      const copy = await verifyInstalled(scratch, c.tool, c.get);
-      if (!copy.ok) throw new Refused(notRunnable(c.tool, copy));
-      // Ctrl-C ends this process by its exit handlers, which end the program with it.
-      const leave = () => process.exit(130);
-      for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, leave);
-      t.key.start = await startBriefly({ name: c.tool, folder: copy.folder, entry: c.get.run.entry, key: { env: key.env, value: given } }, redactor(given));
-      if (!t.key.start.running) t.stopped = `${c.tool} didn't stay running`;
-    } catch (error) {
-      t.stopped = error instanceof Error ? error.message : String(error);
     }
+    // Ctrl-C ends this process by its exit handlers, which end the program with it.
+    const leave = () => process.exit(130);
+    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, leave);
+    t.server = await visitServer(await programStart(c, scratch, key, given), redactor(key ? given : null), call ?? undefined);
+    if (t.server.call && !t.server.call.ok) t.stopped = `${oneLine(t.server.call.tool)} answered with an error`;
+  } catch (error) {
+    t.stopped = error instanceof Error ? error.message : String(error);
   }
   return done();
 }
@@ -492,7 +614,7 @@ const HELP = [
   "what is missing, what is wrong, the labels a host shows beside the connector's own words, the",
   "kind version, and what a host acts on: connector.get, connector.sign_in and connector.run, each",
   "with its mode. It exits 0 when the connector is ready. A mode this CLI can't use yet is named, not",
-  "refused: today it uses get: npm, sign_in: key (with run: mcp_server) and own, and run: cli.",
+  "refused: today it uses get: npm, sign_in: key (with run: mcp_server) and own, and run: mcp_server and cli.",
   "",
   "get --plan says what would be installed; get --version <v> installs it: the registry's signature on every package,",
   "the package's provenance against the declared publisher, the versions from the publisher's own",
@@ -506,7 +628,19 @@ const HELP = [
   "A connector may declare several sign-ins: --id names one. The tool keeps its own sign-in. With",
   "--json, sign-in and sign-out write one JSON object per line.",
   "",
+  "serve is one agent's way to an MCP server, for the app that runs the agent. It speaks the Model Context",
+  "Protocol on its standard streams and holds the level: a tool that is off isn't listed, and a call to it is",
+  "refused before the server hears of it. On is a tool the person accepted, whose text hasn't changed since,",
+  "and that the level allows: at read_only, the ones the server marks as only reading, unless the person",
+  'chose otherwise. The app sends what was accepted on --accepted-fd, {"<tool>":{"hash":"sha256:…"}} with',
+  "read_only and read_and_change as the person's own choices, and the hashes status --json gives. With nothing",
+  "sent, every tool is off. Each call goes to --record-fd as one JSON line, with no argument and no answer.",
+  "What a tool does, or what its arguments let it do, isn't held. The server's own instructions, its prompts, and",
+  "what it asks of its client aren't carried.",
+  "",
   "try checks, plans, installs into a scratch folder and asks the status: all a builder can measure.",
+  "For an MCP server it starts it once and lists its tools; --call <tool> --arguments <json> makes one call,",
+  "which is what shows that the service accepts the key.",
   "When the program takes a key, try asks for it at the terminal without showing it, starts the program",
   "with it once, stops it and forgets it. The key goes through a pipe, never into an argument, a file or",
   "the environment the program starts with. A host hands it over on --key-fd <n> instead.",
@@ -515,7 +649,7 @@ const HELP = [
 export const connectorCommand: CommandDef = {
   name: "connector",
   description: "Check, install and try a connector repo: its shape, its bounds and what it declares",
-  usage: "ideaspaces connector <check|provenance|get|sign-in|sign-out|status|try> …",
+  usage: "ideaspaces connector <check|provenance|get|sign-in|sign-out|status|serve|try> …",
   subcommands: USAGE,
   examples: [
     "ideaspaces connector check ./my-connector",
@@ -531,7 +665,7 @@ export const connectorCommand: CommandDef = {
     const [sub, ...rest] = args;
     try {
       if (flags.key !== undefined) throw new Refused("A key is never given as an argument: other programs can read those, and a shell keeps them in its history. If that was a real key, replace it at its provider. `try` asks for it at the terminal.");
-      if (sub === "sign-in" || sub === "sign-out" || sub === "status" || sub === "try" || (sub === "get" && !parseBool(flags.plan, false, "plan"))) needNode();
+      if (sub === "sign-in" || sub === "sign-out" || sub === "status" || sub === "serve" || sub === "try" || (sub === "get" && !parseBool(flags.plan, false, "plan"))) needNode();
       switch (sub) {
         case "check": return await cmdCheck(rest, output);
         case "provenance": return await cmdProvenance(rest, output);
@@ -539,6 +673,7 @@ export const connectorCommand: CommandDef = {
         case "sign-in": return await runSignIn("sign-in", rest, flags, global, output);
         case "sign-out": return await runSignIn("sign-out", rest, flags, global, output);
         case "status": return await cmdStatus(rest, flags, output);
+        case "serve": return await cmdServe(rest, flags);
         case "try": return await cmdTry(rest, flags, output);
         default:
           output.error(`Usage: ${connectorCommand.usage}`);

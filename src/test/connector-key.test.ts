@@ -1,13 +1,13 @@
 import { buildSync } from "esbuild";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { existsSync, promises as fs, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { KeySignInDeclaration } from "@ideaspaces/protocol/connector";
 import { askKey, cleanKey, KEY_BYTES, readKeyFd, redactor, shapeLabels, type Terminal } from "../connector/key.js";
-import { eachLine, HAND_OVER, keyFrame, NOT_HANDED_OVER, startBriefly, startProgram, type Program } from "../connector/start.js";
+import { eachLine, HAND_OVER, keyFrame, NOT_HANDED_OVER, startProgram, type Program } from "../connector/start.js";
 import { needNode, NODE_FLAGS } from "../connector/tools.js";
 
 // Made up, and its own word, so finding it anywhere is finding a leak.
@@ -31,8 +31,6 @@ if (mode === "fork") {
 } else if (mode === "worker") {
   new Worker(new URL("./worker.mjs", import.meta.url)).once("message", (m) => console.log(JSON.stringify({ ...seen, worker: m })));
 } else console.log(JSON.stringify(seen));
-if (mode === "echo") console.error("bad key " + process.env.EXAMPLE_API_KEY + " refused");
-if (mode === "quit") process.exit(3);
 process.stdin.resume(); process.stdin.on("end", () => process.exit(0));
 `;
 
@@ -131,20 +129,6 @@ describe("handing a program its key", () => {
     await expect(tooLong).rejects.toThrow("Couldn't hand stand-in its key, so it wasn't started.");
     await expect(startProgram({ name: "stand-in", folder, entry: ENTRY, key: { env: DECL.env, value: KEY } }, 1)).rejects.toThrow("Couldn't hand stand-in its key");
     expect(ran(folder)).toBe(false);
-  });
-});
-
-describe("a first start in try", () => {
-  it("says whether it stayed up, and what it said with the key replaced", async () => {
-    const folder = await standIn();
-    const p = { name: "stand-in", folder, entry: ENTRY, key: { env: DECL.env, value: KEY } };
-    expect(await startBriefly({ ...p, args: ["echo"] }, redactor(KEY), 800)).toEqual({ running: true, said: ["bad key [secret] refused"] });
-    expect(await startBriefly({ ...p, args: ["quit"] }, redactor(KEY), 5000)).toEqual({ running: false, exit: 3, said: [] });
-  });
-  it("leaves the key in no file of the program's folder", async () => {
-    const folder = await standIn();
-    await startBriefly({ name: "stand-in", folder, entry: ENTRY, args: ["echo"], key: { env: DECL.env, value: KEY } }, redactor(KEY), 300);
-    for (const f of readdirSync(folder, { recursive: true }) as string[]) if (statSync(join(folder, f)).isFile()) expect(readFileSync(join(folder, f), "utf8"), f).not.toContain(KEY);
   });
 });
 
@@ -250,6 +234,7 @@ describe("a key as text", () => {
     const r = redactor(odd);
     expect(r.text(`x ${odd} ${JSON.stringify({ k: odd })}`)).toBe('x [secret] {"k":"[secret]"}');
     expect(r.value({ [odd]: [odd, 1, null, { deep: `<${odd}>` }], n: true })).toEqual({ "[secret]": ["[secret]", 1, null, { deep: "<[secret]>" }], n: true });
+    expect(redactor("12345678").value({ n: 12345678, m: 1234567 })).toEqual({ n: "[secret]", m: 1234567 });
     const same = { a: 1 }; expect(redactor(null).value(same)).toBe(same);
     // The limit a person is told of: a disguised copy isn't found.
     expect(redactor(KEY).text(Buffer.from(KEY).toString("base64"))).toBe(Buffer.from(KEY).toString("base64"));
