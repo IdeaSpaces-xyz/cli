@@ -357,3 +357,44 @@ describe("one badly named agent does not stop everyone asking", () => {
     expect(git(dir, "status", "--porcelain")).toBe(before);
   });
 });
+
+// Security, 2026-12-24 (W23): beside an agent the app named, the person is who the app says signs now, in every folder.
+describe("the person beside an agent the app named is who the app says signs now", () => {
+  const keep = { agent: process.env.IDEASPACES_AGENT, signs: process.env.IDEASPACES_SIGNS_AS };
+  afterEach(() => {
+    keep.agent === undefined ? delete process.env.IDEASPACES_AGENT : process.env.IDEASPACES_AGENT = keep.agent;
+    keep.signs === undefined ? delete process.env.IDEASPACES_SIGNS_AS : process.env.IDEASPACES_SIGNS_AS = keep.signs;
+  });
+  const named = () => { process.env.IDEASPACES_AGENT = JSON.stringify({ name: "Pilot", agent: `agent:${PILOT}` }); };
+
+  it("signs the same in a folder with another name and in one with none, so its mark ends its own ask", async () => {
+    const { dir, pilot, lane } = await space();
+    git(pilot, "init", "-q"); git(pilot, "config", "user.name", "Ben Okri");
+    const bare = realpathSync.native(mkdtempSync(join(tmpdir(), "is-writer-bare-"))); temp.push(bare);
+    mkdirSync(join(bare, "_agent")); writeFileSync(join(bare, "_agent", "agreement.md"), "---\nname: Agreement — Bare\nsummary: Bare.\n---\n");
+    git(bare, "init", "-q");
+    named(); process.env.IDEASPACES_SIGNS_AS = "Ernests Stals";
+    for (const where of [pilot, dir, bare]) expect([where, whoIsWriting(undefined, lane, where, false)]).toEqual([where, expect.objectContaining({ author: "Ernests Stals", writtenBy: { agent: `agent:${PILOT}`, name: "Pilot" } })]);
+    // A typed author still wins, and can't be the person the app names.
+    expect(whoIsWriting("Reviewer", lane, pilot, false).author).toBe("Reviewer");
+    expect(() => whoIsWriting("ernests stals", lane, pilot, false)).toThrow("Only a person at a terminal");
+  });
+
+  it("takes nothing from the app's signer without an agent the app named with an id, or from a name that isn't one", async () => {
+    const { pilot, lane } = await space();
+    process.env.IDEASPACES_SIGNS_AS = "Ernests Stals";
+    expect(whoIsWriting(undefined, lane, pilot, false).author).toBe("Ann Lee");
+    // An agent the app names with no id keeps its own name as the author, as before.
+    process.env.IDEASPACES_AGENT = JSON.stringify({ name: "Pilot" });
+    expect(whoIsWriting(undefined, lane, pilot, false)).toMatchObject({ author: "Pilot", how: "agent" });
+    expect(whoIsWriting(undefined, lane, pilot, false).writtenBy).toBeUndefined();
+    named();
+    for (const bad of ["", "human", "Two\nLines", "x".repeat(121)]) {
+      process.env.IDEASPACES_SIGNS_AS = bad;
+      expect([bad, whoIsWriting(undefined, lane, pilot, false).author]).toEqual([bad, "Ann Lee"]);
+    }
+    // The agent can't take the name the app signs with.
+    process.env.IDEASPACES_SIGNS_AS = "Pilot";
+    expect(() => whoIsWriting(undefined, lane, pilot, false)).toThrow("An agent needs its own name");
+  });
+});
