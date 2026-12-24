@@ -97,21 +97,37 @@ export const NOBODY_NOTE = "No name is on this post: nothing here says who is wr
 export const UNSIGNED_PERSON_NOTE = `No name is on this post: your work isn't signed yet. ${SIGN_HOW} Or say who you are on this one post with --author <name>.`;
 
 /**
+ * Who the app says signs now (`IDEASPACES_SIGNS_AS`, the name of the person signed in to it), for the person beside an agent
+ * the app itself named (`IDEASPACES_AGENT` with an id). Only then: it is the app's word for the person an agent acts for, so
+ * the same agent signs the same in every folder it stands in, and a mark it writes is on the same sign-in as the ask it ends
+ * (Security, 2026-12-24, W23). Never a person's own post: that stays the witness's (`--person-fd`). One clean line of at most
+ * 120 code points that isn't a role word, else nothing, and the folder's name is used as before.
+ */
+export function appSigner(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const raw = (env.IDEASPACES_SIGNS_AS ?? "").trim();
+  if (!raw || [...raw].length > 120 || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(raw) || ROLE_NAMES.has(nameKey(raw))) return undefined;
+  let named: { name: string; address?: string } | null | undefined;
+  try { named = agentTheAppNamed(env); } catch { return undefined; }
+  return named?.address ? raw : undefined;
+}
+
+/**
  * An agent's entry, beside the person: `written_by` when its Agreement gives its id, with the person
- * named in the caller's folder. An agent with no id of its own keeps its name as the author, as
- * before: no id is made up for it. An agent with nobody to write beside is written alone.
+ * the app says signs now (`appSigner`), else the one named in the caller's folder. An agent with no id of its own keeps its
+ * name as the author, as before: no id is made up for it. An agent with nobody to write beside is written alone.
  */
 export function agentWriter(agent: { name: string; address?: string }, where: string, stated?: string, destination?: string): Writer {
-  checkAgentName(agent.name, nameTheySet(where), destination ? nameTheySet(spaceOf(destination)) : undefined);
+  const signer = agent.address ? appSigner() : undefined;
+  checkAgentName(agent.name, signer, nameTheySet(where), destination ? nameTheySet(spaceOf(destination)) : undefined);
   if (!agent.address) return { author: agent.name, how: "agent" };
-  const person = stated ?? nameTheySet(where);
+  const person = stated ?? signer ?? nameTheySet(where);
   return { ...(person ? { author: person } : {}), writtenBy: { agent: agent.address, name: agent.name }, how: "agent" };
 }
 
 /** Who is writing an entry into `where`, a Thread or a folder that keeps time. */
 export function whoIsWriting(stated: string | undefined, where: string, cwd = process.cwd(), terminal = personAtTerminal()): Writer {
   const agent = agentHere(cwd);
-  if (stated && isPersonName(stated, nameTheySet(cwd), nameTheySet(spaceOf(where))) && (agent || !terminal)) {
+  if (stated && isPersonName(stated, nameTheySet(cwd), nameTheySet(spaceOf(where)), appSigner()) && (agent || !terminal)) {
     throw new Error("Only a person at a terminal can name the person writing. Nothing was written.");
   }
   if (agent) return { ...agentWriter(agent, cwd, stated, where), ...(agent.shown ? { note: agent.shown } : {}) };
