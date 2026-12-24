@@ -4,6 +4,12 @@ import { entries } from "../agent-tools/data.js";
 export type Flags = Record<string, string | boolean>;
 
 export const NODE_ID = /^n_(?:[0-9a-f]{12}|[0-9a-f]{24})$/;
+/**
+ * Where a hosted Thread may be placed, as a Space names it (the service's `home_ref`): the person's own Personal
+ * (`person:user_<n>`), an organization's Space (`node:n_…`), a Space's Map (`map:n_…`), or a repository Space (`repo:n_…`).
+ * The same forms Idea Explorer's thread.new takes. Placement only: it gives nobody access, and the service decides who may place where.
+ */
+export const HOME_REF = /^(?:person:user_\d{1,18}|(?:node|map|repo):n_[0-9a-f]{12}(?:[0-9a-f]{12})?)$/;
 
 const THREAD_FLAGS: Record<string, ReadonlySet<string>> = Object.fromEntries(
   entries.filter(entry => entry.id.startsWith("threads.")).map(entry => [entry.id.slice(8), allowedFlags(entry.id, "local")]),

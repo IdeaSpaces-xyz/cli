@@ -2320,7 +2320,7 @@ export const entries: Entry[] = [
         },
         "home": {
           "type": "string",
-          "description": "Hosted map:<id> placement, or Home scaffold destination for create."
+          "description": "Hosted placement in a Space (person:user_<n>, node:n_…, map:n_… or repo:n_…), or Home scaffold destination for create."
         }
       },
       "required": [],
@@ -2633,7 +2633,7 @@ export const entries: Entry[] = [
         },
         "home": {
           "type": "string",
-          "description": "Hosted map:<id> placement, or Home scaffold destination for create."
+          "description": "Hosted placement in a Space (person:user_<n>, node:n_…, map:n_… or repo:n_…), or Home scaffold destination for create."
         }
       },
       "required": [
@@ -8438,7 +8438,7 @@ export const entries: Entry[] = [
         },
         "home": {
           "type": "string",
-          "description": "Hosted map:<id> placement, or Home scaffold destination for create."
+          "description": "Hosted placement in a Space (person:user_<n>, node:n_…, map:n_… or repo:n_…), or Home scaffold destination for create."
         },
         "yes": {
           "type": "boolean",

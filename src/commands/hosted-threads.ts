@@ -33,7 +33,7 @@ import {
 import { HostAuthRefusal, hostedConfig, isHostAuth, type HostedConfig } from "../auth/credentials.js";
 import type { Output } from "../output.js";
 import { outOfDateMessage } from "../update-check.js";
-import { NODE_ID } from "./thread-flags.js";
+import { HOME_REF, NODE_ID } from "./thread-flags.js";
 
 const POST_ID = /^msg_[a-zA-Z0-9_-]{1,60}$/;
 const MAX_NOTE_BYTES = 32 * 1024; // the service refuses a larger Note (413)
@@ -95,6 +95,8 @@ const REFUSALS: ReadonlyArray<[RegExp, (match: RegExpExecArray, retryAfterMs?: n
   [/^A first contact carries no agents/, () => `${FIRST_CONTACT}, and a knock can't bring agents. Nothing was sent. Resend without them.`],
   [/^A first contact is text only/, () => `${FIRST_CONTACT}, and a knock is text only. Nothing was sent. Resend without --map.`],
   [/^A knock needs a message of 1 to (\d+) characters/, (m) => `${FIRST_CONTACT}, which holds 1 to ${Number(m[1]).toLocaleString("en-US")} characters. Nothing was sent. Shorten --message and resend.`],
+  [/^Invalid home_ref/, () => "You can't start a Thread in this Space. Nothing was sent."],
+  [/^An open knock already exists with a different home_ref/, () => "You already knocked on this person from another Space. Nothing was sent."],
   [/^Recipient handle not found/, () => "Nobody has that @handle. Check the spelling and resend. Nothing was sent."],
   [/^Cannot address yourself/, () => "You can't name yourself as a recipient. Nothing was sent. Leave yourself out, or leave out --recipients for a Thread of your own."],
   [/^invalid_to$/, () => "IdeaSpaces refused who this post asks. Nothing was sent. Name each by address, @handle or agent:n_…, at most 20."],
@@ -630,10 +632,10 @@ export async function postVerb(output: Output, json: boolean, id: string, flags:
 }
 
 export async function newVerb(output: Output, json: boolean, flags: Record<string, string | boolean>): Promise<number> {
-  // This slice admits Map placement only; other server home kinds are not CLI Spaces.
+  // A Space's home, in the forms the service takes; the service decides who may place where.
   const home = str(flags, "home");
-  if (flags.home !== undefined && (!home?.startsWith("map:") || !NODE_ID.test(home.slice(4)))) {
-    throw new HostedError("invalid_request", "--home needs map:<map-id>. It places the Thread in a hosted Space; it grants no content access.");
+  if (flags.home !== undefined && (!home || !HOME_REF.test(home))) {
+    throw new HostedError("invalid_request", "--home needs a Space's home: person:user_<n> (your Personal), node:n_… (an organization's Space), map:n_… (a Space's Map) or repo:n_… (a repository Space). It places the Thread; it gives nobody access.");
   }
   const recipients = str(flags, "recipients")?.split(",").map((r) => r.trim()) ?? [];
   if (recipients.length > 16 || recipients.some((r) => !/^@[A-Za-z0-9_.-]+$/.test(r) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r)) || new Set(recipients.map((r) => r.toLowerCase())).size !== recipients.length) {
