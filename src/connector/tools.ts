@@ -27,6 +27,11 @@ const FILES = ".files.json";
 /** Before the script, on every Node this starts: no debugger for another process of the same person to open. */
 export const NODE_FLAGS: readonly string[] = ["--disable-sigusr1"];
 
+/** Every program is started with those flags, so a Node that doesn't know them starts none, and says why. */
+export function needNode(knows = process.allowedNodeEnvironmentFlags.has("--disable-sigusr1"), version = process.version): void {
+  if (!knows) throw new Error(`This runs a connector's program, and Node ${version} can't start one with its debugger switched off, which would let other programs read what it holds. Use Node 22.14 or later.`);
+}
+
 export interface Installed { version: string; at: number; files: number; folder: string }
 
 export const slot = (version: string, platform = process.platform, arch = process.arch) => `${version}-${platform}-${arch}`;

@@ -215,13 +215,13 @@ describe("connector get, sign-in and status, as commands", () => {
   });
 
   it("asks which sign-in when a connector declares several, and runs only the one named", async () => {
-    declare(`${GET}  sign_in:\n${ACCOUNT}    - id: work\n      mode: own\n      login: [login, --work]\n    - id: api_key\n      mode: key\n`);
+    declare(`${GET}  sign_in:\n${ACCOUNT}    - id: work\n      mode: own\n      login: [login, --work]\n    - id: api_key\n      mode: key\n      label: Example API key\n      env: EXAMPLE_API_KEY\n`);
     const tools = await withTool(PRINTS_ARGS);
     const at = ["--into", tools, "--tool", "example-deploy"];
     const which = JSON.parse((await typed("sign-in", dir, ...at)).out);
     expect(which.error).toMatch(/declares 3 sign-ins: name one with --id\. Declared: account \(own, usable\), work \(own, usable\), api_key \(key, not usable here yet\)/);
     expect(linesOf((await typed("sign-in", dir, "--id", "work", ...at)).out)).toContainEqual({ type: "progress", message: "args login --work" });
-    expect(JSON.parse((await typed("sign-in", dir, "--id", "api_key", ...at)).out).error).toMatch(/connector\.sign_in api_key in .* is key, not usable here yet/);
+    expect(JSON.parse((await typed("sign-in", dir, "--id", "api_key", ...at)).out).error).toMatch(/api_key in .* is a key: the app that runs the connector asks for it and keeps it\. This CLI never keeps one/);
     expect(JSON.parse((await typed("sign-in", dir, "--id", "nobody", ...at)).out).error).toMatch(/nobody isn't a sign-in .* declares/);
     rmSync(tools, { recursive: true, force: true });
   });
@@ -246,6 +246,13 @@ describe("connector get, sign-in and status, as commands", () => {
     expect(planned.exit).toBe(1);
     expect(JSON.parse(planned.out).error).toMatch(/connector\.get in .* is found, not usable here yet\. This command uses mode: npm/);
     expect(JSON.parse((await typed("status", dir, "--tool", "example-deploy")).out).error).toMatch(/is model, not usable here yet/);
+  });
+
+  it("never takes a key as an argument, and doesn't repeat it", async () => {
+    const { exit, out } = await typed("try", dir, "--key", "SENTINEL-typed-key");
+    expect(exit).toBe(1);
+    expect(JSON.parse(out).error).toMatch(/A key is never given as an argument/);
+    expect(out).not.toContain("SENTINEL");
   });
 
   it("has no command by an earlier name", async () => {
