@@ -8,7 +8,7 @@ import { readGetDeclaration } from "@ideaspaces/protocol/connector";
 import { verifyBundle } from "../connector/sigstore.js";
 import { NPM_TRUST } from "../connector/npm-trust.js";
 import {
-  CAPS, fetcher, matchesPolicy, npmTree, pickVersion, plan, registrySigned, untar, workspaceLock,
+  CAPS, fetcher, lockfileAddress, matchesPolicy, npmTree, pickVersion, plan, provenanceFromAttestations, registrySigned, untar, workspaceLock,
   type GetDeclaration, type Plan,
 } from "../connector/get-npm.js";
 import { installTool, installedTool, verifyInstalled, type ToolParts } from "../connector/tools.js";
@@ -58,10 +58,25 @@ describe("the publisher policy, the registry's signature and the version", () =>
   });
   it("the registry's signature: the current key, a rotated key for older versions, and a changed integrity", () => {
     const w = fx("wrangler-4.176.2.dist.json"), ms = fx("ms-2.1.3.dist.json");
-    expect(registrySigned(w, w.published)).toBe(true);
-    expect(registrySigned(ms, ms.published)).toBe(true);
-    expect(registrySigned(ms, "2026-12-22T00:00:00Z")).toBe(false);
-    expect(registrySigned({ ...w, dist: { ...w.dist, integrity: w.dist.integrity.replace(/.$/, "A") } }, w.published)).toBe(false);
+    const W = { name: "wrangler", version: "4.176.2" }, MS = { name: "ms", version: "2.1.3" };
+    expect(registrySigned(w, W, w.published)).toBe(true);
+    expect(registrySigned(ms, MS, ms.published)).toBe(true);
+    expect(registrySigned(ms, MS, "2026-12-22T00:00:00Z")).toBe(false);
+    expect(registrySigned({ ...w, dist: { ...w.dist, integrity: w.dist.integrity.replace(/.$/, "A") } }, W, w.published)).toBe(false);
+    // A true signature, for another package or version than the one asked for.
+    expect(registrySigned(ms, { name: "undici", version: "2.1.3" }, ms.published)).toBe(false);
+    expect(registrySigned(ms, { name: "ms", version: "2.1.2" }, ms.published)).toBe(false);
+  });
+  it("who built it is the certificate's word, not the record's own", () => {
+    const w = fx("wrangler-4.176.2.dist.json"), att = fx("wrangler-4.176.2.attestations.json");
+    const bundle = verifyBundle(slsa("wrangler-4.176.2.attestations.json"), NPM_TRUST.sigstore_trusted_root);
+    expect(bundle.ok && bundle.identity).toMatchObject({ issuer: "https://token.actions.githubusercontent.com", runner: "github-hosted", owner_id: "314135", repository_id: "426659329", repository: "https://github.com/cloudflare/workers-sdk", ref: "refs/heads/main", commit: expect.stringMatching(/^[0-9a-f]{40}$/) });
+    const p = provenanceFromAttestations(att, w, NPM_TRUST)!;
+    expect(p).toMatchObject({ verified: true, owner_id: "314135", repository_id: "426659329", hosted: true });
+    expect(matchesPolicy({ ...p, owner_id: undefined }, policy)).toMatch(/another repository/);
+    const old = slsa("speed-highlight-core-1.2.7.attestations.json");
+    const older = verifyBundle(old, NPM_TRUST.sigstore_trusted_root);
+    expect(older.ok && older.identity.runner).toBe("github-hosted");
   });
   it("latest after the cooldown; otherwise the highest older stable one, held back; no downgrade; no prerelease", () => {
     const now = Date.parse("2026-12-22T12:00:00Z");
@@ -94,6 +109,26 @@ describe("the declaration and the network", () => {
   it("a plan that can't reach the registry blocks, and never throws", async () => {
     const p = await plan(decl, { get: async () => { throw new Error("offline"); } });
     expect(p).toMatchObject({ ok: false, blockers: [expect.stringMatching(/couldn't verify the release: offline/)] });
+  });
+  it("a dependency answered with another package's signed record blocks the plan", async () => {
+    const w0 = fx("wrangler-4.176.2.dist.json"), ms = fx("ms-2.1.3.dist.json");
+    const w = { ...w0, dependencies: { undici: "7.0.0" }, dist: { ...w0.dist, attestations: { url: "https://registry.npmjs.org/-/npm/v1/attestations/wrangler@4.176.2" } } };
+    const get = async (url: string) => url.includes("raw.") ? Buffer.from(JSON.stringify({ lockfileVersion: 3, packages: { "": {}, "node_modules/undici": { version: "7.0.0" } } }))
+      : url.endsWith("/wrangler") ? { "dist-tags": { latest: "4.176.2" }, time: { "4.176.2": w0.published }, versions: { "4.176.2": w } }
+        : url.endsWith("/undici") ? { time: { "7.0.0": ms.published }, versions: { "7.0.0": ms } } : fx("wrangler-4.176.2.attestations.json");
+    const p = await plan({ ...decl, lockfile: { path: "package-lock.json", importer: ".", format: "npm" } }, { get, now: () => Date.parse("2026-12-30T00:00:00Z"), platform: "darwin", arch: "arm64" });
+    expect(p.ok).toBe(false);
+    expect(p.blockers).toEqual(["undici@7.0.0: the registry's signature doesn't verify"]);
+  });
+  it("reads the lockfile only at an address inside the publisher's repository and commit", () => {
+    const at = "a".repeat(40);
+    expect(lockfileAddress("cloudflare/workers-sdk", at, "packages/a/pnpm-lock.yaml")).toBe(`https://raw.githubusercontent.com/cloudflare/workers-sdk/${at}/packages/a/pnpm-lock.yaml`);
+    // The reader refuses these before; the address is checked by itself too.
+    for (const path of ["%2e%2e/%2e%2e/%2e%2e/x/y/main/package-lock.json", "..\\..\\..\\x\\y\\main\\package-lock.json", "../../../x/y/main/package-lock.json", "a?b", "a#b", "a/./b"]) {
+      expect(() => lockfileAddress("cloudflare/workers-sdk", at, path), path).toThrow(/leads out of the publisher's repository/);
+      expect(readGetDeclaration({ ...decl, lockfile: { ...decl.lockfile, path } }), path).toBeNull();
+    }
+    expect(readGetDeclaration({ ...decl, publisher: { ...decl.publisher, repository: "https://github.com/../x" } })).toBeNull();
   });
   it("a plan whose package has no build record from its publisher blocks", async () => {
     const w = fx("wrangler-4.176.2.dist.json");
@@ -232,10 +267,10 @@ describe("the tools folder: staged, run once, then switched; the old copy kept",
     const root = await temp();
     expect(await installTool(root, "wrangler", decl, "1.0.0", deps, parts())).toMatchObject({ tool: "wrangler", installed: "1.0.0", downloaded_bytes: 10, files: 1, scripts_run: 0, checked: "version" });
     expect(await installedTool(root, "wrangler")).toMatchObject({ version: "1.0.0", folder: `1.0.0-${process.platform}-${process.arch}` });
-    expect(await verifyInstalled(root, "wrangler")).toMatchObject({ ok: true });
+    expect(await verifyInstalled(root, "wrangler", decl)).toMatchObject({ ok: true });
     // A changed byte, its time left as it was, is changed on disk.
     await writeFile(join(root, "wrangler", `1.0.0-${process.platform}-${process.arch}`, "node_modules", "tool", "bin.js"), "console.log('1.0.1')");
-    expect(await verifyInstalled(root, "wrangler")).toEqual({ ok: false, why: "changed_on_disk" });
+    expect(await verifyInstalled(root, "wrangler", decl)).toEqual({ ok: false, why: "changed_on_disk" });
   });
 
   it("keeps the working copy when a new one doesn't verify, doesn't run, or isn't the version shown", async () => {
@@ -255,6 +290,31 @@ describe("the tools folder: staged, run once, then switched; the old copy kept",
     const slot = (v: string) => `${v}-${process.platform}-${process.arch}`;
     expect(readdirSync(join(root, "wrangler")).sort()).toEqual(["current.json", slot("1.1.0"), slot("1.2.0")].sort());
     expect(JSON.parse(await readFile(join(root, "wrangler", "current.json"), "utf8"))).toMatchObject({ version: "1.2.0" });
+  });
+
+  it("installs nothing into a folder with somebody's files in it, and touches none of them", async () => {
+    const root = await temp(), mine = join(root, "wrangler");
+    await mkdir(join(mine, ".git"), { recursive: true });
+    await writeFile(join(mine, "notes.md"), "mine");
+    await expect(installTool(root, "wrangler", decl, "1.0.0", deps, parts())).rejects.toThrow(/already holds files this command didn't make, so nothing was installed there and nothing was touched/);
+    expect(readdirSync(mine).sort()).toEqual([".git", "notes.md"]);
+  });
+  it("removes only what it made: a file somebody put beside its versions stays", async () => {
+    const root = await temp();
+    await installTool(root, "wrangler", decl, "1.0.0", deps, parts());
+    await writeFile(join(root, "wrangler", "notes.md"), "mine");
+    for (const v of ["1.1.0", "1.2.0"]) await installTool(root, "wrangler", decl, v, deps, parts());
+    expect(readdirSync(join(root, "wrangler"))).toContain("notes.md");
+    expect(readdirSync(join(root, "wrangler"))).not.toContain(`1.0.0-${process.platform}-${process.arch}`);
+  });
+  it("starts again after an install that was cut off, and never replaces another connector's program", async () => {
+    const root = await temp();
+    await mkdir(join(root, "wrangler", ".staging-0123456789ab"), { recursive: true });
+    await installTool(root, "wrangler", decl, "1.0.0", deps, parts());
+    expect(await installedTool(root, "wrangler")).toMatchObject({ program: { package: "tool", repository: "https://github.com/a/b", owner_id: "1", repository_id: "2" } });
+    const other = { ...decl, package: "another" };
+    await expect(installTool(root, "wrangler", other, "1.0.0", deps, parts())).rejects.toThrow(/holds tool from https:\/\/github\.com\/a\/b, so nothing was installed there/);
+    expect(await verifyInstalled(root, "wrangler", other)).toMatchObject({ ok: false, why: "another_program" });
   });
 
   it("takes only a plain id and an exact version", async () => {

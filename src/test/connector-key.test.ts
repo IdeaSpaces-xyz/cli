@@ -87,8 +87,8 @@ describe("handing a program its key", () => {
     const folder = await standIn();
     const p = await start(folder);
     await firstLine(p);
-    try { expect(await heard(p.child)).not.toContain("Debugger listening"); } finally { await p.stop(); }
-    const bare = spawn(process.execPath, [join(folder, ENTRY)], { stdio: "pipe" });
+    try { expect(await heard(p.child)).not.toMatch(/Debugger listening|Starting inspector/); } finally { await p.stop(); }
+    const bare = spawn(process.execPath, ["--inspect-port=0", join(folder, ENTRY)], { stdio: "pipe" });
     await new Promise((r) => bare.stdout!.once("data", r));
     try { expect(await heard(bare)).toContain("Debugger listening"); } finally { bare.kill("SIGKILL"); }
   });
@@ -167,7 +167,7 @@ describe("the process that holds the key", () => {
     await expect.poll(out).toContain("ready");
     child.kill("SIGUSR1");
     await new Promise((r) => setTimeout(r, 700));
-    expect(out()).not.toContain("Debugger listening");
+    expect(out()).not.toMatch(/Debugger listening|Starting inspector/);
     expect(child.exitCode ?? child.signalCode).toBeNull();
     child.kill("SIGKILL");
   });

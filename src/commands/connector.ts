@@ -41,11 +41,12 @@ import { parseBool } from "../argv.js";
 import { configDir } from "../auth/config-dir.js";
 import { createOutput, type Output } from "../output.js";
 import type { CommandDef, GlobalFlags } from "../types.js";
-import { BOUNDS, TooMuch, readConnectorFolder } from "../connector/folder.js";
+import { BOUNDS, TooMuch, readConnectorFolder, type Bound } from "../connector/folder.js";
 import { fetcher, plan, provenanceOf, type HoleDeps, type Label, type Plan } from "../connector/get-npm.js";
-import { TOOL_ID, installTool, installedTool, needNode, verifyInstalled, type InstallResult } from "../connector/tools.js";
+import { TOOL_ID, installTool, mayInstall, needNode, notRunnable, verifyInstalled, type InstallResult } from "../connector/tools.js";
 import { askKey, readKeyFd, redactor, shapeLabels, shutDebugger, type KeyLabel } from "../connector/key.js";
 import { startBriefly, type FirstStart } from "../connector/start.js";
+import { oneLine, word } from "../connector/words.js";
 import { toolStatus, type StatusAnswer } from "../connector/status.js";
 import { cleanLine, runOwnLogin, type SignInStep } from "../connector/sign-in.js";
 
@@ -74,6 +75,8 @@ export interface CheckReport extends ConnectorCheck {
   could_not_read?: { code: string; path?: string; limit?: number };
 }
 
+const LIMITS: Partial<Record<Bound, number>> = { too_many_files: BOUNDS.files, file_too_large: BOUNDS.file_bytes, too_large: BOUNDS.total_bytes };
+
 interface Read { report: CheckReport; frontmatter: Record<string, unknown> | null }
 
 async function readAndCheck(dir: string): Promise<Read> {
@@ -87,7 +90,7 @@ async function readAndCheck(dir: string): Promise<Read> {
       ? {
           code: error.bound,
           ...(error.path ? { path: error.path } : {}),
-          limit: error.bound === "too_many_files" ? BOUNDS.files : error.bound === "file_too_large" ? BOUNDS.file_bytes : BOUNDS.total_bytes,
+          ...(LIMITS[error.bound] ? { limit: LIMITS[error.bound] } : {}),
         }
       : { code: (error as NodeJS.ErrnoException).code ?? "unreadable" };
     return { report: { path, connector: false, ready: false, missing: [], problems: [], warnings: [], could_not_read }, frontmatter: null };
@@ -106,10 +109,12 @@ const BOUND_WORDS: Record<string, string> = {
   ENOENT: "there is no folder there",
   ENOTDIR: "it isn't a folder",
   EACCES: "it can't be read with your permissions",
+  symbolic_link: "a symbolic link, which is never followed, so the whole of it can't be checked",
+  not_a_file: "something that is neither a file nor a folder",
 };
 
 function finding(f: ConnectorFinding): string {
-  const where = [f.field, f.file && (f.line ? `${f.file}:${f.line}` : f.file)].filter(Boolean).join(" in ");
+  const where = oneLine([f.field, f.file && (f.line ? `${f.file}:${f.line}` : f.file)].filter(Boolean).join(" in "));
   return `  ${f.code}${where ? `: ${where}` : ""}${f.detail ? ` (${f.detail})` : ""}`;
 }
 
@@ -124,14 +129,14 @@ function describeHole(h: HoleReport): string {
     ...(h.skipped?.length ? [`skipped: ${h.skipped.join(", ")}`] : []),
     ...(h.not_yet?.length ? [`not here yet: ${h.not_yet.join(", ")}`] : []),
   ];
-  return `${h.mode}, ${h.usable ? "usable" : NOT_USABLE[h.why ?? "not_as_declared"]}${more.length ? ` (${more.join("; ")})` : ""}`;
+  return `${word(h.mode)}, ${h.usable ? "usable" : NOT_USABLE[h.why ?? "not_as_declared"]}${more.length ? ` (${more.join("; ")})` : ""}`;
 }
 
 export function describeCheck(report: CheckReport): string {
   if (report.could_not_read) {
     const r = report.could_not_read;
     const what = BOUND_WORDS[r.code] ?? `an error reading it (${r.code})`;
-    return `Couldn't read ${report.path} as a connector: ${what}${r.limit ? `, the limit is ${r.limit}` : ""}${r.path ? `, at ${r.path}` : ""}.`;
+    return `Couldn't read ${report.path} as a connector: ${what}${r.limit ? `, the limit is ${r.limit}` : ""}${r.path ? `, at ${oneLine(r.path)}` : ""}.`;
   }
   if (!report.connector) {
     const why = report.problems.length
@@ -155,6 +160,7 @@ export function describeCheck(report: CheckReport): string {
   if (report.missing.length) lines.push("missing:", ...report.missing.map((m) => `  ${m}`));
   if (report.problems.length) lines.push("problems:", ...report.problems.map(finding));
   if (report.warnings.length) lines.push("labels:", ...report.warnings.map(finding));
+  if (report.not_read?.length) lines.push("declared, not read by this check (a typo, or for another host):", ...report.not_read.map((p) => `  ${oneLine(p)}`));
   if (report.hash) lines.push(`files: ${report.files}, hash: ${report.hash}`);
   return lines.join("\n");
 }
@@ -287,7 +293,7 @@ async function cmdProvenance(args: string[], output: Output): Promise<number> {
 
 async function cmdPlan(args: string[], flags: Flags, output: Output): Promise<number> {
   const c = await readConnector(args[0] ?? ".", flags);
-  const current = await installedTool(toolsDir(flags), c.tool);
+  const current = await mayInstall(toolsDir(flags), c.tool, needGet(c));
   const p = await plan(needGet(c), holeDeps(), {
     ...(typeof flags.version === "string" ? { wanted: flags.version } : {}),
     ...(current ? { installed: current.version } : {}),
@@ -318,6 +324,7 @@ async function cmdGet(args: string[], flags: Flags, output: Output): Promise<num
 const STATE_WORDS: Record<StatusAnswer["state"], string> = {
   missing: "isn't installed",
   changed: "changed on disk since it was installed: get it again",
+  another_program: "isn't the program this connector names, so it wasn't asked",
   connected: "is signed in",
   not_connected: "isn't signed in",
   cant_check: "couldn't say whether it's signed in",
@@ -326,7 +333,7 @@ const STATE_WORDS: Record<StatusAnswer["state"], string> = {
 function describeStatus(id: string, s: StatusAnswer): string {
   const version = "version" in s ? ` ${s.version}` : "";
   const as = s.state === "connected" && s.as ? ` as ${s.as}` : "";
-  const why = s.state === "cant_check" ? `: ${s.why}` : "";
+  const why = s.state === "cant_check" ? `: ${s.why}` : s.state === "another_program" ? `: that folder holds ${s.holds}` : "";
   return `${id}${version} ${STATE_WORDS[s.state]}${as}${why}.`;
 }
 
@@ -334,7 +341,7 @@ async function cmdStatus(args: string[], flags: Flags, output: Output): Promise<
   const c = await readConnector(args[0] ?? ".", flags);
   if (!c.run) throw cantUse(c, "connector.run", c.report.holes?.run, "mode: cli");
   if (!c.run.status) throw new Refused(`${c.dir} declares no connector.run.status, so there is no way to ask ${c.tool} whether it's signed in.`);
-  const s = await toolStatus(toolsDir(flags), c.tool, needGet(c).run.entry, c.run.status);
+  const s = await toolStatus(toolsDir(flags), c.tool, needGet(c), c.run.status);
   output.result({ tool: c.tool, ...s }, describeStatus(c.tool, s));
   return s.state === "connected" || s.state === "not_connected" ? 0 : 1;
 }
@@ -359,7 +366,7 @@ function chosenFlags(decl: OwnSignInDeclaration, flags: Flags): string[] {
 async function runSignIn(which: "sign-in" | "sign-out", args: string[], flags: Flags, global: GlobalFlags, output: Output): Promise<number> {
   const c = await readConnector(args[0] ?? ".", flags);
   const signIn = needOwn(c, flags);
-  const { entry } = needGet(c).run;
+  const get = needGet(c);
   const argv = which === "sign-in" ? [...signIn.login, ...chosenFlags(signIn, flags)] : signIn.logout;
   if (!argv) throw new Refused(`${c.tool}'s sign-in ${signIn.id} declares no logout.`);
   const write = (event: Record<string, unknown>) => process.stdout.write(JSON.stringify(event) + "\n");
@@ -367,7 +374,7 @@ async function runSignIn(which: "sign-in" | "sign-out", args: string[], flags: F
     if (global.json) write(s);
     else process.stdout.write(s.type === "auth_url" ? `Open ${s.url}\n` : `${s.message}\n`);
   };
-  const run = await runOwnLogin(toolsDir(flags), c.tool, entry, argv, signIn.hosts, step);
+  const run = await runOwnLogin(toolsDir(flags), c.tool, get, argv, signIn.hosts, step);
   const stop = () => run.cancel();
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
@@ -449,7 +456,7 @@ async function cmdTry(args: string[], flags: Flags, output: Output): Promise<num
     t.stopped = error instanceof Error ? error.message : String(error);
     return done();
   }
-  if (c.run?.status) t.status = await toolStatus(scratch, c.tool, c.get.run.entry, c.run.status);
+  if (c.run?.status) t.status = await toolStatus(scratch, c.tool, c.get, c.run.status);
   const key = keyOf(c, flags);
   if (key) {
     t.key = { id: key.id, label: key.label, env: key.env, labels: [] };
@@ -461,8 +468,8 @@ async function cmdTry(args: string[], flags: Flags, output: Output): Promise<num
       }
       t.key.labels = shapeLabels(key, given);
       // Hashed again right before it gets the key.
-      const copy = await verifyInstalled(scratch, c.tool);
-      if (!copy.ok) throw new Refused(`the installed ${c.tool} changed on disk, so it didn't get the key`);
+      const copy = await verifyInstalled(scratch, c.tool, c.get);
+      if (!copy.ok) throw new Refused(notRunnable(c.tool, copy));
       // Ctrl-C ends this process by its exit handlers, which end the program with it.
       const leave = () => process.exit(130);
       for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, leave);
@@ -493,6 +500,7 @@ const HELP = [
   "is labelled; what was checked and failed installs nothing. A tool goes into --into (default",
   "~/.ideaspaces/tools), in <tool>/<version>-<platform>-<arch>, and is checked before every run. --tool",
   "names that folder; without it, the connector folder's own name does.",
+  "It is never installed into a folder that holds anything else, and only that connector's program is run from it.",
   "",
   "status, sign-in and sign-out run the installed tool's own commands, as the connector declares them.",
   "A connector may declare several sign-ins: --id names one. The tool keeps its own sign-in. With",

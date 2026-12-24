@@ -99,19 +99,36 @@ describe("connector check", () => {
     expect(out).toContain("is not a connector");
   });
 
-  it("skips .git and never follows a symbolic link", async () => {
+  it("skips .git, and can't check a folder with a symbolic link in it", async () => {
     mkdirSync(join(dir, ".git"));
-    writeFileSync(join(dir, ".git", "HEAD"), "ref: refs/heads/main\n");
-    const outside = mkdtempSync(join(tmpdir(), "connector-outside-"));
-    writeFileSync(join(outside, "secret.md"), "token: ghp_0123456789abcdefghijklmnopqrstuvwxyzAB\n");
+    writeFileSync(join(dir, ".git", "config"), "x");
+    expect((await checkConnectorFolder(dir)).files).toBe(2);
     try {
-      symlinkSync(join(outside, "secret.md"), join(dir, "linked.md"));
-    } catch {
-      // Windows without the privilege to make links: the rest of the test still holds.
+      symlinkSync(join(dir, "README.md"), join(dir, ".git", "link"));
+      expect((await checkConnectorFolder(dir)).files).toBe(2);
+      symlinkSync(join(dir, "README.md"), join(dir, "_agent", "linked.md"));
+    } catch (error) {
+      // Windows without the privilege to make links.
+      expect((error as NodeJS.ErrnoException).code).toBe("EPERM");
+      return;
     }
-    const folder = await readConnectorFolder(dir);
-    expect([...folder.bytes.keys()].sort()).toEqual(["README.md", "_agent/agreement.md"]);
-    rmSync(outside, { recursive: true, force: true });
+    const report = await checkConnectorFolder(dir);
+    expect(report).toMatchObject({ connector: false, ready: false, could_not_read: { code: "symbolic_link", path: "_agent/linked.md" } });
+    expect(describeCheck(report)).toMatch(/a symbolic link, which is never followed.*, at _agent\/linked\.md/);
+    await expect(readConnectorFolder(dir)).rejects.toThrow("symbolic_link");
+  });
+  it("names each key it doesn't read, never its value", async () => {
+    writeFileSync(join(dir, "_agent", "agreement.md"), AGREEMENT.replace("    status:\n", "    statuss: SENTINEL\n    status:\n").replace("  kind_version: 1\n", "  kind_version: 1\n  signin: SENTINEL\n"));
+    const report = await checkConnectorFolder(dir);
+    expect(report).toMatchObject({ ready: true, not_read: ["connector.signin", "connector.run.statuss"] });
+    expect(describeCheck(report)).toContain("declared, not read by this check (a typo, or for another host):\n  connector.signin\n  connector.run.statuss");
+    expect(JSON.stringify(report)).not.toContain("SENTINEL");
+  });
+  it("prints a connector's own words so they can't pass for its lines", async () => {
+    writeFileSync(join(dir, "_agent", "agreement.md"), AGREEMENT.replace("    mode: cli\n", '    mode: "cli, usable\\nproblems: none\\e[2J"\n').replace("  kind_version: 1\n", '  kind_version: 1\n  "x\\nlabels: none": 1\n'));
+    const lines = describeCheck(await checkConnectorFolder(dir)).split("\n");
+    expect(lines).toContain('  run: "cli, usable\\u{a}problems: none", not a mode the kind names');
+    expect(lines.filter((l) => /^(problems|labels): none/.test(l))).toEqual([]);
   });
 
   it("refuses a folder past a bound, and says which", async () => {
@@ -180,7 +197,7 @@ describe("connector get, sign-in and status, as commands", () => {
     mkdirSync(join(folder, "node_modules", "example-deploy", "bin"), { recursive: true });
     writeFileSync(join(folder, ...ENTRY.split("/")), body);
     writeFileSync(join(folder, ".files.json"), JSON.stringify({ [ENTRY]: createHash("sha256").update(body).digest("hex") }));
-    writeFileSync(join(tools, "example-deploy", "current.json"), JSON.stringify({ version: "1.0.0", at: 1, files: 1, folder: slot }));
+    writeFileSync(join(tools, "example-deploy", "current.json"), JSON.stringify({ version: "1.0.0", at: 1, files: 1, folder: slot, program: { package: "example-deploy", repository: "https://github.com/example/deploy", owner_id: "1001", repository_id: "2002" } }));
     return tools;
   }
   const PRINTS_ARGS = "console.log('args ' + process.argv.slice(2).join(' ')); console.log('Open https://example.com/device?code=AB-12');\n";

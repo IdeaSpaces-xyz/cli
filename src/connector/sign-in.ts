@@ -15,7 +15,8 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
-import { NODE_FLAGS, toolEnvironment, verifyInstalled } from "./tools.js";
+import type { GetDeclaration } from "@ideaspaces/protocol/connector";
+import { NODE_FLAGS, notRunnable, toolEnvironment, verifyInstalled } from "./tools.js";
 
 /** One step the person sees. */
 export type SignInStep = { type: "progress"; message: string } | { type: "auth_url"; url: string; instructions?: string; opened: false };
@@ -57,12 +58,12 @@ export interface SignInRun { version: string; done: Promise<SignInEnd>; cancel()
  * options' flags, already checked against the declaration.
  */
 export async function runOwnLogin(
-  tools: string, id: string, entry: string, args: string[], hosts: readonly string[], step: (s: SignInStep) => void,
+  tools: string, id: string, get: GetDeclaration, args: string[], hosts: readonly string[], step: (s: SignInStep) => void,
   opts: { spawner?: Spawner; timeoutMs?: number } = {},
 ): Promise<SignInRun> {
-  const check = await verifyInstalled(tools, id);
-  if (!check.ok) throw new Error(check.why === "none" ? `${id} isn't installed: run \`ideaspaces connector get\` first.` : `The installed ${id} changed on disk: get it again first.`);
-  const child = (opts.spawner ?? spawnTool)(join(check.folder, ...entry.split("/")), args, check.folder);
+  const check = await verifyInstalled(tools, id, get);
+  if (!check.ok) throw new Error(notRunnable(id, check));
+  const child = (opts.spawner ?? spawnTool)(join(check.folder, ...get.run.entry.split("/")), args, check.folder);
   let lines = 0, cancelled = false, timedOut = false;
   const urls = new Set<string>();
   const show = (raw: string) => {

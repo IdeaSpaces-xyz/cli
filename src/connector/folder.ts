@@ -3,8 +3,9 @@
  *
  * The shape check itself is the protocol's (`checkConnector`); this is the part
  * with a disk in it. Every file outside `.git/` is read, in code-unit order of
- * path, and never through a symbolic link. Past a bound it stops with `TooMuch`
- * and the check reports that it could not read the folder as a connector.
+ * path, and never through a symbolic link. At a link, or past a bound, it stops with
+ * `TooMuch`: what a link leads to isn't in the folder's hash, so leaving it out in silence
+ * would call a folder ready that isn't what was read. The check reports that it could not read the folder as a connector.
  */
 
 import { constants, promises as fs, type Dirent } from "node:fs";
@@ -22,8 +23,8 @@ import {
 
 export { AGREEMENT, README };
 
-/** Which bound a folder went past. */
-export type Bound = "too_many_files" | "file_too_large" | "too_large";
+/** Which bound a folder went past, or what in it is never read. */
+export type Bound = "too_many_files" | "file_too_large" | "too_large" | "symbolic_link" | "not_a_file";
 
 export class TooMuch extends Error {
   constructor(readonly bound: Bound, readonly path?: string) {
@@ -89,7 +90,6 @@ async function walk(root: string, dir: string, out: Map<string, Buffer>, used: {
   for (const entry of entries) {
     const rel = dir ? `${dir}/${entry.name}` : entry.name;
     if (!dir && entry.name === ".git") continue;
-    // A symbolic link is neither a file nor a folder here: never followed, never read.
     if (entry.isDirectory()) await walk(root, rel, out, used, bounds);
     else if (entry.isFile()) {
       used.files += 1;
@@ -98,7 +98,7 @@ async function walk(root: string, dir: string, out: Map<string, Buffer>, used: {
       used.bytes += data.length;
       if (used.bytes > bounds.total_bytes) throw new TooMuch("too_large", rel);
       out.set(rel, data);
-    }
+    } else throw new TooMuch(entry.isSymbolicLink() ? "symbolic_link" : "not_a_file", rel);
   }
 }
 

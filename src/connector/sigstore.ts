@@ -5,18 +5,60 @@
  *   2. the DSSE signature over the payload, with the leaf's key;
  *   3. Rekor: the entry's body names this envelope and payload, its inclusion proof leads to the checkpoint's
  *      root, and the checkpoint is signed by the log's key from the trusted root.
- * It does not check the signed entry timestamp or a timestamp authority. Who built it is returned for the
- * caller's identity policy, not judged here. It never throws: a bundle it can't read fails with why.
+ * It does not check the signed entry timestamp or a timestamp authority. Who built it is read from the
+ * certificate, which Fulcio signed, and returned for the caller's identity policy, not judged here. It never throws: a bundle it can't read fails with why.
  */
 
 import { createHash, createPublicKey, verify, X509Certificate } from "node:crypto";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Obj = Record<string, any>;
-export type BundleCheck = { ok: true; statement: Obj; san: string | undefined; loggedAt: string } | { ok: false; why: string };
+
+/** What Fulcio wrote into the certificate about the build, from the build's own sign-in to it. */
+export interface Identity { issuer?: string; runner?: string; repository?: string; commit?: string; ref?: string; repository_id?: string; owner_id?: string }
+export type BundleCheck = { ok: true; statement: Obj; san: string | undefined; identity: Identity; loggedAt: string } | { ok: false; why: string };
 
 const sha256 = (...bufs: Buffer[]): Buffer => { const h = createHash("sha256"); for (const b of bufs) h.update(b); return h.digest(); };
 const b64 = (s: string): Buffer => Buffer.from(s, "base64");
+
+/** Fulcio's extensions (1.3.6.1.4.1.57264.1.<n>), those whose value is a DER UTF8String. */
+const FULCIO = Buffer.from("2b0601040183bf3001", "hex");
+const FULCIO_FIELDS: Record<number, keyof Identity> = { 8: "issuer", 11: "runner", 12: "repository", 13: "commit", 14: "ref", 15: "repository_id", 17: "owner_id" };
+
+/** The DER values inside one, in order. Throws on a length that leaves the buffer. */
+function der(buf: Buffer): Array<{ tag: number; body: Buffer }> {
+  const out: Array<{ tag: number; body: Buffer }> = [];
+  for (let at = 0; at < buf.length;) {
+    const tag = buf[at]!;
+    let size = buf[at + 1]!, start = at + 2;
+    if (size === undefined || (tag & 0x1f) === 0x1f || size === 0x80 || size > 0x84) throw new Error("DER");
+    if (size > 0x80) { const n = size - 0x80; size = buf.readUIntBE(start, n); start += n; }
+    if (start + size > buf.length) throw new Error("DER");
+    out.push({ tag, body: buf.subarray(start, start + size) });
+    at = start + size;
+  }
+  return out;
+}
+
+/** The build's identity in a Fulcio certificate. A field it names twice, or not as text, is left out. */
+export function identityOf(raw: Buffer): Identity {
+  const [cert] = der(raw);
+  const [tbs] = der(cert!.body);
+  const wrapped = der(tbs!.body).find((x) => x.tag === 0xa3);
+  const out: Identity = {}, twice = new Set<string>();
+  if (!wrapped) return out;
+  for (const extension of der(der(wrapped.body)[0]!.body)) {
+    const parts = der(extension.body);
+    const oid = parts[0]!, value = parts[parts.length - 1]!;
+    if (oid.tag !== 0x06 || value.tag !== 0x04 || oid.body.length !== FULCIO.length + 1 || !oid.body.subarray(0, FULCIO.length).equals(FULCIO)) continue;
+    const field = FULCIO_FIELDS[oid.body[FULCIO.length]!];
+    if (!field) continue;
+    const text = der(value.body);
+    if (text.length !== 1 || text[0]!.tag !== 0x0c || field in out || twice.has(field)) { delete out[field]; twice.add(field); continue; }
+    out[field] = text[0]!.body.toString("utf8");
+  }
+  return out;
+}
 
 function pae(type: string, payload: Buffer): Buffer {
   const t = Buffer.from(type, "utf8");
@@ -111,5 +153,5 @@ function check(bundle: Obj, trustedRoot: Obj): BundleCheck {
   if (!cp.ok) return fail(cp.why);
   if (cp.size !== BigInt(p.treeSize) || !cp.root.equals(root)) return fail("the checkpoint is for another tree");
 
-  return { ok: true, statement: JSON.parse(payload.toString("utf8")), san: leaf.subjectAltName, loggedAt: at.toISOString() };
+  return { ok: true, statement: JSON.parse(payload.toString("utf8")), san: leaf.subjectAltName, identity: identityOf(b64(raw)), loggedAt: at.toISOString() };
 }

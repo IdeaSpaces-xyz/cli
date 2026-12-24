@@ -11,9 +11,10 @@
  *  2. The registry's signature over `name@version:integrity` for every package, with npm's keys as the
  *     CLI ships them (npm-trust.ts).
  *  3. The package's provenance: the Sigstore chain, DSSE and Rekor (sigstore.ts), the subject digest
- *     equal to the tarball's, and the publisher policy: GitHub Actions, owner and repository by numeric
- *     id, workflow path and ref, a GitHub-hosted runner.
- *  4. The versions from the publisher's own lockfile at the commit the provenance names: pnpm's
+ *     equal to the tarball's, and the publisher policy, read from the signing certificate: GitHub Actions,
+ *     owner and repository by numeric id, workflow path and ref, a GitHub-hosted runner.
+ *  4. The versions from the publisher's own lockfile at the commit the certificate names, at an address
+ *     that is still under that repository and commit once it is read as one: pnpm's
  *     `pnpm-lock.yaml` or npm's `package-lock.json`. Nothing is resolved fresh. An entry with a version
  *     and no hash takes the registry's signed one, labelled; a hash that disagrees with the registry's
  *     stops the install. No package may be newer than the tool.
@@ -128,10 +129,12 @@ export function pickVersion(doc: Obj, { cooldownDays, installed, now = Date.now(
     : { version: older ?? null, why, ...(older ? { held_back: true } : {}) };
 }
 
-// ---- 2. The registry's signature over name@version:integrity
-export function registrySigned(v: Obj, publishedAt: string | undefined, trust: Obj = NPM_TRUST): boolean {
+// ---- 2. The registry's signature over name@version:integrity, for the package and version asked for
+export function registrySigned(v: Obj, asked: { name: string; version: string }, publishedAt: string | undefined, trust: Obj = NPM_TRUST): boolean {
+  // An answer may carry another package's signed record: it vouches for that one, not for this.
+  if (v?.name !== asked.name || v.version !== asked.version) return false;
   // A key that has since expired still vouches for versions published before it expired.
-  for (const s of v?.dist?.signatures ?? []) {
+  for (const s of v.dist?.signatures ?? []) {
     const k = trust.npm_registry_keys.find((x: Obj) => x.keyid === s.keyid && (!x.expires || Date.parse(x.expires) > Date.parse(publishedAt ?? new Date().toISOString())));
     if (!k) continue;
     try {
@@ -156,12 +159,14 @@ export function provenanceFromAttestations(attestations: Obj, v: Obj, trust: Obj
     const subject = st.subject?.find((s: Obj) => decodeURIComponent(s.name) === `pkg:npm/${v.name}@${v.version}`);
     const integrityHex = Buffer.from(String(v.dist.integrity).replace(/^sha512-/, ""), "base64").toString("hex");
     const same = subject?.digest?.sha512 === integrityHex;
+    // Who built it is Fulcio's word in the certificate. The record's own text is written by the build itself.
+    const id = r.identity;
+    const github = id.issuer === "https://token.actions.githubusercontent.com";
     return {
-      verified: same, why: same ? null : "the provenance is for other bytes",
+      verified: same && github, why: !same ? "the provenance is for other bytes" : github ? null : "the certificate isn't for a GitHub Actions build",
       repository: pd.externalParameters.workflow.repository, workflow: pd.externalParameters.workflow.path, ref: pd.externalParameters.workflow.ref,
-      owner_id: String(pd.internalParameters.github.repository_owner_id), repository_id: String(pd.internalParameters.github.repository_id),
-      hosted: st.predicate.runDetails.builder.id === "https://github.com/actions/runner/github-hosted",
-      commit: pd.resolvedDependencies?.find((d: Obj) => d.digest?.gitCommit)?.digest.gitCommit, ...(r.san ? { san: r.san } : {}),
+      ...(id.owner_id ? { owner_id: id.owner_id } : {}), ...(id.repository_id ? { repository_id: id.repository_id } : {}),
+      hosted: id.runner === "github-hosted", ...(id.commit ? { commit: id.commit } : {}), ...(r.san ? { san: r.san } : {}),
     };
   } catch {
     return { verified: false, why: "the provenance doesn't say who built it" };
@@ -325,10 +330,18 @@ export async function npmTree(text: string, importerPath: string, root: Obj, pla
   return { entries: [...out.values()], problems };
 }
 
+/** The lockfile's address, refused when, read as an address, it isn't that very path in that repository at that commit. */
+export function lockfileAddress(repoPath: string, commit: string, path: string): string {
+  const want = `/${repoPath}/${commit}/${path}`;
+  const url = new URL(`https://raw.githubusercontent.com${want}`);
+  if (url.hostname !== "raw.githubusercontent.com" || url.pathname !== want || url.search || url.hash || url.pathname.includes("%")) throw new Error("the lockfile's path leads out of the publisher's repository");
+  return url.href;
+}
+
 async function treeFromLockfile(install: GetDeclaration, root: Obj, commit: string, deps: HoleDeps, packument: Packument): Promise<Tree & { lockfile: string }> {
   const repoPath = new URL(install.publisher.repository).pathname.replace(/^\//, "");
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error("the provenance names no commit");
-  const text = (await deps.get(`https://raw.githubusercontent.com/${repoPath}/${commit}/${install.lockfile.path}`, "buf", CAPS.json) as Buffer).toString("utf8");
+  const text = (await deps.get(lockfileAddress(repoPath, commit, install.lockfile.path), "buf", CAPS.json) as Buffer).toString("utf8");
   const platform = deps.platform ?? process.platform, arch = deps.arch ?? process.arch;
   const format = install.lockfile.format ?? (install.lockfile.path.endsWith("package-lock.json") ? "npm" : "pnpm");
   const tree = format === "npm"
@@ -354,7 +367,7 @@ export async function plan(install: GetDeclaration, deps: HoleDeps, { wanted, in
     const labels: Label[] = [];
     const notes = [`version ${pick.version}: ${pick.why}`];
     if (pick.held_back) labels.push({ code: "version_held_back", package: install.package, detail: `${pick.version}: ${pick.why}` });
-    if (!registrySigned(root, doc.time[pick.version], trust)) blockers.push(`${install.package}@${pick.version}: the registry's signature doesn't verify`);
+    if (!registrySigned(root, { name: install.package, version: pick.version }, doc.time[pick.version], trust)) blockers.push(`${install.package}@${pick.version}: the registry's signature doesn't verify`);
     const prov = root.dist?.attestations?.url ? provenanceFromAttestations(await deps.get(root.dist.attestations.url, "json", CAPS.json), root, trust) : null;
     const bad = matchesPolicy(prov, install.publisher);
     if (bad) blockers.push(`${install.package}@${pick.version}: ${bad}`);
@@ -374,7 +387,7 @@ export async function plan(install: GetDeclaration, deps: HoleDeps, { wanted, in
         row.hash_from_registry = true;
         labels.push({ code: "hash_from_registry", package: `${e.name}@${e.version}`, detail: "version from the lockfile; hash from npm's signature, not from the lockfile" });
       } else if (v.dist.integrity !== e.integrity) { blockers.push(`${e.name}@${e.version}: the lockfile's hash isn't the registry's`); continue; }
-      if (!registrySigned(v, d.time?.[e.version], trust)) { blockers.push(`${e.name}@${e.version}: the registry's signature doesn't verify`); continue; }
+      if (!registrySigned(v, { name: e.name, version: e.version }, d.time?.[e.version], trust)) { blockers.push(`${e.name}@${e.version}: the registry's signature doesn't verify`); continue; }
       if (Date.parse(d.time?.[e.version]) > Date.parse(doc.time[pick.version])) blockers.push(`${e.name}@${e.version} was published after ${install.package}`);
       row.scripts = Object.keys(v.scripts ?? {}).filter(isScript);
       const p = e.name === install.package ? prov : v.dist?.attestations?.url ? provenanceFromAttestations(await deps.get(v.dist.attestations.url, "json", CAPS.json), v, trust) : null;
@@ -471,5 +484,5 @@ export async function provenanceOf(name: string, version: string | undefined, de
   if (!pv) throw new Error(`${name}@${v} isn't on the registry`);
   const trust = trustOf(deps);
   const provenance = pv.dist?.attestations?.url ? provenanceFromAttestations(await deps.get(pv.dist.attestations.url, "json", CAPS.json), pv, trust) : null;
-  return { package: name, version: v, provenance, registry_signed: registrySigned(pv, doc.time?.[v], trust) };
+  return { package: name, version: v, provenance, registry_signed: registrySigned(pv, { name, version: v }, doc.time?.[v], trust) };
 }
