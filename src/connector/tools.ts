@@ -12,8 +12,10 @@
  *   install. A changed byte, even with its time restored, is "changed on disk", and the copy isn't run
  *   until it is installed again. The record also says which package it is and whose, and a connector that
  *   names another one doesn't run it, whatever the folder is called.
- * - **Removes only what it made:** version folders, staging folders and its own record. A folder that holds
- *   anything else and no record of ours is somebody's work, and nothing is installed into it.
+ * - **Removes only what it made, and a name never says so.** A version folder is removed only when every file in it
+ *   is the one its own list says was installed, and a staging folder only when it holds our mark. A folder that
+ *   holds anything else and no record of ours is somebody's work: nothing is installed into it, and nothing in it
+ *   is touched. A copy that changed after it was installed is set aside, never removed.
  */
 
 import { createHash, randomBytes } from "node:crypto";
@@ -26,6 +28,9 @@ export const TOOL_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const VERSION = /^\d+\.\d+\.\d+$/;
 const CURRENT = "current.json";
 const FILES = ".files.json";
+/** In a staging folder from the moment it is made, so one left by an install that was cut off is known as ours. */
+const MARK = ".made-by-ideaspaces-connector-get";
+const MARK_TEXT = "Made by `ideaspaces connector get`, which removes this folder.\n";
 
 /** Before the script, on every Node this starts: no debugger for another process of the same person to open. */
 export const NODE_FLAGS: readonly string[] = ["--disable-sigusr1"];
@@ -44,8 +49,9 @@ const programOf = (get: GetDeclaration): Program => ({ package: get.package, rep
 const sameProgram = (a: Program | undefined, b: Program): boolean => !!a && a.package === b.package && a.owner_id === b.owner_id && a.repository_id === b.repository_id;
 const nameProgram = (p: Program | undefined): string => (p ? `${p.package} from ${p.repository}` : "a program with no record of whose it is");
 
-/** The names this command makes in a tool's folder, and the only ones it removes. */
-const OURS = /^(?:\d+\.\d+\.\d+-[a-z0-9]+-[a-z0-9]+|\.staging-[0-9a-f]{12}|\.old-[0-9a-f]{12}|\.current\.json-[0-9a-f]{12}|current\.json)$/;
+const STAGING = /^\.staging-[0-9a-f]{12}$/;
+/** The names a version folder has: in use or the one before, and set aside. Only where to look: `asInstalled` says whether it's ours. */
+const VERSIONS = /^(?:\d+\.\d+\.\d+-[a-z0-9]+-[a-z0-9]+|\.old-[0-9a-f]{12})$/;
 
 export const slot = (version: string, platform = process.platform, arch = process.arch) => `${version}-${platform}-${arch}`;
 
@@ -88,6 +94,24 @@ async function hashes(dir: string): Promise<Record<string, string>> {
   return out;
 }
 
+const isFolder = (path: string): Promise<boolean> => fs.lstat(path).then((s) => s.isDirectory(), () => false);
+
+/** Whether a folder holds exactly the files its own list says were installed: none changed, added or missing. */
+async function asInstalled(folder: string): Promise<boolean> {
+  if (!(await isFolder(folder))) return false;
+  try {
+    const want = JSON.parse(await fs.readFile(join(folder, FILES), "utf8")) as Record<string, string>;
+    const got = await hashes(folder);
+    const names = Object.keys(want);
+    return names.length > 0 && names.length === Object.keys(got).length && names.every((p) => got[p] === want[p]);
+  } catch { return false; }
+}
+
+/** Whether a folder is one an install of ours was being put together in. */
+async function isOurStaging(folder: string): Promise<boolean> {
+  return (await isFolder(folder)) && (await fs.readFile(join(folder, MARK), "utf8").catch(() => null)) === MARK_TEXT;
+}
+
 export type Verified = { ok: true; installed: Installed; folder: string } | NotRunnable;
 export type NotRunnable = { ok: false; why: "none" | "changed_on_disk" } | { ok: false; why: "another_program"; holds: string };
 
@@ -104,12 +128,7 @@ export async function verifyInstalled(tools: string, id: string, get: GetDeclara
   if (!installed) return { ok: false, why: "none" };
   if (!sameProgram(installed.program, programOf(get))) return { ok: false, why: "another_program", holds: nameProgram(installed.program) };
   const folder = join(tools, id, installed.folder);
-  try {
-    const want = JSON.parse(await fs.readFile(join(folder, FILES), "utf8")) as Record<string, string>;
-    const got = await hashes(folder);
-    const same = Object.keys(want).length === Object.keys(got).length && Object.entries(want).every(([p, h]) => got[p] === h);
-    return same ? { ok: true, installed, folder } : { ok: false, why: "changed_on_disk" };
-  } catch { return { ok: false, why: "changed_on_disk" }; }
+  return (await asInstalled(folder)) ? { ok: true, installed, folder } : { ok: false, why: "changed_on_disk" };
 }
 
 /**
@@ -152,20 +171,23 @@ export interface ToolParts { plan: typeof plan; installInto: typeof installInto;
 const REAL: ToolParts = { plan, installInto, smoke: versionAnswers };
 
 /**
- * The copy in use there, or null, when a program may be installed in that folder. Throws when the folder holds
- * another connector's program, or somebody's files and none of ours.
+ * The copy in use there, or null, when a program may be installed in that folder. Without a record that says whose
+ * program it is, only an empty folder will do, or one with nothing but what a cut-off install of ours left.
+ * Throws otherwise, and when the folder holds another connector's program.
  */
 export async function mayInstall(tools: string, id: string, decl: GetDeclaration): Promise<Installed | null> {
   const base = join(tools, id);
   const current = await installedTool(tools, id);
-  if (current) {
-    // A copy from before the record said whose it is may be replaced, and isn't run until it is.
-    if (current.program && !sameProgram(current.program, programOf(decl))) throw new Error(`${base} holds ${nameProgram(current.program)}, so nothing was installed there. Give this one a folder of its own with --tool.`);
+  if (current?.program) {
+    if (!sameProgram(current.program, programOf(decl))) throw new Error(`${base} holds ${nameProgram(current.program)}, so nothing was installed there. Give this one a folder of its own with --tool.`);
     return current;
   }
   let names: string[] = [];
   try { names = await fs.readdir(base); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new Error(`${base} can't be used for a program (${(error as NodeJS.ErrnoException).code ?? "unknown error"}).`); }
-  if (names.some((n) => !OURS.test(n) && n !== ".DS_Store")) throw new Error(`${base} already holds files this command didn't make, so nothing was installed there and nothing was touched. Choose another place with --into, or another name with --tool.`);
+  for (const n of names) {
+    if (n === ".DS_Store" || (STAGING.test(n) && (await isOurStaging(join(base, n))))) continue;
+    throw new Error(`${base} already holds files, and nothing there says this command made them, so nothing was installed there and nothing was touched. Choose another place with --into, or another name with --tool.`);
+  }
   return null;
 }
 
@@ -179,35 +201,42 @@ export async function installTool(tools: string, id: string, decl: GetDeclaratio
   if (!VERSION.test(version)) throw new Error(`${version} isn't a version to install: give the exact one the plan showed, such as 1.2.3.`);
   const base = join(tools, id);
   const current = await mayInstall(tools, id, decl);
+  const folder = slot(version), target = join(base, folder);
+  // A folder of that name that isn't the one in use, and isn't as installed, may be anybody's.
+  if (current?.folder !== folder && (await fs.lstat(target).then(() => true, () => false)) && !(await asInstalled(target)))
+    throw new Error(`${target} isn't as this command installed it, so nothing was installed and nothing was touched. Move it away first, or choose another place with --into.`);
   const p: Plan = await parts.plan(decl, deps, { wanted: version, ...(current ? { installed: current.version } : {}) });
   if (!p.ok || p.version !== version) throw new Error(`Couldn't verify the release, so nothing was installed: ${p.blockers[0] ?? p.why ?? "it changed since it was shown"}.`);
   await fs.mkdir(base, { recursive: true });
   const staging = join(base, `.staging-${randomBytes(6).toString("hex")}`);
+  await fs.mkdir(staging);
   try {
-    const done = await parts.installInto(p, staging, deps);
-    await fs.writeFile(join(staging, FILES), JSON.stringify(await hashes(staging)));
+    await fs.writeFile(join(staging, MARK), MARK_TEXT);
+    const fresh = join(staging, "tool");
+    const done = await parts.installInto(p, fresh, deps);
+    await fs.writeFile(join(fresh, FILES), JSON.stringify(await hashes(fresh)));
     const checked = runCheckOf(decl);
-    if (checked === "version" && !(await parts.smoke(join(staging, ...decl.run.entry.split("/")), staging, version)))
+    if (checked === "version" && !(await parts.smoke(join(fresh, ...decl.run.entry.split("/")), fresh, version)))
       throw new Error(`the program didn't answer with ${version} when run with --version`);
     if (checked === "none") {
       p.labels.push({ code: "not_run_before_use", package: decl.package, detail: decl.run.check === "none" ? "the connector says its program can't be checked by running it, so it wasn't run before it was switched in" : `the connector asks for a check this CLI doesn't know (${decl.run.check}), so the program wasn't run before it was switched in` });
     }
-    const folder = slot(version);
     // A reinstall of the version in use replaces it only after the new copy answered.
-    const target = join(base, folder);
-    const aside = join(base, `.old-${randomBytes(6).toString("hex")}`);
-    const had = await fs.stat(target).then(() => true, () => false);
-    if (had) await fs.rename(target, aside);
-    await fs.rename(staging, target);
+    if (await fs.lstat(target).then(() => true, () => false)) {
+      const aside = join(base, `.old-${randomBytes(6).toString("hex")}`);
+      const changed = !(await asInstalled(target));
+      await fs.rename(target, aside);
+      if (changed) p.labels.push({ code: "changed_copy_kept", package: decl.package, detail: `the copy that was there had changed since it was installed, so it was set aside and not removed: ${aside}` });
+    }
+    await fs.rename(fresh, target);
     const record: Installed = { version, at: Date.now(), files: done.files, folder, program: programOf(decl) };
-    const tmp = join(base, `.${CURRENT}-${randomBytes(6).toString("hex")}`);
-    await fs.writeFile(tmp, JSON.stringify(record));
-    await fs.rename(tmp, join(base, CURRENT));
-    // Keep the one before; remove anything older that this command made, and what was set aside.
-    const keep = new Set([folder, ...(current && current.folder !== folder ? [current.folder] : [])]);
+    await fs.writeFile(join(staging, CURRENT), JSON.stringify(record));
+    await fs.rename(join(staging, CURRENT), join(base, CURRENT));
+    // Keep the one before; remove anything older that this command made, and what was set aside unchanged.
+    const keep = new Set([folder, ...(current ? [current.folder] : [])]);
     for (const name of await fs.readdir(base)) {
-      if (name === CURRENT || keep.has(name) || !OURS.test(name)) continue;
-      await fs.rm(join(base, name), { recursive: true, force: true });
+      const at = join(base, name);
+      if (!keep.has(name) && ((VERSIONS.test(name) && (await asInstalled(at))) || (STAGING.test(name) && (await isOurStaging(at))))) await fs.rm(at, { recursive: true, force: true });
     }
     return { tool: id, installed: version, folder: target, downloaded_bytes: done.downloaded_bytes, files: done.files, scripts_run: 0, checked, plan: p };
   } catch (error) {

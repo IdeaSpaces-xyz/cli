@@ -10,8 +10,8 @@
  *   open its debugger, which reads its memory. `shutDebugger` turns that off before a key is read, and
  *   refuses to read one when a debugger is already open.
  * - **What it looks like:** a declared `shape` is compared, and a key that differs is labelled, never refused.
- * - **What is written of it:** nothing. Its exact text is replaced in everything the program answers
- *   (`redactor`). A disguised copy, such as base64 or a part of it, isn't found.
+ * - **What is written of it:** nothing. Its text, percent-encoded too, is replaced in everything the program
+ *   answers (`redactor`). A disguised copy, such as base64 or a part of it, isn't found.
  */
 
 import { fstatSync } from "node:fs";
@@ -109,9 +109,20 @@ export function shapeLabels(decl: KeySignInDeclaration, key: string): KeyLabel[]
 
 export interface Redact { text(s: string): string; value<T>(v: T): T }
 
-/** Replaces the key's exact text, as it is, as JSON writes it or as a number, with `[secret]`. With no key, changes nothing. */
+/** The key as it may stand in a text: as it is, percent-encoded as web addresses and forms write it, and each of those as JSON writes it. */
+function formsOf(key: string): string[] {
+  const encoded = encodeURIComponent(key);
+  const every = (s: string, chars: RegExp) => s.replace(chars, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  const web = [encoded, every(encoded, /[!'()*]/g), encodeURI(key), new URLSearchParams({ k: key }).toString().slice(2)];
+  const lower = web.map((s) => s.replace(/%[0-9A-F]{2}/g, (h) => h.toLowerCase()));
+  const json = (s: string) => { const j = JSON.stringify(s).slice(1, -1); return [j, j.replaceAll("/", "\\/")]; };
+  // The longest first, so a shorter form never leaves the rest of a longer one behind.
+  return [...new Set([key, ...web, ...lower].flatMap((s) => [s, ...json(s)]))].sort((a, b) => b.length - a.length);
+}
+
+/** Replaces the key, in each of its forms (`formsOf`) and as a number, with `[secret]`. With no key, changes nothing. */
 export function redactor(key: string | null): Redact {
-  const forms = key ? [...new Set([key, JSON.stringify(key).slice(1, -1)])] : [];
+  const forms = key ? formsOf(key) : [];
   const text = (s: string) => forms.reduce((t, f) => t.split(f).join("[secret]"), s);
   const value = (v: unknown): unknown =>
     typeof v === "string" ? text(v)

@@ -65,7 +65,7 @@ const USAGE = {
   "sign-in": "ideaspaces connector sign-in [<dir>] [--id <sign-in>] [--option <id>[,<id>…]] [--into <tools>] [--tool <name>] [--json]",
   "sign-out": "ideaspaces connector sign-out [<dir>] [--id <sign-in>] [--into <tools>] [--tool <name>] [--json]",
   status: "ideaspaces connector status [<dir>] [--id <sign-in>] [--key-fd <n>] [--into <tools>] [--tool <name>] [--json]",
-  serve: "ideaspaces connector serve [<dir>] --level none|read_only|read_and_change --agent <name> [--accepted-fd <n>] [--record-fd <n>] [--id <sign-in>] [--key-fd <n>] [--into <tools>] [--tool <name>]",
+  serve: "ideaspaces connector serve [<dir>] --level none|read_only|read_and_change --agent <name> --record-fd <n> [--accepted-fd <n>] [--id <sign-in>] [--key-fd <n>] [--into <tools>] [--tool <name>]",
   try: "ideaspaces connector try [<dir>] [<empty scratch folder>] [--id <sign-in>] [--key-fd <n>] [--call <tool> [--arguments <json object>]] [--json]",
 };
 
@@ -129,6 +129,7 @@ const NOT_USABLE: Record<NonNullable<HoleReport["why"]>, string> = {
   not_here_yet: "not usable here yet",
   unknown_mode: "not a mode the kind names",
   not_as_declared: "not usable as declared",
+  needs_another: "needs another declaration that isn't there or can't be used",
 };
 
 function describeHole(h: HoleReport): string {
@@ -138,6 +139,9 @@ function describeHole(h: HoleReport): string {
   ];
   return `${word(h.mode)}, ${h.usable ? "usable" : NOT_USABLE[h.why ?? "not_as_declared"]}${more.length ? ` (${more.join("; ")})` : ""}`;
 }
+
+/** How many unread keys are shown; `--json` has them all. */
+const SHOWN = 20;
 
 export function describeCheck(report: CheckReport): string {
   if (report.could_not_read) {
@@ -167,7 +171,7 @@ export function describeCheck(report: CheckReport): string {
   if (report.missing.length) lines.push("missing:", ...report.missing.map((m) => `  ${m}`));
   if (report.problems.length) lines.push("problems:", ...report.problems.map(finding));
   if (report.warnings.length) lines.push("labels:", ...report.warnings.map(finding));
-  if (report.not_read?.length) lines.push("declared, not read by this check (a typo, or for another host):", ...report.not_read.map((p) => `  ${oneLine(p)}`));
+  if (report.not_read?.length) lines.push("declared, not read by this check (a typo, or for another host):", ...report.not_read.slice(0, SHOWN).map((p) => `  ${oneLine(p)}`), ...(report.not_read.length > SHOWN ? [`  and ${report.not_read.length - SHOWN} more: --json names them all`] : []));
   if (report.hash) lines.push(`files: ${report.files}, hash: ${report.hash}`);
   return lines.join("\n");
 }
@@ -289,6 +293,7 @@ async function cmdProvenance(args: string[], output: Output): Promise<number> {
         `  repository_id: "${p.repository_id}"`,
         `  workflow: "${p.workflow}"`,
         `  ref: "${p.ref}"`,
+        ...(p.ref?.startsWith("refs/tags/") ? ["", "That ref is this release's tag alone. `refs/tags/*`, or a fixed start such as `refs/tags/v*`, stands for any tag that ends in the version, and a person is told that anyone who can push a tag there can release."] : []),
         ...(p.commit ? ["", `built from commit ${p.commit}: the lockfile is read there.`] : []),
       ].join("\n")
     : `${r.package}@${r.version} has ${p ? `a build record that doesn't verify: ${p.why}` : "no build record"}, so connector.get with mode: npm can't install it.`;
@@ -356,6 +361,7 @@ function describeVisit(id: string, v: Visit, withKey: boolean): string[] {
     `${id} answers as ${v.name || "a server with no name"}${v.version ? ` ${v.version}` : ""}, over the Model Context Protocol ${v.protocol}: ${v.tools.length} tools.`,
     ...v.tools.map((t) => `  ${oneLine(t.name)}: ${MARK_WORDS[t.mark]}`),
     ...(v.dropped ? [`${v.dropped} listed that can't be used: listed twice, or not a tool.`] : []),
+    ...(v.resources ? ["It has resources, not carried yet: their names and descriptions aren't covered by a yes."] : []),
     ...(others === null ? ["Whether it starts other programs wasn't checked."]
       : others ? [`It had started ${others} other program${others === 1 ? "" : "s"}${withKey ? ", which got the key where other programs can read it" : ""}.`] : []),
     ...(withKey && !v.call ? ["Whether its service accepts the key isn't known until a tool is called."] : []),
@@ -370,6 +376,8 @@ async function handedKey(flags: Flags): Promise<string | null> {
   await shutDebugger();
   return readKeyFd(flags["key-fd"]);
 }
+
+const startedWithout = (others: string[]): string[] => (others.length ? [`It started without ${others.join(", ")}: one key is handed over, the one --id names.`] : []);
 
 /** Verified again right before it is started; with its key, when it takes one. */
 async function programStart(c: Connector, tools: string, key: KeySignInDeclaration | null, value: string | null): Promise<ProgramStart & { version: string }> {
@@ -392,7 +400,8 @@ async function cmdServerStatus(c: Connector, flags: Flags, output: Output, value
     output.result({ tool: c.tool, state: "cant_check", version: start.version, why }, `${c.tool} ${start.version} couldn't be asked: ${why}`);
     return 1;
   }
-  output.result({ tool: c.tool, state: "answers", version: start.version, server: v }, describeVisit(c.tool, v, key !== null).join("\n"));
+  const others = otherKeys(c, key);
+  output.result({ tool: c.tool, state: "answers", version: start.version, ...(others.length ? { keys_not_given: others } : {}), server: v }, [...describeVisit(c.tool, v, key !== null), ...startedWithout(others)].join("\n"));
   return 0;
 }
 
@@ -460,12 +469,10 @@ async function cmdServe(args: string[], flags: Flags): Promise<number> {
   // The host's descriptors first, so that nothing started here could inherit them.
   const value = await handedKey(flags);
   const accepted: AcceptedTools = flags["accepted-fd"] === undefined ? {} : readAccepted(readHostFd(flags["accepted-fd"], "--accepted-fd", "the accepted tools", 1024 * 1024).toString("utf8"));
-  let record: (line: RecordLine) => void = () => undefined;
-  if (flags["record-fd"] !== undefined) {
-    const fd = /^\d+$/.test(String(flags["record-fd"])) ? Number(flags["record-fd"]) : 0;
-    try { if (fd < 3) throw new Error(); fstatSync(fd); } catch { throw new Refused("--record-fd needs a descriptor the host opened, 3 or more."); }
-    record = recordTo(fd);
-  }
+  if (flags["record-fd"] === undefined) throw new Refused("serve starts nothing without a record of what it does: --record-fd <n>, a descriptor the host opened.");
+  const fd = /^\d+$/.test(String(flags["record-fd"])) ? Number(flags["record-fd"]) : 0;
+  try { if (fd < 3) throw new Error(); fstatSync(fd); } catch { throw new Refused("--record-fd needs a descriptor the host opened, 3 or more."); }
+  const record = recordTo(fd);
   const { level, agent } = flags;
   if (!isLevel(level)) throw new Refused(`serve needs the level the person chose for this agent: --level ${LEVELS.join(", ")}.`);
   if (typeof agent !== "string" || !oneLine(agent).trim()) throw new Refused("serve needs the name of the agent it serves, for the record: --agent <name>.");
@@ -475,6 +482,8 @@ async function cmdServe(args: string[], flags: Flags): Promise<number> {
   if (!installed.ok) throw new Refused(notRunnable(c.tool, installed));
   const key = keyOf(c, flags);
   if (key && value === null && level !== "none") throw needsKey(c, key);
+  const others = otherKeys(c, key);
+  if (others.length && level !== "none") tell(`${c.tool} starts without ${others.join(", ")}: one key is handed over, the one --id names.`);
   if (flags["accepted-fd"] === undefined && level !== "none") tell(`No accepted tools were given (--accepted-fd), so every tool of ${c.tool} is off.`);
   const who = oneLine(agent).trim().slice(0, 100);
   const leave = () => process.exit(130);
@@ -503,19 +512,24 @@ interface TryReport {
   install?: Omit<InstallResult, "plan">;
   status?: StatusAnswer;
   /** For a connector whose program takes a key: which one. */
-  key?: { id: string; label: string; env: string; labels: KeyLabel[]; not_given?: true };
+  key?: { id: string; label: string; env: string; labels: KeyLabel[]; not_given?: true; others?: string[] };
   /** For an MCP server: what one start of it showed. */
   server?: Visit;
   stopped?: string;
 }
 
-/** The key this connector's program takes: the entry `--id` names, or the first usable one. */
+/** The keys a connector declares beside this one, usable or not, by id: its program starts without them, which is always said. */
+const otherKeys = (c: Connector, key: KeySignInDeclaration | null): string[] =>
+  (key ? (c.report.holes?.sign_in ?? []).filter((h) => h.mode === "key" && h.id !== key.id).map((h) => h.id ?? "(no id)") : []);
+
+/** The key this connector's program takes: the entry `--id` names, or the only one declared. Of several, none is chosen for the person. */
 function keyOf(c: Connector, flags: Flags): KeySignInDeclaration | null {
   const usable = new Set((c.report.holes?.sign_in ?? []).filter((h) => h.usable && h.mode === "key").map((h) => h.id));
   const keys = c.signIns.filter((s): s is KeySignInDeclaration => s.mode === "key" && usable.has(s.id));
   if (flags.id === undefined) {
     // One that is declared and can't be used is said, never left out: the program would start without its key.
-    const declared = (c.report.holes?.sign_in ?? []).find((h) => h.mode === "key");
+    const all = (c.report.holes?.sign_in ?? []).filter((h) => h.mode === "key"), declared = all[0];
+    if (all.length > 1) throw new Refused(`${c.dir} declares ${all.length} keys, and one is handed over here, so nothing was started. Name it with --id: ${all.map((h) => `${h.id ?? "(no id)"} (${describeHole(h)})`).join(", ")}. The program then starts without the others.`);
     if (!keys[0] && declared) throw cantUse(c, `connector.sign_in ${declared.id ?? "(no id)"}`, declared, "a key whose fields read");
     return keys[0] ?? null;
   }
@@ -526,7 +540,7 @@ function keyOf(c: Connector, flags: Flags): KeySignInDeclaration | null {
 
 function describeKey(k: NonNullable<TryReport["key"]>, tool: string): string[] {
   if (k.not_given) return [`key: ${k.id} wasn't given, so ${tool} wasn't started. Run this in a terminal to type it; it's used once and not kept.`];
-  return k.labels.map((l) => `key: ${l.detail}.`);
+  return [...k.labels.map((l) => `key: ${l.detail}.`), ...startedWithout(k.others ?? [])];
 }
 
 /** The one call `try` makes: by a person at a terminal, of a tool they name, with what they typed. */
@@ -568,6 +582,9 @@ async function cmdTry(args: string[], flags: Flags, output: Output): Promise<num
   if (!t.check.connector) { t.stopped = "it isn't a connector"; return done(); }
   const c = await readConnector(dir, flags);
   if (!c.get) { t.stopped = cantUse(c, "connector.get", c.report.holes?.get, "mode: npm").message; return done(); }
+  // Before anything is fetched: which key it would be.
+  let key: KeySignInDeclaration | null = null;
+  try { if (c.run?.mode === "mcp_server") key = keyOf(c, flags); } catch (error) { t.stopped = (error as Error).message; return done(); }
   t.plan = await plan(c.get, holeDeps());
   if (!t.plan.ok || !t.plan.version) { t.stopped = "the plan can't be installed"; return done(); }
   try {
@@ -582,10 +599,10 @@ async function cmdTry(args: string[], flags: Flags, output: Output): Promise<num
     if (call) t.stopped = "--call needs a connector whose run is an mcp_server";
     return done();
   }
-  const key = keyOf(c, flags);
   try {
     if (key) {
-      t.key = { id: key.id, label: key.label, env: key.env, labels: [] };
+      const others = otherKeys(c, key);
+      t.key = { id: key.id, label: key.label, env: key.env, labels: [], ...(others.length ? { others } : {}) };
       if (given === null && !process.stdin.isTTY) { t.key.not_given = true; return done(); }
       if (given === null) {
         await shutDebugger();
@@ -623,6 +640,7 @@ const HELP = [
   "~/.ideaspaces/tools), in <tool>/<version>-<platform>-<arch>, and is checked before every run. --tool",
   "names that folder; without it, the connector folder's own name does.",
   "It is never installed into a folder that holds anything else, and only that connector's program is run from it.",
+  "What get didn't make, or what changed since, is never removed.",
   "",
   "status, sign-in and sign-out run the installed tool's own commands, as the connector declares them.",
   "A connector may declare several sign-ins: --id names one. The tool keeps its own sign-in. With",
@@ -634,9 +652,10 @@ const HELP = [
   "and that the level allows: at read_only, the ones the server marks as only reading, unless the person",
   'chose otherwise. The app sends what was accepted on --accepted-fd, {"<tool>":{"hash":"sha256:…"}} with',
   "read_only and read_and_change as the person's own choices, and the hashes status --json gives. With nothing",
-  "sent, every tool is off. Each call goes to --record-fd as one JSON line, with no argument and no answer.",
-  "What a tool does, or what its arguments let it do, isn't held. The server's own instructions, its prompts, and",
-  "what it asks of its client aren't carried.",
+  "sent, every tool is off. Each call goes to --record-fd as one JSON line, with no argument and no answer;",
+  "without a record, serve doesn't start. What a tool does, or what its arguments let it do, isn't held. The",
+  "server's own instructions, its prompts, its resources, and what it asks of its client aren't carried.",
+  "A connector with more than one key needs --id, and its program starts with that key only, which is said.",
   "",
   "try checks, plans, installs into a scratch folder and asks the status: all a builder can measure.",
   "For an MCP server it starts it once and lists its tools; --call <tool> --arguments <json> makes one call,",

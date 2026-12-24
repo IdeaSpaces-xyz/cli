@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +14,7 @@ import {
 import { installTool, installedTool, verifyInstalled, type ToolParts } from "../connector/tools.js";
 
 /* `connector.get` with `mode: npm`, its parts, offline. The fixtures are npm's own published attestations and
- * registry signatures, saved 2026-12-22. */
+ * registry signatures, saved 2026-12-22 (nanoid's 2026-12-24). */
 const here = dirname(fileURLToPath(import.meta.url));
 const fx = (f: string) => JSON.parse(readFileSync(join(here, "fixtures", "connector-npm", f), "utf8"));
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -50,11 +50,20 @@ describe("the publisher policy, the registry's signature and the version", () =>
   const policy = { repository: "https://github.com/cloudflare/workers-sdk", owner_id: "314135", repository_id: "426659329", workflow: ".github/workflows/changesets.yml", ref: "refs/heads/main" };
   const good = { verified: true, repository: policy.repository, workflow: policy.workflow, ref: policy.ref, owner_id: "314135", repository_id: "426659329", hosted: true, san: `URI:${policy.repository}/${policy.workflow}@${policy.ref}` };
   it("refuses another repository, another workflow, a self-hosted runner, or none", () => {
-    expect(matchesPolicy(good, policy)).toBeNull();
-    expect(matchesPolicy({ ...good, repository_id: "1" }, policy)).toMatch(/another repository/);
-    expect(matchesPolicy({ ...good, workflow: ".github/workflows/x.yml" }, policy)).toMatch(/another workflow/);
-    expect(matchesPolicy({ ...good, hosted: false }, policy)).toMatch(/GitHub-hosted/);
-    expect(matchesPolicy(null, policy)).toMatch(/no verified provenance/);
+    expect(matchesPolicy(good, policy, "4.176.2")).toBeNull();
+    expect(matchesPolicy({ ...good, repository_id: "1" }, policy, "4.176.2")).toMatch(/another repository/);
+    expect(matchesPolicy({ ...good, workflow: ".github/workflows/x.yml" }, policy, "4.176.2")).toMatch(/another workflow/);
+    expect(matchesPolicy({ ...good, hosted: false }, policy, "4.176.2")).toMatch(/GitHub-hosted/);
+    expect(matchesPolicy(null, policy, "4.176.2")).toMatch(/no verified provenance/);
+  });
+  it("takes any release tag only when the connector declares it, for this version, and the certificate names that very tag", () => {
+    const built = (ref: string) => ({ ...good, ref, san: `URI:${policy.repository}/${policy.workflow}@${ref}` });
+    const any = { ...policy, ref: "refs/tags/v*" };
+    expect(matchesPolicy(built("refs/tags/v4.176.2"), any, "4.176.2")).toBeNull();
+    expect(matchesPolicy(built("refs/tags/v4.176.2"), policy, "4.176.2")).toMatch(/another workflow/);
+    for (const ref of ["refs/tags/v4.176.1", "refs/tags/v14.176.2", "refs/tags/x4.176.2", "refs/heads/v4.176.2", "refs/heads/main"]) expect(matchesPolicy(built(ref), any, "4.176.2"), ref).toMatch(/another workflow/);
+    expect(matchesPolicy({ ...built("refs/tags/v4.176.2"), san: built("refs/tags/v4.176.1").san }, any, "4.176.2")).toMatch(/certificate names another/);
+    expect(matchesPolicy({ ...built("refs/tags/v4.176.2"), repository_id: "1" }, any, "4.176.2")).toMatch(/another repository/);
   });
   it("the registry's signature: the current key, a rotated key for older versions, and a changed integrity", () => {
     const w = fx("wrangler-4.176.2.dist.json"), ms = fx("ms-2.1.3.dist.json");
@@ -73,7 +82,7 @@ describe("the publisher policy, the registry's signature and the version", () =>
     expect(bundle.ok && bundle.identity).toMatchObject({ issuer: "https://token.actions.githubusercontent.com", runner: "github-hosted", owner_id: "314135", repository_id: "426659329", repository: "https://github.com/cloudflare/workers-sdk", ref: "refs/heads/main", commit: expect.stringMatching(/^[0-9a-f]{40}$/) });
     const p = provenanceFromAttestations(att, w, NPM_TRUST)!;
     expect(p).toMatchObject({ verified: true, owner_id: "314135", repository_id: "426659329", hosted: true });
-    expect(matchesPolicy({ ...p, owner_id: undefined }, policy)).toMatch(/another repository/);
+    expect(matchesPolicy({ ...p, owner_id: undefined }, policy, "4.176.2")).toMatch(/another repository/);
     const old = slsa("speed-highlight-core-1.2.7.attestations.json");
     const older = verifyBundle(old, NPM_TRUST.sigstore_trusted_root);
     expect(older.ok && older.identity.runner).toBe("github-hosted");
@@ -119,6 +128,28 @@ describe("the declaration and the network", () => {
     const p = await plan({ ...decl, lockfile: { path: "package-lock.json", importer: ".", format: "npm" } }, { get, now: () => Date.parse("2026-12-30T00:00:00Z"), platform: "darwin", arch: "arm64" });
     expect(p.ok).toBe(false);
     expect(p.blockers).toEqual(["undici@7.0.0: the registry's signature doesn't verify"]);
+  });
+  it("a declaration that takes only release tags doesn't take a build from a branch", async () => {
+    // wrangler is built from its main branch, so a declaration that takes only tags doesn't take it.
+    const w0 = fx("wrangler-4.176.2.dist.json");
+    const w = { ...w0, dist: { ...w0.dist, attestations: { url: "https://registry.npmjs.org/-/npm/v1/attestations/wrangler@4.176.2" } } };
+    const get = async (url: string) => url.endsWith("/wrangler") ? { "dist-tags": { latest: "4.176.2" }, time: { "4.176.2": w0.published }, versions: { "4.176.2": w } } : url.includes("raw.") ? Buffer.from(JSON.stringify({ lockfileVersion: 3, packages: { "": {} } })) : fx("wrangler-4.176.2.attestations.json");
+    const p = await plan({ ...decl, publisher: { ...decl.publisher, ref: "refs/tags/*" } }, { get, now: () => Date.parse("2026-12-30T00:00:00Z") });
+    expect([p.ok, p.blockers]).toEqual([false, [expect.stringMatching(/built by another workflow \(.*@refs\/heads\/main\)/)]]);
+  });
+  it("takes nanoid 6.0.2, really built from its own release tag, and says once what a declared `refs/tags/*` allows", async () => {
+    const n0 = fx("nanoid-6.0.2.dist.json");
+    const n = { ...n0, dist: { ...n0.dist, attestations: { url: "https://registry.npmjs.org/-/npm/v1/attestations/nanoid@6.0.2" } } };
+    const get = async (url: string) => url.endsWith("/nanoid") ? { "dist-tags": { latest: "6.0.2" }, time: { "6.0.2": n0.published }, versions: { "6.0.2": n } }
+      : url.includes("raw.") ? Buffer.from(JSON.stringify({ lockfileVersion: 3, packages: { "": {} } })) : fx("nanoid-6.0.2.attestations.json");
+    const planned = (ref: string) => plan({ mode: "npm", package: "nanoid", publisher: { repository: "https://github.com/ai/nanoid", owner_id: "19343", repository_id: "99401299", workflow: ".github/workflows/release.yml", ref }, lockfile: { path: "package-lock.json", importer: ".", format: "npm" } }, { get, now: () => Date.parse("2026-12-30T00:00:00Z") });
+    const any = await planned("refs/tags/*");
+    expect([any.ok, any.blockers]).toEqual([true, []]);
+    expect(any.labels.filter((l) => l.code === "release_tag")).toEqual([{ code: "release_tag", package: "nanoid@6.0.2", detail: "Built from a release tag: anyone who can push a tag to https://github.com/ai/nanoid can release." }]);
+    // Named exactly, it needs no label; another start, or a branch, isn't this release.
+    const exact = await planned("refs/tags/6.0.2");
+    expect([exact.ok, exact.labels.some((l) => l.code === "release_tag")]).toEqual([true, false]);
+    for (const ref of ["refs/tags/v*", "refs/heads/main"]) expect((await planned(ref)).blockers, ref).toEqual([expect.stringMatching(/built by another workflow \(.*@refs\/tags\/6\.0\.2\)/)]);
   });
   it("reads the lockfile only at an address inside the publisher's repository and commit", () => {
     const at = "a".repeat(40);
@@ -269,6 +300,8 @@ describe("the tools folder: staged, run once, then switched; the old copy kept",
     ...over,
   });
   const deps = { get: async () => { throw new Error("no network in this test"); } };
+  const slot = (v: string) => `${v}-${process.platform}-${process.arch}`;
+  const NOT_OURS = /already holds files, and nothing there says this command made them, so nothing was installed there and nothing was touched/;
 
   it("installs, records the version, and the files are checked before a run", async () => {
     const root = await temp();
@@ -294,7 +327,6 @@ describe("the tools folder: staged, run once, then switched; the old copy kept",
   it("switches to a new version and keeps the one before, and no older", async () => {
     const root = await temp();
     for (const v of ["1.0.0", "1.1.0", "1.2.0"]) await installTool(root, "wrangler", decl, v, deps, parts());
-    const slot = (v: string) => `${v}-${process.platform}-${process.arch}`;
     expect(readdirSync(join(root, "wrangler")).sort()).toEqual(["current.json", slot("1.1.0"), slot("1.2.0")].sort());
     expect(JSON.parse(await readFile(join(root, "wrangler", "current.json"), "utf8"))).toMatchObject({ version: "1.2.0" });
   });
@@ -303,8 +335,51 @@ describe("the tools folder: staged, run once, then switched; the old copy kept",
     const root = await temp(), mine = join(root, "wrangler");
     await mkdir(join(mine, ".git"), { recursive: true });
     await writeFile(join(mine, "notes.md"), "mine");
-    await expect(installTool(root, "wrangler", decl, "1.0.0", deps, parts())).rejects.toThrow(/already holds files this command didn't make, so nothing was installed there and nothing was touched/);
+    await expect(installTool(root, "wrangler", decl, "1.0.0", deps, parts())).rejects.toThrow(NOT_OURS);
     expect(readdirSync(mine).sort()).toEqual([".git", "notes.md"]);
+  });
+  it("never takes a folder's name for its own: folders named like versions, staging or a record keep every file", async () => {
+    const names = [...new Set(["1.0.0-darwin-arm64", "1.1.0-linux-x64", slot("1.0.0"), ".staging-0123456789ab", ".old-0123456789ab"])];
+    for (const only of [names, ...names.map((n) => [n])]) {
+      const root = await temp(), base = join(root, "wrangler");
+      for (const n of only) { await mkdir(join(base, n), { recursive: true }); await writeFile(join(base, n, "mine.md"), "mine"); }
+      await expect(installTool(root, "wrangler", decl, "1.0.0", deps, parts()), only.join()).rejects.toThrow(NOT_OURS);
+      for (const n of only) expect(await readFile(join(base, n, "mine.md"), "utf8")).toBe("mine");
+      expect(readdirSync(base).sort()).toEqual([...only].sort());
+    }
+    for (const record of ["{}", '{"name":"mine"}', JSON.stringify({ version: "1.0.0", at: 1, files: 1, folder: slot("1.0.0") })]) {
+      const root = await temp();
+      await mkdir(join(root, "wrangler"));
+      await writeFile(join(root, "wrangler", "current.json"), record);
+      await expect(installTool(root, "wrangler", decl, "1.0.0", deps, parts())).rejects.toThrow(NOT_OURS);
+      expect(await readFile(join(root, "wrangler", "current.json"), "utf8")).toBe(record);
+    }
+  });
+  it("beside its own versions too, keeps a folder it didn't make, and a copy that changed since", async () => {
+    const root = await temp(), base = join(root, "wrangler");
+    await installTool(root, "wrangler", decl, "1.0.0", deps, parts());
+    // Named like ours; one even has a list of files, which isn't true of it.
+    for (const n of ["0.9.0-darwin-arm64", ".old-0123456789ab", ".staging-0123456789ab"]) { await mkdir(join(base, n)); await writeFile(join(base, n, "mine.md"), "mine"); }
+    await writeFile(join(base, "0.9.0-darwin-arm64", ".files.json"), "{}");
+    await writeFile(join(base, slot("1.0.0"), "added.md"), "mine");
+    for (const v of ["1.1.0", "1.2.0", "1.3.0"]) await installTool(root, "wrangler", decl, v, deps, parts());
+    expect(readdirSync(base).sort()).toEqual([".old-0123456789ab", ".staging-0123456789ab", "0.9.0-darwin-arm64", slot("1.0.0"), slot("1.2.0"), slot("1.3.0"), "current.json"].sort());
+    expect(await readFile(join(base, slot("1.0.0"), "added.md"), "utf8")).toBe("mine");
+    // Asked for again, the version whose folder isn't as installed is refused before anything is fetched.
+    await expect(installTool(root, "wrangler", decl, "1.0.0", deps, parts({ plan: async () => { throw new Error("fetched"); } }))).rejects.toThrow(/isn't as this command installed it, so nothing was installed and nothing was touched/);
+  });
+  it("gets a changed copy in use again, sets the changed one aside, and says where", async () => {
+    const root = await temp(), base = join(root, "wrangler");
+    await installTool(root, "wrangler", decl, "1.0.0", deps, parts());
+    await writeFile(join(base, slot("1.0.0"), "notes.md"), "mine");
+    const r = await installTool(root, "wrangler", decl, "1.0.0", deps, parts());
+    const aside = readdirSync(base).find((n) => n.startsWith(".old-"))!;
+    expect(await readFile(join(base, aside, "notes.md"), "utf8")).toBe("mine");
+    expect(r.plan.labels).toContainEqual(expect.objectContaining({ code: "changed_copy_kept", detail: expect.stringContaining(aside) }));
+    expect(await verifyInstalled(root, "wrangler", decl)).toMatchObject({ ok: true });
+    // Unchanged, the one replaced is removed.
+    await installTool(root, "wrangler", decl, "1.0.0", deps, parts());
+    expect(readdirSync(base).filter((n) => n.startsWith(".old-"))).toEqual([aside]);
   });
   it("removes only what it made: a file somebody put beside its versions stays", async () => {
     const root = await temp();
@@ -316,8 +391,12 @@ describe("the tools folder: staged, run once, then switched; the old copy kept",
   });
   it("starts again after an install that was cut off, and never replaces another connector's program", async () => {
     const root = await temp();
-    await mkdir(join(root, "wrangler", ".staging-0123456789ab"), { recursive: true });
+    // What a killed install leaves: its staging folder, as it was made.
+    let left = "";
+    await installTool(root, "wrangler", decl, "1.0.0", deps, parts({ smoke: async (_e, cwd) => { left = join(root, "copy"); await cp(dirname(cwd), left, { recursive: true }); return false; } })).catch(() => undefined);
+    await cp(left, join(root, "wrangler", ".staging-0123456789ab"), { recursive: true });
     await installTool(root, "wrangler", decl, "1.0.0", deps, parts());
+    expect(readdirSync(join(root, "wrangler")).sort()).toEqual([slot("1.0.0"), "current.json"].sort());
     expect(await installedTool(root, "wrangler")).toMatchObject({ program: { package: "tool", repository: "https://github.com/a/b", owner_id: "1", repository_id: "2" } });
     const other = { ...decl, package: "another" };
     await expect(installTool(root, "wrangler", other, "1.0.0", deps, parts())).rejects.toThrow(/holds tool from https:\/\/github\.com\/a\/b, so nothing was installed there/);

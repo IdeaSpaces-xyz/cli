@@ -12,7 +12,8 @@
  *     CLI ships them (npm-trust.ts).
  *  3. The package's provenance: the Sigstore chain, DSSE and Rekor (sigstore.ts), the subject digest
  *     equal to the tarball's, and the publisher policy, read from the signing certificate: GitHub Actions,
- *     owner and repository by numeric id, workflow path and ref, a GitHub-hosted runner.
+ *     owner and repository by numeric id, workflow path and ref, a GitHub-hosted runner. A ref declared as any
+ *     release tag needs a tag that ends in this very version, and is labelled.
  *  4. The versions from the publisher's own lockfile at the commit the certificate names, at an address
  *     that is still under that repository and commit once it is read as one: pnpm's
  *     `pnpm-lock.yaml` or npm's `package-lock.json`. Nothing is resolved fresh. An entry with a version
@@ -34,7 +35,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "no
 import { dirname, join, normalize, posix, sep } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { parseAllDocuments } from "yaml";
-import type { GetDeclaration, PublisherPolicy } from "@ideaspaces/protocol/connector";
+import { buildRefMatches, type GetDeclaration, type PublisherPolicy } from "@ideaspaces/protocol/connector";
 import { verifyBundle } from "./sigstore.js";
 import { NPM_TRUST } from "./npm-trust.js";
 
@@ -54,7 +55,7 @@ export interface HoleDeps { get: Fetcher; now?: () => number; trust?: Obj; platf
 
 /** Something a person sees beside the plan: what couldn't be checked, or what was chosen for them. */
 export interface Label {
-  code: "no_build_record" | "optional_skipped" | "hash_from_registry" | "version_held_back" | "install_scripts_not_run" | "not_run_before_use";
+  code: "no_build_record" | "optional_skipped" | "hash_from_registry" | "version_held_back" | "install_scripts_not_run" | "not_run_before_use" | "release_tag" | "changed_copy_kept";
   package?: string;
   detail: string;
 }
@@ -173,12 +174,12 @@ export function provenanceFromAttestations(attestations: Obj, v: Obj, trust: Obj
   }
 }
 
-export function matchesPolicy(p: Provenance | null | undefined, policy: Policy): string | null {
+/** Why a build isn't the publisher's for this version, or null when it is. */
+export function matchesPolicy(p: Provenance | null | undefined, policy: Policy, version: string): string | null {
   if (!p?.verified) return `no verified provenance${p?.why ? `: ${p.why}` : ""}`;
-  const wantSan = `URI:${policy.repository}/${policy.workflow}@${policy.ref}`;
   if (p.owner_id !== String(policy.owner_id) || p.repository_id !== String(policy.repository_id)) return `built in another repository (ids ${p.owner_id}/${p.repository_id})`;
-  if (p.workflow !== policy.workflow || p.ref !== policy.ref) return `built by another workflow (${p.workflow}@${p.ref})`;
-  if (p.san !== wantSan) return "the certificate names another workflow";
+  if (p.workflow !== policy.workflow || typeof p.ref !== "string" || !buildRefMatches(policy.ref, p.ref, version)) return `built by another workflow (${p.workflow}@${p.ref})`;
+  if (p.san !== `URI:${policy.repository}/${policy.workflow}@${p.ref}`) return "the certificate names another workflow";
   if (!p.hosted) return "not built on a GitHub-hosted runner";
   return null;
 }
@@ -369,9 +370,16 @@ export async function plan(install: GetDeclaration, deps: HoleDeps, { wanted, in
     if (pick.held_back) labels.push({ code: "version_held_back", package: install.package, detail: `${pick.version}: ${pick.why}` });
     if (!registrySigned(root, { name: install.package, version: pick.version }, doc.time[pick.version], trust)) blockers.push(`${install.package}@${pick.version}: the registry's signature doesn't verify`);
     const prov = root.dist?.attestations?.url ? provenanceFromAttestations(await deps.get(root.dist.attestations.url, "json", CAPS.json), root, trust) : null;
-    const bad = matchesPolicy(prov, install.publisher);
+    const bad = matchesPolicy(prov, install.publisher, pick.version);
     if (bad) blockers.push(`${install.package}@${pick.version}: ${bad}`);
     if (blockers.length) return { ...empty(blockers[0]!), version: pick.version, blockers, labels, notes };
+    const tagged = new Set<string>();
+    const anyTag = (policy: Policy, pkg: string) => {
+      if (!policy.ref.includes("*") || tagged.has(policy.repository)) return;
+      tagged.add(policy.repository);
+      labels.push({ code: "release_tag", package: pkg, detail: `Built from a release tag: anyone who can push a tag to ${policy.repository} can release.` });
+    };
+    anyTag(install.publisher, `${install.package}@${pick.version}`);
     const tree = await treeFromLockfile(install, root, prov!.commit ?? "", deps, packument);
     blockers.push(...tree.problems);
     const entries: LockEntry[] = [{ name: install.package, version: pick.version, integrity: root.dist.integrity, optional: false, via: "the connector", place: `node_modules/${install.package}` }, ...tree.entries];
@@ -394,7 +402,7 @@ export async function plan(install: GetDeclaration, deps: HoleDeps, { wanted, in
       row.provenance = p?.verified ? `${p.repository} ${p.workflow}@${p.ref}` : null;
       const policy = policyFor(install, e.name);
       const ours = !!e.workspace || e.name === install.package || (install.other_publishers ?? []).some((o) => o === policy);
-      if (ours) { const why = matchesPolicy(p, policy); if (why) blockers.push(`${e.name}@${e.version}: ${why}`); }
+      if (ours) { const why = matchesPolicy(p, policy, e.version); if (why) blockers.push(`${e.name}@${e.version}: ${why}`); else anyTag(policy, `${e.name}@${e.version}`); }
       if (!p?.verified) {
         if (p && !p.verified) blockers.push(`${e.name}@${e.version}: its provenance doesn't verify: ${p.why}`);
         else if (e.optional) row.skip = "optional, with no build record";

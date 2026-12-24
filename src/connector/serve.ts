@@ -10,7 +10,8 @@
  * - **Off is held here:** a tool that is off isn't listed, and a call to it by name is refused before the server
  *   hears of it.
  * - **`none`** starts no server and lists nothing.
- * - **The list is asked again** when the server says it changed, before the next list or call is answered.
+ * - **The list is asked again** when the server says it changed, before the next list or call is answered, and
+ *   whoever else was waiting for a list then waits for that one.
  * - **The record:** a line for the key when it's handed over, and one for each call before it is sent. It names the
  *   agent, the tool and `called` or `refused`, never an argument or an answer. When it can't be written, nothing is
  *   sent and the server is stopped.
@@ -18,7 +19,7 @@
  * What it can't hold: what a tool does, or what its arguments let it do. A mark is the server's word.
  *
  * Not carried: the server's own instructions, prompts, completions, progress and log messages, and whatever it asks
- * of its client. A resource and its description are carried at both levels, and aren't part of what is accepted.
+ * of its client. Nor its resources: their names and descriptions are text an agent reads, and no yes covers them yet.
  */
 
 import { writeSync } from "node:fs";
@@ -52,8 +53,7 @@ export function isOn(tool: Tool, level: KindLevel, accepted: AcceptedTools): boo
 
 export type RecordLine =
   | { event: "key_handed"; connector: string; agent: string; sign_in: string }
-  | { event: "tool"; connector: string; agent: string; tool: string | null; outcome: "called" | "refused" }
-  | { event: "resource"; connector: string; agent: string; outcome: "called" };
+  | { event: "tool"; connector: string; agent: string; tool: string | null; outcome: "called" | "refused" };
 
 /** One JSON line on a descriptor the host opened, written before this returns. Throws when it can't be. */
 export function recordTo(fd: number): (line: RecordLine) => void {
@@ -81,9 +81,6 @@ export interface Serve {
   output: Writable;
 }
 
-/** The methods sent on as they are, with only the parameters named, when the server has resources. */
-const RESOURCES: Record<string, "cursor" | "uri"> = { "resources/list": "cursor", "resources/templates/list": "cursor", "resources/read": "uri" };
-
 /** Serve one client until it closes its side or the server ends. Says why it ended. */
 export async function serve(s: Serve): Promise<"closed" | "server_ended" | "no_record"> {
   let server: Server | null = null;
@@ -102,32 +99,29 @@ export async function serve(s: Serve): Promise<"closed" | "server_ended" | "no_r
   };
   const changed = () => { if (!stale) { stale = true; write({ method: "notifications/tools/list_changed" }); } };
 
-  /** The tools as they are now: asked again until no change was told of meanwhile. */
+  /** The tools as they are now: asked again until nothing is being listed and no change was told of meanwhile, whoever asked. */
   const fresh = async (): Promise<void> => {
-    for (let i = 0; stale; i++) {
+    for (let asked = 0; listing || stale;) {
       if (listing) { await listing; continue; }
-      if (i >= 5) throw new McpError(-32000, `${s.connector}'s tools keep changing, so nothing was sent.`);
+      if (asked++ >= 5) throw new McpError(-32000, `${s.connector}'s tools keep changing, so nothing was sent.`);
       stale = false;
       listing = server!.tools().then((r) => { tools = new Map(r.tools.map((t) => [t.text.name, t])); }).catch((e) => { stale = true; tools = new Map(); throw e; }).finally(() => { listing = null; });
       await listing;
     }
-    if (listing) await listing;
   };
 
   const initialize = async (params: Record<string, unknown>) => {
     if (starting) throw new McpError(-32600, "Already initialized.");
     const asked = typeof params.protocolVersion === "string" ? params.protocolVersion : undefined;
     let protocol = asked && MCP_VERSIONS.includes(asked) ? asked : MCP_VERSIONS.at(-1)!;
-    let resources = false;
     if (s.level !== "none") {
       const started = s.start(asked, changed);
       starting = started;
       server = await started;
       protocol = server.protocol;
-      resources = server.resources;
       void server.ended.then(() => finish("server_ended"));
     } else starting = Promise.resolve();
-    return { protocolVersion: protocol, capabilities: { tools: { listChanged: true }, ...(resources ? { resources: {} } : {}) }, serverInfo: { name: s.connector, version: s.version } };
+    return { protocolVersion: protocol, capabilities: { tools: { listChanged: true } }, serverInfo: { name: s.connector, version: s.version } };
   };
 
   const call = async (id: string | number, params: Record<string, unknown>) => {
@@ -157,11 +151,6 @@ export async function serve(s: Serve): Promise<"closed" | "server_ended" | "no_r
       return { tools: [...tools.values()].filter((t) => isOn(t, s.level, s.accepted)).map((t) => t.text) };
     }
     if (method === "tools/call") return call(id, params);
-    if (Object.hasOwn(RESOURCES, method) && (server as Server | null)?.resources) {
-      const only = RESOURCES[method]!;
-      if (method === "resources/read") record({ event: "resource", connector: s.connector, agent: s.agent, outcome: "called" });
-      return server!.request(method, typeof params[only] === "string" ? { [only]: params[only] } : {}, { started: (theirs) => calls.set(id, theirs) }).finally(() => calls.delete(id));
-    }
     throw new McpError(-32601, "This connector doesn't carry that request.");
   };
 

@@ -236,6 +236,10 @@ describe("a key as text", () => {
     expect(r.value({ [odd]: [odd, 1, null, { deep: `<${odd}>` }], n: true })).toEqual({ "[secret]": ["[secret]", 1, null, { deep: "<[secret]>" }], n: true });
     expect(redactor("12345678").value({ n: 12345678, m: 1234567 })).toEqual({ n: "[secret]", m: 1234567 });
     const same = { a: 1 }; expect(redactor(null).value(same)).toBe(same);
+    // As a web address or a form carries it, in either case of hex, and inside JSON.
+    const web = "ab+c/d=e f!";
+    const w = redactor(web);
+    for (const t of [encodeURIComponent(web), encodeURIComponent(web).replace(/%../g, (h) => h.toLowerCase()), encodeURI(web), "ab%2Bc%2Fd%3De+f%21", web.replace("/", "\\/")]) expect(w.text(`GET /q?key=${t}&x=1`), t).toBe("GET /q?key=[secret]&x=1");
     // The limit a person is told of: a disguised copy isn't found.
     expect(redactor(KEY).text(Buffer.from(KEY).toString("base64"))).toBe(Buffer.from(KEY).toString("base64"));
   });

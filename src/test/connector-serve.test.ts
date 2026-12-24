@@ -43,6 +43,9 @@ else createInterface({ input: process.stdin }).on("line", (line) => {
   if (method === "tools/list") {
     if (mode === "restless") say({ method: "notifications/tools/list_changed" });
     const all = tools(); lists++;
+    // Slow enough to be caught at it; what changes meanwhile is told before the old list is given.
+    if (mode === "late" && !params.cursor && lists === 1) return void setTimeout(() => { changed = true; say({ method: "notifications/tools/list_changed" }); say({ id, result: { tools: all } }); }, 300);
+    if (mode === "late") return say({ id, result: { tools: all } });
     return say({ id, result: params.cursor ? { tools: all.slice(2) } : { tools: all.slice(0, 2), nextCursor: "2" } });
   }
   if (method.startsWith("resources/")) return say({ id, result: { got: params, method, key: process.env.EXAMPLE_API_KEY } });
@@ -189,7 +192,6 @@ describe("serving one agent", () => {
   it("starts no server at none, and has nothing on when nothing was accepted", async () => {
     const none = await agent("none");
     expect([await none.names(), (await none.call("search")).result.isError, none.starts(), heard(none.folder)]).toEqual([[], true, 0, []]);
-    expect((await none.ask("resources/list")).error.code).toBe(-32601);
     await none.close();
     const bare = await agent("read_and_change", { accepted: {} });
     expect([await bare.names(), (await bare.call("search")).result.isError, calls(bare.folder)]).toEqual([[], true, []]);
@@ -206,6 +208,19 @@ describe("serving one agent", () => {
     expect(a.got.filter((m) => m.method === "notifications/tools/list_changed")).toHaveLength(1);
     expect(await a.names()).toEqual(["key", "flip"]);
     expect(calls(a.folder)).toEqual(["flip"]);
+    await a.close();
+  });
+
+  it("asks again for a call that waited for another's list, when the server changed meanwhile", async () => {
+    const folder = await standIn();
+    const a = await agent("read_only", { folder, accepted: await acceptAll(folder), mode: "late" });
+    // Together, as clients send them: the call waits for the list that is already running.
+    const [list, search, flip] = await Promise.all([a.ask("tools/list"), a.call("search"), a.call("flip")]);
+    expect(search.result.isError).toBe(true);
+    expect(flip.result.content[0].text).toBe("flipped");
+    expect(list.result.tools.map((t: { name: string }) => t.name)).toEqual(["key", "flip"]);
+    expect(calls(folder)).toEqual(["flip"]);
+    expect(a.lines.map((l) => "tool" in l && [l.tool, l.outcome])).toEqual([["search", "refused"], ["flip", "called"]]);
     await a.close();
   });
 
@@ -241,13 +256,18 @@ describe("serving one agent", () => {
     await a.close();
   });
 
-  it("carries a server's resources with only their address, and its cancelled calls", async () => {
-    const a = await agent("read_only", { mode: "resources" });
-    expect(a.hello.result.capabilities.resources).toEqual({});
-    expect((await a.ask("resources/read", { uri: "x://1", other: 1 })).result).toEqual({ got: { uri: "x://1" }, method: "resources/read", key: "[secret]" });
-    expect((await a.ask("resources/subscribe", { uri: "x://1" })).error.code).toBe(-32601);
-    expect(a.lines).toEqual([{ event: "resource", connector: "stand-in", agent: "Reader", outcome: "called" }]);
-    await a.close();
+  it("carries none of a server's resources, at any level, and says a server has some", async () => {
+    for (const level of ["read_only", "read_and_change"] as const) {
+      const a = await agent(level, { mode: "resources" });
+      expect(a.hello.result.capabilities).toEqual({ tools: { listChanged: true } });
+      for (const method of ["resources/list", "resources/templates/list", "resources/read", "resources/subscribe"]) expect((await a.ask(method, { uri: "x://1" })).error.code, method).toBe(-32601);
+      expect(heard(a.folder).filter((m) => m.method?.startsWith("resources/"))).toEqual([]);
+      await a.close();
+    }
+    expect((await visitServer(program(await standIn(), "resources"), redactor(KEY))).resources).toBe(true);
+  });
+
+  it("tells the server when a call is cancelled", async () => {
     const b = await agent("read_and_change");
     await b.names();
     b.send({ id: 77, method: "tools/call", params: { name: "slow" } });
@@ -316,11 +336,11 @@ connector:
 ---
 `;
   /** A connector folder, and a tools folder with its program as `connector get` leaves it. */
-  async function ready() {
+  async function ready(agreement = AGREEMENT) {
     const root = await fs.mkdtemp(join(tmpdir(), "connector-served-"));
     const dir = join(root, "stand-in"), tools = join(root, "tools"), slot = `1.2.3-${process.platform}-${process.arch}`, folder = join(tools, "stand-in", slot);
     await fs.mkdir(join(dir, "_agent"), { recursive: true });
-    await fs.writeFile(join(dir, "_agent", "agreement.md"), AGREEMENT);
+    await fs.writeFile(join(dir, "_agent", "agreement.md"), agreement);
     await fs.mkdir(join(folder, "node_modules", "stand-in"), { recursive: true });
     // What it hears goes beside it, which would be a changed file at the next start, so it is told to keep quiet.
     const files: Record<string, string> = { [ENTRY]: STAND_IN.replace(/ {2}appendFileSync.*\n/, ""), "node_modules/stand-in/package.json": '{"type":"module"}' };
@@ -383,18 +403,33 @@ connector:
   it("starts nothing without a level, an agent's name, its key, or the files it was installed with", async () => {
     const r = await ready();
     const said = async (args: string[], fds = {}) => { const c = run(args, fds); c.child.stdin.end(); const code = await c.ended; expect(c.out).toEqual([]); expect(c.record).toEqual([]); return [code, c.err.join(" ")]; };
-    const [, noLevel] = await said(["serve", ...at(r), "--agent", "A"]);
-    expect(noLevel).toMatch(/needs the level/);
-    expect((await said(["serve", ...at(r), "--level", "read_only"]))[1]).toMatch(/needs the name of the agent/);
-    expect(await said(["serve", ...at(r), "--level", "read_only", "--agent", "A"])).toEqual([1, expect.stringMatching(/stand-in needs its key \(api_key\), so it wasn't started/)]);
-    expect((await said(["serve", ...at(r), "--level", "read_only", "--agent", "A", "--key-fd", "3", "--accepted-fd", "4"], { key: KEY, accepted: "{" }))[1]).toMatch(/aren't JSON/);
+    const RECORD = ["--record-fd", "5"];
+    expect((await said(["serve", ...at(r), ...RECORD, "--agent", "A"]))[1]).toMatch(/needs the level/);
+    expect(await said(["serve", ...at(r), "--level", "read_and_change", "--agent", "A", "--key-fd", "3"], { key: KEY })).toEqual([1, expect.stringMatching(/starts nothing without a record of what it does/)]);
+    expect((await said(["serve", ...at(r), ...RECORD, "--level", "read_only"]))[1]).toMatch(/needs the name of the agent/);
+    expect(await said(["serve", ...at(r), ...RECORD, "--level", "read_only", "--agent", "A"])).toEqual([1, expect.stringMatching(/stand-in needs its key \(api_key\), so it wasn't started/)]);
+    expect((await said(["serve", ...at(r), ...RECORD, "--level", "read_only", "--agent", "A", "--key-fd", "3", "--accepted-fd", "4"], { key: KEY, accepted: "{" }))[1]).toMatch(/aren't JSON/);
     await fs.appendFile(join(r.tools, "stand-in", `1.2.3-${process.platform}-${process.arch}`, ...ENTRY.split("/")), "\n");
-    expect((await said(["serve", ...at(r), "--level", "read_only", "--agent", "A", "--key-fd", "3"], { key: KEY }))[1]).toMatch(/changed on disk/);
+    expect((await said(["serve", ...at(r), ...RECORD, "--level", "read_only", "--agent", "A", "--key-fd", "3"], { key: KEY }))[1]).toMatch(/changed on disk/);
+  }, 60_000);
+
+  it("never starts with one of two keys unless --id names it, and says which it starts without", async () => {
+    const r = await ready(AGREEMENT.replace("  run: { mode: mcp_server }", "    - { id: second, mode: key, label: Another key, env: SECOND_KEY }\n  run: { mode: mcp_server }"));
+    const go = async (...args: string[]) => { const c = run(args, { key: KEY }); c.child.stdin.end(); return { code: await c.ended, out: c.out.join("\n"), err: c.err.join("\n"), record: c.record }; };
+    const BOTH = /declares 2 keys, and one is handed over here, so nothing was started\. Name it with --id: api_key .*, second /;
+    const serveIt = ["serve", ...at(r), "--level", "read_only", "--agent", "A", "--key-fd", "3", "--record-fd", "5"];
+    for (const args of [serveIt, ["status", ...at(r), "--key-fd", "3"]]) expect(await go(...args), args[0]).toEqual({ code: 1, out: "", err: expect.stringMatching(BOTH), record: [] });
+    // try says so before it fetches anything.
+    const tried = JSON.parse((await go("try", r.dir, "--key-fd", "3", "--json")).out);
+    expect([tried.stopped, tried.plan]).toEqual([expect.stringMatching(BOTH), undefined]);
+    const status = await go("status", ...at(r), "--id", "second", "--key-fd", "3", "--json");
+    expect(JSON.parse(status.out)).toMatchObject({ state: "answers", keys_not_given: ["api_key"] });
+    expect((await go(...serveIt, "--id", "api_key")).err).toMatch(/starts without second: one key is handed over/);
   }, 60_000);
 
   it("ends with the app, and its server with it", async () => {
     const r = await ready();
-    const c = run(["serve", ...at(r), "--level", "read_and_change", "--agent", "A", "--key-fd", "3"], { key: KEY });
+    const c = run(["serve", ...at(r), "--level", "read_and_change", "--agent", "A", "--key-fd", "3", "--record-fd", "5"], { key: KEY });
     c.child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} })}\n`);
     await expect.poll(() => c.out.length, { timeout: 20_000 }).toBe(1);
     expect(c.err.join(" ")).toMatch(/every tool of stand-in is off/);

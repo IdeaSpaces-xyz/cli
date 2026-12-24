@@ -237,7 +237,7 @@ describe("connector get, sign-in and status, as commands", () => {
     const tools = await withTool(PRINTS_ARGS);
     const at = ["--into", tools, "--tool", "example-deploy"];
     const which = JSON.parse((await typed("sign-in", dir, ...at)).out);
-    expect(which.error).toMatch(/declares 3 sign-ins: name one with --id\. Declared: account \(own, usable\), work \(own, usable\), api_key \(key, not usable here yet\)/);
+    expect(which.error).toMatch(/declares 3 sign-ins: name one with --id\. Declared: account \(own, usable\), work \(own, usable\), api_key \(key, needs another declaration that isn't there or can't be used\)/);
     expect(linesOf((await typed("sign-in", dir, "--id", "work", ...at)).out)).toContainEqual({ type: "progress", message: "args login --work" });
     expect(JSON.parse((await typed("sign-in", dir, "--id", "api_key", ...at)).out).error).toMatch(/api_key in .* is a key: the app that runs the connector asks for it and keeps it\. This CLI never keeps one/);
     expect(JSON.parse((await typed("sign-in", dir, "--id", "nobody", ...at)).out).error).toMatch(/nobody isn't a sign-in .* declares/);
@@ -264,7 +264,7 @@ describe("connector get, sign-in and status, as commands", () => {
     for (const what of [["--version", "1.0.0"], ["--plan"]]) {
       const ran = spawnSync(process.execPath, [resolve("bundle/ideaspaces.js"), "connector", "get", ".", ...what, "--into", ".."], { cwd: mine, encoding: "utf8" });
       expect(ran.status, what[0]).toBe(1);
-      expect(ran.stderr, what[0]).toMatch(/example-deploy already holds files this command didn't make, so nothing was installed there and nothing was touched/);
+      expect(ran.stderr, what[0]).toMatch(/example-deploy already holds files, and nothing there says this command made them, so nothing was installed there and nothing was touched/);
       expect(everything(), what[0]).toEqual(before);
     }
   });
