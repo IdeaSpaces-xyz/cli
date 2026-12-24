@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.15.0",
-    "commit": "d66a036776fad0d26ce6ba8101a2daa36f1f7bf6"
+    "commit": "59e44a62d80ee7516817fc66688ed4907079dc1f"
   },
   "protocol": {
     "version": "0.40.0",
     "commit": "4873d918c5eff3eea553f3043512d532e0642c04"
   },
-  "digest": "sha256:fb1b1c5e6f0fbb6607772901f33cb5f436fd02c05493b926957aac71042e3012",
+  "digest": "sha256:f991e152918319699af594a6209d7cb19baa5f93848f7b0918daeef80b849caa",
   "groups": [
     {
       "id": "read",
@@ -2254,7 +2254,14 @@
           },
           "message": {
             "type": "string",
-            "description": "Exact message/content; stdin is accepted where documented."
+            "description": "Hosted: the opening post. Local: the words that open the Thread, as its first post, signed by who writes them as a post is; without it a local Thread opens with its title."
+          },
+          "to": {
+            "type": "array",
+            "description": "Local, with message: who the opening words ask, matched without case against this Space; unknown names are refused with the list; an outside handle carries @. Grants no access.",
+            "items": {
+              "type": "string"
+            }
           },
           "post_id": {
             "type": "string",
@@ -2320,6 +2327,10 @@
           "message": {
             "flag": "--message"
           },
+          "to": {
+            "flag": "--to",
+            "list": "csv"
+          },
           "post_id": {
             "flag": "--post-id"
           },
@@ -2341,7 +2352,9 @@
           "attached-to",
           "map",
           "from-note",
-          "link"
+          "link",
+          "message",
+          "to"
         ],
         "hosted_flags": [
           "hosted",

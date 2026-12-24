@@ -19,7 +19,7 @@ import {
   acknowledge, appendPost, attachThread, createThread, preflightThread, initWorktree, listLocal, loadThread,
   pushWorktree, readCursor, readPinnedThreadMember, resolveLocalThread, threadBase, threadsDirectory, NoAgreementError,
   resolveThreadParent, findChildThreads, computeBranches, latestLocalActivity, earliestLocalActivity, attachmentText, validateMarkOptions, validateThreadMomentMap, KIND_HELP,
-  isHostedThreadTarget, commitPost, NOT_IN_GIT_REPOSITORY, type PostCommit, type LocalThread, type BranchInfo, type ChildThreadInfo, type ThreadParentInfo,
+  isHostedThreadTarget, commitPost, NOT_IN_GIT_REPOSITORY, validateAddressees, type PostCommit, type LocalThread, type BranchInfo, type ChildThreadInfo, type ThreadParentInfo,
 } from "../local/threads.js";
 import { LINE_LIMIT, commitBlocker, placeLine } from "../local/first-thread.js";
 import { aboutLinkProblem } from "../local/about-links.js";
@@ -28,8 +28,8 @@ import { ASK_RULE_CUTOVER } from "../local/ask-rule.js";
 import { listIndexed, type IndexInfo } from "../local/thread-index.js";
 import { claimedWriter, markText, singleLine } from "../local/claims.js";
 import { agentIn, agentWriter, whoIsReading, whoIsWriting } from "../local/who-is-writing.js";
-import { agentsNamed } from "../local/who-can-be-asked.js";
-import { witnessedPerson } from "../local/person-witness.js";
+import { agentsNamed, matchAsked } from "../local/who-can-be-asked.js";
+import { dropWitness, OPENING_REPLY_TO, witnessedPerson } from "../local/person-witness.js";
 import { deepLine, displayPost, displayThread } from "../local/display.js";
 import { checkText, checkThreads } from "../local/thread-check.js";
 import { readThreadShare, shareLine, STATE_WORDS, type ThreadShare } from "../local/thread-state.js";
@@ -400,7 +400,7 @@ export const threadsCommand: CommandDef = {
     inbox: "ideaspaces threads inbox [--as <names>] [--reader <name>] [--limit <n>] [--hosted] [--only-reader-ends <thread>,…] [--cutover <instant|none>] [--ended-days <n>] | --readers <name>[|<address>],<name>… [--cutover <instant|none>]",
     ...Object.fromEntries(["open", "read"].map((verb) => [verb,
       `ideaspaces threads ${verb} <slug|path> [--depth name|summary|children|surface|full] [--post <id>] [--since <date|activity-id>] [--limit <n>] [--order older|newer] [--new] [--ack | --ack-unread] [--reader <name>] [--agreement summary|full] [--map <file> --member <n> [--checkout <root>]] [--pin <sha> --position <path>]\n       ideaspaces threads ${verb} x_<id> [--limit <n>] [--cursor <cursor>]`])),
-    new: "ideaspaces threads new <slug> --about <title> [--summary <line>] [--attached-to <post>] [--link <type>:<id>[,…]] [--map <file>]\n       ideaspaces threads new <slug> --from-note <note.md> [--about <title>] [--attached-to <post>] [--link <type>:<id>[,…]]\n       ideaspaces threads new --hosted --name <title> --summary <text> --message <text> [--home map:<id>] [--recipients <handles-or-emails>] [--map <file>] [--tags <labels>] [--post-id <id>]",
+    new: "ideaspaces threads new <slug> --about <title> [--summary <line>] [--attached-to <post>] [--link <type>:<id>[,…]] [--map <file>] [--message <words> [--to <names>] [--author <name>]]\n       ideaspaces threads new <slug> --from-note <note.md> [--about <title>] [--attached-to <post>] [--link <type>:<id>[,…]]\n       ideaspaces threads new --hosted --name <title> --summary <text> --message <text> [--home map:<id>] [--recipients <handles-or-emails>] [--map <file>] [--tags <labels>] [--post-id <id>]",
     post: "ideaspaces threads post <slug|path> --message <text> [--reply-to <id>] [--to <names>] [--kind <kind>] [--mark <value>] [--supersedes <id>] [--author <name>] [--name <title>] [--summary <text>] [--tags <labels>] [--map <file> [--member <n> --checkout <root>]] [--no-check-links] [--no-commit]\n       ideaspaces threads post x_<id> --message <text> [--reply-to <id>] [--to @handle,agent:n_…] [--name <title>] [--summary <text>] [--map <file>] [--tags <labels>] [--post-id <id>]",
     send: "ideaspaces threads send <@handle|email> --name <title> --summary <text> --message <text> [--home map:<id>] [--map <file>] [--tags <labels>] [--post-id <id>]",
     ...MEMBER_USAGE,
@@ -447,6 +447,7 @@ export const threadsCommand: CommandDef = {
     "ideaspaces threads list --json  # each local row: attached_to, owner (+ owner_source), first_post_at, newest_post_at; owner = README `owner:`/`holder:`, `Held by X` in its summary or a `Holder:` line, else the opening post's author",
     "ideaspaces threads new <slug> --about 'Title' [--summary 'What it is for'] [--attached-to post:msg_parent] [--map context.map.md]  # opens with that line; a place's first Thread without --summary opens with the line its Agreement's summary (or else its first agent's) gives; says when Git can't commit posts here",
     "ideaspaces threads new <slug> --about 'Title' --link folder:@n_…//knowledge/research,https://example.org/page  # what the Thread is about: typed links or web addresses, as written; they grant nothing",
+    "ideaspaces threads new <slug> --about 'Title' --message 'What I want to talk about' [--to d-pm]  # opens with your words, signed as a post is, asking whom --to names; without --message the opening is the title",
     "ideaspaces threads new <slug> --from-note Ideas/garden.md [--attached-to post:msg_parent]  # commits the Note (that one file), opens the Thread about it, with the Note's Map pinned and the Note first, in full; a member with no depth gets summary; a Note inside a Thread goes in its notes/ folder",
     "ideaspaces threads open <slug|path> [--depth name|summary|children|surface|full] [--post msg_id] [--limit 10] [--order older|newer] [--since msg_id] [--new] [--agreement full]  # each local post says local only, committed or pushed (Git, no network)",
     `ideaspaces threads post <slug|path> --message 'Which one?' --to human,d-pm  # who the post asks: a name is matched without case against this Space's person (human, or the name they sign with), its agents and whoever wrote in the Thread, and written in one spelling; a name that matches nobody is refused with the list; someone outside is asked by @handle; it grants no access and notifies no one. On a hosted Thread (x_…), --to names by address only, @handle for a person and agent:n_… for an agent: that's who the service keeps an ask for`,
@@ -498,6 +499,8 @@ export const threadsCommand: CommandDef = {
         if (hostedFlagError) throw new HostedError("invalid_request", hostedTarget ? `${hostedFlagError} ${NAMED_THREAD_HINT}` : hostedFlagError);
         if (sub === "list" || sub === "new") {
           if (rest.length) throw new HostedError("invalid_request", `threads ${sub} --hosted takes no positional target.`);
+          // The person's press signs a local opening only; on the service the sign-in says who writes.
+          if (sub === "new" && dropWitness()) throw new HostedError("invalid_request", "--person-fd signs a local Thread's opening words; on IdeaSpaces your sign-in says who writes. No Thread created.");
           return sub === "list" ? await listVerb(output, global.json, flags) : await newVerb(output, global.json, flags);
         }
         if (sub === "send") {
@@ -851,7 +854,7 @@ export const threadsCommand: CommandDef = {
         const fromNoteFlag = flags["from-note"];
         if (fromNoteFlag !== undefined && (typeof fromNoteFlag !== "string" || !fromNoteFlag.trim())) throw new Error("--from-note requires the path of a Markdown Note. No Thread created.");
         const fromNote = typeof fromNoteFlag === "string" ? fromNoteFlag.trim() : undefined;
-        if (rest.length !== 1 || (!str(flags, "about") && !fromNote)) throw new Error("Usage: threads new <slug> --about <title> [--summary <line>] [--attached-to <type>:<id>] [--map <pinned-note>], or threads new <slug> --from-note <note.md> [--about <title>] [--attached-to <post>]");
+        if (rest.length !== 1 || (!str(flags, "about") && !fromNote)) throw new Error("Usage: threads new <slug> --about <title> [--summary <line>] [--attached-to <type>:<id>] [--map <pinned-note>] [--message <words> [--to <names>]], or threads new <slug> --from-note <note.md> [--about <title>] [--attached-to <post>]");
         if (fromNote && flags.map !== undefined) throw new Error("--from-note opens the Thread with the Note's own Map; omit --map, or put the members in the Note's map block. No Thread created.");
         if (fromNote && flags.summary !== undefined) throw new Error("--from-note opens the Thread with the Note's own summary; omit --summary, or change the Note's. No Thread created.");
         const attachedTo = str(flags, "attached-to");
@@ -863,7 +866,26 @@ export const threadsCommand: CommandDef = {
         if (flags.summary !== undefined && (!summaryFlag || /[\r\n]/.test(summaryFlag) || [...summaryFlag].length > LINE_LIMIT)) {
           throw new Error(`--summary must be one line of at most ${LINE_LIMIT} characters: what the Thread is for. No Thread created.`);
         }
-        if (fromNote) preflightThread(rest[0]!, str(flags, "about"), attachedTo); // Before the Note's commit, so a bad slug or link writes nothing.
+        // The opening in the writer's own words: `--message` is the opening post's body,
+        // signed by who writes it, as `threads post` signs, and `--to` says whom it asks. Without it, the opening is the title.
+        for (const flag of ["message", "to", "author"]) if (flags[flag] === true) throw new Error(`--${flag} requires a value. No Thread created.`);
+        const words = typeof flags.message === "string" ? flags.message : undefined;
+        if (words !== undefined && !words.trim()) throw new Error("--message is the words that open the Thread; it can't be empty. No Thread created.");
+        if (words !== undefined && fromNote) throw new Error("--from-note opens the Thread with the Note; omit --message, and post your words after it. No Thread created.");
+        const askedFlag = typeof flags.to === "string" ? flags.to.split(",").map((name) => name.trim()) : undefined;
+        if (words === undefined && (askedFlag || flags.author !== undefined)) throw new Error("--to and --author go with --message: whom the opening words ask, and who wrote them. No Thread created.");
+        // A press is for words: one passed without any is refused, never left unspent while the title is written.
+        if (words === undefined && dropWitness()) throw new Error("--person-fd signs the opening words; pass them with --message. No Thread created.");
+        if (fromNote || words !== undefined) preflightThread(rest[0]!, str(flags, "about"), attachedTo); // Before the Note's commit or the witness, so a bad slug or link writes nothing.
+        // Who writes the opening and whom it asks: worked out before the folder is made, so a refusal leaves nothing half made.
+        let opener: { author?: string; writtenBy?: { agent: string; name: string }; note?: string } | undefined;
+        if (words !== undefined) {
+          const at = join(threadsDirectory(), rest[0]!);
+          if (askedFlag) matchAsked(validateAddressees(askedFlag), at, []);
+          const person = witnessedPerson({ thread: at, replyTo: OPENING_REPLY_TO, kind: "post", body: words, ...(askedFlag ? { to: askedFlag } : {}) });
+          if (person !== undefined && flags.author !== undefined) throw new Error("--person-fd names who is writing; omit --author. No Thread created.");
+          opener = person !== undefined ? { author: person } : whoIsWriting(str(flags, "author"), at);
+        }
         // The Note is committed before the folder is made: the opening Map pins it at that commit.
         const note = fromNote ? prepareNoteForThread(fromNote, process.cwd(), str(flags, "about")) : undefined;
         const title = str(flags, "about") ?? note!.name;
@@ -889,20 +911,25 @@ export const threadsCommand: CommandDef = {
         const opensUnder = link !== null && isPostReference(link);
         const about = [...new Set([...(attachedTo && !opensUnder ? [attachedTo] : []), ...(note ? [note.about] : []), ...links])];
         const relation = { ...(opensUnder ? { parent: attachedTo } : {}), ...(about.length ? { about } : {}) };
-        const body = note ? `${title}\n\nFrom the Note [${note.name.replace(/[[\]]/g, "")}](${relative(thread.path, note.path).split(sep).join("/")}).` : line ?? title;
+        const body = note ? `${title}\n\nFrom the Note [${note.name.replace(/[[\]]/g, "")}](${relative(thread.path, note.path).split(sep).join("/")}).` : words ?? line ?? title;
         let opening: ReturnType<typeof appendPost>;
         try {
-          opening = appendPost(thread.path, { body, name: thread.name, summary: note?.summary || (note ? undefined : line) || thread.summary, attachedTo: attachedTo ?? (note ? undefined : links[0]), ...relation, map: openingMap });
+          opening = appendPost(thread.path, { body, name: thread.name, summary: note?.summary || (note ? undefined : line) || thread.summary, attachedTo: attachedTo ?? (note ? undefined : links[0]), ...relation, map: openingMap,
+            ...(opener?.author ? { author: opener.author } : {}), ...(opener?.writtenBy ? { writtenBy: opener.writtenBy } : {}), ...(askedFlag ? { to: askedFlag } : {}),
+            ...(words !== undefined ? { rejectEscapedNewlines: true } : {}) });
         } catch (err) {
           throw new Error(`Thread created at ${thread.path}, but opening post was not written: ${err instanceof Error ? err.message : String(err)}. Use threads post ${thread.slug} --message <opening-text> to complete it; do not rerun threads new.`);
         }
         // `threads new` commits nothing, but the posts after it are committed: say now when Git can't, where the person reads it.
         const blocker = commitBlocker(thread.path);
         if (blocker) output.log(blocker);
+        if (opener?.note) output.log(opener.note);
+        const signed = words === undefined ? {} : { ...(opening.post.frontmatter.author ? { author: opening.post.frontmatter.author } : {}),
+          ...(opener?.writtenBy ? { written_by: opener.writtenBy } : {}), ...(opening.post.to?.length ? { to: opening.post.to } : {}) };
         const opensWith = !note && line ? { summary: line, summary_source: summaryFlag ? "flag" : derived!.source, ...(derived ? { summary_from: derived.from } : {}) } : {};
         const noteResult = note ? { note: { path: note.path, position: note.position, commit: note.commit, committed: note.committed, about: note.about },
           map: { roots: note.map.roots.length, members: note.map.members.length, defaulted_depths: note.defaultedDepths } } : {};
-        output.result({ path: thread.path, slug: thread.slug, thread_id: opening.post.id, opening_post_id: opening.post.id, date: opening.post.date,
+        output.result({ path: thread.path, slug: thread.slug, thread_id: opening.post.id, opening_post_id: opening.post.id, date: opening.post.date, ...signed,
           ...(attachedTo || about.length ? { ...(attachedTo ? { attached_to: attachedTo } : {}), ...relation } : {}), ...noteResult, ...opensWith,
           ...(blocker ? { warnings: [blocker] } : {}) },
           `Created local Thread: ${thread.path}` + (derived ? `\nOpens with what this place is for, from ${derived.source === "agreement" ? "its Agreement" : "its first agent's Agreement"} (${derived.from}): ${line}` : "") + (note ? `\nAbout the Note ${note.position}${note.committed ? `, committed at ${note.commit.slice(0, 12)}` : ""}; its Map has ${note.map.members.length} thing${note.map.members.length === 1 ? "" : "s"}${note.defaultedDepths ? `, ${note.defaultedDepths} read at summary because the Note named no depth` : ""}.` : "")); return 0;

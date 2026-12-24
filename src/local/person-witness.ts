@@ -6,6 +6,8 @@
  * the act must be the one written. It stops a model filling flags, never a shell, which can make its own descriptor.
  * `to` is who the post asks (the app's Ask…): who is asked decides who is woken, so the witness names it too, and a post that
  * asks anyone else, or anyone at all when the witness asked nobody, is another act (Security, v24 msg_e9b06661).
+ * A Thread's opening words are one more act, on `threads new --message`: the Thread is the folder it makes, `reply_to` is
+ * `new` (an opening answers no post), and the kind is `post`.
  */
 import { createHash } from "node:crypto";
 import { closeSync, fstatSync } from "node:fs";
@@ -17,8 +19,13 @@ let held: Witness | null = null;
 const AGENT_MARKS = ["IDEASPACES_READER", "IDEASPACES_AGENT", "IDEASPACES_RUN_ID", "IDEASPACES_PARENT_ID", "IDEASPACES_PARENT_RUN_ID", "PI_SESSION_ID", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"];
 const line = (value: unknown, max = 1000): value is string => typeof value === "string" && !!value.trim() && value.length <= max && !/[\r\n]/.test(value);
 
+/** The verbs that read a witness: a post, and a new Thread's opening words. */
+const PRESS_VERBS = new Set(["post", "new"]);
+/** The reply_to of a witness for a new Thread's opening words: an opening answers no post. */
+export const OPENING_REPLY_TO = "new";
+
 /**
- * Honour `--person-fd <n>` before the command runs: `threads post` only. The app's witness comes on a socket; any other
+ * Honour `--person-fd <n>` before the command runs: `threads post` and `threads new`. The app's witness comes on a socket; any other
  * descriptor (a file, a FIFO, a terminal, Node's own kqueue and pipes) is refused and neither read nor closed (Security's
  * Low A and HR1-C). A socket on another verb is closed unread.
  */
@@ -31,9 +38,9 @@ export function takePersonFd(raw: string | undefined, command: string | undefine
   // its own. Its kqueue and libuv's pipes report as FIFOs on macOS; read, they abort the CLI or hang it (Security's HR1-C).
   try { pipe = fstatSync(fd).isSocket(); } catch { /* not open: refused below */ }
   if (!pipe) throw new HostTokenError(`--person-fd ${fd} is not the app's pipe, so it isn't the person's witness. Nothing was read or written.`);
-  if (command !== "threads" || verb !== "post") {
+  if (command !== "threads" || !PRESS_VERBS.has(verb ?? "")) {
     try { closeSync(fd); } catch { /* not open */ }
-    throw new HostTokenError("--person-fd is read only by `ideaspaces threads post`, where the app passes the person's press for one post.");
+    throw new HostTokenError("--person-fd is read only by `ideaspaces threads post` and `ideaspaces threads new --message`, where the app passes the person's press for one post.");
   }
   let parsed: Partial<Witness> | undefined;
   try { parsed = JSON.parse(readFdOnce(Number(raw), "--person-fd", "one witness line", 8 * 1024).toString("utf8")); } catch (error) {
@@ -48,10 +55,20 @@ export function takePersonFd(raw: string | undefined, command: string | undefine
   held = parsed as Witness;
 }
 
-/** The person, when a witness was passed: only for the act it names, and only once. Undefined when none was. */
+/**
+ * Drop a witness this command won't spend, saying whether there was one: `threads new` without words to sign, or on the
+ * service. The caller refuses, so a press never goes unspent while the command writes something else.
+ */
+export function dropWitness(): boolean {
+  const had = held !== null;
+  held = null;
+  return had;
+}
+
 /** Who a post asks, as one comparable list: trimmed, each once, sorted. None and an empty list are the same. */
 const askedKey = (names: readonly string[] | undefined) => JSON.stringify([...new Set((names ?? []).map((name) => name.trim()))].sort());
 
+/** The person, when a witness was passed: only for the act it names, and only once. Undefined when none was. */
 export function witnessedPerson(act: { thread: string; replyTo?: string; kind: string; body: string; supersedes?: string; to?: readonly string[] }, env: NodeJS.ProcessEnv = process.env): string | undefined {
   const witness = held;
   if (!witness) return undefined;
