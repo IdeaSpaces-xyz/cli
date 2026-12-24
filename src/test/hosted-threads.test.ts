@@ -455,6 +455,8 @@ describe("threads new --hosted and threads ack", () => {
     [400, "A knock needs a message of 1 to 1000 characters", "invalid_request", "1 to 1,000 characters"],
     [400, "Recipient handle not found", "invalid_request", "Nobody has that @handle"],
     [400, "Cannot address yourself", "invalid_request", "can't name yourself"],
+    [400, "Invalid home_ref", "invalid_request", "can't start a Thread in this Space"],
+    [409, "An open knock already exists with a different home_ref", "conflict", "already knocked on this person from another Space"],
   ] as const)("reads %i %s plainly, and says nothing was sent", async (status, detail, state, words) => {
     serve({ "POST /api/v1/threads": () => ({ status, body: { detail } }) });
     expect(await send()).toBe(1);
@@ -966,10 +968,18 @@ describe("hosted Thread Space placement", () => {
     expect(JSON.parse(calls[0].body!)).toMatchObject({ home_ref: home });
     expect(JSON.parse(calls[0].body!).note).not.toContain("home_ref");
   });
+  it("sends each of a Space's four home forms as given", async () => {
+    for (const home of ["person:user_42", "node:n_" + "b".repeat(24), "map:n_" + "c".repeat(12), "repo:n_" + "d".repeat(24)]) {
+      calls.length = 0;
+      serve({ "POST /api/v1/threads": "thread-opened" });
+      expect(await threads(["new"], { hosted: true, name: "New plan", summary: "One line", message: "Opening.", "post-id": "msg_cli_opening", home })).toBe(0);
+      expect(JSON.parse(calls[0].body!)).toMatchObject({ home_ref: home });
+    }
+  });
   it("refuses bare, local and malformed homes before network calls", async () => {
-    for (const home of [true, "local.map.md", "repo:n_" + "a".repeat(24), "map:../other", ""]) {
+    for (const home of [true, "local.map.md", "map:../other", "", "repo:n_" + "a".repeat(13), "person:user_", "person:@ada", "team:n_" + "a".repeat(24), "map:n_" + "A".repeat(24), " map:n_" + "a".repeat(24), "node:n_" + "a".repeat(24) + "\n"]) {
       expect(await threads(["new"], { hosted: true, name: "N", summary: "S", message: "M", home })).toBe(1);
-      expect(json().error.message).toContain(home === true ? "--home requires a value" : "--home needs map:");
+      expect(json().error.message).toContain(home === true ? "--home requires a value" : "--home needs a Space's home");
     }
     expect(calls).toHaveLength(0);
   });
