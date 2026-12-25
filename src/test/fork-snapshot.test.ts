@@ -51,6 +51,44 @@ describe("public Fork snapshot validation", () => {
     ).toThrow(/path/i);
   });
 
+  it.each([
+    "_assets/.git\u200c/config",
+    "_assets/.G\ufeffIT/HEAD",
+    "_assets/.gitattributes",
+    "_assets/x/.gitmodules",
+    "docs/_assets/.gitignore",
+    "_assets/git~1/config",
+  ])("rejects a name Git keeps for itself in a supporting payload: %j", (path) => {
+    expect(() =>
+      prepareForkSnapshot(snapshot({ assets: [{ path, content_base64: "" }], asset_bytes: 0 })),
+    ).toThrow(/Unsafe asset path/);
+  });
+
+  it.each([".git\u200d/config.md", "notes/.gitignore.md", ".gitmodules/x.md"])(
+    "rejects a name Git keeps for itself in a Markdown path: %j",
+    (path) => {
+      const files = [{ path, content: md(FOUNDATION_ID) }];
+      expect(() => prepareForkSnapshot(snapshot({ files, markdown_file_count: 1 }))).toThrow(/Unsafe markdown path/);
+    },
+  );
+
+  it("keeps names that only look alike: .github and a joined emoji", () => {
+    const files = [
+      { path: ".github/README.md", content: md(FOUNDATION_ID) },
+      { path: "notes/\u{1f469}\u200d\u{1f4bb}.md", content: md("n_333333333333333333333333") },
+    ];
+    const result = prepareForkSnapshot(
+      snapshot({
+        files,
+        markdown_file_count: 2,
+        assets: [{ path: "_assets/.github/x.png", content_base64: "" }],
+        asset_bytes: 0,
+      }),
+    );
+    expect(Object.keys(result.markdown)).toEqual([".github/README.md", "notes/\u{1f469}\u200d\u{1f4bb}.md"]);
+    expect(result.assets.map((asset) => asset.path)).toEqual(["_assets/.github/x.png"]);
+  });
+
   it("requires payload beneath exact _assets/ with infrastructure precedence", () => {
     expect(() =>
       prepareForkSnapshot(
