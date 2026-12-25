@@ -15,7 +15,7 @@ vi.setConfig({ testTimeout: 90_000 });
 const HOME = "n_aaaaaaaaaaaaaaaaaaaaaaaa", SPACE = "n_bbbbbbbbbbbbbbbbbbbbbbbb", AGENT = "n_cccccccccccccccccccccccc", OTHER = "n_dddddddddddddddddddddddd";
 const dirs: string[] = [];
 let originalHome: string | undefined;
-const tempDir = (prefix: string) => { const dir = realpathSync(mkdtempSync(join(tmpdir(), prefix))); dirs.push(dir); return dir; };
+const tempDir = (prefix: string) => { const dir = realpathSync.native(mkdtempSync(join(tmpdir(), prefix))); dirs.push(dir); return dir; };
 beforeEach(() => { originalHome = process.env.HOME; process.env.HOME = tempDir("lr-user-"); });
 afterEach(() => { process.env.HOME = originalHome; for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
