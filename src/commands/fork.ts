@@ -1,7 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   renameSync,
@@ -80,7 +79,11 @@ function sourceReadError(err: unknown): string {
   return `The repo could not be read: ${detail}`;
 }
 
-function runGit(cwd: string, args: string[], importIdentity = false): string {
+function runGit(
+  cwd: string,
+  args: string[],
+  { importIdentity = false, input, raw = false }: { importIdentity?: boolean; input?: string; raw?: boolean } = {},
+): string {
   const env = sanitizedGitEnvironment({
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null",
@@ -94,6 +97,7 @@ function runGit(cwd: string, args: string[], importIdentity = false): string {
       : {}),
   });
   const result = spawnSync(gitBinary(), ["-C", cwd, ...args], {
+    ...(input === undefined ? {} : { input }),
     encoding: "utf-8",
     maxBuffer: 64 * 1024 * 1024,
     env,
@@ -104,7 +108,7 @@ function runGit(cwd: string, args: string[], importIdentity = false): string {
       (result.stderr || result.stdout || `git ${args.join(" ")} failed`).trim(),
     );
   }
-  return (result.stdout ?? "").trim();
+  return raw ? result.stdout ?? "" : (result.stdout ?? "").trim();
 }
 
 function destinationRootIdentity(
@@ -149,35 +153,72 @@ function destinationRootIdentity(
   throw new Error("Could not mint a destination identity distinct from the source");
 }
 
-function writeTree(
+/** Git's own path checks, on for every disk whatever the platform's default. */
+const GIT_PATH_CHECKS = ["-c", "core.protectHFS=true", "-c", "core.protectNTFS=true", "-c", "core.autocrlf=false"];
+
+/**
+ * Land the first copy through Git, as updates do: blobs into the object store, every path into the index
+ * through `update-index` (which checks it), one commit, then Git's own checkout writes the files.
+ */
+export function landImport(
   root: string,
   markdown: Record<string, string>,
   assets: Array<{ path: string; content: Buffer }>,
 ): void {
-  for (const [path, content] of Object.entries(markdown)) {
-    const absolute = join(root, path);
-    mkdirSync(dirname(absolute), { recursive: true });
-    writeFileSync(absolute, content, { encoding: "utf-8", flag: "wx" });
-  }
-  for (const asset of assets) {
-    const absolute = join(root, asset.path);
-    mkdirSync(dirname(absolute), { recursive: true });
-    writeFileSync(absolute, asset.content, { flag: "wx" });
-  }
   const ignore = gitignoreWithDefaults(null, { privateAgent: false });
   if (ignore === null) throw new Error("Could not prepare local-only ignore rules");
-  writeFileSync(join(root, ".gitignore"), ignore, { encoding: "utf-8", flag: "wx" });
-}
+  const files = [
+    ...Object.entries(markdown).map(([path, content]) => ({ path, content: Buffer.from(content, "utf-8") })),
+    ...assets,
+    { path: ".gitignore", content: Buffer.from(ignore, "utf-8") },
+  ];
 
-function initializeImport(root: string): void {
   runGit(root, ["init", "-q", "-b", "main"]);
-  runGit(root, ["-c", "core.autocrlf=false", "add", "-A", "--", "."]);
+  // Blob contents wait under numbered names inside .git: no name from the snapshot touches the disk here.
+  const staging = mkdtempSync(join(root, ".git", "import-"));
+  let ids: string[];
+  try {
+    const names = files.map((file, index) => {
+      const name = join(staging, String(index));
+      writeFileSync(name, file.content, { flag: "wx" });
+      return name;
+    });
+    ids = files.length
+      ? runGit(root, ["hash-object", "-w", "--no-filters", "--stdin-paths"], { input: `${names.join("\n")}\n` }).split("\n")
+      : [];
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+  if (ids.length !== files.length || ids.some((id) => !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(id))) {
+    throw new Error("Git did not store every file of the import");
+  }
+  // `--cacheinfo` refuses a path Git's own check refuses (`--index-info` would skip it and succeed).
+  let batch: string[] = [];
+  let batchBytes = 0;
+  const addBatch = () => {
+    if (batch.length) runGit(root, [...GIT_PATH_CHECKS, "update-index", "--add", ...batch]);
+    batch = [];
+    batchBytes = 0;
+  };
+  files.forEach((file, index) => {
+    const entry = `100644,${ids[index]},${file.path}`;
+    if (batchBytes + entry.length > 64 * 1024) addBatch();
+    batch.push("--cacheinfo", entry);
+    batchBytes += entry.length + 16;
+  });
+  addBatch();
+  // Every path in the index, compared composed: Git on a Mac composes the names it is given.
+  const indexed = new Set(runGit(root, ["ls-files", "-z"], { raw: true }).split("\0").filter(Boolean).map((path) => path.normalize("NFC")));
+  if (indexed.size !== files.length || files.some((file) => !indexed.has(file.path.normalize("NFC")))) {
+    throw new Error("Git did not take every path of the import");
+  }
   runGit(
     root,
-    [...NEVER_GUESS, "-c", "commit.gpgsign=false", "commit", "-q", "-m", IMPORT_COMMIT],
-    true,
+    [...NEVER_GUESS, "-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", IMPORT_COMMIT],
+    { importIdentity: true },
   );
-  if (runGit(root, ["status", "--porcelain"])) {
+  runGit(root, [...GIT_PATH_CHECKS, "checkout-index", "-a"]);
+  if (runGit(root, [...GIT_PATH_CHECKS, "status", "--porcelain"])) {
     throw new Error("The imported repository is not clean after its initial commit");
   }
   if (runGit(root, ["rev-list", "--count", "HEAD"]) !== "1") {
@@ -228,8 +269,7 @@ function installLocalFork(opts: {
   let baselineSaved = false;
   try {
     temporary = mkdtempSync(join(parent, `.${basename(destination)}.ideaspaces-fork-`));
-    writeTree(temporary, markdown, assets);
-    initializeImport(temporary);
+    landImport(temporary, markdown, assets);
     if (existsSync(destination)) throw new Error(`${destination} appeared while the fork was being prepared`);
     renameSync(temporary, destination);
     temporary = null;

@@ -36,7 +36,7 @@ vi.mock("../auth/api.js", async (importOriginal) => {
 });
 
 const { UnauthorizedError } = await import("../auth/api.js");
-const { forkCommand } = await import("../commands/fork.js");
+const { forkCommand, landImport } = await import("../commands/fork.js");
 
 const JSON_GLOBAL: GlobalFlags = { json: true, quiet: false, yes: false, help: false };
 const SOURCE_ROOT = "n_0123456789abcdef01234567";
@@ -334,6 +334,58 @@ describe("account-free local fork", () => {
     expect(existsSync(join(work, "escape.md"))).toBe(false);
     expect(readdirSync(work).some((name) => name.startsWith(".malformed.ideaspaces-fork-"))).toBe(false);
     expect(existsSync(join(home, ".ideaspaces", "spaces.json"))).toBe(false);
+  });
+
+  it("refuses a supporting payload under a name Git keeps for itself, and leaves nothing behind", async () => {
+    const destination = join(work, "reserved");
+    getSpaceCopySnapshotMock.mockResolvedValueOnce(
+      snapshotResult({
+        asset_file_count: 1,
+        asset_bytes: 7,
+        assets: [{ path: "_assets/.git\u200c/config", content_base64: "cGF5bG9hZA==" }],
+      }),
+    );
+    expect(await forkCommand.run([SOURCE_URL, destination], {}, JSON_GLOBAL)).toBe(1);
+    expect(stderr()).toMatch(/no local files were changed/);
+    expect(existsSync(destination)).toBe(false);
+    expect(readdirSync(work)).toEqual([]);
+  });
+
+  it("lands every path through Git's own index, which refuses a reserved name by itself", () => {
+    for (const path of ["_assets/.git\u200c/config", "_assets/.git/config", "_assets/x/.GIT/HEAD"]) {
+      const target = mkdtempSync(join(work, "land-"));
+      expect(() =>
+        landImport(target, { "README.md": "# Read me\n" }, [{ path, content: Buffer.from("x") }]),
+      ).toThrow(/invalid path|unable to update/i);
+      expect(existsSync(join(target, "README.md"))).toBe(false);
+      expect(readdirSync(target)).toEqual([".git"]);
+    }
+  });
+
+  it("lands file bytes exactly as the snapshot gives them", async () => {
+    const destination = join(work, "bytes");
+    const crlf = md("n_222222222222222222222222", "one\r\ntwo\r\n");
+    const files = [
+      { path: "_agent/foundation.md", content: md("n_111111111111111111111111", "# Foundation") },
+      { path: "README.md", content: crlf },
+      { path: " leading space.md", content: md("n_333333333333333333333333", "kept") },
+    ];
+    const bytes = Buffer.from([0, 13, 10, 255, 26]);
+    getSpaceCopySnapshotMock.mockResolvedValueOnce(
+      snapshotResult({
+        files,
+        markdown_file_count: 3,
+        markdown_bytes: files.reduce((total, file) => total + Buffer.byteLength(file.content), 0),
+        asset_bytes: bytes.length,
+        assets: [{ path: "docs/_assets/raw.bin", content_base64: bytes.toString("base64") }],
+      }),
+    );
+    expect(await forkCommand.run([SOURCE_URL, destination], {}, JSON_GLOBAL)).toBe(0);
+    expect(readFileSync(join(destination, "README.md"), "utf-8")).toBe(crlf);
+    expect(readFileSync(join(destination, "docs", "_assets", "raw.bin"))).toEqual(bytes);
+    expect(readFileSync(join(destination, " leading space.md"), "utf-8")).toContain("kept");
+    expect(git(destination, "ls-files", "--stage", "README.md")).toMatch(/^100644 /);
+    expect(git(destination, "status", "--porcelain")).toBe("");
   });
 
   it("rejects destination collisions before network access", async () => {
