@@ -151,6 +151,28 @@ describe("fork update merge", () => {
     expect(readFileSync(join(root, "progress.local.md"), "utf-8")).toBe("private progress\n");
   });
 
+  it("lands each file's text and path as the source has them", () => {
+    const text = "See a/before/x and b/after/y.\n";
+    const before = {
+      "note.md": md(A, "old"),
+      "a/before/inner.md": md(B, "old"),
+    };
+    for (const [path, content] of Object.entries(before)) write(path, content);
+    const incoming = {
+      "note.md": md(A, text),
+      "a/before/inner.md": md(B, text),
+      "b/after/added.md": md(X, text),
+    };
+    const plan = planForkUpdate(baseline(before), incoming, root);
+    applyForkUpdate(plan, root);
+
+    for (const [path, content] of Object.entries(incoming)) {
+      expect(readFileSync(join(root, path), "utf-8")).toBe(content);
+    }
+    expect(() => readFileSync(join(root, "a", "inner.md"))).toThrow();
+    expect(() => readFileSync(join(root, "b", "added.md"))).toThrow();
+  });
+
   it("updates exact binary assets while preserving local asset conflicts and staged bystanders", () => {
     execFileSync("git", ["init"], { cwd: root });
     execFileSync("git", ["config", "user.email", "test@example.test"], { cwd: root });

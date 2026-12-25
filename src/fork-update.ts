@@ -375,12 +375,10 @@ export function applyForkUpdate(plan: ForkUpdatePlan, root: string): void {
     if (diff.status !== 0 && diff.status !== 1) {
       throw new Error((diff.stderr || "Could not prepare update patch").trim());
     }
-    const patch = (diff.stdout ?? "")
-      .replaceAll("a/before/", "a/")
-      .replaceAll("b/after/", "b/");
-    const applied = spawnSync(gitBinary(), ["-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", "-"], {
+    // The patch names before/ and after/; -p2 drops them from the paths and leaves the text alone.
+    const applied = spawnSync(gitBinary(), ["-c", "core.autocrlf=false", "apply", "-p2", "--whitespace=nowarn", "-"], {
       cwd: root,
-      input: patch,
+      input: diff.stdout ?? "",
       encoding: "utf-8",
       maxBuffer: 64 * 1024 * 1024,
       env: sanitizedGitEnvironment(),
