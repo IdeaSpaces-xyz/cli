@@ -216,8 +216,8 @@ describe("a Space is asked by its name, and written as its address", { timeout: 
       writeFileSync(join(at, "_agent", "agreement.md"), `---\nname: Agreement — ${name}\nagreement: knowledge:repo:n_f1511280efecd7fcff155152\nsummary: ${name}.\nroot_node_id: ${id}\n---\n`); };
     say(dir, "Home", HOME);
     writeFileSync(join(dir, "home.map.md"), "---\nname: Home\nsummary: Home.\n---\n");
-    const inner = join(dir, "working-together");
-    say(inner, "Working together by asking", INNER);
+    const inner = join(dir, "garden");
+    say(inner, "Garden by the river", INNER);
     git(inner, "init", "-q", "-b", "main"); git(inner, "config", "user.name", "Ann Lee"); git(inner, "config", "user.email", "ann@example.test");
     await thread(dir); await thread(inner);
     return { dir, inner, lane: join(dir, "_threads", "decision"), innerLane: join(inner, "_threads", "decision") };
@@ -230,15 +230,15 @@ describe("a Space is asked by its name, and written as its address", { timeout: 
     const { inner, lane, innerLane } = await spaces();
     expect(matchAsked(["home"], lane)).toEqual([`agent:${HOME}`]);
     expect(matchAsked(["no agent"], lane)).toEqual([`agent:${HOME}`]);
-    expect(matchAsked(["working together BY asking"], innerLane)).toEqual([`agent:${INNER}`]);
+    expect(matchAsked(["garden BY the river"], innerLane)).toEqual([`agent:${INNER}`]);
     expect(matchAsked(["Home"], innerLane)).toEqual([`agent:${HOME}`]);
     expect(matchAsked(["no agent", "human"], innerLane)).toEqual([`agent:${INNER}`, "human"]);
     const asked = await run(threadsCommand, inner, ["post", "decision"], { message: "Home?", author: "Tester", to: "Home" });
     expect(asked.code, asked.err).toBe(0);
     expect(toOf(asked.json.path)).toEqual([`agent:${HOME}`]);
     // A Space inside another isn't found from outside it: nothing is guessed.
-    expect(() => matchAsked(["Working together by asking"], lane)).toThrow("Nobody here goes by");
-    expect(() => matchAsked(["zzz"], innerLane)).toThrow("You can ask: human, Working together by asking, Home.");
+    expect(() => matchAsked(["Garden by the river"], lane)).toThrow("Nobody here goes by");
+    expect(() => matchAsked(["zzz"], innerLane)).toThrow("You can ask: human, Garden by the river, Home.");
   });
 
   it("two by one name are refused, and both are named: an agent, a Space and a writer each count", async () => {
