@@ -31,6 +31,7 @@ import { attachmentText, loadThread, readCursor, type LocalThread } from "./thre
 import { recentForReader, type MovedThread } from "./thread-recent.js";
 import type { WrittenBy } from "./writer-identity.js";
 import { writtenBy } from "./who-is-writing.js";
+import { writtenByRow } from "./claims.js";
 import { HEAD_BYTES, sameFacts, scanThread, ThreadIndex, type IndexInfo, type ThreadRecord, type ThreadScan } from "./thread-index.js";
 /** How much of an ask's body a row shows. */
 export const EXCERPT_CHARS = 280;
@@ -96,7 +97,7 @@ export const ENDING_BODY_BYTES = 32 * 1024;
 
 export interface InboxMoved extends MovedThread {
   path: string; name: string;
-  newest?: { id: string; date: string | null; author: string | null; name?: string };
+  newest?: { id: string; date: string | null; author: string | null; written_by?: WrittenBy; name?: string };
 }
 
 /**
@@ -636,7 +637,7 @@ export function readInbox(root: string, threadsDir: string, names: readonly stri
 }
 
 function newestOf(post: ThreadPost): NonNullable<InboxMoved["newest"]> {
-  return { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null, ...(post.frontmatter.name ? { name: post.frontmatter.name } : {}) };
+  return { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null, ...writtenByRow(post.frontmatter), ...(post.frontmatter.name ? { name: post.frontmatter.name } : {}) };
 }
 
 /** What asks each of several readers in one read: each reader's list kept apart (AX, msg_409f891d). */

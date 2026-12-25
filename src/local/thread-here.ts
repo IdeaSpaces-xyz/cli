@@ -12,7 +12,7 @@
 import { closeSync, existsSync, openSync, readSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { parseFrontmatter, parseThreadPost } from "@ideaspaces/protocol";
-import { singleLine } from "./claims.js";
+import { singleLine, writerListed } from "./claims.js";
 import type { LocalThread } from "./threads.js";
 import { askStates } from "./ask-rule.js";
 import { spaceOf, whoCanBeAsked } from "./who-can-be-asked.js";
@@ -50,8 +50,8 @@ export function threadOwner(thread: LocalThread): { owner: string | null; owner_
   const bold = /(?:^|\s)\*\*(?:Holder|Owner):\*\*\s*`?([\w][\w/.-]*)/m.exec(body);
   if (bold) { const name = bold[1].replace(/[.,;:]+$/, ""); if (name) return { owner: name, owner_source: "readme" }; }
   const opening = thread.allPosts.find((post) => post.id === thread.thread_id);
-  const author = opening?.frontmatter.author;
-  return typeof author === "string" && author.trim() ? { owner: author.trim(), owner_source: "opening_post" } : { owner: null, owner_source: null };
+  const author = opening && writerListed(opening.frontmatter);
+  return author?.trim() ? { owner: author.trim(), owner_source: "opening_post" } : { owner: null, owner_source: null };
 }
 
 /** One of the app's conversations in this Thread: what the engine keeps of it, never its words. */
@@ -278,10 +278,10 @@ export function hereFiles(thread: LocalThread, options: { now?: Date; before?: s
     for (const ask of askStates(thread, [name, ...also])) if (ask.state === "open") open.push({ name, path: ask.path, id: ask.id });
   }
   for (const ask of open.sort((a, b) => a.path.localeCompare(b.path))) {
-    entry(ask.name).asked.push({ id: ask.id, from: byId.get(ask.id)?.frontmatter.author ?? null });
+    entry(ask.name).asked.push({ id: ask.id, from: writerListed(byId.get(ask.id)?.frontmatter ?? {}) ?? null });
   }
   for (const post of inWindow) {
-    const author = post.frontmatter.author;
+    const author = writerListed(post.frontmatter);
     if (!author) continue;
     const found = entry(author);
     if (!found.wrote) found.wrote = { id: post.id, date: new Date(when(post)).toISOString() };

@@ -83,7 +83,7 @@ describe("who a post asks is matched, or refused", { timeout: 20_000 }, () => {
     const before = posts(dir).length;
     const asked = await run(threadsCommand, dir, ["post", "decision"], { message: "Which one?", author: "Tester", to: "the human,A1,d-pm" });
     expect(asked.code).toBe(1);
-    expect(asked.err).toContain("Nobody here goes by \"the human\" or \"A1\", so nothing was written. You can ask: human, d-pm, UI/UX. " +
+    expect(asked.err).toContain("Nobody here goes by \"the human\" or \"A1\", so nothing was written. You can ask: human, d-pm, UI/UX, Fixture. " +
       "To ask someone from outside this Space, write their @handle.");
     expect(posts(dir).length).toBe(before);
   });
@@ -126,7 +126,7 @@ describe("who a post asks is matched, or refused", { timeout: 20_000 }, () => {
     const refused = await run(postCommand, dir, ["decision"], { message: "Which one?", author: "Tester", to: "nobody-here" });
     expect(refused.code).toBe(1);
     // Tester wrote the post above, so Tester can be asked in this Thread.
-    expect(refused.err).toContain("You can ask: human, d-pm, UI/UX, Tester.");
+    expect(refused.err).toContain("You can ask: human, d-pm, UI/UX, Fixture, Tester.");
   });
 
   it("the refusal carries no word of Git", async () => {
@@ -179,7 +179,7 @@ describe("excluded agent names stay reserved", () => {
   it("keeps the original refusal when no agent was excluded", async () => {
     const dir = space(); await thread(dir);
     const lane = join(dir, "_threads", "decision");
-    expect(() => matchAsked(["Nobody"], lane)).toThrowError('Nobody here goes by "Nobody", so nothing was written. You can ask: human, d-pm, UI/UX. To ask someone from outside this Space, write their @handle.');
+    expect(() => matchAsked(["Nobody"], lane)).toThrowError('Nobody here goes by "Nobody", so nothing was written. You can ask: human, d-pm, UI/UX, Fixture. To ask someone from outside this Space, write their @handle.');
     try { matchAsked(["Nobody"], lane); } catch (error) { expect((error as Error).message).not.toContain(explanation); }
   });
   it("does not hide an Agreement read error", () => {
@@ -206,3 +206,76 @@ it("N5: a rejected folder alias cannot take a valid agent's own name", async () 
   expect(() => matchAsked(["Owner"], lane)).toThrow("Agents named with a role or the person's name are left out; give them a name of their own.");
   expect(matchAsked(["ann lee", "human"], lane)).toEqual(["human"]);
 }, 25_000);
+
+describe("a Space is asked by its name, and written as its address", { timeout: 25_000 }, () => {
+  const HOME = "n_0123456789abcdef01234567", INNER = "n_eeeeeeeeeeeeeeeeeeeeeeee", OTHER = "n_ffffffffffffffffffffffff";
+  /** Home, with a Space of its own kept inside it, each with a Thread. */
+  async function spaces() {
+    const dir = space();
+    const say = (at: string, name: string, id: string) => { mkdirSync(join(at, "_agent"), { recursive: true });
+      writeFileSync(join(at, "_agent", "agreement.md"), `---\nname: Agreement — ${name}\nagreement: knowledge:repo:n_f1511280efecd7fcff155152\nsummary: ${name}.\nroot_node_id: ${id}\n---\n`); };
+    say(dir, "Home", HOME);
+    writeFileSync(join(dir, "home.map.md"), "---\nname: Home\nsummary: Home.\n---\n");
+    const inner = join(dir, "working-together");
+    say(inner, "Working together by asking", INNER);
+    git(inner, "init", "-q", "-b", "main"); git(inner, "config", "user.name", "Ann Lee"); git(inner, "config", "user.email", "ann@example.test");
+    await thread(dir); await thread(inner);
+    return { dir, inner, lane: join(dir, "_threads", "decision"), innerLane: join(inner, "_threads", "decision") };
+  }
+  /** A post as a file, whoever it says wrote it. */
+  const claim = (lane: string, n: number, by: string) => writeFileSync(join(lane, `2026-12-01T10-00-0${n}-000Z-msg_00000000-0000-4000-8000-00000000000${n}.md`),
+    `---\nid: msg_00000000-0000-4000-8000-00000000000${n}\ndate: 2026-12-01T10:00:0${n}.000Z\nauthor: Ann Lee\nwritten_by: ${by}\n---\n\nHello.\n`);
+
+  it("each Space's own name, Home from a Space inside it, and \"no agent\" for the Thread's own", async () => {
+    const { inner, lane, innerLane } = await spaces();
+    expect(matchAsked(["home"], lane)).toEqual([`agent:${HOME}`]);
+    expect(matchAsked(["no agent"], lane)).toEqual([`agent:${HOME}`]);
+    expect(matchAsked(["working together BY asking"], innerLane)).toEqual([`agent:${INNER}`]);
+    expect(matchAsked(["Home"], innerLane)).toEqual([`agent:${HOME}`]);
+    expect(matchAsked(["no agent", "human"], innerLane)).toEqual([`agent:${INNER}`, "human"]);
+    const asked = await run(threadsCommand, inner, ["post", "decision"], { message: "Home?", author: "Tester", to: "Home" });
+    expect(asked.code, asked.err).toBe(0);
+    expect(toOf(asked.json.path)).toEqual([`agent:${HOME}`]);
+    // A Space inside another isn't found from outside it: nothing is guessed.
+    expect(() => matchAsked(["Working together by asking"], lane)).toThrow("Nobody here goes by");
+    expect(() => matchAsked(["zzz"], innerLane)).toThrow("You can ask: human, Working together by asking, Home.");
+  });
+
+  it("two by one name are refused, and both are named: an agent, a Space and a writer each count", async () => {
+    const { dir, lane, inner, innerLane } = await spaces();
+    claim(lane, 1, `{ agent: "agent:${HOME}", name: Home }`); // the same Space, as an older writer names it: no second one
+    expect((await run(threadsCommand, dir, ["post", "decision"], { message: "Home?", author: "Tester", to: "Home" })).json?.to).toEqual([`agent:${HOME}`]);
+    claim(lane, 2, `{ agent: "agent:${OTHER}", name: Home, space: true }`);
+    const before = posts(dir).length;
+    const two = await run(threadsCommand, dir, ["post", "decision"], { message: "Home?", author: "Tester", to: "Home" });
+    expect(two.code).toBe(1);
+    expect(two.err).toContain(`"Home" is 2 here: the Space Home (agent:${HOME}) and a Space that wrote here as Home (agent:${OTHER}). Write the address of the one you mean. Nothing was written.`);
+    expect(posts(dir).length).toBe(before);
+    claim(innerLane, 3, `{ agent: "agent:${OTHER}", name: Home }`);
+    expect((await run(threadsCommand, inner, ["post", "decision"], { message: "Home?", author: "Tester", to: "Home" })).err).toContain(`an agent that wrote here as Home (agent:${OTHER})`);
+    agent(inner, "helper", "Home", "n_cccccccccccccccccccccccc");
+    expect(() => matchAsked(["Home"], innerLane)).toThrow("the agent Home (agent:n_cccccccccccccccccccccccc)");
+    // The address is always taken as it is.
+    expect(matchAsked([`agent:${OTHER}`], lane)).toEqual([`agent:${OTHER}`]);
+  });
+
+  it("a Space only a post names is never an address, and the person's own name stays the person's", async () => {
+    const { dir, lane } = await spaces();
+    claim(lane, 1, `{ agent: "agent:${OTHER}", name: Elsewhere, space: true }`);
+    const asked = await run(threadsCommand, dir, ["post", "decision"], { message: "Hm?", author: "Tester", to: "Elsewhere" });
+    expect(asked.code).toBe(1);
+    expect(asked.err).toContain(`"Elsewhere" is only a Space that wrote here as Elsewhere (agent:${OTHER})`);
+    claim(lane, 2, `{ agent: "agent:${OTHER}", name: Ann Lee, space: true }`);
+    expect((await run(threadsCommand, dir, ["post", "decision"], { message: "Hm?", author: "Tester", to: "Ann Lee" })).json?.to).toEqual(["human"]);
+    writeFileSync(join(dir, "home.map.md"), "---\nname: Ann Lee\nsummary: Hers.\n---\n");
+    expect(matchAsked(["ann lee"], lane)).toEqual(["human"]);
+    expect(matchAsked(["Ann Lee Space"], lane)).toEqual([`agent:${HOME}`]);
+  });
+
+  it("a folder with no id of its own is no Space to ask", async () => {
+    const { dir, lane } = await spaces();
+    writeFileSync(join(dir, "_agent", "agreement.md"), "---\nname: Agreement — Home\nsummary: Home.\n---\n");
+    expect(() => matchAsked(["Home"], lane)).toThrow("Nobody here goes by \"Home\"");
+    expect(() => matchAsked(["no agent"], lane)).toThrow("Nobody here goes by \"no agent\"");
+  });
+});

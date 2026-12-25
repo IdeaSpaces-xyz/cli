@@ -344,7 +344,7 @@ describe.skipIf(!existsSync(BUNDLE))("IDEASPACES_AGENT: the app's word for which
     expect(ran.err + ran.out).toMatch(new RegExp(`Agreement says agent:${SCOUT}`));
   });
 
-  it("an agent the app names without an id is written by name, and none means no folder names one", async () => {
+  it("an agent the app names without an id is written by name", async () => {
     const s = await space(true);
     const control = await cli(s.pilot, post(s, "The folder's."), appEnv(s.dir));
     expect(header(control.json!.path).written_by).toEqual({ agent: `agent:${PILOT}`, name: "Pilot" }); // control: the folder names Pilot
@@ -352,10 +352,42 @@ describe.skipIf(!existsSync(BUNDLE))("IDEASPACES_AGENT: the app's word for which
     expect(named.code, named.err).toBe(0);
     expect(header(named.json!.path)).toMatchObject({ author: "Pilot" });
     expect(header(named.json!.path).written_by).toBeUndefined();
-    const none = await cli(s.pilot, post(s, "Nobody's."), appEnv(s.dir, { IDEASPACES_AGENT: "none" }));
-    expect(none.code, none.err).toBe(0);
-    expect(header(none.json!.path).author).toBeUndefined();
-    expect(header(none.json!.path).written_by).toBeUndefined();
+  });
+
+  it("a conversation with no agent and no Space to name is refused, and nothing is written", async () => {
+    const s = await space(true);
+    const env = appEnv(s.dir, { IDEASPACES_AGENT: "none", IDEASPACES_SIGNS_AS: "Ann Lee" });
+    const before = readdirSync(join(s.dir, "_threads"), { recursive: true }).length;
+    for (const args of [post(s, "Nobody's."), ["threads", "new", "another", "--about", "Another", "--json"]]) {
+      const none = await cli(s.dir, args, env);
+      expect(none.code).not.toBe(0);
+      expect(none.err + none.out).toMatch(/would name nobody\. Nothing was written\. An agent can post it/);
+    }
+    expect(readdirSync(join(s.dir, "_threads"), { recursive: true }).length).toBe(before);
+  });
+
+  it("a conversation with no agent writes as its Space, beside the person, with what the app says and not the folder", async () => {
+    const s = await space(true);
+    const by = { agent: `agent:${SCOUT}`, name: "Home", space: true };
+    const env = appEnv(s.dir, { IDEASPACES_AGENT: JSON.stringify(by), IDEASPACES_SIGNS_AS: "Ann Lee" });
+    const ran = await cli(s.dir, post(s, "From the Space."), env);
+    expect(ran.code, ran.err).toBe(0);
+    expect(header(ran.json!.path)).toMatchObject({ author: "Ann Lee", written_by: by });
+    const opened = await cli(s.dir, ["threads", "new", "another", "--about", "Another", "--json"], env);
+    expect(opened.code, opened.err).toBe(0);
+    const opening = readdirSync(opened.json!.path).find((name) => /^\d.*\.md$/.test(name))!;
+    expect(header(join(opened.json!.path, opening))).toMatchObject({ author: "Ann Lee", written_by: by });
+    // Its mark reads as the Space's in the Thread, never as the person's beside it.
+    const marked = await cli(s.dir, ["threads", "post", s.lane, "--mark", "claimed", "--reply-to", ran.json!.id, "--json"], env);
+    expect(marked.code, marked.err).toBe(0);
+    const read = await cli(s.dir, ["threads", "open", s.lane, "--depth", "full"], env);
+    expect(read.out).toContain("claimed (claimed by Home, Ann Lee's Space)");
+    expect(read.out).not.toContain("claimed (claimed by Ann Lee)");
+    // A Space's line with no address, or a `space` that isn't true, isn't the app's line.
+    for (const value of [{ name: "Home", space: true }, { ...by, space: "yes" }]) {
+      const bad = await cli(s.dir, post(s, "Hm."), appEnv(s.dir, { IDEASPACES_AGENT: JSON.stringify(value) }));
+      expect(bad.code).not.toBe(0);
+    }
   });
 
   it("refuses an IDEASPACES_AGENT that isn't the app's line, or names the person", async () => {

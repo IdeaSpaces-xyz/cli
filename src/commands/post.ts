@@ -29,7 +29,7 @@ import { HOSTED_FORMS, hostedThreadId, isAddress, NO_NAME, plainReason } from ".
 import type { CommandDef } from "../types.js";
 import { postVerb } from "./hosted-threads.js";
 import { matchAsked } from "../local/who-can-be-asked.js";
-import { whoIsWriting } from "../local/who-is-writing.js";
+import { whoIsWriting, type WrittenBy } from "../local/who-is-writing.js";
 
 type Flags = Record<string, string | boolean>;
 const str = (flags: Flags, key: string): string | undefined => (typeof flags[key] === "string" ? flags[key] : undefined);

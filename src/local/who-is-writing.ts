@@ -99,6 +99,8 @@ export function agentHere(cwd = process.cwd()): { name: string; address?: string
 }
 
 export const NOBODY_NOTE = "No name is on this post: nothing here says who is writing, and no name is guessed. An agent is named by its own folder: post from there, naming the Thread by its absolute folder. A person's posts carry the name they sign their work with.";
+/** The app says no agent was picked, and can't name the Space: refused, so a post is never left to read as the person's (Security, 2026-12-25). */
+export const NO_WRITER = "This conversation has no agent, and its folder isn't a Space with an id of its own, so a post from it would name nobody. Nothing was written. An agent can post it, or `ideaspaces sync push` in this folder gives it an id when it puts it on IdeaSpaces.";
 export const UNSIGNED_PERSON_NOTE = `No name is on this post: your work isn't signed yet. ${SIGN_HOW} Or say who you are on this one post with --author <name>.`;
 
 /**
@@ -131,6 +133,7 @@ export function agentWriter(agent: { name: string; address?: string; space?: tru
 
 /** Who is writing an entry into `where`, a Thread or a folder that keeps time. */
 export function whoIsWriting(stated: string | undefined, where: string, cwd = process.cwd(), terminal = personAtTerminal()): Writer {
+  if (agentTheAppNamed() === null) throw new Error(NO_WRITER);
   const agent = agentHere(cwd);
   if (stated && isPersonName(stated, nameTheySet(cwd), nameTheySet(spaceOf(where)), appSigner()) && (agent || !terminal)) {
     throw new Error("Only a person at a terminal can name the person writing. Nothing was written.");
@@ -140,6 +143,18 @@ export function whoIsWriting(stated: string | undefined, where: string, cwd = pr
   if (!terminal) return { how: "nobody", note: NOBODY_NOTE };
   const person = nameTheySet(spaceOf(where));
   return person ? { author: person, how: "person" } : { how: "nobody", note: UNSIGNED_PERSON_NOTE };
+}
+
+/**
+ * Who opens a Thread with `threads new`: the Space, when the app says no agent was picked. Anyone else's opening names nobody, as
+ * before. Throws where the app can name no writer at all.
+ */
+export function whoIsOpening(cwd = process.cwd()): { author?: string; writtenBy?: WrittenBy } {
+  const named = agentTheAppNamed();
+  if (named === null) throw new Error(NO_WRITER);
+  if (!named?.space) return {};
+  const { author, writtenBy: by } = agentWriter(named, cwd);
+  return { ...(author ? { author } : {}), ...(by ? { writtenBy: by } : {}) };
 }
 
 /**

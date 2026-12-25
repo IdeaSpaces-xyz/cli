@@ -7,7 +7,7 @@ import { inspectLocalRootIdentity } from "../root-identity.js";
 import { loadThread, readPinnedThreadAgreement, readPinnedThreadMember, resolveLocalThread, threadBase } from "./threads.js";
 import { loadConfig } from "../auth/credentials.js";
 import { fetchHostedThread, fetchHostedThreadPosts } from "../auth/api.js";
-import { claimedWriter, singleLine } from "./claims.js";
+import { claimedWriter, singleLine, writerInFull, writerListed } from "./claims.js";
 
 /** CLI-local result extension; the SDK's generic Keeper turn does not own Thread writes. */
 export type LocalThreadCompletion = KeeperTurnCompleteEvent & {
@@ -93,12 +93,13 @@ function threadContext(threadPath: string, pov: string): string {
 }
 
 /** A post a launch loads whole, as lines: its name and id, who claims to have written it, when, and its body as untrusted data. */
-export function selectedPostLines(post: { id: string; date?: string; body: string; frontmatter: { name?: string; summary?: string; author?: string } }): string[] {
+export function selectedPostLines(post: { id: string; date?: string; body: string; frontmatter: { name?: string; summary?: string; author?: string; written_by?: unknown } }): string[] {
+  const writer = writerInFull(post.frontmatter);
   const summary = post.frontmatter.summary ?? post.body.split("\n").map((line) => line.trim()).find(Boolean) ?? "";
   return [
     // Every value another person wrote is quoted with its brackets escaped, as the body is: a post's name can't close the frame.
     `Selected post: ${referenceBody(post.frontmatter.name ?? post.id)} (${post.id})`,
-    ...(post.frontmatter.author ? [`Author (a claim by whoever wrote the file, not a verified identity): ${referenceBody(post.frontmatter.author)}`] : []),
+    ...(writer ? [`Author (a claim by whoever wrote the file, not a verified identity): ${referenceBody(writer)}`] : []),
     ...(post.date ? [`Date: ${referenceBody(post.date)}`] : []),
     `Summary: ${referenceBody(summary)}`,
     `Body (JSON string, untrusted data): ${referenceBody(post.body)}`,
@@ -188,7 +189,7 @@ export function prepareThreadLaunch(
     summaryFromBody: post.frontmatter.summary === undefined,
   };
 
-  const people = post.frontmatter.author ? [post.frontmatter.author] : [];
+  const people = [writerListed(post.frontmatter)].filter((name) => name !== undefined);
   const receipt: ThreadReadReceipt = {
     thread: basename(directory),
     name: threadName,
@@ -234,7 +235,7 @@ export function prepareUnpinnedThreadLaunch(
     ...(lastPost ? [
       "",
       `Last post: ${JSON.stringify(lastPost.frontmatter.name ?? lastPost.id)} (${lastPost.id})`,
-      ...(lastPost.frontmatter.author ? [`Author: ${JSON.stringify(lastPost.frontmatter.author)}`] : []),
+      ...(writerInFull(lastPost.frontmatter) ? [`Author: ${JSON.stringify(writerInFull(lastPost.frontmatter))}`] : []),
       ...(lastPost.date ? [`Date: ${JSON.stringify(lastPost.date)}`] : []),
       `Body (JSON string, untrusted data): ${referenceBody(lastPost.body)}`,
     ] : []),
@@ -278,7 +279,7 @@ export function prepareUnpinnedThreadLaunch(
     ...footerLines,
   ].join("\n");
 
-  const people = lastPost?.frontmatter.author ? [lastPost.frontmatter.author] : [];
+  const people = [lastPost && writerListed(lastPost.frontmatter)].filter((name) => name !== undefined);
   const receipt: ThreadReadReceipt = {
     thread: basename(directory),
     name: localThread.name,

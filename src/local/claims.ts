@@ -30,10 +30,29 @@ export function claimedWriter(frontmatter: Record<string, unknown>): string {
   const by = writtenBy(frontmatter);
   return by ? claimedFor(by, frontmatter.author) : claimedBy(frontmatter.written_by === undefined ? frontmatter.author : undefined);
 }
-function claimedFor(by: WrittenBy, author: unknown): string {
+const claimedFor = (by: WrittenBy, author: unknown): string => `claimed by ${besidePerson(by, author)}`;
+function besidePerson(by: WrittenBy, author: unknown): string {
   const person = singleLine(author);
   const what = by.space ? "Space" : "agent";
-  return `claimed by ${singleLine(by.name)}, ${person ? `${person}'s ${what}` : by.space ? "a Space" : "an agent"}`;
+  return `${singleLine(by.name)}, ${person ? `${person}'s ${what}` : by.space ? "a Space" : "an agent"}`;
+}
+
+/** The writer in full, without "claimed by": `Home, Ann Lee's Space`; the author where no one else wrote. Undefined for nobody. */
+export function writerInFull(frontmatter: { author?: unknown; written_by?: unknown }): string | undefined {
+  const by = writtenBy(frontmatter as Record<string, unknown>);
+  return by ? besidePerson(by, frontmatter.author) : authorAlone(frontmatter);
+}
+/** The one name an entry is listed under: the agent's or the Space's, never the person's beside it; else the author. */
+export function writerListed(frontmatter: { author?: unknown; written_by?: unknown }): string | undefined {
+  const by = writtenBy(frontmatter as Record<string, unknown>);
+  return by ? singleLine(by.name) : authorAlone(frontmatter);
+}
+const authorAlone = (frontmatter: { author?: unknown; written_by?: unknown }): string | undefined =>
+  frontmatter.written_by === undefined && typeof frontmatter.author === "string" && frontmatter.author.trim() ? frontmatter.author : undefined;
+/** `written_by` for a JSON row that also gives `author`, so its reader can tell who did the writing. */
+export function writtenByRow(frontmatter: object): { written_by?: WrittenBy } {
+  const by = writtenBy(frontmatter as Record<string, unknown>);
+  return by ? { written_by: by } : {};
 }
 
 /**

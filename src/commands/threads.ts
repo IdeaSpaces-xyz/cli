@@ -26,9 +26,10 @@ import { aboutLinkProblem } from "../local/about-links.js";
 import { readInbox, readInboxReaders, type AskSince, type InboxAsk, type InboxGroup, type InboxReply, type SincePost } from "../local/inbox.js";
 import { ASK_RULE_CUTOVER } from "../local/ask-rule.js";
 import { listIndexed, type IndexInfo } from "../local/thread-index.js";
-import { claimedWriter, markText, singleLine } from "../local/claims.js";
-import { agentIn, agentWriter, whoIsReading, whoIsWriting } from "../local/who-is-writing.js";
+import { claimedWriter, markText, singleLine, writtenByRow } from "../local/claims.js";
+import { agentIn, agentWriter, whoIsOpening, whoIsReading, whoIsWriting } from "../local/who-is-writing.js";
 import { agentsNamed } from "../local/who-can-be-asked.js";
+import { isSpaceName, spacesAround } from "../local/space-identity.js";
 import { witnessedPerson } from "../local/person-witness.js";
 import { deepLine, displayPost, displayThread } from "../local/display.js";
 import { checkText, checkThreads } from "../local/thread-check.js";
@@ -875,6 +876,8 @@ export const threadsCommand: CommandDef = {
         const derived = summaryFlag || note || !first ? undefined : placeLine(threadBase());
         const line = summaryFlag ?? derived?.line;
         if (openingMap !== undefined) validateThreadMomentMap(openingMap); // Before createThread mutates the folder.
+        // A Thread opened with no agent picked is the Space's from its first post; with no Space to name, none is made.
+        const opener = whoIsOpening();
         let thread: ReturnType<typeof createThread>;
         try {
           thread = createThread(rest[0]!, title, process.cwd(), attachedTo, note ? undefined : line);
@@ -892,7 +895,7 @@ export const threadsCommand: CommandDef = {
         const body = note ? `${title}\n\nFrom the Note [${note.name.replace(/[[\]]/g, "")}](${relative(thread.path, note.path).split(sep).join("/")}).` : line ?? title;
         let opening: ReturnType<typeof appendPost>;
         try {
-          opening = appendPost(thread.path, { body, name: thread.name, summary: note?.summary || (note ? undefined : line) || thread.summary, attachedTo: attachedTo ?? (note ? undefined : links[0]), ...relation, map: openingMap });
+          opening = appendPost(thread.path, { body, name: thread.name, summary: note?.summary || (note ? undefined : line) || thread.summary, ...opener, attachedTo: attachedTo ?? (note ? undefined : links[0]), ...relation, map: openingMap });
         } catch (err) {
           throw new Error(`Thread created at ${thread.path}, but opening post was not written: ${err instanceof Error ? err.message : String(err)}. Use threads post ${thread.slug} --message <opening-text> to complete it; do not rerun threads new.`);
         }
@@ -1107,7 +1110,7 @@ export const threadsCommand: CommandDef = {
             ? clip(p.body, SURFACE_BODY_BYTES, `… [body truncated; use --post ${p.id} for the complete post]`) : p.body })) : posts;
         const projected = effectiveRung === "name" || effectiveRung === "children" ? [] : boundedPosts.map((p) => effectiveRung === "summary"
           ? { id: p.id, path: p.path, kind: p.kind, date: p.date ?? null, name: p.frontmatter.name ?? p.id,
-            summary: p.frontmatter.summary ?? null, in_reply_to: p.inReplyTo, author: p.frontmatter.author ?? null,
+            summary: p.frontmatter.summary ?? null, in_reply_to: p.inReplyTo, author: p.frontmatter.author ?? null, ...writtenByRow(p.frontmatter),
             ...stateField(p), ...(p.marks?.length ? { marks: p.marks } : {}), ...(p.frontmatter.tags?.length ? { tags: p.frontmatter.tags } : {}), ...(p.to?.length ? { to: p.to } : {}) }
           : { ...p, ...stateField(p) });
         const frame = effectiveRung === "name" ? threadFrame(thread) : undefined;
@@ -1332,7 +1335,9 @@ export function withAgentAddresses(typed: readonly string[], space: string): { n
       warnings.push(`--as ${name}: ${claimed.length} Agreements in this Space name an agent ${name} (${claimed.map((agent) => agent.folder).join(", ")}), so no address is brought for it. Give the address with the name: --as ${name},agent:n_….`);
       continue;
     }
-    const address = claimed[0]?.address;
+    // A Space's own name brings its address the same way, when no agent here has that name too.
+    const named = claimed.length ? [] : spacesAround(space).filter((one) => isSpaceName(one, name));
+    const address = claimed[0]?.address ?? (named.length === 1 ? named[0]!.address : undefined);
     if (address && !names.includes(address)) names.push(address);
   }
   return { names, warnings };

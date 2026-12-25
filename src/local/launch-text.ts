@@ -24,6 +24,7 @@ import {
 } from "./map-orientation.js";
 import { prepareThreadLaunch, selectedPostLines, type ThreadReadReceipt } from "./thread-launch.js";
 import { loadThread, resolveLocalThread, threadBase } from "./threads.js";
+import { writerListed } from "./claims.js";
 
 /**
  * What a launch used to be held to, in bytes: the Map, the Agreement and the Thread frame together. Nothing is held to it any
@@ -505,7 +506,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     merged: map?.merged ?? [],
     // A Note that is no post supplies no post: the receipt names the launch Thread and the Map member.
     receipt: pinned?.receipt ?? (!chosen
-      ? { thread: holder.slug, name: holder.name, post_count: 1, people: started.frontmatter.author ? [started.frontmatter.author] : [], map: null }
+      ? { thread: holder.slug, name: holder.name, post_count: 1, people: [writerListed(started.frontmatter)].filter((name) => name !== undefined), map: null }
       : { thread: holder.slug, name: holder.name, post_count: 0, people: [], map: `${basename(source.file)}#${ordinal}` }),
   };
 }

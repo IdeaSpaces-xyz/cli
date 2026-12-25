@@ -15,6 +15,11 @@ describe("a hosted Note's written_by", () => {
     expect(writtenBy()).toEqual({ agent: AGENT, name: "Pilot" });
   });
 
+  it("names a Space the same way, without `space`, which the service refuses for now", () => {
+    vi.stubEnv("IDEASPACES_AGENT", line({ name: "Home", space: true }));
+    expect(writtenBy()).toEqual({ agent: AGENT, name: "Home" });
+  });
+
   it("is added only under the app's sign-in", () => {
     for (const mode of ["", "terminal"]) {
       vi.stubEnv("IDEASPACES_AUTH", mode);

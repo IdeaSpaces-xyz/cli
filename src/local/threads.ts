@@ -10,7 +10,7 @@ import { readCheckoutAt } from "./map-resolve.js";
 import { PERSON_READER, readerCursorDirectory } from "./thread-recent.js";
 import { checkPostLinks } from "./post-links.js";
 import { writtenBy, writtenByField, type WrittenBy } from "./writer-identity.js";
-import { matchAsked } from "./who-can-be-asked.js";
+import { matchAsked, writersClaimed } from "./who-can-be-asked.js";
 
 const MAX_POST = 1024 * 1024;
 const SHA = /^[0-9a-f]{40}$/;
@@ -842,7 +842,7 @@ export function appendPost(dir: string, options: {
   }
   if (options.tags !== undefined) validateTags(options.tags);
   // Who it asks is matched against who can be asked here, or refused with the list (who-can-be-asked.ts).
-  const to = options.to === undefined ? undefined : matchAsked(validateAddressees(options.to), thread.path, writersOf(thread.allPosts));
+  const to = options.to === undefined ? undefined : matchAsked(validateAddressees(options.to), thread.path, writersOf(thread.allPosts), writersClaimed(thread.allPosts));
   validateMarkOptions(options.kind, options.mark, options.replyTo);
   if (options.attachedTo !== undefined && thread.allPosts.length) throw new Error("--attached-to belongs only on the opening post; use threads new --attached-to.");
   if (options.parent !== undefined) parentReference(options.parent);

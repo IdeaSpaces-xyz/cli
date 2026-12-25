@@ -11,13 +11,19 @@
  * A bare word is a name from that list, never a handle. A handle carries `@` and is written in lower
  * case; an address with a type (`agent:n_…`, `person:user_…`) is kept as typed. Neither is looked up
  * here: a local Thread has no service to ask.
+ *
+ * The Space itself is asked by its name, or as "no agent", and written as its address: many Spaces are called Home. Its name is
+ * its own Agreement's or Map's, or that of a Space it is kept in. What a post says of its writer never gives an address, but a
+ * writer of that name with another address makes the name two, and a name two go by is refused with both (Security, 2026-12-25).
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { agentIn, isPersonName, nameKey, ROLE_NAMES, SPACE_PERSON } from "./writer-identity.js";
+import { agentIn, isPersonName, nameKey, ROLE_NAMES, SPACE_PERSON, writtenBy, type WrittenBy } from "./writer-identity.js";
 export { agreementName, nameKey, SPACE_PERSON } from "./writer-identity.js";
 import { gitBinary, sanitizedGitEnvironment } from "../git.js";
+import { singleLine } from "./claims.js";
+import { isSpaceName, spaceAt, spacesAround, type SpaceIdentity } from "./space-identity.js";
 
 
 export interface Askable {
@@ -127,16 +133,31 @@ function discoverAskable(dir: string, writers: readonly string[]): { list: Askab
   };
 }
 
+/** How the app and older posts name a conversation with no agent: the Space itself. */
+export const NO_AGENT = "no agent";
+
+/** The writers posts name by address, an agent or a Space, once each: claims, so they only ever make a name doubtful. */
+export function writersClaimed(posts: readonly { frontmatter: Record<string, unknown> }[]): WrittenBy[] {
+  const found = new Map<string, WrittenBy>();
+  for (const post of posts) {
+    const by = writtenBy(post.frontmatter);
+    if (by) found.set(`${by.agent}\n${nameKey(by.name)}\n${by.space === true}`, by);
+  }
+  return [...found.values()];
+}
+
 const TYPED = /^[a-z][a-z0-9_-]*:\S+$/;
 const HANDLE = /^@[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?$/;
 const LISTED = 40;
 
 /**
  * The names a post asks, as they are written: each typed name in the list's one spelling, a handle in
- * lower case, a typed address as it is. Throws, before anything is written, on a name that matches nobody.
+ * lower case, a typed address as it is, a Space as its address. Throws, before anything is written, on a name that matches
+ * nobody, or a Space's name that something else here goes by too. `claims`: the writers its posts name by address.
  */
-export function matchAsked(typed: readonly string[], dir: string, writers: readonly string[] = []): string[] {
-  const { list, refused, excluded } = discoverAskable(dir, writers);
+export function matchAsked(typed: readonly string[], dir: string, writers: readonly string[] = [], claims: readonly WrittenBy[] = []): string[] {
+  const { list, refused, excluded } = discoverAskable(dir, writers.filter((name) => nameKey(name) !== NO_AGENT));
+  const spaces = spacesAround(spaceOf(dir));
   const person = list.find(row => row.kind === "person")!;
   const personKeys = new Set([person.name, ...(person.also ?? [])].map(nameKey));
   const byKey = new Map<string, string>();
@@ -153,16 +174,40 @@ export function matchAsked(typed: readonly string[], dir: string, writers: reado
     } else if (TYPED.test(name)) written.push(name);
     else {
       const key = nameKey(name);
+      // The person's names come first; then a Space's, which is written as its address.
+      const space = personKeys.has(key) ? undefined
+        : key === NO_AGENT ? spaceAt(spaceOf(dir))?.address
+        : spaceAsked(name, spaces, claims, list.filter((row) => row.kind === "agent" && [row.name, ...(row.also ?? [])].some((one) => nameKey(one) === key)));
+      if (space) { written.push(space); continue; }
       const found = refused.has(key) && !personKeys.has(key) ? undefined : byKey.get(key);
       if (found) written.push(found); else nobody.push(name);
     }
   }
   if (nobody.length) {
-    const names = list.map((row) => row.name);
+    const spaceKeys = new Set(spaces.map((space) => nameKey(space.name)));
+    const names = [...list.filter((row) => row.kind !== "writer"), ...spaces.map((space) => personKeys.has(nameKey(space.name)) ? { name: `${space.name} Space` } : space), ...list.filter((row) => row.kind === "writer" && !spaceKeys.has(nameKey(row.name)))].map((row) => row.name);
     const shown = names.length > LISTED ? `${names.slice(0, LISTED).join(", ")}, and ${names.length - LISTED} more` : names.join(", ");
     throw new Error(`Nobody here goes by ${nobody.map((name) => `"${name}"`).join(" or ")}, so nothing was written. You can ask: ${shown}. ` +
       "To ask someone from outside this Space, write their @handle." +
       (excluded ? " Agents named with a role or the person's name are left out; give them a name of their own." : ""));
   }
   return [...new Set(written)];
+}
+
+/**
+ * The address of the Space a typed name asks, or undefined when it names none. One Space, found on this computer, and nothing else
+ * by that name: an agent here, a second Space, or a writer in this Thread with another address makes it two, and it is refused
+ * with each. A Space only a post names is refused too: this computer can't say which one it is.
+ */
+function spaceAsked(name: string, spaces: readonly SpaceIdentity[], claims: readonly WrittenBy[], agents: readonly Askable[]): string | undefined {
+  const own = spaces.filter((space) => isSpaceName(space, name));
+  const claimed = claims.filter((by) => nameKey(by.name) === nameKey(name));
+  if (!own.length && !claimed.some((by) => by.space)) return undefined;
+  const found = new Map<string, string>(own.map((space) => [space.address, `the Space ${space.name} (${space.address})`]));
+  for (const agent of agents) found.set(agent.address ?? `name:${agent.name}`, `the agent ${agent.name} (${agent.address ?? "no address"})`);
+  for (const by of claimed) if (!found.has(by.agent)) found.set(by.agent, `${by.space ? "a Space" : "an agent"} that wrote here as ${singleLine(by.name)} (${singleLine(by.agent)})`);
+  const all = [...found.values()];
+  if (all.length > 1) throw new Error(`"${name}" is ${all.length} here: ${all.join(" and ")}. Write the address of the one you mean. Nothing was written.`);
+  if (!own.length) throw new Error(`"${name}" is only ${all[0]}, and no Space on this computer around this Thread has that name. If you mean it, write its address. Nothing was written.`);
+  return own[0]!.address;
 }

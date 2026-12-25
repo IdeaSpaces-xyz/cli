@@ -17,6 +17,7 @@ import {
 import { gitBinary, sanitizedGitEnvironment } from "../git.js";
 import { checkoutRootNodeId } from "./space-map.js";
 import { threadOwner } from "../commands/threads.js";
+import { writtenByRow } from "./claims.js";
 import { attachmentText, latestLocalActivity, listLocal, NoAgreementError, parseTimeCursor, type LocalThread } from "./threads.js";
 
 /** Folders never entered while looking for repositories that hold Threads. */
@@ -367,7 +368,7 @@ export function assembleThreadTree(start: string, options: ThreadTreeOptions): T
       member.child_slugs = [...node.children].sort(bySlug).map((child) => child.thread.slug);
     }
     if (options.depth === "surface" || options.depth === "full") {
-      member.newest = t.posts.slice(-5).reverse().map((post) => ({ id: post.id, kind: post.kind, date: post.date ?? null, name: post.frontmatter.name ?? post.id, author: post.frontmatter.author ?? null }));
+      member.newest = t.posts.slice(-5).reverse().map((post) => ({ id: post.id, kind: post.kind, date: post.date ?? null, name: post.frontmatter.name ?? post.id, author: post.frontmatter.author ?? null, ...writtenByRow(post.frontmatter) }));
     }
     members.push(member);
   }

@@ -12,7 +12,7 @@ import { stringify } from "yaml";
 import { inspectEntries, parseEntry, parseThreadAttachment, type Entry, type EntrySource, type ThreadKind } from "@ideaspaces/protocol";
 import { folderKeeping, folderPosition } from "./folder-state.js";
 import { parentReference, validateAddressees, validateMarkOptions, validateTags, validateThreadMomentMap, writersOf } from "./threads.js";
-import { matchAsked } from "./who-can-be-asked.js";
+import { matchAsked, writersClaimed } from "./who-can-be-asked.js";
 import { writtenByField, type WrittenBy } from "./writer-identity.js";
 
 export { folderPosition };
@@ -66,7 +66,7 @@ export function appendEntry(dir: string, options: AppendEntryOptions): { post: E
     if (value && (/[\r\n]/.test(value) || value.length > 1000)) throw new Error("Entry header values must be single-line and at most 1,000 characters.");
   }
   if (options.tags !== undefined) validateTags(options.tags);
-  const to = options.to === undefined ? undefined : matchAsked(validateAddressees(options.to), dir, writersOf(inspection.posts));
+  const to = options.to === undefined ? undefined : matchAsked(validateAddressees(options.to), dir, writersOf(inspection.posts), writersClaimed(inspection.posts));
   validateMarkOptions(options.kind, options.mark, options.replyTo);
   if (options.parent !== undefined) parentReference(options.parent);
   for (const link of options.about ?? []) {
