@@ -357,13 +357,14 @@ describe.skipIf(!existsSync(BUNDLE))("IDEASPACES_AGENT: the app's word for which
   it("a conversation with no agent and no Space to name is refused, and nothing is written", async () => {
     const s = await space(true);
     const env = appEnv(s.dir, { IDEASPACES_AGENT: "none", IDEASPACES_SIGNS_AS: "Ann Lee" });
-    const before = readdirSync(join(s.dir, "_threads"), { recursive: true }).length;
+    const before = readdirSync(s.lane).length;
     for (const args of [post(s, "Nobody's."), ["threads", "new", "another", "--about", "Another", "--json"]]) {
       const none = await cli(s.dir, args, env);
       expect(none.code).not.toBe(0);
       expect(none.err + none.out).toMatch(/would name nobody\. Nothing was written\. An agent can post it/);
     }
-    expect(readdirSync(join(s.dir, "_threads"), { recursive: true }).length).toBe(before);
+    expect(readdirSync(s.lane).length).toBe(before);
+    expect(existsSync(join(s.dir, "_threads", "another"))).toBe(false);
   });
 
   it("a conversation with no agent writes as its Space, beside the person, with what the app says and not the folder", async () => {
@@ -378,7 +379,7 @@ describe.skipIf(!existsSync(BUNDLE))("IDEASPACES_AGENT: the app's word for which
     const opening = readdirSync(opened.json!.path).find((name) => /^\d.*\.md$/.test(name))!;
     expect(header(join(opened.json!.path, opening))).toMatchObject({ author: "Ann Lee", written_by: by });
     // Its mark reads as the Space's in the Thread, never as the person's beside it.
-    const marked = await cli(s.dir, ["threads", "post", s.lane, "--mark", "claimed", "--reply-to", ran.json!.id, "--json"], env);
+    const marked = await cli(s.dir, ["threads", "post", s.lane, "--kind", "mark", "--mark", "claimed", "--message", "Taking it.", "--reply-to", ran.json!.id, "--json"], env);
     expect(marked.code, marked.err).toBe(0);
     const read = await cli(s.dir, ["threads", "open", s.lane, "--depth", "full"], env);
     expect(read.out).toContain("claimed (claimed by Home, Ann Lee's Space)");
