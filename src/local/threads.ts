@@ -9,7 +9,7 @@ import { gitAvailability, gitBinary, markPrivateThreadsWorktree, NEVER_GUESS, no
 import { readCheckoutAt } from "./map-resolve.js";
 import { PERSON_READER, readerCursorDirectory } from "./thread-recent.js";
 import { checkPostLinks } from "./post-links.js";
-import { writtenBy } from "./writer-identity.js";
+import { writtenBy, writtenByField, type WrittenBy } from "./writer-identity.js";
 import { matchAsked } from "./who-can-be-asked.js";
 
 const MAX_POST = 1024 * 1024;
@@ -359,6 +359,12 @@ export function loadThread(dir: string, options: LoadThreadOptions = {}): LocalT
     seen.add(post.id);
   }
   const timeline = reconstructThreadTimeline(allPosts);
+  // The protocol's fold keeps a mark's writer without `space`: read again from the mark's own file.
+  for (const mark of timeline.posts.flatMap((post) => post.marks ?? [])) {
+    if (!mark.writtenBy) continue;
+    const by = writtenBy(allPosts.find((post) => post.id === mark.id)?.frontmatter ?? {});
+    if (by) mark.writtenBy = by;
+  }
   const openingPath = [...sources].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)[0]?.path;
   const opening = inspection.posts.find((post) => post.path === openingPath);
   const found = currentThreadMap(currentMapSources(sources, inspection.posts));
@@ -791,11 +797,14 @@ export function parentReference(value: string): ThreadAttachment {
   return attachment;
 }
 
-/** Everyone who has written these entries, oldest first: the author each states, and the agent that wrote for them. */
+/**
+ * Everyone who has written these entries, oldest first: the author each states, and the agent that wrote for them. Never a Space
+ * (`space: true`): a post's word doesn't say which Space a name is, so a Space is asked by its own Agreement (who-can-be-asked.ts).
+ */
 export function writersOf(posts: readonly { frontmatter: Record<string, unknown> }[]): string[] {
   return posts.flatMap((post) => {
     const by = writtenBy(post.frontmatter);
-    const agent = by ? [by.name] : [];
+    const agent = by && !by.space ? [by.name] : [];
     return [...(typeof post.frontmatter.author === "string" ? [post.frontmatter.author] : []), ...agent];
   });
 }
@@ -803,7 +812,7 @@ export function writersOf(posts: readonly { frontmatter: Record<string, unknown>
 export function appendPost(dir: string, options: {
   body: string; name?: string; summary?: string; author?: string; replyTo?: string[];
   /** The agent that did the writing, beside the person in `author` (who-is-writing.ts). */
-  writtenBy?: { agent: string; name: string };
+  writtenBy?: WrittenBy;
   kind?: ThreadKind; mark?: string; attachedTo?: string; supersedes?: string; map?: unknown; tags?: string[];
   /** Who the post asks (`to`): names, @handles or typed addresses, checked by `validateAddressees`, then matched by `matchAsked`. */
   to?: string[];
@@ -914,7 +923,7 @@ export function appendPost(dir: string, options: {
     ...(options.tags && options.tags.length ? { tags: [...new Set(options.tags)] } : {}),
     ...(to ? { to: to.length === 1 ? to[0] : to } : {}),
     ...(options.author ? { author: options.author } : {}),
-    ...(options.writtenBy ? { written_by: { agent: options.writtenBy.agent, name: options.writtenBy.name } } : {}),
+    ...(options.writtenBy ? writtenByField(options.writtenBy) : {}),
     ...(options.map !== undefined ? { map: options.map } : {}),
   };
   const content = `---\n${stringify(fields)}---\n\n${options.body.trim()}\n`;
@@ -1126,7 +1135,7 @@ function withAttachedTo(content: string, value: string): string {
 export function attachThread(
   dir: string,
   target: string,
-  options: { message: string; author?: string; writtenBy?: { agent: string; name: string } },
+  options: { message: string; author?: string; writtenBy?: WrittenBy },
   writes: AttachWrites = { appendPost, writeAgreement: writeAgreementFile },
 ): AttachResult {
   const thread = loadThread(dir);

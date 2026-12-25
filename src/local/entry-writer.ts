@@ -13,6 +13,7 @@ import { inspectEntries, parseEntry, parseThreadAttachment, type Entry, type Ent
 import { folderKeeping, folderPosition } from "./folder-state.js";
 import { parentReference, validateAddressees, validateMarkOptions, validateTags, validateThreadMomentMap, writersOf } from "./threads.js";
 import { matchAsked } from "./who-can-be-asked.js";
+import { writtenByField, type WrittenBy } from "./writer-identity.js";
 
 export { folderPosition };
 
@@ -24,7 +25,7 @@ export interface AppendEntryOptions {
   summary?: string;
   author?: string;
   /** The agent that did the writing, beside the person in `author` (who-is-writing.ts). */
-  writtenBy?: { agent: string; name: string };
+  writtenBy?: WrittenBy;
   /** Parent entry ids in this folder; a full id or a unique eight-hex `msg_` short form. No default: an entry in a declared folder stands alone unless it answers one. */
   replyTo?: string[];
   kind?: ThreadKind;
@@ -105,7 +106,7 @@ export function appendEntry(dir: string, options: AppendEntryOptions): { post: E
     ...(options.tags && options.tags.length ? { tags: [...new Set(options.tags)] } : {}),
     ...(to ? { to: to.length === 1 ? to[0] : to } : {}),
     ...(options.author ? { author: options.author } : {}),
-    ...(options.writtenBy ? { written_by: { agent: options.writtenBy.agent, name: options.writtenBy.name } } : {}),
+    ...(options.writtenBy ? writtenByField(options.writtenBy) : {}),
     ...(options.map !== undefined ? { map: options.map } : {}),
   };
   const content = `---\n${stringify(fields)}---\n\n${options.body.trim()}\n`;

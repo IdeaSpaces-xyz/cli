@@ -1,4 +1,4 @@
-import { writtenBy } from "./writer-identity.js";
+import { writtenBy, type WrittenBy } from "./writer-identity.js";
 /**
  * Words a local writer chose, put on one line.
  *
@@ -24,17 +24,22 @@ export function claimedBy(author: unknown): string {
 
 /**
  * Who wrote an entry, for a line a person or an agent reads: the agent `written_by` names, shown as its
- * owner's agent and never alone, else the author. Both are claims.
+ * owner's agent and never alone, or the Space when it says no agent was picked, else the author. All are claims.
  */
 export function claimedWriter(frontmatter: Record<string, unknown>): string {
   const by = writtenBy(frontmatter);
-  if (!by) return claimedBy(frontmatter.written_by === undefined ? frontmatter.author : undefined);
-  const agent = singleLine(by.name);
-  const person = singleLine(frontmatter.author);
-  return `claimed by ${agent}, ${person ? `${person}'s agent` : "an agent"}`;
+  return by ? claimedFor(by, frontmatter.author) : claimedBy(frontmatter.written_by === undefined ? frontmatter.author : undefined);
+}
+function claimedFor(by: WrittenBy, author: unknown): string {
+  const person = singleLine(author);
+  const what = by.space ? "Space" : "agent";
+  return `claimed by ${singleLine(by.name)}, ${person ? `${person}'s ${what}` : by.space ? "a Space" : "an agent"}`;
 }
 
-/** A folded mark as text: `done (claimed by Scout)`. A mark is a decision signal, so its author is a claim too. */
-export function markText(mark: { mark: string; author?: string }): string {
-  return `${singleLine(mark.mark, 60)} (${claimedBy(mark.author)})`;
+/**
+ * A folded mark as text: `done (claimed by Scout)`. A mark is a decision signal, so its writer is a claim too, and an agent's
+ * or a Space's is never shown as the person's beside it in `author` (Security, 2026-12-24, W3).
+ */
+export function markText(mark: { mark: string; author?: string; writtenBy?: WrittenBy }): string {
+  return `${singleLine(mark.mark, 60)} (${mark.writtenBy ? claimedFor(mark.writtenBy, mark.author) : claimedBy(mark.author)})`;
 }

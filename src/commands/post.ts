@@ -56,7 +56,7 @@ function said(did: string, outcome: PostCommit, skipped: boolean, path: string):
 }
 
 /** What an entry carries of its writer, with the line the caller is told when it carries no name (who-is-writing.ts). */
-function signature(writer: ReturnType<typeof whoIsWriting>, output: Output): { author?: string; writtenBy?: { agent: string; name: string } } {
+function signature(writer: ReturnType<typeof whoIsWriting>, output: Output): { author?: string; writtenBy?: WrittenBy } {
   if (writer.note) output.log(writer.note);
   return { ...(writer.author ? { author: writer.author } : {}), ...(writer.writtenBy ? { writtenBy: writer.writtenBy } : {}) };
 }

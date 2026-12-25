@@ -1,6 +1,7 @@
 /** Shared parsing of local writer claims; none of these claims grants authority. */
 import { parseFrontmatter } from "@ideaspaces/protocol";
-export interface WrittenBy { agent: string; name: string }
+/** Who did the writing, beside the person in `author`: an agent, or, with `space: true`, the Space itself, when no agent was picked. */
+export interface WrittenBy { agent: string; name: string; space?: true }
 export const SPACE_PERSON = "human";
 export function nameKey(name: string): string { return name.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase(); }
 export function agreementName(name: string): string { return name.replace(/^Agreement\s*[—-]\s*/, "").trim(); }
@@ -27,11 +28,16 @@ export function agentIn(agreement: string, allowUntyped = false): { name: string
   return { name, ...(id ? { address: `agent:${id}` } : {}) };
 }
 
-/** An entry's `written_by`, when it has the protocol's shape: an agent's address and a one-line name. */
+/** `written_by` as an entry's file carries it: `space` only when it is the Space that wrote. */
+export function writtenByField(by: WrittenBy): { written_by: WrittenBy } {
+  return { written_by: { agent: by.agent, name: by.name, ...(by.space ? { space: true as const } : {}) } };
+}
+
+/** An entry's `written_by`, when it has the protocol's shape: an agent's address and a one-line name; `space` when it says no agent was picked. */
 export function writtenBy(frontmatter: Record<string, unknown>): WrittenBy | undefined {
   const by = frontmatter.written_by;
   if (!by || typeof by !== "object" || Array.isArray(by)) return undefined;
-  const { agent, name } = by as Record<string, unknown>;
+  const { agent, name, space } = by as Record<string, unknown>;
   if (typeof agent !== "string" || !/^agent:\S+$/.test(agent.trim()) || typeof name !== "string" || !name.trim() || /[\r\n]/.test(name)) return undefined;
-  return { agent: agent.trim(), name: name.trim() };
+  return { agent: agent.trim(), name: name.trim(), ...(space === true ? { space: true as const } : {}) };
 }

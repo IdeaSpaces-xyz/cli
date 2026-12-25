@@ -8,6 +8,8 @@
  * - **An agent.** The caller's folder is an agent's: its `_agent/agreement.md` says so. The entry carries
  *   both facts, the person in `author` and the agent in `written_by` (`{ agent: "agent:<id>", name }`),
  *   as a hosted post does. The person is the name set in the caller's folder, not the destination's owner.
+ * - **The Space.** The app says no agent was picked, and names the Space the conversation is in: written as an agent's is, with
+ *   `space: true`. Only the app says it (`IDEASPACES_AGENT`): a folder's own Agreement never makes the caller a Space.
  * - **The person.** A person at a terminal, in no agent's folder: the name they set.
  * - **Nobody.** Anything else states no author and gets none. It is not signed with the person's name:
  *   an entry nobody signed counts as nobody's, so it ends no ask and takes no one's place.
@@ -44,25 +46,28 @@ export function personAtTerminal(env: NodeJS.ProcessEnv = process.env, streams: 
 
 /**
  * The agent the app says is writing (`IDEASPACES_AGENT`, from its own record of which folder is which agent):
- * `{"name", "agent"?}`, or `none` for no agent. A label, never the person; undefined when the app said nothing.
+ * `{"name", "agent"?}`, with `"space": true` when no agent was picked and the Space itself is writing (its `agent` is then the
+ * Space's root id), or `none` for no writer at all. A label, never the person; undefined when the app said nothing.
  */
-function agentTheAppNamed(env: NodeJS.ProcessEnv = process.env): { name: string; address?: string } | null | undefined {
+function agentTheAppNamed(env: NodeJS.ProcessEnv = process.env): { name: string; address?: string; space?: true } | null | undefined {
   const raw = (env.IDEASPACES_AGENT ?? "").trim();
   if (!raw) return undefined;
   if (raw === "none") return null;
-  let named: { name?: unknown; agent?: unknown } | undefined;
+  let named: { name?: unknown; agent?: unknown; space?: unknown } | undefined;
   try { named = JSON.parse(raw); } catch { /* refused below */ }
-  if (!named || typeof named.name !== "string" || !named.name.trim() || /[\r\n]/.test(named.name) || (named.agent !== undefined && (typeof named.agent !== "string" || !/^agent:n_[0-9a-f]{24}$/.test(named.agent)))) {
+  if (!named || typeof named.name !== "string" || !named.name.trim() || /[\r\n]/.test(named.name) || (named.agent !== undefined && (typeof named.agent !== "string" || !/^agent:n_[0-9a-f]{24}$/.test(named.agent)))
+    || (named.space !== undefined && (named.space !== true || named.agent === undefined))) {
     throw new Error("IDEASPACES_AGENT is not the app's {\"name\", \"agent\"} line. Nothing was written.");
   }
-  return { name: named.name.trim(), ...(typeof named.agent === "string" ? { address: named.agent } : {}) };
+  return { name: named.name.trim(), ...(typeof named.agent === "string" ? { address: named.agent } : {}), ...(named.space === true ? { space: true as const } : {}) };
 }
 
 /**
  * `written_by` for a post sent to a hosted Thread: the agent the app named, and nothing else. Only under the app's
  * sign-in (host mode), only from `IDEASPACES_AGENT`, never from an argument or a folder's Agreement. A line that is
  * missing, says `none`, or carries no well-formed id or name adds nothing: the service refuses a malformed claim, and
- * no id or name is made up. It is a claim, as `author` is: it grants nothing.
+ * no id or name is made up. It is a claim, as `author` is: it grants nothing. A Space goes without `space`, which the service
+ * refuses for now: it still names the Space, never the person alone.
  */
 export function hostedWrittenBy(env: NodeJS.ProcessEnv = process.env): { written_by: WrittenBy } | Record<string, never> {
   if (env[HOST_AUTH_ENV] !== "host") return {};
@@ -78,7 +83,7 @@ export function hostedWrittenBy(env: NodeJS.ProcessEnv = process.env): { written
  * The agent whose folder `cwd` is in: the one the app names, else the nearest Agreement, walking up, whose kind
  * line says agent. An Agreement that disagrees with the app is shown in `shown`, never taken.
  */
-export function agentHere(cwd = process.cwd()): { name: string; address?: string; shown?: string } | undefined {
+export function agentHere(cwd = process.cwd()): { name: string; address?: string; space?: true; shown?: string } | undefined {
   let file: { name: string; address?: string } | undefined;
   for (let at = resolve(cwd); !file; at = dirname(at)) {
     const agreement = join(at, "_agent", "agreement.md");
@@ -116,12 +121,12 @@ export function appSigner(env: NodeJS.ProcessEnv = process.env): string | undefi
  * the app says signs now (`appSigner`), else the one named in the caller's folder. An agent with no id of its own keeps its
  * name as the author, as before: no id is made up for it. An agent with nobody to write beside is written alone.
  */
-export function agentWriter(agent: { name: string; address?: string }, where: string, stated?: string, destination?: string): Writer {
+export function agentWriter(agent: { name: string; address?: string; space?: true }, where: string, stated?: string, destination?: string): Writer {
   const signer = agent.address ? appSigner() : undefined;
   checkAgentName(agent.name, signer, nameTheySet(where), destination ? nameTheySet(spaceOf(destination)) : undefined);
   if (!agent.address) return { author: agent.name, how: "agent" };
   const person = stated ?? signer ?? nameTheySet(where);
-  return { ...(person ? { author: person } : {}), writtenBy: { agent: agent.address, name: agent.name }, how: "agent" };
+  return { ...(person ? { author: person } : {}), writtenBy: { agent: agent.address, name: agent.name, ...(agent.space ? { space: true as const } : {}) }, how: "agent" };
 }
 
 /** Who is writing an entry into `where`, a Thread or a folder that keeps time. */
@@ -140,11 +145,12 @@ export function whoIsWriting(stated: string | undefined, where: string, cwd = pr
 /**
  * Every name the caller is asked by, when it does not type them: an agent in its folder by its name and
  * its address; anyone else as the Space's person, `human`. Never the name the person set: until a
- * writer with no name stopped getting it, entries the person did not write carry it.
+ * writer with no name stopped getting it, entries the person did not write carry it. A conversation with no agent reads as the
+ * Space's person, as it did before it had a writer of its own; `--as` names the Space.
  */
 export function whoIsReading(cwd = process.cwd()): string[] {
   const agent = agentHere(cwd);
-  return agent ? [agent.name, ...(agent.address ? [agent.address] : [])] : [SPACE_PERSON];
+  return agent && !agent.space ? [agent.name, ...(agent.address ? [agent.address] : [])] : [SPACE_PERSON];
 }
 
 /** The names an entry's writer goes by: the agent `written_by` names, when it names one, else the author. */
