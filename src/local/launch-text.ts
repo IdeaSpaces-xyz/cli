@@ -9,6 +9,7 @@ import { gitBinary, sanitizedGitEnvironment } from "../git.js";
 import { hereFiles, threadOwner, HERE_CAPS, type HereCaps, type HereFacts } from "./thread-here.js";
 import { repliesTo } from "./inbox.js";
 import { loadMapNote } from "./map-note.js";
+import type { LaunchRoots } from "./launch-roots.js";
 import {
   APP_READ_TOOLS,
   loadMapOrientation,
@@ -104,7 +105,7 @@ export function launchSizeError(sizes: LaunchSizes, max = MAX_ORIENTATION_BYTES)
 export async function loadLaunchMap(
   reference: string,
   context: string,
-  parts: { pov?: string; frame: string; loadedAsNote?: MapBlock; budget?: number; max?: number; tools?: MapReadTools; withhold?: (realPath: string) => string | undefined },
+  parts: { pov?: string; frame: string; loadedAsNote?: MapBlock; budget?: number; max?: number; tools?: MapReadTools; withhold?: (realPath: string) => string | undefined; roots?: LaunchRoots },
 ): Promise<MapOrientationResult> {
   const cap = parts.max ?? Number.POSITIVE_INFINITY;
   const alone = launchSizes({ pov: parts.pov, frame: parts.frame });
@@ -119,7 +120,7 @@ export async function loadLaunchMap(
   for (let attempt = 0; attempt < 6 && limit > 0; attempt++) {
     let loaded: MapOrientationResult;
     try {
-      loaded = await loadMapOrientation(reference, context, { budget: limit, loadedAsNote: parts.loadedAsNote, ...(parts.tools ? { tools: parts.tools } : {}), ...(parts.withhold ? { withhold: parts.withhold } : {}) });
+      loaded = await loadMapOrientation(reference, context, { budget: limit, loadedAsNote: parts.loadedAsNote, ...(parts.tools ? { tools: parts.tools } : {}), ...(parts.withhold ? { withhold: parts.withhold } : {}), ...(parts.roots ? { roots: parts.roots } : {}) });
     } catch (error) {
       // Only a size failure is about the room; a Map that cannot be read says what it says.
       if (!(error instanceof MapBudgetError)) throw error;
@@ -152,6 +153,11 @@ export interface CutLegend {
 /** A Map member the launched session may not read (`--session-reach`): one line in the text saying why, none of its content. */
 export interface CutWithheld extends MapOrientationWithheld {
   kind: "withheld";
+}
+
+/** A Map member the launched session gets as a pointer (`--session-reach`'s `roots`): one line in the text saying why, none of its content. */
+export interface CutPointer extends MapOrientationWithheld {
+  kind: "pointer";
 }
 
 /** Lines of "posts since the Map" the launch left out, the oldest first. */
@@ -206,7 +212,7 @@ export interface LaunchText {
   /** Members the Map dropped to fit, the last first. */
   dropped: MapOrientationDropped[];
   /** Everything that did not arrive whole, so a reader can reach it: lowered and dropped members with their addresses and paths, a dropped legend, posts not listed. Never an Agreement. */
-  cut: Array<CutMember | CutDropped | CutLegend | CutPosts | CutWithheld>;
+  cut: Array<CutMember | CutDropped | CutLegend | CutPosts | CutWithheld | CutPointer>;
   /** Members the Map left out because the same post is the Note. */
   merged: MapOrientationMerged[];
   receipt: ThreadReadReceipt;
@@ -256,25 +262,38 @@ export interface LaunchReach {
   folders?: string[][];
   appData?: string[];
   agent?: string;
+  /**
+   * The folders the Map's roots are in, for a session that continues from a package it wrote. With them every member is read from
+   * those folders alone, and one that can't be read is `withheld`, so the host can refuse the package before it changes anything.
+   */
+  roots?: LaunchRoots;
 }
 
 /** `--session-reach`'s JSON, checked: what isn't this shape is refused before anything is read. */
 export function parseLaunchReach(raw: string): LaunchReach {
-  const bad = (why: string): never => { throw new Error(`--session-reach takes {"folders": [[absolute paths], …], "appData": [absolute paths], "agent": name}: ${why}.`); };
+  const bad = (why: string): never => { throw new Error(`--session-reach takes {"folders": [[absolute paths], …], "appData": [absolute paths], "agent": name, "roots": {"space": absolute path, "home": absolute path, "own": [absolute paths]}}: ${why}.`); };
   let value: unknown;
   try { value = JSON.parse(raw); } catch { return bad("it isn't JSON"); }
   if (!value || typeof value !== "object" || Array.isArray(value)) return bad("it isn't an object");
-  const { folders, appData, agent, ...rest } = value as Record<string, unknown>;
+  const { folders, appData, agent, roots, ...rest } = value as Record<string, unknown>;
   if (Object.keys(rest).length) bad(`it has ${Object.keys(rest).map((key) => JSON.stringify(key)).join(", ")}`);
   const paths = (list: unknown, what: string): string[] => {
     if (!Array.isArray(list) || !list.every((path) => typeof path === "string" && isAbsolute(path))) return bad(`${what} must be a list of absolute paths`);
     return list as string[];
   };
   if (agent !== undefined && (typeof agent !== "string" || !agent.trim() || /[\r\n]/.test(agent))) bad("agent must be one line");
+  const placed = (): LaunchRoots => {
+    if (!roots || typeof roots !== "object" || Array.isArray(roots)) return bad("roots must be an object");
+    const { space, home, own, ...others } = roots as Record<string, unknown>;
+    if (Object.keys(others).length) bad(`roots has ${Object.keys(others).map((key) => JSON.stringify(key)).join(", ")}`);
+    const folder = (path: unknown, what: string): string => (typeof path === "string" && isAbsolute(path) ? path : bad(`${what} must be an absolute path`));
+    return { space: folder(space, "roots.space"), ...(home !== undefined ? { home: folder(home, "roots.home") } : {}), ...(own !== undefined ? { own: paths(own, "roots.own") } : {}) };
+  };
   return {
     ...(folders !== undefined ? { folders: (Array.isArray(folders) ? folders : bad("folders must be a list of layers")).map((layer, i) => paths(layer, `folders[${i}]`)) } : {}),
     ...(appData !== undefined ? { appData: paths(appData, "appData") } : {}),
     ...(typeof agent === "string" ? { agent: agent.trim() } : {}),
+    ...(roots !== undefined ? { roots: placed() } : {}),
   };
 }
 
@@ -363,7 +382,10 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   const note = noMap ? undefined : loadMapNote(source.file, cwd);
   const base = threadBase(dirname(dirname(directory)));
   const about = { links: holder.about, localRoot: inspectLocalRootIdentity(base).root_node_id ?? undefined };
-  const choice = note ? selectNote(note.map, noteCandidates(holder, started, source.post), input.member, about) : { started: true as const };
+  // A session that continues has its own post as the card. A member that is the post its Thread is attached to stays in the Map, at the
+  // depth its author wrote: it may be in another root, and the card is read from this one.
+  const roots = input.reach?.roots;
+  const choice = note && !(roots && input.member === undefined) ? selectNote(note.map, noteCandidates(holder, started, source.post), input.member, about) : { started: true as const };
   const chosen = "started" in choice ? undefined : choice;
   const ordinal = chosen?.index;
   const selected = ordinal === undefined || !note ? undefined : note.map.members[ordinal] as MapPositionMember;
@@ -431,7 +453,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
     : undefined;
   // A card that is a Note in the Map, no post, is read there at its declared depth: that member alone.
   const noteMap = launchNote.kind === "note"
-    ? await loadMapOrientation(source.file, pov?.path ?? cwd, { only: [launchNote.parts.ordinal], budget: NO_BUDGET, tools: APP_READ_TOOLS, ...(withhold ? { withhold } : {}) })
+    ? await loadMapOrientation(source.file, pov?.path ?? cwd, { only: [launchNote.parts.ordinal], budget: NO_BUDGET, tools: APP_READ_TOOLS, ...(withhold ? { withhold } : {}), ...(roots ? { roots } : {}) })
     : undefined;
   const frameOf = (sinceMax: number | undefined, caps: HereCaps, mapText?: string) => renderLaunchFrame({ holder, directory, started, map: source, since, note: launchNote, sinceMax,
     here: { files: hereOf, facts, caps }, sinceBudget: Number.POSITIVE_INFINITY, forYou, mapPointer, ...(openingPost ? { opening: openingPost } : {}), newest, launchPin, ...(asPackage ? { package: true } : {}), ...(mapText !== undefined ? { mapText } : noteMap ? { mapText: noteMap.text } : {}),
@@ -445,7 +467,7 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
   else {
     const bare = frameOf(undefined, HERE_CAPS, "");
     // The app reads this text (CONTRACT §8.4): its agents have `look`, not `agent run`'s is_look.
-    map = await loadLaunchMap(source.file, pov?.path ?? cwd, { pov: pov?.text, frame: bare.text, loadedAsNote: pinned?.citation, budget: input.budget, tools: APP_READ_TOOLS, ...(withhold ? { withhold } : {}) });
+    map = await loadLaunchMap(source.file, pov?.path ?? cwd, { pov: pov?.text, frame: bare.text, loadedAsNote: pinned?.citation, budget: input.budget, tools: APP_READ_TOOLS, ...(withhold ? { withhold } : {}), ...(roots ? { roots } : {}) });
     frame = frameOf(undefined, HERE_CAPS, map.text);
   }
   if (!frame) throw new Error("The launch's four parts could not be laid out.");
@@ -471,6 +493,11 @@ export async function assembleLaunchText(input: LaunchTextInput): Promise<Launch
       kind: "withheld" as const,
       ...entry,
       reason: `not read for this session: ${entry.reason}`,
+    })),
+    ...(map?.pointers ?? []).map((entry) => ({
+      kind: "pointer" as const,
+      ...entry,
+      reason: `a pointer only, not read here: ${entry.reason}`,
     })),
     ...(map?.legendOmitted ? [{ kind: "legend" as const, reason: `over the Map's ${budget}-character budget (the agent chose it); the legend is in ${basename(source.file)}` }] : []),
     ...(frame.omittedSince ? [{

@@ -58,6 +58,8 @@ export interface CommitReadTarget {
    * same path with a separator).
    */
   label: { root: string; prefix: string };
+  /** Files this read never writes out, so nothing it shows can come from them. */
+  leaveOut?: (path: string) => boolean;
 }
 
 export interface CommitLookOptions {
@@ -187,6 +189,7 @@ function writeSnapshot(target: CommitReadTarget, wholeTree: boolean, dir: string
     const match = /^(100644|100755) blob ([0-9a-f]+)\t([\s\S]+)$/.exec(line);
     if (!match) continue;
     const path = match[3];
+    if (target.leaveOut?.(path)) continue;
     const framing = agentDirs.some((agent) => path.startsWith(`${agent}/`));
     if (framing || path === position || path.endsWith(".md")) files.push({ path, object: match[2] });
   }

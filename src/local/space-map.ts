@@ -141,8 +141,47 @@ export function findSpaceMapFile(dir: string): string | null {
   return discoverSpaceMapFiles(dir)?.file ?? null;
 }
 
-/** Inspect all roots in a Map against local checkouts to determine drift. */
-export function inspectSpaceMapRoots(roots: MapRoot[], context: string): SpaceMapRootDrift[] {
+/**
+ * Every checkout below a folder, nearest first. A folder that is a checkout is a boundary: its own subfolders belong to it.
+ * Plain grouping folders are walked through, down to CHECKOUT_SEARCH_DEPTH levels. `capped`: the walk stopped at its limit.
+ */
+export function checkoutsBelow(dir: string): { paths: string[]; capped: boolean } {
+  const paths: string[] = [];
+  let capped = false;
+  let visited = 0;
+  let level = [dir];
+  for (let depth = 1; depth <= CHECKOUT_SEARCH_DEPTH && level.length; depth++) {
+    const next: string[] = [];
+    for (const parent of level) {
+      let entries;
+      try {
+        entries = readdirSync(parent, { withFileTypes: true });
+      } catch {
+        // Unreadable folders do not resolve any root; registry matching still works.
+        continue;
+      }
+      for (const dirent of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+        if (!dirent.isDirectory() || dirent.name.startsWith(".") || dirent.name.startsWith("_")) continue;
+        if (SKIPPED_FOLDERS.has(dirent.name)) continue;
+        if (++visited > CHECKOUT_SEARCH_LIMIT) {
+          capped = true;
+          continue;
+        }
+        const candidate = join(parent, dirent.name);
+        if (existsSync(join(candidate, ".git"))) paths.push(candidate);
+        else next.push(candidate);
+      }
+    }
+    level = next;
+  }
+  return { paths, capped };
+}
+
+/**
+ * Inspect all roots in a Map against local checkouts to determine drift. `places` names each root's checkout when the caller
+ * already knows it (null: none is read), and nothing is looked for by id.
+ */
+export function inspectSpaceMapRoots(roots: MapRoot[], context: string, places?: readonly (string | null)[]): SpaceMapRootDrift[] {
   // Report checkouts by their real path, as the registry records them.
   let contextDir = context;
   try {
@@ -178,41 +217,15 @@ export function inspectSpaceMapRoots(roots: MapRoot[], context: string): SpaceMa
     return knownSpaces;
   };
 
-  // Checkouts below the context, once however many roots the Map pins. A folder that is a
-  // checkout is a boundary: its own subfolders belong to it. Plain grouping folders are
-  // walked through, down to CHECKOUT_SEARCH_DEPTH levels.
+  // Checkouts below the context, once however many roots the Map pins.
   const findChild = (rootNodeId: string): string | null => {
     if (!childPaths) {
       const found = new Map<string, string>();
-      let visited = 0;
-      let level = [contextDir];
-      for (let depth = 1; depth <= CHECKOUT_SEARCH_DEPTH && level.length; depth++) {
-        const next: string[] = [];
-        for (const parent of level) {
-          let entries;
-          try {
-            entries = readdirSync(parent, { withFileTypes: true });
-          } catch {
-            // Unreadable folders do not resolve any root; registry matching still works.
-            continue;
-          }
-          for (const dirent of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-            if (!dirent.isDirectory() || dirent.name.startsWith(".") || dirent.name.startsWith("_")) continue;
-            if (SKIPPED_FOLDERS.has(dirent.name)) continue;
-            if (++visited > CHECKOUT_SEARCH_LIMIT) {
-              capped = true;
-              continue;
-            }
-            const candidate = join(parent, dirent.name);
-            if (existsSync(join(candidate, ".git"))) {
-              const id = getRepoRootNodeId(candidate, apiUrl, spaces);
-              if (id && !found.has(id)) found.set(id, candidate);
-            } else {
-              next.push(candidate);
-            }
-          }
-        }
-        level = next;
+      const below = checkoutsBelow(contextDir);
+      capped = below.capped;
+      for (const path of below.paths) {
+        const id = getRepoRootNodeId(path, apiUrl, spaces);
+        if (id && !found.has(id)) found.set(id, path);
       }
       childPaths = found;
     }
@@ -228,19 +241,19 @@ export function inspectSpaceMapRoots(roots: MapRoot[], context: string): SpaceMa
     const rootNodeId = repo && !repoId && !routeInfo ? null : root.root_node_id ?? repoId;
     const pinnedSha = root.sha;
 
-    let checkoutPath: string | null = null;
+    let checkoutPath: string | null = places?.[rootIndex] ?? null;
 
     // 1. Check context directory itself
-    if (rootNodeId) {
+    if (!places && rootNodeId) {
       if (selfId === undefined) selfId = getRepoRootNodeId(contextDir, apiUrl, spaces);
       if (selfId === rootNodeId) checkoutPath = contextDir;
     }
 
     // 2. Check checkouts below the context.
-    if (!checkoutPath && rootNodeId) checkoutPath = findChild(rootNodeId);
+    if (!places && !checkoutPath && rootNodeId) checkoutPath = findChild(rootNodeId);
 
     // 3. Check registered spaces
-    if (!checkoutPath) {
+    if (!places && !checkoutPath) {
       for (const [registeredPath, record] of Object.entries(spaces())) {
         if (!record || typeof record !== "object") continue;
 
@@ -267,7 +280,7 @@ export function inspectSpaceMapRoots(roots: MapRoot[], context: string): SpaceMa
 
     // 4. Device-local Map checkout hints, separate from the hosted registry so
     // older CLI and Desktop versions cannot drop them when rewriting spaces.json.
-    if (!checkoutPath && rootNodeId) {
+    if (!places && !checkoutPath && rootNodeId) {
       for (const [path, id] of Object.entries(hints())) {
         if (id === rootNodeId && existsSync(path) && getRepoRootNodeId(path, apiUrl, spaces) === id) {
           checkoutPath = path;
