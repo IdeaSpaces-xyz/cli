@@ -26,6 +26,7 @@ import { existsSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { createOutput } from "../output.js";
 import { getDefaultApiUrl, isHostAuth, loadConfig, loadStoredCredentials } from "../auth/credentials.js";
+import { confirmBinding } from "../auth/confirm-binding.js";
 import { publishInHost, SIZE_CAP_BYTES } from "./publish-host.js";
 import { fetchAuthMe, createRepo, deriveGitBase, deriveWebBase, UnauthorizedError } from "../auth/api.js";
 import {
@@ -708,6 +709,7 @@ export const publishCommand: CommandDef = {
         };
     const record = withForkLineage(hostedRecord, existing);
     saveSpace(cwd, record);
+    confirmBinding(cwd, "push", config);
 
     const webUrl = repo.root_node_id
       ? canonicalRepoUrl(config.apiUrl, repo.root_node_id)

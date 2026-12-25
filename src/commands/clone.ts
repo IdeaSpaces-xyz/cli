@@ -145,7 +145,7 @@ export const cloneCommand: CommandDef = {
     // invent repo, slug, or route fields just to put it in the registry.
     if (repo) {
       try {
-        saveSpace(dir, spaceRecordForRepo(repo, me.username));
+        saveSpace(dir, { ...spaceRecordForRepo(repo, me.username), bound_by: "clone" });
       } catch {
         output.error("Clone succeeded but the folder could not be bound — re-run clone to bind it.");
       }

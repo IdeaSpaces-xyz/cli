@@ -344,6 +344,7 @@ export const syncCommand: CommandDef = {
           incoming: null,
           incoming_unavailable: null,
           resolved_via: null,
+          bound_by: null,
           outgoing: null,
           source,
           integrated: false,
@@ -389,6 +390,7 @@ export const syncCommand: CommandDef = {
           // across every exit path, rather than one that varies by branch.
           incoming_unavailable: null,
           resolved_via: null,
+          bound_by: null,
           outgoing: null,
           source,
           integrated: false,
@@ -576,6 +578,12 @@ export const syncCommand: CommandDef = {
     }
 
     if (!rs.ahead && !rs.behind) lines.push("", "Nothing on either side — you are level with the repo.");
+    // Read again: working out which repo this is may have tied it just now.
+    const tied = findSpaceFor(root);
+    const boundBy = tied && !isUnpublishedForkRecord(tied) ? tied.bound_by ?? null : null;
+    if (boundBy === "origin") {
+      lines.push("", "Only this folder's own Git remote says it is this repo, and a copied folder brings that along. `ideaspaces pull` or `push` confirms it.");
+    }
     const source = await sourcePromise;
     if (source) appendSourceAwareness(lines, source, limit);
 
@@ -604,6 +612,7 @@ export const syncCommand: CommandDef = {
         // changed" or "we could not find out".
         incoming_unavailable: incomingNote,
         resolved_via: resolvedVia,
+        bound_by: boundBy,
         source,
         // Stated in the payload, not only in the prose: nothing moved.
         integrated: false,

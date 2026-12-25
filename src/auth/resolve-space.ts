@@ -26,6 +26,7 @@
 
 import { fetchAuthMe, deriveGitBase, type ApiConfig } from "./api.js";
 import {
+  boundByOrigin,
   findSpaceFor,
   isUnpublishedForkRecord,
   saveSpace,
@@ -63,9 +64,9 @@ export type BindingFailure =
   | "identity-ambiguous"
   | "identity-dirty";
 
-/** Merge a resolved root node id into whatever the registry already held. */
+/** Merge a root node id read from the origin into whatever the registry already held. The tie is the origin's, and says so. */
 function healed(existing: HostedSpaceRecord, rootNodeId: string): HostedSpaceRecord {
-  return { ...existing, root_node_id: rootNodeId };
+  return boundByOrigin({ ...existing, root_node_id: rootNodeId }, existing);
 }
 
 /**
@@ -152,7 +153,7 @@ export async function resolveSpaceBinding(
     // binding and destroy the lineage in one silent write. Spreading the whole
     // old record under it is the other trap: it would keep routing fields the
     // server has since dropped.
-    saveSpace(dir, withForkLineage(spaceRecordForRepo(repo, me.username), record));
+    saveSpace(dir, boundByOrigin(withForkLineage(spaceRecordForRepo(repo, me.username), record), record));
   } catch {
     // Same as above: answer now, store if we can.
   }

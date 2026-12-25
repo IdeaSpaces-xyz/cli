@@ -10,6 +10,7 @@ import { loadConfig } from "../auth/credentials.js";
 import {
   findSpaceFor,
   isUnpublishedForkRecord,
+  boundByOrigin,
   saveSpace,
   withForkLineage,
 } from "../auth/spaces.js";
@@ -166,7 +167,7 @@ export const linkCommand: CommandDef = {
       return 1;
     }
     try {
-      saveSpace(dir, withForkLineage(spaceRecordForRepo(repo, me.username), previous));
+      saveSpace(dir, boundByOrigin(withForkLineage(spaceRecordForRepo(repo, me.username), previous), previous));
     } catch {
       output.error("Verified the folder, but could not write the clone registry.");
       return 1;

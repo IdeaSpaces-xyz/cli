@@ -50,7 +50,20 @@ describe("clones", () => {
       root_node_id: null,
       slug: "notes",
       namespace: "alice",
+      bound_by: null,
     });
+  });
+
+  it("says how a clone was tied, and in words when only its own remote says so", async () => {
+    loadSpacesMock.mockReturnValue({
+      "/a": { repo_id: "r1", slug: "one", namespace: "alice", bound_by: "clone" },
+      "/b": { repo_id: "r2", slug: "two", namespace: "alice", bound_by: "origin" },
+    });
+    await clonesCommand.run([], {}, HUMAN_GLOBAL);
+    expect(stdout()).toBe("alice/one  /a\nalice/two  /b  (only its Git remote says so)\n");
+    stdoutChunks = [];
+    await clonesCommand.run([], {}, JSON_GLOBAL);
+    expect(JSON.parse(stdout()).clones.map((row: { bound_by: string }) => row.bound_by)).toEqual(["clone", "origin"]);
   });
 
   it("lists an unpublished local fork without a fake destination", async () => {

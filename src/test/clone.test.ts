@@ -121,6 +121,7 @@ describe("clone", () => {
       route_namespace: "alice",
       route_slug: "notes",
       canonical_path: `/repos/${rootNodeId}`,
+      bound_by: "clone",
     });
     expect(JSON.parse(stdout())).toMatchObject({
       root_node_id: rootNodeId,
@@ -235,6 +236,7 @@ describe("clone", () => {
       repo_id: "r1",
       slug: "notes",
       namespace: "alice",
+      bound_by: "clone",
     });
     expect(JSON.parse(stdout())).toMatchObject({ repo_id: "r1", slug: "notes", namespace: "alice" });
   });

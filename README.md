@@ -287,7 +287,7 @@ Pick `claude` to continue a session you started in Claude Code; the same session
 |---|---|
 | `~/.ideaspaces/credentials.json` | CLI access/rotating-refresh session, or an existing API key |
 | `~/.ideaspaces/installs/` | Stable non-secret per-service CLI install identities (kept on logout) |
-| `~/.ideaspaces/spaces.json` | Known spaces and remotes |
+| `~/.ideaspaces/spaces.json` | Known spaces and remotes, and how each folder was tied to its repo (`bound_by`): `clone`, `pull` and `push` were checked, `origin` is only what the folder's own Git remote says |
 | `~/.ideaspaces/cursors/` | Private per-reader local Thread acknowledgements |
 | `~/.ideaspaces/update-check.json` | When the update check last ran and what it found |
 | `~/.pi/agent/auth.json` | Local-agent model credentials |

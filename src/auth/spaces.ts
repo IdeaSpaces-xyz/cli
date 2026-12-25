@@ -34,6 +34,13 @@ function folderKey(path: string): string {
   }
 }
 
+/**
+ * How a folder came to be tied to its repo: this CLI cloned it there, or a pull or push found the repo's newest commit in it
+ * (confirm-binding.ts), or only the folder's own Git remote says so, which a copied folder brings along. Absent on older records.
+ */
+export type BoundBy = "clone" | "pull" | "push" | "origin";
+const BOUND_BY: readonly unknown[] = ["clone", "pull", "push", "origin"];
+
 export interface HostedSpaceRecord {
   /** Optional for compatibility with records written before the discriminator. */
   kind?: "hosted";
@@ -54,6 +61,19 @@ export interface HostedSpaceRecord {
   /** True once a durable post-fork source baseline has been written locally. */
   source_baseline_initialized?: boolean;
   name?: string;
+  bound_by?: BoundBy;
+}
+
+/** Whether more than the folder itself says it holds this repo. */
+export function isConfirmed(record: SpaceRecord): boolean {
+  return isHostedSpaceRecord(record) && record.bound_by !== undefined && record.bound_by !== "origin";
+}
+
+/** A tie read from the folder's own remote, unless the record already holds a better one for the same id. */
+export function boundByOrigin(record: HostedSpaceRecord, previous: SpaceRecord | null): HostedSpaceRecord {
+  const kept = previous && isConfirmed(previous) && previous.root_node_id === record.root_node_id
+    ? (previous as HostedSpaceRecord).bound_by : undefined;
+  return { ...record, bound_by: kept ?? "origin" };
 }
 
 /**
@@ -141,6 +161,11 @@ function parseSpaceRecord(value: unknown): SpaceRecord | null {
     !isValidRootNodeId(record.source_root_node_id)
   ) {
     return null;
+  }
+  // A word this version doesn't know confirms nothing.
+  if (record.bound_by !== undefined && !BOUND_BY.includes(record.bound_by)) {
+    const { bound_by: _unknown, ...rest } = record;
+    return rest as unknown as HostedSpaceRecord;
   }
   return value as HostedSpaceRecord;
 }

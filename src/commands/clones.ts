@@ -31,6 +31,8 @@ export const clonesCommand: CommandDef = {
             root_node_id: record.root_node_id ?? null,
             slug: record.slug,
             namespace: record.namespace,
+            // How it was tied (auth/spaces.ts); null on a record from before this was noted.
+            bound_by: record.bound_by ?? null,
           },
     );
 
@@ -41,7 +43,7 @@ export const clonesCommand: CommandDef = {
             .map((clone) =>
               clone.state === "unpublished_fork"
                 ? `${clone.name}  unpublished local fork  ${clone.path}`
-                : `${clone.namespace}/${clone.slug}  ${clone.path}`,
+                : `${clone.namespace}/${clone.slug}  ${clone.path}${clone.bound_by === "origin" ? "  (only its Git remote says so)" : ""}`,
             )
             .join("\n")
         : "No local clones or forks yet. `ideaspaces clone <repo>` to make one.",

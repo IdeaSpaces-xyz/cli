@@ -141,7 +141,7 @@ describe("resolveSpaceBinding", () => {
     const { resolveSpaceBinding } = await import("../auth/resolve-space.js");
     const dir = repoWithOrigin("legacy-record", `https://git.example.test/spaces/${ROOT}.git`);
     // The shape found on a real machine: no root_node_id at all.
-    saveSpace(dir, { repo_id: "repo_old", slug: "notes", namespace: "alice" });
+    saveSpace(dir, { repo_id: "repo_old", slug: "notes", namespace: "alice", bound_by: "clone" });
 
     await resolveSpaceBinding(dir, CONFIG);
 
@@ -150,6 +150,8 @@ describe("resolveSpaceBinding", () => {
     // Additive — what the record already carried survives.
     expect(healed?.repo_id).toBe("repo_old");
     expect(healed?.slug).toBe("notes");
+    // The id came from the folder's own remote, so the tie to it is only that.
+    expect(healed).toMatchObject({ bound_by: "origin" });
   });
 
   it("refuses a wrong-host canonical URL even with no session", async () => {
@@ -201,7 +203,7 @@ describe("resolveSpaceBinding", () => {
     });
 
     expect(await resolveSpaceBinding(dir, CONFIG)).toEqual({ rootNodeId: ROOT, via: "account" });
-    expect(findSpaceFor(dir)?.root_node_id).toBe(ROOT);
+    expect(findSpaceFor(dir)).toMatchObject({ root_node_id: ROOT, bound_by: "origin" });
   });
 
   it("keeps fork lineage when the account supplies the binding", async () => {

@@ -28,6 +28,8 @@ import {
 } from "../git.js";
 import { parseBool } from "../argv.js";
 import { registerGitCredentialHelper } from "../auth/git-credential-helper.js";
+import { confirmBinding } from "../auth/confirm-binding.js";
+import { loadConfig } from "../auth/credentials.js";
 import { createOutput } from "../output.js";
 import type { CommandDef } from "../types.js";
 
@@ -77,6 +79,7 @@ export const pullCommand: CommandDef = {
       }
 
       if (!rs.behind) {
+        confirmBinding(root, "pull", loadConfig());
         output.result(
           { upstream: rs.upstream, integrated: 0 },
           "Already up to date — nothing to pull.",
@@ -120,6 +123,7 @@ export const pullCommand: CommandDef = {
         return 1;
       }
 
+      confirmBinding(root, "pull", loadConfig());
       output.result(
         { upstream: rs.upstream, integrated: rs.behind },
         `Pulled: integrated ${rs.behind} commit(s) from ${rs.upstream}.`,

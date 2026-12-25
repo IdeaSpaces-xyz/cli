@@ -202,6 +202,7 @@ describe("link — auto-detect from origin", () => {
       repo_id: "r1",
       slug: "notes",
       namespace: "alice",
+      bound_by: "origin",
     });
     // Identity wired so commits here pass the attribution hook.
     expect(setLocalConfigMock).toHaveBeenCalledWith("user.email", "person:alice@ideaspaces", expect.any(String));
@@ -233,6 +234,7 @@ describe("link — auto-detect from origin", () => {
       slug: "repo_shared",
       namespace: "alice",
       route_status: "unavailable",
+      bound_by: "origin",
     });
     expect(JSON.parse(stdout())).toMatchObject({ slug: "repo_shared", namespace: "alice" });
     expect(stdout()).not.toContain("undefined");
@@ -269,6 +271,7 @@ describe("link — auto-detect from origin", () => {
       route_namespace: "alice",
       route_slug: "notes",
       canonical_path: "/spaces/n_0123456789abcdef01234567",
+      bound_by: "origin",
     });
   });
 
@@ -289,6 +292,7 @@ describe("link — auto-detect from origin", () => {
       repo_id: "r1",
       slug: "notes",
       namespace: "alice",
+      bound_by: "origin",
     });
   });
 

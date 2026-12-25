@@ -24,6 +24,8 @@ import {
   GitError,
 } from "../git.js";
 import { registerGitCredentialHelper } from "../auth/git-credential-helper.js";
+import { confirmBinding } from "../auth/confirm-binding.js";
+import { loadConfig } from "../auth/credentials.js";
 import { createOutput } from "../output.js";
 import type { CommandDef } from "../types.js";
 
@@ -93,6 +95,7 @@ export const pushCommand: CommandDef = {
       }
 
       if (!rs.ahead) {
+        confirmBinding(root, "push", loadConfig());
         output.result(
           { upstream: rs.upstream, pushed: 0 },
           "Already up to date — nothing to push.",
@@ -101,6 +104,7 @@ export const pushCommand: CommandDef = {
       }
 
       push(root);
+      confirmBinding(root, "push", loadConfig());
       output.result(
         { upstream: rs.upstream, pushed: rs.ahead },
         `Pushed ${rs.ahead} commit(s) to ${rs.upstream}.`,
