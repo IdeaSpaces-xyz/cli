@@ -8,6 +8,14 @@ const MAX_ASSET_FILES = 1_000;
 const MAX_ASSET_BYTES = 20_000_000;
 const WINDOWS_RESERVED_NAME = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i;
 const WINDOWS_FORBIDDEN = /[<>:"|?*]/;
+/** Code points Git ignores when it compares a name with `.git`, as its own path check does. */
+const IGNORED_IN_NAMES = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/g;
+
+/** A name Git keeps for itself: `.git` and every `.git…` file, compared as Git compares them. */
+export function isGitReservedPart(part: string): boolean {
+  const name = part.replace(IGNORED_IN_NAMES, "").toLowerCase();
+  return (name.startsWith(".git") && name !== ".github") || name === "git~1";
+}
 
 export interface PreparedForkSnapshot {
   sourceHead: string;
@@ -45,7 +53,7 @@ function validatePath(value: unknown, role: "markdown" | "asset"): string {
       (part) =>
         part === "." ||
         part === ".." ||
-        part.toLowerCase() === ".git" ||
+        isGitReservedPart(part) ||
         part.endsWith(".") ||
         part.endsWith(" ") ||
         WINDOWS_FORBIDDEN.test(part) ||
