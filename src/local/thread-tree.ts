@@ -14,7 +14,7 @@ import {
   buildMap, dateFromFileName, entryInstant, resolveThreadParent as resolveProtocolParent,
   type MapBlock, type MapDepth, type ThreadAttachment, type TimeCursor,
 } from "@ideaspaces/protocol";
-import { gitBinary, sanitizedGitEnvironment } from "../git.js";
+import { gitBinary, LOCAL_READ, sanitizedGitEnvironment } from "../git.js";
 import { checkoutRootNodeId } from "./space-map.js";
 import { threadOwner } from "../commands/threads.js";
 import { attachmentText, latestLocalActivity, listLocal, NoAgreementError, parseTimeCursor, type LocalThread } from "./threads.js";
@@ -160,7 +160,7 @@ export function findThreadRoots(start: string): string[] {
 }
 
 function git(cwd: string, args: string[]): string | null {
-  const result = spawnSync(gitBinary(), args, { cwd, encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0" }), maxBuffer: 64 * 1024 * 1024, timeout: 8_000 });
+  const result = spawnSync(gitBinary(), args, { cwd, encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), maxBuffer: 64 * 1024 * 1024, timeout: 8_000 });
   return result.status === 0 ? result.stdout : null;
 }
 

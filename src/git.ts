@@ -40,6 +40,31 @@ export function gitBinary(): string {
   return normalizeGitBin(envBin);
 }
 
+/** Settings every local Git call of the CLI starts with, so a call goes the same way in every folder. */
+const CALL_SETTINGS: ReadonlyArray<readonly [string, string]> = [["core.fsmonitor", "false"]];
+
+/**
+ * `env` with {@link CALL_SETTINGS} added after the settings it already carries (GIT_CONFIG_COUNT), so the caller's own
+ * pairs stay and the CLI's are read last. A setting that is already the last word on its key isn't added again.
+ */
+export function withCallSettings(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out = { ...env };
+  let count = /^\d+$/.test(out.GIT_CONFIG_COUNT ?? "") ? Number(out.GIT_CONFIG_COUNT) : 0;
+  for (const [key, value] of CALL_SETTINGS) {
+    let last: string | undefined;
+    for (let i = 0; i < count; i++) if (out[`GIT_CONFIG_KEY_${i}`]?.toLowerCase() === key.toLowerCase()) last = out[`GIT_CONFIG_VALUE_${i}`];
+    if (last === value) continue;
+    out[`GIT_CONFIG_KEY_${count}`] = key;
+    out[`GIT_CONFIG_VALUE_${count}`] = value;
+    count += 1;
+  }
+  out.GIT_CONFIG_COUNT = String(count);
+  return out;
+}
+
+/** For a read: Git answers from what the folder holds, without the network. */
+export const LOCAL_READ: Readonly<Record<string, string>> = { GIT_NO_LAZY_FETCH: "1" };
+
 /** Remove ambient repository and identity overrides before a bounded Git operation. */
 export function sanitizedGitEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env = { ...process.env };
@@ -62,7 +87,7 @@ export function sanitizedGitEnvironment(overrides: NodeJS.ProcessEnv = {}): Node
   for (const key of Object.keys(env)) {
     if (/^GIT_CONFIG_(?:KEY|VALUE)_\d+$/.test(key)) delete env[key];
   }
-  return { ...env, ...overrides };
+  return { ...withCallSettings(env), ...overrides };
 }
 
 /**
@@ -152,7 +177,7 @@ export function gitAvailable(): boolean {
 function git(args: string[], cwd?: string): { ok: boolean; out: string; err: string } {
   const bin = gitBinary();
   const isCustom = bin !== "git";
-  const r = spawnSync(bin, args, { encoding: "utf-8", cwd, env: { ...process.env, GIT_CONFIG_PARAMETERS: undefined } });
+  const r = spawnSync(bin, args, { encoding: "utf-8", cwd, env: withCallSettings({ ...process.env, GIT_CONFIG_PARAMETERS: undefined }) });
   // ENOENT & friends — git not on PATH. spawnSync sets r.error and leaves
   // status null; surface the actionable hint instead of a blank "git … failed".
   if (r.error) {
@@ -170,7 +195,7 @@ function git(args: string[], cwd?: string): { ok: boolean; out: string; err: str
 
 /** Exit code of a git invocation (for `--quiet` diff probes). -1 on spawn error. */
 function gitExit(args: string[], cwd?: string): number {
-  const r = spawnSync(gitBinary(), args, { encoding: "utf-8", cwd, env: { ...process.env, GIT_CONFIG_PARAMETERS: undefined } });
+  const r = spawnSync(gitBinary(), args, { encoding: "utf-8", cwd, env: withCallSettings({ ...process.env, GIT_CONFIG_PARAMETERS: undefined }) });
   return r.status ?? -1;
 }
 

@@ -35,7 +35,7 @@ import { createOutput } from "../output.js";
 import { loadStoredCredentials } from "../auth/credentials.js";
 import { fetchAuthMe } from "../auth/api.js";
 import { identityEmail, identityName } from "../auth/identity.js";
-import { gitAvailability, gitBinary, NEVER_GUESS, notSigned, signingIdentityMissing } from "../git.js";
+import { gitAvailability, gitBinary, NEVER_GUESS, notSigned, signingIdentityMissing, withCallSettings } from "../git.js";
 import { mintDeclaredRootIdentity } from "../root-identity.js";
 import type { CommandDef } from "../types.js";
 import {
@@ -698,7 +698,7 @@ async function maybeSetIdentity(targetDir: string): Promise<void> {
 
 function runGit(cwd: string, args: string[]): void {
   const r = spawnSync(gitBinary(), ["-C", cwd, ...args], {
-    env: { ...process.env, GIT_CONFIG_PARAMETERS: undefined },
+    env: withCallSettings({ ...process.env, GIT_CONFIG_PARAMETERS: undefined }),
     encoding: "utf-8",
   });
   if (r.error) {
@@ -765,11 +765,11 @@ function leaveOutOfHome(parentRoot: string, targetDir: string): "committed" | "a
   const file = join(parentRoot, ".gitignore");
   const before = existsSync(file) ? readFileSync(file, "utf-8") : "";
   if (before.split(/\r?\n/).some((existing) => existing.trim() === line || existing.trim() === `${rel}/` || existing.trim() === `/${rel}`)) return "already";
-  const status = spawnSync(gitBinary(), ["-C", parentRoot, "status", "--porcelain", "--", ".gitignore"], { encoding: "utf-8" });
+  const status = spawnSync(gitBinary(), ["-C", parentRoot, "status", "--porcelain", "--", ".gitignore"], { encoding: "utf-8", env: withCallSettings(process.env) });
   const dirty = status.status !== 0 || status.stdout.trim() !== "";
   writeFileSync(file, `${before}${before && !before.endsWith("\n") ? "\n" : ""}# A Space this Home holds: its own repo, never tracked here.\n${line}\n`);
   if (dirty) return "written-dirty";
-  const commit = spawnSync(gitBinary(), ["-C", parentRoot, ...NEVER_GUESS, "commit", "-q", "-m", `Leave ${rel} out of Home's Git: it is its own repo`, "--", ".gitignore"], { encoding: "utf-8" });
+  const commit = spawnSync(gitBinary(), ["-C", parentRoot, ...NEVER_GUESS, "commit", "-q", "-m", `Leave ${rel} out of Home's Git: it is its own repo`, "--", ".gitignore"], { encoding: "utf-8", env: withCallSettings(process.env) });
   return commit.status === 0 ? "committed" : "written-uncommitted";
 }
 

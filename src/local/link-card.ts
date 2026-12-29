@@ -7,7 +7,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { parseFrontmatter } from "@ideaspaces/protocol";
-import { gitBinary, sanitizedGitEnvironment } from "../git.js";
+import { gitBinary, LOCAL_READ, sanitizedGitEnvironment } from "../git.js";
 import { isContained } from "./contained-path.js";
 import { folderKeeping, folderState } from "./folder-state.js";
 import { inspectSpaceMapRoots } from "./space-map.js";
@@ -73,7 +73,7 @@ function frontmatter(path: string): Record<string, unknown> {
 const text = (value: unknown, cap: number) => (typeof value === "string" && value.trim() ? plain(value, cap) : null);
 
 function history(checkout: string, item: string): { last: string | null; changed: boolean; why?: string } {
-  const run = (args: string[]) => spawnSync(gitBinary(), args, { cwd: checkout, encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0" }), timeout: 8_000 });
+  const run = (args: string[]) => spawnSync(gitBinary(), args, { cwd: checkout, encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), timeout: 8_000 });
   const inside = run(["rev-parse", "--is-inside-work-tree"]);
   if (inside.status !== 0) return { last: null, changed: false, why: "this copy keeps no history" };
   const path = relative(checkout, item) || ".";

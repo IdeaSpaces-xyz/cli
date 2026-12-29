@@ -10,7 +10,7 @@ import {
   type MapRoot,
 } from "@ideaspaces/protocol";
 import { isHostedSpaceRecord, loadSpaces, type SpacesMap } from "../auth/spaces.js";
-import { gitAvailability, gitBinary, repoRoot, sanitizedGitEnvironment } from "../git.js";
+import { gitAvailability, gitBinary, LOCAL_READ, repoRoot, sanitizedGitEnvironment } from "../git.js";
 import type { LoadedMapNote } from "./map-note.js";
 import { CHECKOUT_SEARCH_LIMIT, checkoutRootNodeId, inspectSpaceMapRoots, mapContextDir, type SpaceMapRootDrift } from "./space-map.js";
 
@@ -247,7 +247,7 @@ export function readCheckoutAt(
   const git = (args: string[], buffer = 64 * 1024, input?: string) =>
     spawnSync(gitBinary(), ["-C", checkoutPath, ...args], {
       encoding: "utf8",
-      env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0" }),
+      env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0", ...LOCAL_READ }),
       maxBuffer: buffer,
       ...(input === undefined ? {} : { input }),
     });
@@ -276,6 +276,11 @@ export function readCheckoutAt(
   const path = isThreads ? resolveThreadGitPath(position, has) : has(position) ? position : null;
   const object = path === null ? undefined : found.get(path || ".");
   if (path === null || !object || (object.type !== "blob" && object.type !== "tree")) {
+    // A checkout made without some files' content still lists them: say that, not that the commit has no such file.
+    const listed = git(["ls-tree", "-z", "--name-only", commit, "--", ...candidates.filter((c) => c && c !== ".").map((c) => `:(literal)${c}`)]);
+    if (listed.status !== 0 || listed.stdout) {
+      return { status: "git_error", reason: `${position} is in commit ${commit}, but the checkout at ${checkoutPath} was made without its content. Fetch it there with Git, then try again.` };
+    }
     return { status: "missing_path", reason: `${position} is not in commit ${commit}.` };
   }
 
@@ -350,7 +355,7 @@ export function commitDate(checkoutPath: string, commit: string): string | undef
   if (!SHA.test(commit) || gitAvailability().state !== "usable") return undefined;
   const run = spawnSync(gitBinary(), ["-C", checkoutPath, "show", "-s", "--format=%cI", `${commit}^{commit}`], {
     encoding: "utf8",
-    env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0" }),
+    env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0", ...LOCAL_READ }),
   });
   const date = run.status === 0 ? run.stdout.trim() : "";
   return /^\d{4}-\d{2}-\d{2}T/.test(date) ? date : undefined;
@@ -391,7 +396,7 @@ export function movedSincePin(checkoutPath: string, pin: string, asks: readonly 
   const names = (args: string[]): string[] | string => {
     const run = spawnSync(gitBinary(), ["-C", checkoutPath, ...args, "--", ...specs], {
       encoding: "utf8",
-      env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" }),
+      env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }),
       maxBuffer: 16 * 1024 * 1024,
     });
     if (run.error) return run.error.message;
