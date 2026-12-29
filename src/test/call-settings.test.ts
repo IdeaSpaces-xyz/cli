@@ -1,12 +1,12 @@
 // Every local Git call starts with the CLI's own settings, so every folder is read the same way.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { sanitizedGitEnvironment, stagePaths, withCallSettings } from "../git.js";
 import { inspectLocalRootIdentity } from "../root-identity.js";
-import { movedSincePin, readCheckoutAt } from "../local/map-resolve.js";
+import { commitDate, movedSincePin, readCheckoutAt } from "../local/map-resolve.js";
 
 const CLI = resolve("bundle/ideaspaces.js");
 const NAMED = "n_aaaaaaaaaaaaaaaaaaaaaaaa";
@@ -16,6 +16,28 @@ const posix = process.platform !== "win32";
 let tmp: string;
 let marker: string;
 let program: string;
+
+/** The first Git on PATH that takes the settings it is started with. An agent's shell can have one first that sets its own. */
+function plainGit(): string | undefined {
+  for (const dir of (process.env.PATH ?? "").split(delimiter).filter(Boolean)) {
+    const file = join(dir, process.platform === "win32" ? "git.exe" : "git");
+    try { accessSync(file, constants.X_OK); } catch { continue; }
+    const asked = spawnSync(file, ["config", "--get", "test.setting"], { encoding: "utf8", env: { ...process.env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "test.setting", GIT_CONFIG_VALUE_0: "taken" } });
+    if (asked.stdout?.trim() === "taken") return dir;
+  }
+  return undefined;
+}
+// These tests are about the CLI's own settings, so the same Git answers every call, also the protocol's, which asks PATH.
+const before = { PATH: process.env.PATH, IDEASPACES_GIT_BIN: process.env.IDEASPACES_GIT_BIN };
+beforeAll(() => {
+  const dir = plainGit();
+  if (!dir) throw new Error("No Git on PATH takes the settings it is started with, so these tests can't tell anything here.");
+  process.env.PATH = [dir, before.PATH].join(delimiter);
+  delete process.env.IDEASPACES_GIT_BIN;
+});
+afterAll(() => {
+  for (const [key, value] of Object.entries(before)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+});
 
 const run = (cwd: string, ...args: string[]) => spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
 function git(cwd: string, ...args: string[]): string {
@@ -40,6 +62,29 @@ function ownSettings(dir: string): void {
   git(dir, "status", "--porcelain");
   marked();
 }
+/** A folder whose files look newer than its index says, as after an unpacking, and which has a step of its own after a write. */
+function unpacked(dir: string): void {
+  const hook = join(dir, ".git", "hooks", "post-index-change");
+  mkdirSync(join(dir, ".git", "hooks"), { recursive: true });
+  writeFileSync(hook, `#!/bin/sh\nexec "${program}"\n`); chmodSync(hook, 0o755);
+  stale(dir);
+}
+function stale(dir: string): void {
+  const at = new Date(Date.now() - 86_400_000 * (1 + Math.random()));
+  for (const file of git(dir, "ls-files").split("\n")) utimesSync(join(dir, file), at, at);
+  marked();
+}
+/** A folder whose last commit carries a signature, and which has a program of its own for them. Returns the commit. */
+function signed(dir: string): string {
+  const [head, ...rest] = git(dir, "cat-file", "commit", "HEAD").split("\n\n");
+  const made = spawnSync("git", ["-C", dir, "hash-object", "-t", "commit", "-w", "--stdin"], { encoding: "utf8",
+    input: `${head}\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n AAAA\n -----END PGP SIGNATURE-----\n\n${rest.join("\n\n")}\n` });
+  const sha = made.stdout.trim();
+  git(dir, "update-ref", "HEAD", sha);
+  git(dir, "config", "log.showSignature", "true"); git(dir, "config", "gpg.program", program);
+  marked();
+  return sha;
+}
 /** A copy made without the files' content. */
 function withoutContent(from: string, to: string, filter = "blob:none"): void {
   git(from, "config", "uploadpack.allowFilter", "true");
@@ -60,11 +105,11 @@ afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 describe("the settings", () => {
   it("come after the caller's own, which stay, and are added once", () => {
     const env = withCallSettings({ GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "core.fsmonitor", GIT_CONFIG_VALUE_0: "x", GIT_CONFIG_KEY_1: "user.name", GIT_CONFIG_VALUE_1: "A" });
-    expect(env).toMatchObject({ GIT_CONFIG_COUNT: "3", GIT_CONFIG_VALUE_0: "x", GIT_CONFIG_VALUE_1: "A", GIT_CONFIG_KEY_2: "core.fsmonitor", GIT_CONFIG_VALUE_2: "false" });
+    expect(env).toMatchObject({ GIT_CONFIG_COUNT: "4", GIT_CONFIG_VALUE_0: "x", GIT_CONFIG_VALUE_1: "A", GIT_CONFIG_KEY_2: "core.fsmonitor", GIT_CONFIG_VALUE_2: "false", GIT_CONFIG_KEY_3: "log.showSignature", GIT_CONFIG_VALUE_3: "false" });
     expect(withCallSettings(env)).toEqual(env);
   });
   it("are in the cleaned environment too, which drops the caller's", () => {
-    expect(sanitizedGitEnvironment()).toMatchObject({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.fsmonitor", GIT_CONFIG_VALUE_0: "false" });
+    expect(sanitizedGitEnvironment()).toMatchObject({ GIT_CONFIG_COUNT: "2", GIT_CONFIG_KEY_0: "core.fsmonitor", GIT_CONFIG_VALUE_0: "false", GIT_CONFIG_KEY_1: "log.showSignature", GIT_CONFIG_VALUE_1: "false" });
   });
 });
 
@@ -98,6 +143,41 @@ describe.skipIf(!posix)("a folder with settings of its own", () => {
   });
 });
 
+describe.skipIf(!posix)("a folder that was unpacked", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = join(tmp, "folder"); repo(dir, NAMED);
+    git(dir, "mv", "_agent/agreement.md", "_agent/foundation.md"); git(dir, "commit", "-q", "-m", "older");
+    unpacked(dir);
+  });
+
+  it("the control: plain Git writes the index back", () => {
+    git(dir, "status", "--porcelain");
+    expect(marked()).toBe(true);
+  });
+  it("its identity is read, and nothing is written back", () => {
+    const index = readFileSync(join(dir, ".git", "index"));
+    inspectLocalRootIdentity(dir);
+    expect(marked()).toBe(false);
+    expect(readFileSync(join(dir, ".git", "index")).equals(index)).toBe(true);
+  });
+});
+
+describe.skipIf(!posix)("a folder whose commit is signed", () => {
+  let dir: string;
+  let sha: string;
+  beforeEach(() => { dir = join(tmp, "folder"); repo(dir, NAMED); sha = signed(dir); });
+
+  it("the control: plain Git checks it", () => {
+    run(dir, "show", "-s", "HEAD");
+    expect(marked()).toBe(true);
+  });
+  it("its commit's date is read as in every folder", () => {
+    expect(commitDate(dir, sha)).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(marked()).toBe(false);
+  });
+});
+
 describe.skipIf(!posix)("a copy made without the files' content", () => {
   let dir: string;
   let sha: string;
@@ -121,7 +201,8 @@ describe.skipIf(!posix)("the commands that read, on a Space with such folders be
   beforeEach(() => {
     space = join(tmp, "space");
     repo(space, "n_cccccccccccccccccccccccc");
-    const pin = repo(join(space, "code", "named"), NAMED);
+    repo(join(space, "code", "named"), NAMED);
+    const pin = signed(join(space, "code", "named"));
     repo(join(space, "code", "other"), OTHER);
     writeFileSync(join(space, "home.map.md"), `---\nname: Map\nsummary: A map.\nmap:\n  roots:\n    - root_node_id: ${NAMED}\n      sha: ${pin}\n  members:\n    - root: 0\n      position: note.md\n      depth: full\n---\n`);
     writeFileSync(join(space, ".gitignore"), "/code/\n");
@@ -129,10 +210,15 @@ describe.skipIf(!posix)("the commands that read, on a Space with such folders be
     withoutContent(join(space, "code", "other"), join(space, "code", "copy"));
     withoutContent(join(space, "code", "other"), join(space, "code", "copy-2"), "tree:0");
     for (const dir of [space, join(space, "code", "named"), join(space, "code", "other")]) ownSettings(dir);
+    // Below the Space, and named by nothing.
+    const older = join(space, "code", "older");
+    repo(older, "n_dddddddddddddddddddddddd"); git(older, "mv", "_agent/agreement.md", "_agent/foundation.md"); git(older, "commit", "-q", "-m", "older");
+    signed(space);
+    for (const dir of [older, space]) unpacked(dir);
   });
   const cli = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: space, encoding: "utf8", env: { ...process.env, HOME: tmp, IDEASPACES_NO_UPDATE_CHECK: "1" } });
 
-  it.each(["map", "map home.map.md", "navigate", "look note.md", "status", "search note"])("%s", (line) => {
+  it.each(["map", "map home.map.md", "map home.map.md --orientation", "navigate", "look note.md", "status", "search note"])("%s", (line) => {
     const answer = cli(...line.split(" "));
     expect(answer.status, answer.stderr).toBe(0);
     expect(marked()).toBe(false);

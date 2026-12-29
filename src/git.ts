@@ -41,7 +41,7 @@ export function gitBinary(): string {
 }
 
 /** Settings every local Git call of the CLI starts with, so a call goes the same way in every folder. */
-const CALL_SETTINGS: ReadonlyArray<readonly [string, string]> = [["core.fsmonitor", "false"]];
+const CALL_SETTINGS: ReadonlyArray<readonly [string, string]> = [["core.fsmonitor", "false"], ["log.showSignature", "false"]];
 
 /**
  * `env` with {@link CALL_SETTINGS} added after the settings it already carries (GIT_CONFIG_COUNT), so the caller's own
@@ -62,8 +62,8 @@ export function withCallSettings(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return out;
 }
 
-/** For a read: Git answers from what the folder holds, without the network. */
-export const LOCAL_READ: Readonly<Record<string, string>> = { GIT_NO_LAZY_FETCH: "1" };
+/** For a read: Git answers from what the folder holds, without the network, and writes nothing back. */
+export const LOCAL_READ: Readonly<Record<string, string>> = { GIT_NO_LAZY_FETCH: "1", GIT_OPTIONAL_LOCKS: "0" };
 
 /** Remove ambient repository and identity overrides before a bounded Git operation. */
 export function sanitizedGitEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
