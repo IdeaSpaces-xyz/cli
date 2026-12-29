@@ -162,6 +162,31 @@ describe.skipIf(!posix)("a folder that was unpacked", () => {
   });
 });
 
+/** From 2.54 a folder's settings can name a step themselves. Older Git doesn't know them, so the rows would show nothing. */
+const [major = 0, minor = 0] = (spawnSync("git", ["--version"], { encoding: "utf8" }).stdout?.match(/\d+/g) ?? []).map(Number);
+const named = posix && (major > 2 || (major === 2 && minor >= 54));
+/** Such a step after the index is written and around each reference, under a name Git allows. */
+function namesAStep(dir: string): void {
+  git(dir, "config", "hook.own=one.command", program);
+  git(dir, "config", "hook.own=one.event", "post-index-change");
+  git(dir, "config", "--add", "hook.own=one.event", "reference-transaction");
+  stale(dir);
+}
+
+describe.skipIf(!named)("a folder whose settings name a step", () => {
+  let dir: string;
+  beforeEach(() => { dir = join(tmp, "folder"); repo(dir, NAMED); namesAStep(dir); });
+
+  it("the control: plain Git runs it", () => {
+    git(dir, "status", "--porcelain");
+    expect(marked()).toBe(true);
+  });
+  it("one file's state is read without it", () => {
+    expect(pathStatus("note.md", dir)).toMatchObject({ exists: true, modified: false, inTracked: true });
+    expect(marked()).toBe(false);
+  });
+});
+
 describe.skipIf(!posix)("a folder whose commit is signed", () => {
   let dir: string;
   let sha: string;
@@ -244,6 +269,15 @@ describe.skipIf(!posix)("the commands that read, on a Space with such folders be
     expect(answer.status, answer.stderr).toBe(0);
     expect(marked()).toBe(false);
     expect(git(space, "rev-parse", "refs/ideaspaces/seen")).toBe(git(space, "rev-parse", "HEAD"));
+  });
+  it.skipIf(!named).each(["map home.map.md", "navigate", "look note.md", "status", "search note", "navigate --mark-seen"])("%s, where the settings name a step", (line) => {
+    namesAStep(space);
+    run(space, "update-ref", "refs/test/control", "HEAD");
+    expect(marked()).toBe(true); // the control
+    stale(space);
+    const answer = cli(...line.split(" "));
+    expect(answer.status, answer.stderr).toBe(0);
+    expect(marked()).toBe(false);
   });
   it("catalog --fetch and a look at the remote can still reach it", () => {
     // The commands that only read leave the transports open; one read of a folder closes them.

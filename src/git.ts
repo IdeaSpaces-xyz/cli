@@ -76,7 +76,26 @@ export const LOCAL_READ: Readonly<Record<string, string>> = { ...READING_COMMAND
  * Put before the verb of a read that compares with the files on disk, so it goes the same way in every folder, and
  * of the CLI's own mark of what was seen. Never for a commit: there the person's own steps run.
  */
-export const READ_ONLY: readonly string[] = ["-c", "core.hooksPath=/dev/null"];
+export const READ_ONLY: readonly string[] = [
+  "-c", "core.hooksPath=/dev/null", "-c", "hook.post-index-change.enabled=false", "-c", "hook.reference-transaction.enabled=false",
+];
+
+/**
+ * `env` for a call that starts with {@link READ_ONLY}: from Git 2.54 a setting can name a step too, and here each is off
+ * by its name, after the settings `env` already has. 2.54 has only the names; later ones also have the events above.
+ */
+export function namedStepsOff(env: NodeJS.ProcessEnv, cwd?: string): NodeJS.ProcessEnv {
+  const out = { ...env };
+  const found = spawnSync(gitBinary(), ["config", "-z", "--name-only", "--get-regexp", "^hook\\..*\\.(command|event)$"], { encoding: "utf-8", cwd, env });
+  let count = /^\d+$/.test(out.GIT_CONFIG_COUNT ?? "") ? Number(out.GIT_CONFIG_COUNT) : 0;
+  for (const name of new Set((found.stdout ?? "").split("\0").filter(Boolean).map((key) => key.slice("hook.".length, key.lastIndexOf("."))))) {
+    out[`GIT_CONFIG_KEY_${count}`] = `hook.${name}.enabled`;
+    out[`GIT_CONFIG_VALUE_${count}`] = "false";
+    count += 1;
+  }
+  if (count) out.GIT_CONFIG_COUNT = String(count);
+  return out;
+}
 
 /** Remove ambient repository and identity overrides before a bounded Git operation. */
 export function sanitizedGitEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
@@ -179,8 +198,8 @@ function git(args: string[], cwd?: string): { ok: boolean; out: string; err: str
 }
 
 /** Exit code of a git invocation (for `--quiet` diff probes). -1 on spawn error. */
-function gitExit(args: string[], cwd?: string): number {
-  const r = spawnSync(gitBinary(), args, { encoding: "utf-8", cwd, env: withCallSettings(process.env) });
+function gitExit(args: string[], cwd?: string, forOne = (env: NodeJS.ProcessEnv) => env): number {
+  const r = spawnSync(gitBinary(), args, { encoding: "utf-8", cwd, env: forOne(withCallSettings(process.env)) });
   return r.status ?? -1;
 }
 
@@ -360,7 +379,7 @@ export function pathStatus(path: string, cwd?: string): PathStatus {
     exists: sha !== null,
     sha,
     inIndex: gitExit(["diff", "--cached", "--quiet", "--", path], cwd) === 1,
-    modified: gitExit([...READ_ONLY, "diff", "--quiet", "--", path], cwd) === 1,
+    modified: gitExit([...READ_ONLY, "diff", "--quiet", "--", path], cwd, (env) => namedStepsOff(env, cwd)) === 1,
     inTracked: git(["ls-files", "--error-unmatch", "--", path], cwd).ok,
   };
 }
