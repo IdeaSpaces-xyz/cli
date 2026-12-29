@@ -19,6 +19,7 @@ import {
   type MapBlock,
   type MapParseIssue,
   type MapPositionMember,
+  undeterminedNote,
 } from "@ideaspaces/protocol";
 import { headSha as readHeadSha, trackedAt } from "./git.js";
 import { inspectPortableLocalRoot, type LocalProjectionRoot } from "./local-map-root.js";
@@ -32,6 +33,8 @@ export interface SearchMapProjection {
   dirty: boolean | null;
   local_only_paths: string[];
   map_issues?: MapParseIssue[];
+  /** Files whose state isn't known, when there are some. */
+  undetermined?: string[];
   /** Why the Map is pending, when the reason is not plain dirtiness. */
   portability_issue?: string;
 }
@@ -98,6 +101,8 @@ export function projectSearchMap(
     local_only_paths: inspected.localOnlyPaths,
     ...extra,
   });
+  const unknown = undeterminedNote(inspected);
+  if (unknown) return pending({ undetermined: inspected.undetermined, portability_issue: unknown });
   if (!inspected.portableRoot) return pending();
   if (!members) return pending({ portability_issue: readIssue });
 

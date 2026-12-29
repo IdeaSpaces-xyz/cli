@@ -10,7 +10,7 @@
  * `ahead`/`behind`/`dirty` facts.
  */
 
-import { gitState } from "@ideaspaces/protocol";
+import { gitState, undeterminedNote } from "@ideaspaces/protocol";
 import { fetchAuthMe, UnauthorizedError } from "../auth/api.js";
 import type { AuthMeRepo, AuthMeResponse } from "../auth/api.js";
 import { isHostAuth, peekConfig } from "../auth/credentials.js";
@@ -27,7 +27,7 @@ export type RepoLocation = "online-only" | "available" | "local-only";
 
 /** Per-clone git state, or a marker that git state couldn't be read. */
 export type RepoStatus =
-  | { branch: string | null; ahead: number | null; behind: number | null; dirty: boolean }
+  | { branch: string | null; ahead: number | null; behind: number | null; dirty: boolean; undetermined?: string[] }
   | { failed: true };
 
 /** A clone's registry binding plus its absolute folder path. */
@@ -52,7 +52,7 @@ export interface CatalogEntry {
   actions?: string[];
   location: RepoLocation;
   clone?: { path: string };
-  sync?: { branch: string | null; ahead: number | null; behind: number | null; dirty: boolean };
+  sync?: { branch: string | null; ahead: number | null; behind: number | null; dirty: boolean; undetermined?: string[] };
   statusFailed?: boolean;
 }
 
@@ -72,7 +72,7 @@ export function deriveCatalog(
     const st = statusByPath.get(path);
     if (!st) return {};
     if ("failed" in st) return { statusFailed: true };
-    return { sync: { branch: st.branch, ahead: st.ahead, behind: st.behind, dirty: st.dirty } };
+    return { sync: { branch: st.branch, ahead: st.ahead, behind: st.behind, dirty: st.dirty, ...(st.undetermined ? { undetermined: st.undetermined } : {}) } };
   };
 
   const localEntry = (clone: CloneEntry, hostedLocation: RepoLocation): CatalogEntry => {
@@ -181,7 +181,7 @@ function stateLabel(entry: CatalogEntry): string {
   else if (ahead > 0) base = `ahead ${ahead}`;
   else if (behind > 0) base = `behind ${behind}`;
   else base = "synced";
-  return dirty ? `${base}, dirty` : base;
+  return [base, ...(dirty ? ["dirty"] : []), ...[undeterminedNote(entry.sync) ?? []].flat()].join(", ");
 }
 
 function formatHuman(entries: CatalogEntry[], notes: string[]): string {
@@ -272,7 +272,7 @@ export const catalogCommand: CommandDef = {
       clones.map(async (c) => {
         try {
           const gs = await gitState(c.path);
-          statusByPath.set(c.path, { branch: gs.branch, ahead: gs.ahead, behind: gs.behind, dirty: gs.dirty });
+          statusByPath.set(c.path, { branch: gs.branch, ahead: gs.ahead, behind: gs.behind, dirty: gs.dirty, ...(gs.undetermined ? { undetermined: gs.undetermined } : {}) });
         } catch {
           statusByPath.set(c.path, { failed: true });
         }

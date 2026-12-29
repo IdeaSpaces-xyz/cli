@@ -97,6 +97,86 @@ export function namedStepsOff(env: NodeJS.ProcessEnv, cwd?: string): NodeJS.Proc
   return out;
 }
 
+/** On every status and diff that reads: what a submodule is at counts, the files inside it don't. A setting of the folder can't undo it here. */
+export const SUBMODULE_AT = "--ignore-submodules=dirty";
+
+export interface OwnFilters {
+  /** The environment for one read: each filter that the folder's own settings name is off. Never for a commit or a file Git writes. */
+  env: NodeJS.ProcessEnv;
+  /** Whether the folder names any. */
+  own: boolean;
+  /** Of these files, named from the repository's top, the ones with such a filter: that they look different says nothing. */
+  undetermined(paths: readonly string[]): string[];
+}
+
+/**
+ * A read that compares with the files on disk doesn't run a filter that the folder's own settings name. One from the
+ * person's own settings isn't among them and still runs, unless the folder names extensions for Git LFS: those are steps
+ * that the person's own filter would take, so there every filter counts. It does too with Git before 2.26, which doesn't
+ * say where a setting comes from.
+ */
+export function ownFilters(env: NodeJS.ProcessEnv, cwd?: string): OwnFilters {
+  const ask = (args: string[], input?: string) => spawnSync(gitBinary(), args, { encoding: "utf-8", cwd, env, input, timeout: 5_000, maxBuffer: 16 * 1024 * 1024 });
+  const settings = (...scope: string[]) => {
+    const read = ask(["config", "-z", ...scope, "--name-only", "--get-regexp", "^(filter\\..*\\.(clean|process)|lfs\\..*)$"]);
+    // Half an answer would leave a filter on.
+    if (["ETIMEDOUT", "ENOBUFS"].includes((read.error as NodeJS.ErrnoException | undefined)?.code ?? "")) throw new GitError("this folder's Git settings couldn't be read in full: they take too long or are too large");
+    return read;
+  };
+  const isFilter = (key: string) => key.startsWith("filter.");
+  const name = (key: string) => key.slice("filter.".length, key.lastIndexOf("."));
+  const mine: string[] = [];
+  const found = settings("--show-scope");
+  if (found.status === 0) {
+    const parts = found.stdout.split("\0");
+    const others: string[] = [];
+    for (let i = 0; i + 1 < parts.length; i += 2) (parts[i] === "local" || parts[i] === "worktree" ? mine : others).push(parts[i + 1]!);
+    // Git LFS reads its settings without regard to case.
+    if (mine.some((key) => /^lfs\.extension\./i.test(key))) mine.push(...others);
+  } else if (found.status !== 1) {
+    mine.push(...(settings().stdout ?? "").split("\0"));
+  }
+  const own = new Set(mine.filter(isFilter).map(name));
+  if (!own.size) return { env, own: false, undetermined: () => [] };
+  const off = { ...env };
+  let count = /^\d+$/.test(off.GIT_CONFIG_COUNT ?? "") ? Number(off.GIT_CONFIG_COUNT) : 0;
+  for (const filter of own) {
+    for (const [key, value] of [["clean", ""], ["process", ""], ["required", "false"]] as const) {
+      off[`GIT_CONFIG_KEY_${count}`] = `filter.${filter}.${key}`;
+      off[`GIT_CONFIG_VALUE_${count}`] = value;
+      count += 1;
+    }
+  }
+  off.GIT_CONFIG_COUNT = String(count);
+  return {
+    env: off,
+    own: true,
+    undetermined(paths) {
+      if (!paths.length) return [];
+      // Paths are named from the top, and attributes are asked from where Git stands.
+      const top = ask(["rev-parse", "--show-toplevel"]);
+      const asked = top.status === 0 ? ask(["-C", top.stdout.replace(/\r?\n$/, ""), "check-attr", "-z", "--stdin", "filter"], `${paths.join("\0")}\0`) : undefined;
+      if (asked?.status !== 0) return [...paths];
+      const fields = asked.stdout.split("\0");
+      const known = new Set<string>();
+      for (let i = 0; i + 2 < fields.length; i += 3) if (!own.has(fields[i + 2]!)) known.add(fields[i]!);
+      return paths.filter((path) => !known.has(path));
+    },
+  };
+}
+
+/** The files a `status --porcelain -z` calls changed on disk: the ones a filter could make look so. */
+export function changedOnDisk(porcelain: string): string[] {
+  const entries = porcelain.split("\0").filter(Boolean);
+  const paths: string[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]!;
+    if (entry[1] === "M") paths.push(entry.slice(3));
+    if (entry[0] === "R" || entry[0] === "C") i++;
+  }
+  return paths;
+}
+
 /** Remove ambient repository and identity overrides before a bounded Git operation. */
 export function sanitizedGitEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env = { ...process.env };
@@ -364,22 +444,36 @@ export interface PathStatus {
   inIndex: boolean;
   /** Has unstaged modifications. */
   modified: boolean;
+  /** `modified` can't be told: the folder's own settings name a filter for this file, and a comparison doesn't run it. */
+  undetermined?: true;
   /** In the git index (staged or committed) — `ls-files --error-unmatch`. */
   inTracked: boolean;
 }
 
-/** Single-path git state — the `if_match` token source for first updates. */
+/** Single-path git state — the `if_match` token source for first updates. The id is made as a commit makes it, with the file's filter. */
 export function pathStatus(path: string, cwd?: string): PathStatus {
   const sha = blobSha(path, cwd);
+  return { path, exists: sha !== null, sha, ...pathCompared(path, cwd) };
+}
+
+/** The same without the file's id: only a comparison, so a filter that the folder's own settings name isn't run. */
+export function pathCompared(path: string, cwd?: string): Omit<PathStatus, "path" | "exists" | "sha"> {
+  const filters = ownFilters(withCallSettings({ ...process.env, GIT_CONFIG_PARAMETERS: undefined }), cwd);
+  const disk = (): { modified: boolean; undetermined?: true } => {
+    // `diff` notes file times again in the index, and with a filter off that would be from half a comparison: `status` answers instead.
+    const status = spawnSync(gitBinary(), [...READ_ONLY, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", SUBMODULE_AT, "--", path], {
+      encoding: "utf-8", cwd, env: namedStepsOff({ ...filters.env, ...LOCAL_READ }, cwd),
+    });
+    const changed = (status.stdout ?? "").split("\0").filter((entry) => entry && entry[1] !== " ");
+    const unknown = filters.undetermined(changedOnDisk(status.stdout ?? "")).length;
+    return { modified: changed.length > unknown, ...(unknown && changed.length === unknown ? { undetermined: true as const } : {}) };
+  };
   // Use diff exit codes rather than porcelain columns — the git() helper trims
   // output, which would destroy the leading-space that separates the staged (X)
   // and worktree (Y) columns. `--quiet` exits 1 when there are differences.
   return {
-    path,
-    exists: sha !== null,
-    sha,
-    inIndex: gitExit(["diff", "--cached", "--quiet", "--", path], cwd) === 1,
-    modified: gitExit([...READ_ONLY, "diff", "--quiet", "--", path], cwd, (env) => namedStepsOff(env, cwd)) === 1,
+    inIndex: gitExit(["diff", "--cached", "--quiet", SUBMODULE_AT, "--", path], cwd) === 1,
+    ...(filters.own ? disk() : { modified: gitExit([...READ_ONLY, "diff", "--quiet", SUBMODULE_AT, "--", path], cwd, (env) => namedStepsOff(env, cwd)) === 1 }),
     inTracked: git(["ls-files", "--error-unmatch", "--", path], cwd).ok,
   };
 }
@@ -398,6 +492,19 @@ export function statusEntries(cwd?: string): PorcelainEntry[] {
     status: line.slice(0, 2),
     path: line.slice(3),
   }));
+}
+
+/**
+ * What differs from history, for a read: {@link statusEntries} without the filters that the folder's own settings name.
+ * `undetermined` are the files that only look different; they are in neither answer.
+ */
+export function readDifferences(cwd?: string): { different: boolean; undetermined: string[] } {
+  const filters = ownFilters(withCallSettings({ ...process.env, GIT_CONFIG_PARAMETERS: undefined }), cwd);
+  const status = spawnSync(gitBinary(), ["status", "--porcelain", "-z", "--no-renames", SUBMODULE_AT], { encoding: "utf-8", cwd, env: filters.env, maxBuffer: 64 * 1024 * 1024 });
+  if (status.error || status.status !== 0) throw new GitError((status.stderr ?? "").trim() || status.error?.message || "git status failed");
+  const undetermined = filters.undetermined(changedOnDisk(status.stdout));
+  const unknown = new Set(undetermined);
+  return { different: status.stdout.split("\0").filter(Boolean).some((entry) => !(entry.startsWith(" M") && unknown.has(entry.slice(3)))), undetermined };
 }
 
 /** True if any tracked file has staged or unstaged modifications. */

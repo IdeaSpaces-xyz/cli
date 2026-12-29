@@ -12,6 +12,7 @@ import { readdir } from "node:fs/promises";
 import { basename, join, resolve as resolvePath } from "node:path";
 import {
   gitState,
+  undeterminedNote,
   projectRootMapMembers,
   readRootHandle,
   renderRootMapMembers,
@@ -85,7 +86,7 @@ function repoState(state: GitState | null): string {
   } else {
     base = "synced";
   }
-  return state.dirty ? `${base} · dirty` : base;
+  return [base, ...(state.dirty ? ["dirty"] : []), ...[undeterminedNote(state) ?? []].flat()].join(" · ");
 }
 
 function catalogInput(

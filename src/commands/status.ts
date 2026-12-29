@@ -201,6 +201,7 @@ export const statusCommand: CommandDef = {
         ahead: state.git.ahead,
         behind: state.git.behind,
         dirty: state.git.dirty,
+        ...(state.git.undetermined ? { undetermined: state.git.undetermined } : {}),
         untracked_in_tracked_dirs: state.git.untrackedInTrackedDirs,
         tracked_captures: state.captures,
         root_identity: rootIdentity,
