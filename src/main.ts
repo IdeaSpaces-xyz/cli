@@ -4,6 +4,7 @@ import { handleError } from "./errors.js";
 import { createOutput } from "./output.js";
 import { STATUS_SECTIONS } from "./commands/status.js";
 import { parseArgs } from "./argv.js";
+import { READING_COMMAND, withCallSettings } from "./git.js";
 import { takeTokenFd } from "./host-token-flag.js";
 import { afterCommand } from "./update-check.js";
 import { CLI_VERSION } from "./version.js";
@@ -107,6 +108,10 @@ if (global.help) {
   process.stdout.write(help);
   process.exit(0);
 }
+
+// The protocol's own reads start Git with this process's environment, so the CLI's settings have to be in it.
+// The commands that only read get the read setting too. None of them starts an agent, which would inherit it.
+Object.assign(process.env, withCallSettings(process.env), ["map", "look", "navigate", "status", "search", "catalog"].includes(cmd.name) ? READING_COMMAND : {});
 
 try {
   const flagError = catalogFlagError(cmd.name, resolvedArgs, flags);

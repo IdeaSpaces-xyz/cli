@@ -9,7 +9,7 @@
  * purpose. One `git log` and one `git status` cover a whole Space.
  */
 import { spawnSync } from "node:child_process";
-import { gitBinary, sanitizedGitEnvironment } from "../git.js";
+import { gitBinary, LOCAL_READ, sanitizedGitEnvironment } from "../git.js";
 import { singleLine } from "./claims.js";
 
 /** Nothing is cut: a report names the real file, author and subject. */
@@ -32,7 +32,7 @@ export interface ThreadCheck {
 
 // Reading must not write: `git status` otherwise refreshes the index and can take index.lock under a concurrent commit.
 function git(cwd: string, args: string[]): { ok: boolean; out: string; err: string } {
-  const result = spawnSync(gitBinary(), args, { cwd, encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0" }), maxBuffer: 512 * 1024 * 1024, timeout: 120_000 });
+  const result = spawnSync(gitBinary(), args, { cwd, encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), maxBuffer: 512 * 1024 * 1024, timeout: 120_000 });
   return { ok: !result.error && result.status === 0, out: result.stdout ?? "", err: (result.stderr ?? "").trim() || result.error?.message || "" };
 }
 

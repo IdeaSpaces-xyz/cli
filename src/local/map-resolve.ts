@@ -10,7 +10,7 @@ import {
   type MapRoot,
 } from "@ideaspaces/protocol";
 import { isHostedSpaceRecord, loadSpaces, type SpacesMap } from "../auth/spaces.js";
-import { gitAvailability, gitBinary, repoRoot, sanitizedGitEnvironment } from "../git.js";
+import { gitAvailability, gitBinary, LOCAL_READ, repoRoot, sanitizedGitEnvironment } from "../git.js";
 import type { LoadedMapNote } from "./map-note.js";
 import { CHECKOUT_SEARCH_LIMIT, checkoutRootNodeId, inspectSpaceMapRoots, mapContextDir, type SpaceMapRootDrift } from "./space-map.js";
 
@@ -242,7 +242,7 @@ export function readCheckoutAt(
   const git = (args: string[], buffer = 64 * 1024, input?: string) =>
     spawnSync(gitBinary(), ["-C", checkoutPath, ...args], {
       encoding: "utf8",
-      env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0" }),
+      env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0", ...LOCAL_READ }),
       maxBuffer: buffer,
       ...(input === undefined ? {} : { input }),
     });
@@ -271,6 +271,11 @@ export function readCheckoutAt(
   const path = isThreads ? resolveThreadGitPath(position, has) : has(position) ? position : null;
   const object = path === null ? undefined : found.get(path || ".");
   if (path === null || !object || (object.type !== "blob" && object.type !== "tree")) {
+    // A checkout made without some files' content still lists them: say that, not that the commit has no such file.
+    const listed = git(["ls-tree", "-z", "--name-only", commit, "--", ...candidates.filter((c) => c && c !== ".").map((c) => `:(literal)${c}`)]);
+    if (listed.status !== 0 || listed.stdout) {
+      return { status: "git_error", reason: `${position} is in commit ${commit}, but the checkout at ${checkoutPath} was made without its content. Fetch it there with Git, then try again.` };
+    }
     return { status: "missing_path", reason: `${position} is not in commit ${commit}.` };
   }
 

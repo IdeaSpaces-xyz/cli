@@ -14,7 +14,7 @@
  * refuses the read and never reads as local or pushed.
  */
 import { spawnSync } from "node:child_process";
-import { gitBinary, sanitizedGitEnvironment } from "../git.js";
+import { gitBinary, LOCAL_READ, sanitizedGitEnvironment } from "../git.js";
 
 /** `local` is only a file here (untracked or staged), `committed` is in this checkout's history, `pushed` is also in the upstream. */
 export type PostState = "local" | "committed" | "pushed";
@@ -46,7 +46,7 @@ function gitCall(cwd: string, args: string[], deadline: number, waitMs: number):
   const left = deadline - Date.now();
   if (left <= 0) return { ok: false, status: null, out: "", err: `Git did not answer within ${Math.round(waitMs / 100) / 10} s` };
   // Reading must not write: without this, `git status` refreshes the index and can take index.lock under a concurrent commit.
-  const result = spawnSync(gitBinary(), args, { cwd, encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0" }), maxBuffer: 16 * 1024 * 1024, timeout: Math.min(left, CALL_MS) });
+  const result = spawnSync(gitBinary(), args, { cwd, encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), maxBuffer: 16 * 1024 * 1024, timeout: Math.min(left, CALL_MS) });
   const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
   return { ok: !result.error && result.status === 0, status: result.error ? null : result.status, out: result.stdout ?? "",
     err: timedOut ? `Git did not answer within ${Math.round(waitMs / 100) / 10} s` : (result.stderr ?? "").trim() || result.error?.message || "" };

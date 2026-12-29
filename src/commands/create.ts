@@ -34,7 +34,7 @@ import { createOutput } from "../output.js";
 import { loadStoredCredentials } from "../auth/credentials.js";
 import { fetchAuthMe } from "../auth/api.js";
 import { identityEmail, identityName } from "../auth/identity.js";
-import { gitAvailability, gitBinary } from "../git.js";
+import { gitAvailability, gitBinary, withCallSettings } from "../git.js";
 import { mintDeclaredRootIdentity } from "../root-identity.js";
 import type { CommandDef } from "../types.js";
 import {
@@ -651,6 +651,7 @@ async function maybeSetIdentity(targetDir: string): Promise<void> {
 
 function runGit(cwd: string, args: string[]): void {
   const r = spawnSync(gitBinary(), ["-C", cwd, ...args], {
+    env: withCallSettings(process.env),
     encoding: "utf-8",
   });
   if (r.error) {

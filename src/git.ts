@@ -38,6 +38,46 @@ export function gitBinary(): string {
   return normalizeGitBin(envBin);
 }
 
+/** Settings every local Git call of the CLI starts with, so a call goes the same way in every folder. */
+const CALL_SETTINGS: ReadonlyArray<readonly [string, string]> = [["core.fsmonitor", "false"], ["log.showSignature", "false"]];
+
+/**
+ * `env` with {@link CALL_SETTINGS} added after the settings it already carries (GIT_CONFIG_COUNT), so the caller's own
+ * pairs stay and the CLI's are read last. A setting that is already the last word on its key isn't added again.
+ */
+export function withCallSettings(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out = { ...env };
+  let count = /^\d+$/.test(out.GIT_CONFIG_COUNT ?? "") ? Number(out.GIT_CONFIG_COUNT) : 0;
+  for (const [key, value] of CALL_SETTINGS) {
+    let last: string | undefined;
+    for (let i = 0; i < count; i++) if (out[`GIT_CONFIG_KEY_${i}`]?.toLowerCase() === key.toLowerCase()) last = out[`GIT_CONFIG_VALUE_${i}`];
+    if (last === value) continue;
+    out[`GIT_CONFIG_KEY_${count}`] = key;
+    out[`GIT_CONFIG_VALUE_${count}`] = value;
+    count += 1;
+  }
+  out.GIT_CONFIG_COUNT = String(count);
+  return out;
+}
+
+/**
+ * What a command that only reads starts with, for all its Git calls. A remote it is asked to look at, as `map` and
+ * `catalog --fetch` do, can still answer.
+ */
+export const READING_COMMAND: Readonly<Record<string, string>> = { GIT_NO_LAZY_FETCH: "1", GIT_OPTIONAL_LOCKS: "0" };
+
+/**
+ * For one read: Git answers from what the folder holds, without the network, and writes nothing back. Git before 2.44
+ * doesn't know `GIT_NO_LAZY_FETCH`; there, no transport being allowed has the same effect.
+ */
+export const LOCAL_READ: Readonly<Record<string, string>> = { ...READING_COMMAND, GIT_ALLOW_PROTOCOL: "none" };
+
+/**
+ * Put before the verb of a read that compares with the files on disk, so it goes the same way in every folder, and
+ * of the CLI's own mark of what was seen. Never for a commit: there the person's own steps run.
+ */
+export const READ_ONLY: readonly string[] = ["-c", "core.hooksPath=/dev/null"];
+
 /** Remove ambient repository and identity overrides before a bounded Git operation. */
 export function sanitizedGitEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env = { ...process.env };
@@ -59,7 +99,7 @@ export function sanitizedGitEnvironment(overrides: NodeJS.ProcessEnv = {}): Node
   for (const key of Object.keys(env)) {
     if (/^GIT_CONFIG_(?:KEY|VALUE)_\d+$/.test(key)) delete env[key];
   }
-  return { ...env, ...overrides };
+  return { ...withCallSettings(env), ...overrides };
 }
 
 /** Per-OS install hint, surfaced whenever git is missing from PATH. */
@@ -122,7 +162,7 @@ export function gitAvailable(): boolean {
 function git(args: string[], cwd?: string): { ok: boolean; out: string; err: string } {
   const bin = gitBinary();
   const isCustom = bin !== "git";
-  const r = spawnSync(bin, args, { encoding: "utf-8", cwd });
+  const r = spawnSync(bin, args, { encoding: "utf-8", cwd, env: withCallSettings(process.env) });
   // ENOENT & friends — git not on PATH. spawnSync sets r.error and leaves
   // status null; surface the actionable hint instead of a blank "git … failed".
   if (r.error) {
@@ -140,7 +180,7 @@ function git(args: string[], cwd?: string): { ok: boolean; out: string; err: str
 
 /** Exit code of a git invocation (for `--quiet` diff probes). -1 on spawn error. */
 function gitExit(args: string[], cwd?: string): number {
-  const r = spawnSync(gitBinary(), args, { encoding: "utf-8", cwd });
+  const r = spawnSync(gitBinary(), args, { encoding: "utf-8", cwd, env: withCallSettings(process.env) });
   return r.status ?? -1;
 }
 
@@ -320,7 +360,7 @@ export function pathStatus(path: string, cwd?: string): PathStatus {
     exists: sha !== null,
     sha,
     inIndex: gitExit(["diff", "--cached", "--quiet", "--", path], cwd) === 1,
-    modified: gitExit(["diff", "--quiet", "--", path], cwd) === 1,
+    modified: gitExit([...READ_ONLY, "diff", "--quiet", "--", path], cwd) === 1,
     inTracked: git(["ls-files", "--error-unmatch", "--", path], cwd).ok,
   };
 }
