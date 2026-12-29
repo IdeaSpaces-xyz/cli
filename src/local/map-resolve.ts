@@ -10,7 +10,7 @@ import {
   type MapRoot,
 } from "@ideaspaces/protocol";
 import { isHostedSpaceRecord, loadSpaces, type SpacesMap } from "../auth/spaces.js";
-import { gitAvailability, gitBinary, LOCAL_READ, repoRoot, sanitizedGitEnvironment } from "../git.js";
+import { gitAvailability, gitBinary, LOCAL_READ, READ_ONLY, repoRoot, sanitizedGitEnvironment } from "../git.js";
 import type { LoadedMapNote } from "./map-note.js";
 import { CHECKOUT_SEARCH_LIMIT, checkoutRootNodeId, inspectSpaceMapRoots, mapContextDir, type SpaceMapRootDrift } from "./space-map.js";
 
@@ -394,7 +394,7 @@ export function movedSincePin(checkoutPath: string, pin: string, asks: readonly 
   // Literal pathspecs: a position is a path, never a glob.
   const specs = [...new Set(asks.map((ask) => root(ask.gitPath) ? "." : `:(literal)${ask.gitPath}`))];
   const names = (args: string[]): string[] | string => {
-    const run = spawnSync(gitBinary(), ["-C", checkoutPath, ...args, "--", ...specs], {
+    const run = spawnSync(gitBinary(), ["-C", checkoutPath, ...READ_ONLY, ...args, "--", ...specs], {
       encoding: "utf8",
       env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }),
       maxBuffer: 16 * 1024 * 1024,

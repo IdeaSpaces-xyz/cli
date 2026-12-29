@@ -4,9 +4,10 @@ import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, r
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-import { sanitizedGitEnvironment, stagePaths, withCallSettings } from "../git.js";
+import { pathStatus, sanitizedGitEnvironment, stagePaths, withCallSettings } from "../git.js";
 import { inspectLocalRootIdentity } from "../root-identity.js";
 import { commitDate, movedSincePin, readCheckoutAt } from "../local/map-resolve.js";
+import { appendPost, createThread } from "../local/threads.js";
 
 const CLI = resolve("bundle/ideaspaces.js");
 const NAMED = "n_aaaaaaaaaaaaaaaaaaaaaaaa";
@@ -161,6 +162,14 @@ describe.skipIf(!posix)("a folder that was unpacked", () => {
     expect(marked()).toBe(false);
     expect(readFileSync(join(dir, ".git", "index")).equals(index)).toBe(true);
   });
+  it("what moved since a pin is read the same way, and an unchanged file is not listed", () => {
+    expect(movedSincePin(dir, git(dir, "rev-parse", "HEAD"), [{ key: 0, gitPath: "note.md" }]).get(0)).toEqual({ state: "unchanged" });
+    expect(marked()).toBe(false);
+  });
+  it("one file's state is read the same way", () => {
+    expect(pathStatus("note.md", dir)).toMatchObject({ exists: true, modified: false, inTracked: true });
+    expect(marked()).toBe(false);
+  });
 });
 
 describe.skipIf(!posix)("a folder whose commit is signed", () => {
@@ -221,6 +230,17 @@ describe.skipIf(!posix)("the commands that read, on a Space with such folders be
   it.each(["map", "map home.map.md", "map home.map.md --orientation", "navigate", "look note.md", "status", "search note"])("%s", (line) => {
     const answer = cli(...line.split(" "));
     expect(answer.status, answer.stderr).toBe(0);
+    expect(marked()).toBe(false);
+  });
+  it("threads launch-text, from a post whose Map pins a file in an unpacked folder", () => {
+    const thread = createThread("work", "Work", space).path;
+    const older = join(space, "code", "older");
+    const { post } = appendPost(thread, { body: "The work.", author: "Test", map: { roots: [{ root_node_id: "n_dddddddddddddddddddddddd", sha: git(older, "rev-parse", "HEAD") }], members: [{ root: 0, position: "note.md", depth: "full" }] } });
+    for (const dir of [older, space]) stale(dir);
+    const answer = cli("threads", "launch-text", thread, "--post", post.id, "--chosen");
+    expect(answer.status, answer.stderr).toBe(0);
+    expect(answer.stdout).toContain("n_dddddddddddddddddddddddd");
+    expect(answer.stdout).toContain("Moved since the pin: none");
     expect(marked()).toBe(false);
   });
   it("the map still finds the folder it names", () => {

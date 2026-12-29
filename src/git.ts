@@ -65,6 +65,12 @@ export function withCallSettings(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 /** For a read: Git answers from what the folder holds, without the network, and writes nothing back. */
 export const LOCAL_READ: Readonly<Record<string, string>> = { GIT_NO_LAZY_FETCH: "1", GIT_OPTIONAL_LOCKS: "0" };
 
+/**
+ * Put before the verb of a read that compares with the files on disk, so it goes the same way in every folder.
+ * Only for a read, never for a commit: there the person's own steps run.
+ */
+export const READ_ONLY: readonly string[] = ["-c", "core.hooksPath=/dev/null"];
+
 /** Remove ambient repository and identity overrides before a bounded Git operation. */
 export function sanitizedGitEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env = { ...process.env };
@@ -383,7 +389,7 @@ export function pathStatus(path: string, cwd?: string): PathStatus {
     exists: sha !== null,
     sha,
     inIndex: gitExit(["diff", "--cached", "--quiet", "--", path], cwd) === 1,
-    modified: gitExit(["diff", "--quiet", "--", path], cwd) === 1,
+    modified: gitExit([...READ_ONLY, "diff", "--quiet", "--", path], cwd) === 1,
     inTracked: git(["ls-files", "--error-unmatch", "--", path], cwd).ok,
   };
 }
