@@ -10,7 +10,7 @@ import {
   type MapRoot,
 } from "@ideaspaces/protocol";
 import { isHostedSpaceRecord, loadSpaces, type SpacesMap } from "../auth/spaces.js";
-import { gitAvailability, gitBinary, LOCAL_READ, namedStepsOff, READ_ONLY, repoRoot, sanitizedGitEnvironment } from "../git.js";
+import { gitAvailability, gitBinary, LOCAL_READ, namedStepsOff, ownFilters, READ_ONLY, repoRoot, sanitizedGitEnvironment } from "../git.js";
 import type { LoadedMapNote } from "./map-note.js";
 import { CHECKOUT_SEARCH_LIMIT, checkoutRootNodeId, inspectSpaceMapRoots, mapContextDir, type SpaceMapRootDrift } from "./space-map.js";
 
@@ -393,7 +393,8 @@ export function movedSincePin(checkoutPath: string, pin: string, asks: readonly 
   const root = (path: string) => path === "" || path === ".";
   // Literal pathspecs: a position is a path, never a glob.
   const specs = [...new Set(asks.map((ask) => root(ask.gitPath) ? "." : `:(literal)${ask.gitPath}`))];
-  const env = namedStepsOff(sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), checkoutPath);
+  const filters = ownFilters(sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), checkoutPath);
+  const env = namedStepsOff(filters.env, checkoutPath);
   const names = (args: string[]): string[] | string => {
     const run = spawnSync(gitBinary(), ["-C", checkoutPath, ...READ_ONLY, ...args, "--", ...specs], {
       encoding: "utf8",
@@ -416,12 +417,17 @@ export function movedSincePin(checkoutPath: string, pin: string, asks: readonly 
   if (typeof edited === "string") return unknown(`Git could not compare HEAD with the files on disk here: ${edited}`);
   const added = names(["ls-files", "--others", "--exclude-standard", "-z"]);
   if (typeof added === "string") return unknown(`Git could not list the new files here: ${added}`);
-  const disk = [...edited, ...added];
+  const apart = new Set(filters.undetermined(edited));
+  const disk = [...edited.filter((path) => !apart.has(path)), ...added];
   const under = (path: string, list: readonly string[]) => root(path) ? list.length > 0 : list.some((name) => name === path || name.startsWith(`${path}/`));
   for (const ask of asks) {
     const inHistory = under(ask.gitPath, history);
     const onDisk = under(ask.gitPath, disk);
     const rows = numstat.filter((row) => root(ask.gitPath) || row.path === ask.gitPath || row.path.startsWith(`${ask.gitPath}/`));
+    if (!inHistory && !onDisk && under(ask.gitPath, [...apart])) {
+      answer.set(ask.key, { state: "unknown", reason: "a filter of this repository's own settings applies to it, and a read doesn't run that" });
+      continue;
+    }
     const lines = rows.some((row) => row.added !== undefined) ? { added: rows.reduce((sum, row) => sum + (row.added ?? 0), 0), removed: rows.reduce((sum, row) => sum + (row.removed ?? 0), 0) } : undefined;
     answer.set(ask.key, inHistory || onDisk ? { state: "moved", history: inHistory, disk: onDisk, ...(inHistory && lines ? { lines } : {}) } : { state: "unchanged" });
   }

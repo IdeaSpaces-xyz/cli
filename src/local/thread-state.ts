@@ -13,8 +13,9 @@
  * is not a repository" or "there is no commit yet" leaves the state unknown and says why; it never
  * refuses the read and never reads as local or pushed.
  */
+import { undeterminedNote } from "@ideaspaces/protocol";
 import { spawnSync } from "node:child_process";
-import { gitBinary, LOCAL_READ, sanitizedGitEnvironment } from "../git.js";
+import { changedOnDisk, gitBinary, LOCAL_READ, ownFilters, sanitizedGitEnvironment, SUBMODULE_AT } from "../git.js";
 
 /** `local` is only a file here (untracked or staged), `committed` is in this checkout's history, `pushed` is also in the upstream. */
 export type PostState = "local" | "committed" | "pushed";
@@ -42,11 +43,11 @@ export const GIT_WAIT_MS = 8_000;
 /** The most a single call waits, so one slow call cannot use the whole allowance before the others are tried. */
 const CALL_MS = 5_000;
 
-function gitCall(cwd: string, args: string[], deadline: number, waitMs: number): { ok: boolean; out: string; err: string; status: number | null } {
+function gitCall(cwd: string, args: string[], deadline: number, waitMs: number, env = sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ })): { ok: boolean; out: string; err: string; status: number | null } {
   const left = deadline - Date.now();
   if (left <= 0) return { ok: false, status: null, out: "", err: `Git did not answer within ${Math.round(waitMs / 100) / 10} s` };
   // Reading must not write: without this, `git status` refreshes the index and can take index.lock under a concurrent commit.
-  const result = spawnSync(gitBinary(), args, { cwd, encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), maxBuffer: 16 * 1024 * 1024, timeout: Math.min(left, CALL_MS) });
+  const result = spawnSync(gitBinary(), args, { cwd, encoding: "utf8", env, maxBuffer: 16 * 1024 * 1024, timeout: Math.min(left, CALL_MS) });
   const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
   return { ok: !result.error && result.status === 0, status: result.error ? null : result.status, out: result.stdout ?? "",
     err: timedOut ? `Git did not answer within ${Math.round(waitMs / 100) / 10} s` : (result.stderr ?? "").trim() || result.error?.message || "" };
@@ -74,11 +75,14 @@ export function readThreadShare(threadDir: string, files: readonly string[], wai
     const rest = prefix && path.startsWith(prefix) ? path.slice(prefix.length) : path;
     return rest.includes("/") ? undefined : rest;
   };
-  const status = git(threadDir, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "."]);
+  const filters = ownFilters(sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), threadDir);
+  const status = gitCall(threadDir, ["status", "--porcelain=v1", "-z", "--untracked-files=all", SUBMODULE_AT, "--", "."], deadline, waitMs, filters.env);
   if (!status.ok) return unchecked(`Git could not report this Thread's status${status.err ? `: ${status.err.split("\n").pop()}` : ""}`);
   const local = new Set<string>();
   const modified = new Set<string>();
   const unmerged = new Set<string>();
+  const undetermined: string[] = [];
+  const apart = new Set(filters.undetermined(changedOnDisk(status.out)));
   const entries = status.out.split("\0").filter(Boolean);
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
@@ -86,6 +90,7 @@ export function readThreadShare(threadDir: string, files: readonly string[], wai
     // A rename or copy names its source in the next entry; the new name is the post's file now.
     if (code[0] === "R" || code[0] === "C") i++;
     if (name === undefined) continue;
+    if (code === " M" && apart.has(entry.slice(3))) { undetermined.push(name); continue; }
     // A file in a merge conflict (UU, AA, DD, AU, UA, DU, UD) is in no settled state: never safe, never pushed.
     if (code[0] === "U" || code[1] === "U" || code === "AA" || code === "DD") { unmerged.add(name); local.add(name); continue; }
     if (code === "??" || code[0] === "A") local.add(name);
@@ -123,6 +128,9 @@ export function readThreadShare(threadDir: string, files: readonly string[], wai
   } else {
     note = "this branch has no upstream, so a committed post may not be pushed; Git was not asked about a remote";
   }
+
+  const unknown = undeterminedNote({ undetermined });
+  if (unknown) note = [note, `whether a post changed after commit: ${unknown}`].filter(Boolean).join("; ");
 
   const states = new Map<string, PostState>();
   const counts: Record<PostState, number> = { local: 0, committed: 0, pushed: 0 };

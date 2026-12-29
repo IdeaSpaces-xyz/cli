@@ -21,7 +21,7 @@ import { resolveSpaceBinding, type BindingFailure } from "../auth/resolve-space.
 import {
   gitBinary,
   originUrl,
-  pathStatus,
+  pathCompared,
   sanitizedGitEnvironment,
 } from "../git.js";
 import { formatPortableMap } from "../portable-map.js";
@@ -45,6 +45,10 @@ function flagString(flags: Flags, name: string): string | undefined {
   const value = flags[name];
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
+
+/** For a file with a filter that the repository's own settings name, which a read doesn't run. */
+const CANT_TELL = (what: string) =>
+  `${what} may differ from HEAD: a filter of this repository's own settings applies and isn't run here. Commit what changed, or run \`git status\` there yourself, then retry.`;
 
 function bindingFailure(failure: BindingFailure): string {
   switch (failure) {
@@ -221,6 +225,7 @@ export async function runMapSelection(
       if (repoRoot !== absoluteTarget) {
         throw new Error(`Not a repository root: ${rawTarget} (root is ${repoRoot})`);
       }
+      if (state.undetermined && !state.dirty) throw new Error(CANT_TELL("The selected repository"));
       if (state.dirty) {
         throw new Error("The selected repository differs from HEAD. Commit or restore it before sharing exact context.");
       }
@@ -281,9 +286,12 @@ export async function runMapSelection(
       if (!position.toLowerCase().endsWith(".md")) {
         throw new Error("The selected context must be a Markdown Note");
       }
-      const selectedStatus = pathStatus(position, repoRoot);
+      const selectedStatus = pathCompared(position, repoRoot);
       if (!selectedStatus.inTracked) {
         throw new Error("The selected Note is local-only. Commit and push it before sharing exact context.");
+      }
+      if (selectedStatus.undetermined && !selectedStatus.inIndex) {
+        throw new Error(CANT_TELL("The selected Note"));
       }
       if (selectedStatus.modified || selectedStatus.inIndex) {
         throw new Error("The selected Note differs from HEAD. Commit or restore it before sharing exact context.");
@@ -326,6 +334,7 @@ export async function runMapSelection(
           if (!checkout || !head) throw new Error(`Map root ${index} (${root.root_node_id ?? root.repo ?? "unnamed"}) has no reachable local HEAD to pin for sending.`);
           if (checkout !== repoRoot) {
             const foreign = await gitState(checkout);
+            if (foreign.undetermined && !foreign.dirty) throw new Error(CANT_TELL(`Map root ${index} (${root.root_node_id ?? root.repo ?? "unnamed"})`));
             const remote = originUrl(checkout);
             if (!foreign.headSha || !foreign.branch || foreign.headSha !== head || foreign.dirty ||
                 !remote || rootNodeIdFromGitUrl(remote, config.apiUrl) !== root.root_node_id ||

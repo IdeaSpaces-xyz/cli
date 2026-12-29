@@ -16,6 +16,7 @@ import {
   assembleContentTree,
   buildMap,
   gitState,
+  undeterminedNote,
   projectContentTreeMembers,
   readRepositoryImage,
   resolveRepoRoot,
@@ -465,7 +466,7 @@ export const mapCommand: CommandDef = {
       output.error(`Could not inspect Map root state: ${error instanceof Error ? error.message : String(error)}`);
       return 1;
     }
-    const { root, portableRoot, dirty, localOnlyPaths } = inspectedRoot;
+    const { root, portableRoot, dirty, localOnlyPaths, undetermined } = inspectedRoot;
     const built = portableRoot
       ? buildMap({
           roots: [portableRoot],
@@ -484,6 +485,7 @@ export const mapCommand: CommandDef = {
       complete,
       portable,
       dirty,
+      ...(undetermined ? { undetermined } : {}),
       local_only_paths: localOnlyPaths,
       total_markdown_files: tree.totalMarkdownFiles,
       omitted_entries: projection.omittedEntries ?? 0,
@@ -503,6 +505,8 @@ export const mapCommand: CommandDef = {
         ? "portable Map seed"
         : dirty
           ? "there are changes not yet in history"
+          : undetermined
+          ? undeterminedNote({ undetermined })
           : built?.status === "invalid"
             ? "portable Map validation failed (run with --json for map_issues)"
             : "local root has no portable identity"}`,

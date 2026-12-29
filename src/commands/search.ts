@@ -422,6 +422,7 @@ export const searchCommand: CommandDef = {
       local_only_paths: projection.local_only_paths,
       ...(listing.warnings ? { warnings: listing.warnings } : {}),
       ...(projection.map_issues ? { map_issues: projection.map_issues } : {}),
+      ...(projection.undetermined ? { undetermined: projection.undetermined } : {}),
       ...(projection.portability_issue ? { portability_issue: projection.portability_issue } : {}),
     };
     if (results.length === 0) {

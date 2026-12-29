@@ -7,6 +7,7 @@
  * `ideaspaces map <start> --kind threads` is the one call UI/UX's 2026-11-14 tree audit took five
  * calls, 195 KB and a script to make. Read-only: nothing here writes.
  */
+import { undeterminedNote } from "@ideaspaces/protocol";
 import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -14,7 +15,7 @@ import {
   buildMap, dateFromFileName, entryInstant, resolveThreadParent as resolveProtocolParent,
   type MapBlock, type MapDepth, type ThreadAttachment, type TimeCursor,
 } from "@ideaspaces/protocol";
-import { gitBinary, LOCAL_READ, sanitizedGitEnvironment } from "../git.js";
+import { changedOnDisk, gitBinary, LOCAL_READ, ownFilters, sanitizedGitEnvironment, SUBMODULE_AT } from "../git.js";
 import { checkoutRootNodeId } from "./space-map.js";
 import { threadOwner } from "../commands/threads.js";
 import { attachmentText, latestLocalActivity, listLocal, NoAgreementError, parseTimeCursor, type LocalThread } from "./threads.js";
@@ -76,6 +77,8 @@ export interface ThreadTreeRoot {
   threads: number;
   /** Files under _threads/ Git does not have committed, by status. */
   uncommitted: number;
+  /** Files under _threads/ that only look changed, when there are some: the repository's own settings name a filter for them. */
+  undetermined?: string[];
   /** Why this root's Threads were not read, when they were not. */
   error?: string;
 }
@@ -159,25 +162,28 @@ export function findThreadRoots(start: string): string[] {
   return found;
 }
 
-function git(cwd: string, args: string[]): string | null {
-  const result = spawnSync(gitBinary(), args, { cwd, encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), maxBuffer: 64 * 1024 * 1024, timeout: 8_000 });
+function git(cwd: string, args: string[], env = sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ })): string | null {
+  const result = spawnSync(gitBinary(), args, { cwd, encoding: "utf8", env, maxBuffer: 64 * 1024 * 1024, timeout: 8_000 });
   return result.status === 0 ? result.stdout : null;
 }
 
 /** `git status --porcelain -z -- _threads` of one root: file → status, keyed by the path under the root. */
-function uncommittedUnder(root: string): Map<string, string> {
-  const out = git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", "_threads"]);
+function uncommittedUnder(root: string): { files: Map<string, string>; undetermined: string[] } {
+  const filters = ownFilters(sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), root);
+  const out = git(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", SUBMODULE_AT, "--", "_threads"], filters.env);
   const map = new Map<string, string>();
-  if (out === null) return map;
+  if (out === null) return { files: map, undetermined: [] };
+  const undetermined = filters.undetermined(changedOnDisk(out));
+  const apart = new Set(undetermined);
   const entries = out.split("\0").filter(Boolean);
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     const code = entry.slice(0, 2);
     const path = entry.slice(3);
     if (code[0] === "R" || code[0] === "C") i++;
-    map.set(path, code.trim() || code);
+    if (code !== " M" || !apart.has(path)) map.set(path, code.trim() || code);
   }
-  return map;
+  return { files: map, undetermined };
 }
 
 function instantOf(value: string): number | undefined {
@@ -230,8 +236,8 @@ export function assembleThreadTree(start: string, options: ThreadTreeOptions): T
     // The label is a Map-address name and a portable position: forward slashes on every platform.
     const label = path === canonicalStart ? "." : relative(canonicalStart, path).split("\\").join("/");
     const facts = options.historyFacts !== false;
-    const uncommitted = facts ? uncommittedUnder(path) : new Map<string, string>();
-    const root: ThreadTreeRoot = { root: index, path, label, root_node_id: checkoutRootNodeId(path), sha: facts ? git(path, ["rev-parse", "--verify", "--quiet", "HEAD"])?.trim() ?? null : null, threads: 0, uncommitted: uncommitted.size };
+    const { files: uncommitted, undetermined } = facts ? uncommittedUnder(path) : { files: new Map<string, string>(), undetermined: [] };
+    const root: ThreadTreeRoot = { root: index, path, label, root_node_id: checkoutRootNodeId(path), sha: facts ? git(path, ["rev-parse", "--verify", "--quiet", "HEAD"])?.trim() ?? null : null, threads: 0, uncommitted: uncommitted.size, ...(undetermined.length ? { undetermined } : {}) };
     let threads: LocalThread[] = [];
     try {
       threads = listLocal(path, (message) => warnings.push(`${label}: ${message}`), asOf ? { asOf } : {});
@@ -402,7 +408,7 @@ export function renderThreadTree(tree: ThreadTree): string {
   const scope = [tree.as_of ? `as of ${tree.as_of}` : "", tree.since ? `since ${tree.since}` : "", tree.where ? `where ${tree.where}` : ""].filter(Boolean).join(", ");
   lines.push(`Thread tree — ${tree.start} (${tree.counts.roots} root${tree.counts.roots === 1 ? "" : "s"}, ${tree.counts.threads} Threads, ${tree.counts.open} open; ${tree.counts.listed} listed at ${tree.depth}, levels ${tree.levels}${scope ? `; ${scope}` : ""})`);
   for (const root of tree.roots) {
-    lines.push(`[${root.root}] ${root.label}${root.root_node_id ? ` — ${root.root_node_id}` : ""}${root.sha ? ` @ ${root.sha.slice(0, 12)}` : " (nothing in history yet)"} — ${root.threads} Threads${root.uncommitted ? `, ${root.uncommitted} file${root.uncommitted === 1 ? "" : "s"} under _threads/ not in history` : ""}${root.error ? ` — not read: ${root.error}` : ""}`);
+    lines.push(`[${root.root}] ${root.label}${root.root_node_id ? ` — ${root.root_node_id}` : ""}${root.sha ? ` @ ${root.sha.slice(0, 12)}` : " (nothing in history yet)"} — ${root.threads} Threads${root.uncommitted ? `, ${root.uncommitted} file${root.uncommitted === 1 ? "" : "s"} under _threads/ not in history` : ""}${root.undetermined ? `, ${undeterminedNote(root)}` : ""}${root.error ? ` — not read: ${root.error}` : ""}`);
   }
   if (tree.members.length) lines.push("");
   const flat = Boolean(tree.where || tree.since);

@@ -21,6 +21,7 @@ import {
   assembleContentLook,
   buildMap,
   gitState,
+  undeterminedNote,
   renderContentLook,
   type ContentLookManifest,
   type MapBlock,
@@ -62,6 +63,8 @@ interface PortableProjection {
   map?: MapBlock;
   mapIssues?: MapParseIssue[];
   issue?: string;
+  /** Files whose state isn't known, when there are some. */
+  undetermined?: string[];
 }
 
 function parseDepth(value: string | boolean | undefined): MapDepth | null {
@@ -388,12 +391,14 @@ export const lookCommand: CommandDef = {
       frame: framed.frame,
       history: identity.history,
       if_match: identity.if_match,
+      ...(identity.if_match_from ? { if_match_from: identity.if_match_from } : {}),
       ...(state ? { state } : {}),
       ...(here ? { here } : {}),
       ...(stateProblem ? { state_problem: stateProblem } : {}),
       ...(asOfRaw ? { as_of: asOfRaw } : {}),
       portable: projection.portable,
       dirty: projection.dirty,
+      ...(projection.undetermined ? { undetermined: projection.undetermined } : {}),
       local_only_paths: projection.localOnlyPaths,
       reference: framed.looked.reference,
       target: looked.target,
@@ -556,7 +561,8 @@ export async function projectPortableMap(
   const inspected = inspectPortableLocalRoot(repoRoot, state.headSha, observed);
   const { root, portableRoot, dirty, localOnlyPaths } = inspected;
   if (!portableRoot) {
-    return { root, portable: false, dirty, localOnlyPaths };
+    const unknown = undeterminedNote(inspected);
+    return { root, portable: false, dirty, localOnlyPaths, ...(unknown ? { undetermined: inspected.undetermined, issue: unknown } : {}) };
   }
 
   // The target was read before the Git pin. Re-read the same representation
