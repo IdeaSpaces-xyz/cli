@@ -4,7 +4,7 @@ import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, r
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-import { pathStatus, sanitizedGitEnvironment, stagePaths, withCallSettings } from "../git.js";
+import { LOCAL_READ, pathStatus, READING_COMMAND, sanitizedGitEnvironment, stagePaths, withCallSettings } from "../git.js";
 import { inspectLocalRootIdentity } from "../root-identity.js";
 import { commitDate, movedSincePin, readCheckoutAt } from "../local/map-resolve.js";
 import { appendPost, createThread } from "../local/threads.js";
@@ -202,6 +202,19 @@ describe.skipIf(!posix)("a copy made without the files' content", () => {
     expect(readCheckoutAt(dir, sha, "never.md")).toMatchObject({ status: "missing_path" });
     expect(marked()).toBe(false);
   });
+  it("an older Git, which doesn't know the setting, stays in the folder too", () => {
+    const older = join(tmp, "older-git");
+    writeFileSync(older, `#!/bin/sh\nunset GIT_NO_LAZY_FETCH\nexec git "$@"\n`); chmodSync(older, 0o755);
+    git(dir, "config", "protocol.ssh.allow", "always");
+    process.env.IDEASPACES_GIT_BIN = older;
+    try {
+      spawnSync(older, ["-C", dir, "show", "HEAD:_agent/agreement.md"], { env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } });
+      expect(marked()).toBe(true); // the control
+      expect(inspectLocalRootIdentity(dir).root_node_id).toBeNull();
+      expect(readCheckoutAt(dir, sha, "note.md")).toMatchObject({ status: "git_error" });
+    } finally { delete process.env.IDEASPACES_GIT_BIN; }
+    expect(marked()).toBe(false);
+  });
 });
 
 // The whole command, as it is started: the protocol's own reads are in it too.
@@ -242,6 +255,22 @@ describe.skipIf(!posix)("the commands that read, on a Space with such folders be
     expect(answer.stdout).toContain("n_dddddddddddddddddddddddd");
     expect(answer.stdout).toContain("Moved since the pin: none");
     expect(marked()).toBe(false);
+  });
+  it("navigate --mark-seen marks what was seen, the same way in every folder", () => {
+    const step = join(space, ".git", "hooks", "reference-transaction");
+    writeFileSync(step, `#!/bin/sh\nexec "${program}"\n`); chmodSync(step, 0o755);
+    run(space, "update-ref", "refs/test/control", "HEAD");
+    expect(marked()).toBe(true); // the control
+    const answer = cli("navigate", "--mark-seen");
+    expect(answer.status, answer.stderr).toBe(0);
+    expect(marked()).toBe(false);
+    expect(git(space, "rev-parse", "refs/ideaspaces/seen")).toBe(git(space, "rev-parse", "HEAD"));
+  });
+  it("catalog --fetch and a look at the remote can still reach it", () => {
+    // The commands that only read leave the transports open; one read of a folder closes them.
+    expect(READING_COMMAND).not.toHaveProperty("GIT_ALLOW_PROTOCOL");
+    expect(LOCAL_READ).toMatchObject({ ...READING_COMMAND, GIT_ALLOW_PROTOCOL: "none" });
+    expect(readFileSync(resolve("src/main.ts"), "utf8")).toContain("? READING_COMMAND : {}");
   });
   it("the map still finds the folder it names", () => {
     expect(cli("map", "home.map.md").stdout).toContain(NAMED);

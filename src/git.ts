@@ -62,12 +62,21 @@ export function withCallSettings(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return out;
 }
 
-/** For a read: Git answers from what the folder holds, without the network, and writes nothing back. */
-export const LOCAL_READ: Readonly<Record<string, string>> = { GIT_NO_LAZY_FETCH: "1", GIT_OPTIONAL_LOCKS: "0" };
+/**
+ * What a command that only reads starts with, for all its Git calls. A remote it is asked to look at, as `map` and
+ * `catalog --fetch` do, can still answer.
+ */
+export const READING_COMMAND: Readonly<Record<string, string>> = { GIT_NO_LAZY_FETCH: "1", GIT_OPTIONAL_LOCKS: "0" };
 
 /**
- * Put before the verb of a read that compares with the files on disk, so it goes the same way in every folder.
- * Only for a read, never for a commit: there the person's own steps run.
+ * For one read: Git answers from what the folder holds, without the network, and writes nothing back. Git before 2.44
+ * doesn't know `GIT_NO_LAZY_FETCH`; there, no transport being allowed has the same effect.
+ */
+export const LOCAL_READ: Readonly<Record<string, string>> = { ...READING_COMMAND, GIT_ALLOW_PROTOCOL: "none" };
+
+/**
+ * Put before the verb of a read that compares with the files on disk, so it goes the same way in every folder, and
+ * of the CLI's own mark of what was seen. Never for a commit: there the person's own steps run.
  */
 export const READ_ONLY: readonly string[] = ["-c", "core.hooksPath=/dev/null"];
 
