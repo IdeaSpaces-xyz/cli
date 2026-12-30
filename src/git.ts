@@ -11,7 +11,7 @@
  * module owns the writes git can't do read-only.
  */
 
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isIdeaspacePath } from "@ideaspaces/protocol";
@@ -80,15 +80,33 @@ export const READ_ONLY: readonly string[] = [
   "-c", "core.hooksPath=/dev/null", "-c", "hook.post-index-change.enabled=false", "-c", "hook.reference-transaction.enabled=false",
 ];
 
+/** Of every `diff` that only says whether something differs: Git compares the contents itself, and starts no program that a setting names for it. */
+export const PLAIN_DIFF: readonly string[] = ["--no-ext-diff", "--no-textconv"];
+
+/**
+ * The names of all settings Git reads here; with `--show-scope` each has where it is from before it. They are picked by
+ * our own patterns: a search by Git goes by the language it runs in, and there it passes over a name it can't read.
+ * Half an answer would leave one out, so it stops the read.
+ */
+function listSettings(env: NodeJS.ProcessEnv, cwd: string | undefined, ...options: string[]): SpawnSyncReturns<string> {
+  const read = spawnSync(gitBinary(), ["config", "-z", ...options, "--list", "--name-only"], { encoding: "utf-8", cwd, env, timeout: 5_000, maxBuffer: 16 * 1024 * 1024 });
+  if (["ETIMEDOUT", "ENOBUFS"].includes((read.error as NodeJS.ErrnoException | undefined)?.code ?? "")) throw new GitError("this folder's Git settings couldn't be read in full: they take too long or are too large");
+  return read;
+}
+const NAMES_STEP = /^hook\..*\.(command|event)$/s;
+const NAMES_FILTER = /^filter\..*\.(clean|process)$/s;
+/** Git LFS reads its settings without regard to case. */
+const NAMES_LFS_STEP = /^lfs\.extension\./i;
+
 /**
  * `env` for a call that starts with {@link READ_ONLY}: from Git 2.54 a setting can name a step too, and here each is off
  * by its name, after the settings `env` already has. 2.54 has only the names; later ones also have the events above.
  */
 export function namedStepsOff(env: NodeJS.ProcessEnv, cwd?: string): NodeJS.ProcessEnv {
   const out = { ...env };
-  const found = spawnSync(gitBinary(), ["config", "-z", "--name-only", "--get-regexp", "^hook\\..*\\.(command|event)$"], { encoding: "utf-8", cwd, env });
+  const found = listSettings(env, cwd);
   let count = /^\d+$/.test(out.GIT_CONFIG_COUNT ?? "") ? Number(out.GIT_CONFIG_COUNT) : 0;
-  for (const name of new Set((found.stdout ?? "").split("\0").filter(Boolean).map((key) => key.slice("hook.".length, key.lastIndexOf("."))))) {
+  for (const name of new Set((found.stdout ?? "").split("\0").filter((key) => NAMES_STEP.test(key)).map((key) => key.slice("hook.".length, key.lastIndexOf("."))))) {
     out[`GIT_CONFIG_KEY_${count}`] = `hook.${name}.enabled`;
     out[`GIT_CONFIG_VALUE_${count}`] = "false";
     count += 1;
@@ -117,28 +135,20 @@ export interface OwnFilters {
  */
 export function ownFilters(env: NodeJS.ProcessEnv, cwd?: string): OwnFilters {
   const ask = (args: string[], input?: string) => spawnSync(gitBinary(), args, { encoding: "utf-8", cwd, env, input, timeout: 5_000, maxBuffer: 16 * 1024 * 1024 });
-  const settings = (...scope: string[]) => {
-    const read = ask(["config", "-z", ...scope, "--name-only", "--get-regexp", "^(filter\\..*\\.(clean|process)|lfs\\..*)$"]);
-    // Half an answer would leave a filter on.
-    if (["ETIMEDOUT", "ENOBUFS"].includes((read.error as NodeJS.ErrnoException | undefined)?.code ?? "")) throw new GitError("this folder's Git settings couldn't be read in full: they take too long or are too large");
-    return read;
-  };
-  const isFilter = (key: string) => key.startsWith("filter.");
   const name = (key: string) => key.slice("filter.".length, key.lastIndexOf("."));
   const mine: string[] = [];
-  const found = settings("--show-scope");
+  const found = listSettings(env, cwd, "--show-scope");
   if (found.status === 0) {
     const parts = found.stdout.split("\0");
     const others: string[] = [];
     for (let i = 0; i + 1 < parts.length; i += 2) (parts[i] === "local" || parts[i] === "worktree" ? mine : others).push(parts[i + 1]!);
-    // Git LFS reads its settings without regard to case.
-    if (mine.some((key) => /^lfs\.extension\./i.test(key))) mine.push(...others);
-  } else if (found.status !== 1) {
-    const every = settings();
-    if (every.status !== 0 && every.status !== 1 && !every.error) throw new GitError(`this folder's Git settings couldn't be read: ${(every.stderr ?? "").trim() || "Git stopped"}`);
+    if (mine.some((key) => NAMES_LFS_STEP.test(key))) mine.push(...others);
+  } else {
+    const every = listSettings(env, cwd);
+    if (every.status !== 0 && !every.error) throw new GitError(`this folder's Git settings couldn't be read: ${(every.stderr ?? "").trim() || "Git stopped"}`);
     mine.push(...(every.stdout ?? "").split("\0"));
   }
-  const own = new Set(mine.filter(isFilter).map(name));
+  const own = new Set(mine.filter((key) => NAMES_FILTER.test(key)).map(name));
   // Only a name that is read back right can be given to Git to switch it off.
   if ([...own].some((filter) => filter.includes("\uFFFD"))) throw new GitError("this folder's Git settings name a filter whose name isn't UTF-8, so whether files changed can't be read here");
   if (!own.size) return { env, own: false, undetermined: () => [] };
@@ -477,8 +487,8 @@ export function pathCompared(path: string, cwd?: string): Omit<PathStatus, "path
   // output, which would destroy the leading-space that separates the staged (X)
   // and worktree (Y) columns. `--quiet` exits 1 when there are differences.
   return {
-    inIndex: gitExit(["diff", "--cached", "--quiet", SUBMODULE_AT, "--", path], cwd) === 1,
-    ...(filters.own ? disk() : { modified: gitExit([...READ_ONLY, "diff", "--quiet", SUBMODULE_AT, "--", path], cwd, (env) => namedStepsOff(env, cwd)) === 1 }),
+    inIndex: gitExit(["diff", "--cached", "--quiet", ...PLAIN_DIFF, SUBMODULE_AT, "--", path], cwd) === 1,
+    ...(filters.own ? disk() : { modified: gitExit([...READ_ONLY, "diff", "--quiet", ...PLAIN_DIFF, SUBMODULE_AT, "--", path], cwd, (env) => namedStepsOff(env, cwd)) === 1 }),
     inTracked: git(["ls-files", "--error-unmatch", "--", path], cwd).ok,
   };
 }
