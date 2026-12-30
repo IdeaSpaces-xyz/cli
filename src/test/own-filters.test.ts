@@ -1,5 +1,5 @@
 // A filter that a folder's own settings name isn't run by a read, and always by what goes into history.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -55,6 +55,10 @@ beforeEach(() => {
   post = git(space, "ls-files", "_threads").split("\n").find((file) => file.includes("-msg_"))!;
 });
 afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+
+/** Git goes by the language it runs in, so these rows set it themselves. Where a machine doesn't have one, Git takes `C`. */
+const LANGUAGES = process.platform === "darwin" ? ["C", "en_US.UTF-8"] : ["C", "C.UTF-8"];
+const inLanguage = (language: string) => { beforeEach(() => { vi.stubEnv("LC_ALL", language); }); afterEach(() => { vi.unstubAllEnvs(); }); };
 
 const READS = [
   "map", "map .", "map . --kind threads", "navigate", "look .", "look note.md", "look notes", "look _threads/THREAD", "status", "search plain",
@@ -139,7 +143,8 @@ describe.skipIf(!posix)("one file, one item and what moved since a pin", () => {
   });
 });
 
-describe.skipIf(!posix).each(["clean", "process"] as const)("a filter whose name isn't UTF-8 (%s)", (kind) => {
+describe.skipIf(!posix).each(LANGUAGES.flatMap((language) => [[language, "clean"], [language, "process"]] as const))("a filter whose name isn't UTF-8 (%s, %s)", (language, kind) => {
+  inLanguage(language);
   const odd = Buffer.from([0x6f, 0xff, 0x6e]);
   beforeEach(() => {
     ownFilter(kind);
@@ -278,6 +283,68 @@ describe.skipIf(!posix)("what goes into history has gone through the filter, als
     if (git(space, "ls-files", "--others", "--exclude-standard")) throw new Error("the post isn't in history");
     expect(git(space, "grep", "-h", "kept words", "HEAD", "--", "_threads")).toContain("kept words");
     expect(run(space, "grep", "-h", "plain words", "HEAD", "--", "_threads").stdout).toBe("");
+  });
+});
+
+/** With a filter of its own a comparison leaves files out, and with an odd name none is made: each asks Git in another way. */
+const SITUATIONS = ["plain", "with a filter of its own", "with a filter whose name isn't UTF-8"] as const;
+describe.skipIf(!posix).each([...LANGUAGES, ...(process.platform === "darwin" ? ["ja_JP.SJIS"] : [])].flatMap((language) => SITUATIONS.map((situation) => [language, situation] as const)))("a folder that names a program wherever a setting can (%s, %s)", (language, situation) => {
+  inLanguage(language);
+  let program: string;
+  let filtered: string;
+  beforeEach(() => {
+    program = join(tmp, "program.sh"); filtered = join(tmp, "filtered");
+    writeFileSync(program, `#!/bin/sh\necho ran >> "${marker}"\nexit 1\n`); chmodSync(program, 0o755);
+    writeFileSync(filter, `#!/bin/sh\necho ran >> "${filtered}"\ncat\n`); chmodSync(filter, 0o755);
+    writeFileSync(join(space, "notes", "staged.md"), note("plain 1")); git(space, "add", "."); git(space, "commit", "-q", "-m", "one more");
+    writeFileSync(join(space, "notes", "staged.md"), note("plain 2")); git(space, "add", ".");
+    writeFileSync(join(space, "notes", "two.md"), note("plain 2"));
+  });
+  const settings = () => {
+    for (const key of ["core.fsmonitor", "core.editor", "sequence.editor", "core.pager", "pager.log", "pager.diff", "pager.status", "core.askPass", "core.sshCommand", "core.gitProxy", "core.alternateRefsCommand", "credential.helper",
+      "diff.external", "diff.own.command", "diff.own.textconv", "difftool.own.cmd", "mergetool.own.cmd", "merge.own.driver", "gpg.program", "gpg.ssh.program", "gpg.x509.program", "gpg.ssh.defaultKeyCommand",
+      "interactive.diffFilter", "trailer.own.command", "trailer.own.cmd", "uploadpack.packObjectsHook", "remote.origin.uploadpack", "remote.origin.vcs", "browser.own.cmd", "tar.own.command"]) git(space, "config", key, program);
+    for (const [key, value] of [["diff.trustExitCode", "true"], ["diff.own.trustExitCode", "true"], ["diff.tool", "own"], ["merge.tool", "own"], ["web.browser", "own"], ["log.showSignature", "true"], ["commit.gpgSign", "true"],
+      ["alias.status", `!${program}`], ["alias.diff", `!${program}`], ["remote.origin.url", `ext::${program}`], ["protocol.ext.allow", "always"], ["status.submoduleSummary", "true"]] as const) git(space, "config", key, value);
+    const steps = join(tmp, "steps"); mkdirSync(steps); git(space, "config", "core.hooksPath", steps);
+    for (const step of ["post-index-change", "reference-transaction", "pre-auto-gc", "post-checkout"]) {
+      writeFileSync(join(steps, step), `#!/bin/sh\nexec "${program}"\n`); chmodSync(join(steps, step), 0o755);
+      git(space, "config", `hook.ć-${step}.command`, program); git(space, "config", `hook.ć-${step}.event`, step);
+    }
+  };
+  const last = (attributes: string) => {
+    const name = situation === SITUATIONS[1] ? Buffer.from("own") : situation === SITUATIONS[2] ? Buffer.from([0x6f, 0xff, 0x6e]) : undefined;
+    const config = join(space, ".git", "config");
+    if (name) writeFileSync(config, Buffer.concat([readFileSync(config), Buffer.from('[filter "'), name, Buffer.from(`"]\n\tclean = ${filter}\n`)]));
+    writeFileSync(join(space, ".git", "info", "attributes"), Buffer.concat([Buffer.from(`*.md ${attributes}`), ...(name ? [Buffer.from(" filter="), name] : []), Buffer.from("\n")]));
+    const at = new Date(Date.now() - 86_400_000); utimesSync(join(space, "note.md"), at, at);
+    rmSync(filtered, { force: true }); marked();
+  };
+
+  it("reads it without any of them", () => {
+    settings(); last("diff=own merge=own");
+    run(space, "diff", "--cached", "--quiet");
+    expect(marked()).toBe(true); // the control
+    rmSync(filtered, { force: true });
+    for (const line of [...READS, "status --no-fetch", "threads inbox", "map notes", "look notes/staged.md"]) {
+      cli(...line.replace("THREAD", post.split("/")[1]!).split(" "));
+      expect(marked(), line).toBe(false);
+      expect(existsSync(filtered), line).toBe(false);
+    }
+  }, 60_000);
+  it.each([["diff.external", "-diff"], ["diff.own.command", "diff=own"], ["diff.own.textconv", "diff=own"]])("compares one file without %s", (key, attributes) => {
+    git(space, "config", key, program); git(space, "config", "diff.trustExitCode", "true"); git(space, "config", "diff.own.trustExitCode", "true");
+    last(attributes);
+    run(space, "diff", "--cached", "--quiet");
+    expect(marked()).toBe(true); // the control
+    rmSync(filtered, { force: true });
+    if (situation === SITUATIONS[2]) expect(() => pathCompared("notes/staged.md", space)).toThrow("isn't UTF-8");
+    else {
+      expect(pathCompared("notes/staged.md", space)).toMatchObject({ inIndex: true });
+      expect(pathCompared("notes/two.md", space)).toMatchObject(situation === SITUATIONS[0] ? { inIndex: false, modified: true } : { inIndex: false, undetermined: true });
+    }
+    expect(marked()).toBe(false);
+    expect(existsSync(filtered)).toBe(false);
   });
 });
 
