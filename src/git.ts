@@ -113,7 +113,7 @@ export interface OwnFilters {
  * A read that compares with the files on disk doesn't run a filter that the folder's own settings name. One from the
  * person's own settings isn't among them and still runs, unless the folder names extensions for Git LFS: those are steps
  * that the person's own filter would take, so there every filter counts. It does too with Git before 2.26, which doesn't
- * say where a setting comes from.
+ * say where a setting comes from. Stops where they can't all be told, because a comparison would then run one.
  */
 export function ownFilters(env: NodeJS.ProcessEnv, cwd?: string): OwnFilters {
   const ask = (args: string[], input?: string) => spawnSync(gitBinary(), args, { encoding: "utf-8", cwd, env, input, timeout: 5_000, maxBuffer: 16 * 1024 * 1024 });
@@ -134,11 +134,16 @@ export function ownFilters(env: NodeJS.ProcessEnv, cwd?: string): OwnFilters {
     // Git LFS reads its settings without regard to case.
     if (mine.some((key) => /^lfs\.extension\./i.test(key))) mine.push(...others);
   } else if (found.status !== 1) {
-    mine.push(...(settings().stdout ?? "").split("\0"));
+    const every = settings();
+    if (every.status !== 0 && every.status !== 1 && !every.error) throw new GitError(`this folder's Git settings couldn't be read: ${(every.stderr ?? "").trim() || "Git stopped"}`);
+    mine.push(...(every.stdout ?? "").split("\0"));
   }
   const own = new Set(mine.filter(isFilter).map(name));
+  // Only a name that is read back right can be given to Git to switch it off.
+  if ([...own].some((filter) => filter.includes("\uFFFD"))) throw new GitError("this folder's Git settings name a filter whose name isn't UTF-8, so whether files changed can't be read here");
   if (!own.size) return { env, own: false, undetermined: () => [] };
-  const off = { ...env };
+  // Never written down: with a filter off a changed file can look unchanged, and a later commit would leave it out.
+  const off: NodeJS.ProcessEnv = { ...env, GIT_OPTIONAL_LOCKS: "0" };
   let count = /^\d+$/.test(off.GIT_CONFIG_COUNT ?? "") ? Number(off.GIT_CONFIG_COUNT) : 0;
   for (const filter of own) {
     for (const [key, value] of [["clean", ""], ["process", ""], ["required", "false"]] as const) {

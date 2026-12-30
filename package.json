@@ -33,7 +33,7 @@
     "prepare": "npm run build"
   },
   "devDependencies": {
-    "@ideaspaces/protocol": "github:IdeaSpaces-xyz/ideaspace-protocol#364fe8e71d18dfec71ebd4b2cc90ebe7bef34bdf",
+    "@ideaspaces/protocol": "github:IdeaSpaces-xyz/ideaspace-protocol#34fb39c2a5c5e945f1c623db1803c1a46734ecc5",
     "@ideaspaces/sdk": "github:IdeaSpaces-xyz/sdk#96f51f660eb05dc6eb4a222b670efb066994c93b",
     "@types/cmd-shim": "^5.0.2",
     "@types/node": "^22.0.0",

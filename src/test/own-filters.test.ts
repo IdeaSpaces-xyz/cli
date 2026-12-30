@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathCompared, pathStatus } from "../git.js";
+import { pathCompared, pathStatus, readDifferences } from "../git.js";
 
 const CLI = resolve("bundle/ideaspaces.js");
 const posix = process.platform !== "win32";
@@ -117,6 +117,41 @@ describe.skipIf(!posix)("one file", () => {
     expect(pathStatus("note.md", space).sha).toBe(git(space, "hash-object", "--", "note.md"));
     rmSync(join(space, "note.md"));
     expect(pathCompared("note.md", space)).toEqual({ inIndex: false, modified: true, inTracked: true });
+  });
+});
+
+describe.skipIf(!posix).each(["clean", "process"] as const)("a filter whose name isn't UTF-8 (%s)", (kind) => {
+  const odd = Buffer.from([0x6f, 0xff, 0x6e]);
+  beforeEach(() => {
+    ownFilter(kind);
+    git(space, "config", "--unset-all", `filter.own=one.${kind}`);
+    const config = join(space, ".git", "config");
+    writeFileSync(config, Buffer.concat([readFileSync(config), Buffer.from('[filter "'), odd, Buffer.from(`"]\n\t${kind} = ${filter}\n`)]));
+    writeFileSync(join(space, ".git", "info", "attributes"), Buffer.concat([Buffer.from("*.md filter="), odd, Buffer.from("\n")]));
+    stale();
+  });
+
+  it("the control: plain Git runs it", () => {
+    run(space, "status", "--porcelain");
+    expect(marked()).toBe(true);
+  });
+  it.each(READS)("%s, without it, and never as unchanged", (line) => {
+    const answer = cli(...line.replace("THREAD", post.split("/")[1]!).split(" "));
+    expect(marked()).toBe(false);
+    expect(`${answer.stderr}${answer.stdout}`).not.toMatch(/\bclean\b|unchanged|is made|were made/);
+    if (answer.status !== 0) expect(answer.stderr).toMatch(/isn't UTF-8|couldn't tell/);
+  });
+});
+
+describe.skipIf(!posix)("the comparison of the whole folder", () => {
+  it("writes nothing down, so Git still finds a change afterwards", () => {
+    ownFilter("clean"); stale();
+    const index = () => readFileSync(join(space, ".git", "index"));
+    const before = index();
+    expect(readDifferences(space)).toEqual({ different: false, undetermined: [] });
+    expect(marked()).toBe(false);
+    expect(index().equals(before)).toBe(true);
+    expect(run(space, "status", "--porcelain").stdout).toContain(" M note.md");
   });
 });
 
