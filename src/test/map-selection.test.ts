@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -432,5 +432,43 @@ map:
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("Cannot read disclosure");
   });
+  // The filter needs a shell with `sed`.
+  it.skipIf(process.platform === "win32").each([
+    { place: "a folder", what: "The selected repository" },
+    { place: "a Note", what: "The selected Note" },
+    { place: "a Map's other root", what: "Map root 0 (n_aaaaaaaaaaaaaaaaaaaaaaaa)" },
+  ])("where a filter keeps it from telling, says the ways out and that both can run the filter: $place", async ({ place, what }) => {
+    const other = place === "a Map's other root";
+    const where = other ? join(root, "other") : root;
+    const target = place === "a folder" ? root : other ? "notes/other.map.md" : "notes/finding.md";
+    const file = join(where, other ? "README.md" : "notes/finding.md");
+    if (other) {
+      originUrlMock.mockImplementation((dir: string) => `https://git.example.test/repos/${dir === where ? "n_aaaaaaaaaaaaaaaaaaaaaaaa" : ROOT_NODE_ID}.git`);
+      mkdirSync(join(where, "_agent"), { recursive: true });
+      writeFileSync(join(where, "_agent", "agreement.md"), "---\nname: Other\nroot_node_id: n_aaaaaaaaaaaaaaaaaaaaaaaa\n---\n# Other\n");
+      git(["init", "-q", "-b", "main"], where); git(["config", "user.email", "map@example.com"], where); git(["config", "user.name", "Map Selection Test"], where);
+      writeFileSync(join(root, "notes", "other.map.md"), "---\nname: Links\nmap:\n  roots:\n    - root_node_id: n_aaaaaaaaaaaaaaaaaaaaaaaa\n  members:\n    - root: 0\n      position: README.md\n---\n# Links\n");
+      git(["add", "notes/other.map.md"]); git(["commit", "-q", "-m", "map another root"]);
+    }
+    // The filter keeps the file in another form than it has on disk.
+    git(["config", "filter.own.clean", "sed s/Exact/Kept/"], where);
+    writeFileSync(join(where, ".git", "info", "attributes"), "*.md filter=own\n");
+    let days = 9;
+    const dated = () => { const at = new Date(Date.now() - 86_400_000 * days--); utimesSync(file, at, at); };
+    const commit = () => { git(["add", "--", file], where); if (other) git(["add", "_agent"], where); git(["commit", "-q", "-m", "changed"], where); if (!other) git(["push", "-q", "origin", "main"], where); };
+    if (!other) appendFileSync(file, "Another line.\n"); else writeFileSync(file, "Exact body.\n");
+    dated(); commit(); git(["push", "-q", "origin", "main"]);
+    const line = `${what} may differ from HEAD: a filter of this repository's own settings applies and isn't run here. If the person trusts this folder, commit what changed or run \`git status\` there, then retry. Both can run that filter.`;
+    expect((await run(target)).stderr).not.toContain("isn't run here");
 
+    appendFileSync(file, "Exact words.\n"); dated();
+    expect((await run(target)).stderr).toContain(line);
+    commit();
+    expect((await run(target)).stderr).not.toContain("isn't run here");
+
+    dated();
+    expect((await run(target)).stderr).toContain(line);
+    git(["status"], where);
+    expect((await run(target)).stderr).not.toContain("isn't run here");
+  });
 });
