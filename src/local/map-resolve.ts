@@ -10,7 +10,7 @@ import {
   type MapRoot,
 } from "@ideaspaces/protocol";
 import { isHostedSpaceRecord, loadSpaces, type SpacesMap } from "../auth/spaces.js";
-import { gitAvailability, gitBinary, LOCAL_READ, namedStepsOff, ownFilters, READ_ONLY, repoRoot, sanitizedGitEnvironment } from "../git.js";
+import { gitAvailability, gitBinary, GitError, LOCAL_READ, namedStepsOff, type OwnFilters, ownFilters, READ_ONLY, repoRoot, sanitizedGitEnvironment, SUBMODULE_AT } from "../git.js";
 import type { LoadedMapNote } from "./map-note.js";
 import { CHECKOUT_SEARCH_LIMIT, checkoutRootNodeId, inspectSpaceMapRoots, mapContextDir, type SpaceMapRootDrift } from "./space-map.js";
 
@@ -377,8 +377,8 @@ export interface MovedSinceAsk {
 /**
  * Which members of one checkout changed since one pin: in history (the pin against HEAD) and on disk (HEAD against the
  * working tree, with files Git doesn't track yet under a folder member). Three Git calls per checkout, however many members;
- * nothing is written, and Git is asked not to take the index lock. A Map's Note carries no content id or size for this: the
- * pin and the checkout are enough (AX's hypothesis, Integrator's check, 2026-12-22).
+ * nothing is written, and Git is asked not to take the index lock. A submodule counts by the commit it is at. A Map's Note
+ * carries no content id or size for this: the pin and the checkout are enough (AX's hypothesis, Integrator's check, 2026-12-22).
  */
 export function movedSincePin(checkoutPath: string, pin: string, asks: readonly MovedSinceAsk[]): Map<number, MovedSince> {
   const answer = new Map<number, MovedSince>();
@@ -393,7 +393,13 @@ export function movedSincePin(checkoutPath: string, pin: string, asks: readonly 
   const root = (path: string) => path === "" || path === ".";
   // Literal pathspecs: a position is a path, never a glob.
   const specs = [...new Set(asks.map((ask) => root(ask.gitPath) ? "." : `:(literal)${ask.gitPath}`))];
-  const filters = ownFilters(sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), checkoutPath);
+  let filters: OwnFilters;
+  try {
+    filters = ownFilters(sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), checkoutPath);
+  } catch (error) {
+    if (error instanceof GitError) return unknown(error.message);
+    throw error;
+  }
   const env = namedStepsOff(filters.env, checkoutPath);
   const names = (args: string[]): string[] | string => {
     const run = spawnSync(gitBinary(), ["-C", checkoutPath, ...READ_ONLY, ...args, "--", ...specs], {
@@ -413,11 +419,17 @@ export function movedSincePin(checkoutPath: string, pin: string, asks: readonly 
     return match ? [{ path: match[3]!, added: match[1] === "-" ? undefined : Number(match[1]), removed: match[2] === "-" ? undefined : Number(match[2]) }] : [];
   });
   const history = numstat.map((row) => row.path);
-  const edited = names(["diff", "--name-only", "-z", "--no-renames", "HEAD"]);
-  if (typeof edited === "string") return unknown(`Git could not compare HEAD with the files on disk here: ${edited}`);
+  // `diff` notes file times again in the index. With a filter off that would be from half a comparison, and a later commit
+  // would leave the change out: there `status` answers, which writes nothing.
+  const compared = names(filters.own
+    ? ["status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", SUBMODULE_AT]
+    : ["diff", "--name-only", "-z", "--no-renames", SUBMODULE_AT, "HEAD"]);
+  if (typeof compared === "string") return unknown(`Git could not compare HEAD with the files on disk here: ${compared}`);
+  const edited = filters.own ? compared.map((entry) => entry.slice(3)) : compared;
   const added = names(["ls-files", "--others", "--exclude-standard", "-z"]);
   if (typeof added === "string") return unknown(`Git could not list the new files here: ${added}`);
-  const apart = new Set(filters.undetermined(edited));
+  // What is staged differs from HEAD in any case.
+  const apart = new Set(filters.undetermined(compared.filter((entry) => entry.startsWith(" M")).map((entry) => entry.slice(3))));
   const disk = [...edited.filter((path) => !apart.has(path)), ...added];
   const under = (path: string, list: readonly string[]) => root(path) ? list.length > 0 : list.some((name) => name === path || name.startsWith(`${path}/`));
   for (const ask of asks) {

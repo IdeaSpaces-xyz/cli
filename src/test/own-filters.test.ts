@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { pathCompared, pathStatus } from "../git.js";
+import { pathCompared, pathStatus, readDifferences } from "../git.js";
 import { localCard, renderCard } from "../local/link-card.js";
 import { movedSincePin } from "../local/map-resolve.js";
 
@@ -139,6 +139,79 @@ describe.skipIf(!posix)("one file, one item and what moved since a pin", () => {
   });
 });
 
+describe.skipIf(!posix).each(["clean", "process"] as const)("a filter whose name isn't UTF-8 (%s)", (kind) => {
+  const odd = Buffer.from([0x6f, 0xff, 0x6e]);
+  beforeEach(() => {
+    ownFilter(kind);
+    git(space, "config", "--unset-all", `filter.own=one.${kind}`);
+    const config = join(space, ".git", "config");
+    writeFileSync(config, Buffer.concat([readFileSync(config), Buffer.from('[filter "'), odd, Buffer.from(`"]\n\t${kind} = ${filter}\n`)]));
+    writeFileSync(join(space, ".git", "info", "attributes"), Buffer.concat([Buffer.from("*.md filter="), odd, Buffer.from("\n")]));
+    stale();
+  });
+
+  it("the control: plain Git runs it", () => {
+    run(space, "status", "--porcelain");
+    expect(marked()).toBe(true);
+  });
+  it.each(READS)("%s, without it, and never as unchanged", (line) => {
+    const answer = cli(...line.replace("THREAD", post.split("/")[1]!).split(" "));
+    expect(marked()).toBe(false);
+    expect(`${answer.stderr}${answer.stdout}`).not.toMatch(/\bclean\b|unchanged|is made|were made/);
+    expect(answer.stdout).not.toContain("keeps no history");
+    if (answer.status !== 0) expect(answer.stderr).toMatch(/isn't UTF-8|couldn't tell/);
+  });
+  it("a look still says where the file is in history, and that it can't tell the rest", () => {
+    const look = (at: string) => { const answer = JSON.parse(cli("look", at, "--json").stdout); return answer.data ?? answer; };
+    expect(look("note.md")).toMatchObject({ history: { state: "in_history", waiting: 0, undetermined: 1 }, if_match: null, if_match_from: "ideaspaces status --path note.md" });
+    expect(look("notes")).toMatchObject({ history: { state: "in_history", waiting: 0, undetermined: 1 } });
+    expect(cli("look", "note.md").stdout).toContain("couldn't tell");
+    expect(marked()).toBe(false);
+  });
+});
+
+describe.skipIf(!posix)("what moved since a pin, for the whole folder", () => {
+  const moved = () => movedSincePin(space, git(space, "rev-parse", "HEAD"), [{ key: 0, gitPath: "." }, { key: 1, gitPath: "note.md" }]);
+  const index = () => readFileSync(join(space, ".git", "index"));
+
+  it("writes nothing down, so Git still finds a change afterwards", () => {
+    // In history before the filter: the file is as it was, and a commit would now change it.
+    ownFilter("clean"); stale();
+    const before = index();
+    expect(moved().get(1)).toEqual({ state: "unchanged" });
+    expect(marked()).toBe(false);
+    expect(index().equals(before)).toBe(true);
+    expect(run(space, "status", "--porcelain").stdout).toContain(" M note.md");
+  });
+  it("nor does the comparison of the whole folder, whoever asks for it", () => {
+    ownFilter("clean"); stale();
+    const before = index();
+    expect(readDifferences(space)).toEqual({ different: false, undetermined: [] });
+    expect(marked()).toBe(false);
+    expect(index().equals(before)).toBe(true);
+    expect(run(space, "status", "--porcelain").stdout).toContain(" M note.md");
+  });
+  it("what is staged or gone is still said", () => {
+    ownFilter("clean"); stale();
+    writeFileSync(join(space, "note.md"), note("plain 2")); git(space, "add", "note.md");
+    rmSync(join(space, "notes", "two.md")); marked();
+    const since = movedSincePin(space, git(space, "rev-parse", "HEAD"), [{ key: 0, gitPath: "note.md" }, { key: 1, gitPath: "notes" }, { key: 2, gitPath: "_agent" }]);
+    expect(since.get(0)).toMatchObject({ state: "moved", disk: true });
+    expect(since.get(1)).toMatchObject({ state: "moved", disk: true });
+    expect(since.get(2)).toEqual({ state: "unchanged" });
+    expect(marked()).toBe(false);
+  });
+  it("is unknown where a filter's name isn't UTF-8", () => {
+    const config = join(space, ".git", "config");
+    ownFilter("clean"); git(space, "config", "--unset-all", "filter.own=one.clean");
+    writeFileSync(config, Buffer.concat([readFileSync(config), Buffer.from('[filter "'), Buffer.from([0xff]), Buffer.from(`"]\n\tclean = ${filter}\n`)]));
+    writeFileSync(join(space, ".git", "info", "attributes"), Buffer.concat([Buffer.from("*.md filter="), Buffer.from([0xff, 0x0a])]));
+    stale();
+    expect(moved().get(0)).toMatchObject({ state: "unknown", reason: expect.stringContaining("isn't UTF-8") });
+    expect(marked()).toBe(false);
+  });
+});
+
 describe.skipIf(!posix)("a submodule", () => {
   it("counts by the commit it is at; the files inside aren't read", () => {
     const inner = join(space, "inner");
@@ -159,6 +232,16 @@ describe.skipIf(!posix)("a submodule", () => {
       expect(marked(), line).toBe(false);
       expect(answer.stdout, line).not.toContain('"dirty": true');
     }
+    // The same where the folder itself names a filter too.
+    for (const both of [false, true]) {
+      if (both) git(space, "config", "filter.other.clean", "cat");
+      writeFileSync(join(inner, "a.md"), "other\n");
+      const pin = git(space, "rev-parse", "HEAD"); marked();
+      expect(movedSincePin(space, pin, [{ key: 0, gitPath: "." }]).get(0)).toEqual({ state: "unchanged" });
+      expect(marked()).toBe(false);
+    }
+    git(inner, "config", "--unset", "filter.own=one.clean"); git(inner, "commit", "-q", "-am", "moved on");
+    expect(movedSincePin(space, git(space, "rev-parse", "HEAD"), [{ key: 0, gitPath: "." }]).get(0)).toMatchObject({ state: "moved", disk: true });
   });
 });
 

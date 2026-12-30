@@ -22,7 +22,7 @@ import {
   type ContentLookOmitted,
   undeterminedNote,
 } from "@ideaspaces/protocol";
-import { gitBinary, LOCAL_READ, ownFilters, sanitizedGitEnvironment, SUBMODULE_AT } from "../git.js";
+import { gitBinary, GitError, LOCAL_READ, type OwnFilters, ownFilters, sanitizedGitEnvironment, SUBMODULE_AT } from "../git.js";
 import { localEffectCapabilities, localEffectGitRunner } from "../local-effects-adapter.js";
 
 export type FrameMode = ContentLookFrame;
@@ -93,7 +93,20 @@ export async function lookIdentity(repoRoot: string | null, position: string, ki
     const log = await localEffectGitRunner(repoRoot, ["log", "-1", "--format=%h%x09%cs", "--", spec]);
     const [commit, date] = log.ok && log.stdout.trim() ? log.stdout.trim().split("\t") : [null, null];
     // The filters that the folder's own settings name aren't run for a look; `status --path` gives such a file's id.
-    const filters = ownFilters(sanitizedGitEnvironment(LOCAL_READ), repoRoot);
+    let filters: OwnFilters;
+    try {
+      filters = ownFilters(sanitizedGitEnvironment(LOCAL_READ), repoRoot);
+    } catch (error) {
+      if (!(error instanceof GitError)) throw error;
+      // Nothing is compared then. Its history is still known, and of what is tracked here it can't be told whether it changed.
+      const tracked = await localEffectGitRunner(repoRoot, ["ls-files", "-z", "--", spec]);
+      const count = tracked.ok ? tracked.stdout.split("\0").filter(Boolean).length : 0;
+      return {
+        history: { state: commit ? "in_history" : "not_yet", waiting: 0, ...(count ? { undetermined: count } : {}), commit, date },
+        if_match: null,
+        ...(kind === "markdown" ? { if_match_from: `ideaspaces status --path ${position}` } : {}),
+      };
+    }
     const compared = (args: string[]) => spawnSync(gitBinary(), ["status", "--porcelain", "-z", "--no-renames", SUBMODULE_AT, ...args, "--", spec], { cwd: repoRoot, encoding: "utf-8", env: filters.env });
     if (kind === "markdown" && filters.undetermined([position]).length) {
       const [status, held] = [compared([]), await localEffectGitRunner(repoRoot, ["ls-tree", "-z", "HEAD", "--", spec])];
