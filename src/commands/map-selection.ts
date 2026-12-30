@@ -48,7 +48,7 @@ function flagString(flags: Flags, name: string): string | undefined {
 
 /** For a file with a filter that the repository's own settings name, which a read doesn't run. */
 const CANT_TELL = (what: string) =>
-  `${what} may differ from HEAD: a filter of this repository's own settings applies and isn't run here. Commit what changed, or run \`git status\` there yourself, then retry.`;
+  `${what} may differ from HEAD: a filter of this repository's own settings applies and isn't run here. If the person trusts this folder, commit what changed or run \`git status\` there, then retry. Both can run that filter.`;
 
 function bindingFailure(failure: BindingFailure): string {
   switch (failure) {
