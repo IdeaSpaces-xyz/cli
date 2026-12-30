@@ -471,4 +471,29 @@ map:
     git(["status"], where);
     expect((await run(target)).stderr).not.toContain("isn't run here");
   });
+  // Neither a commit nor `git status` changes what a setting is named.
+  it.skipIf(process.platform === "win32").each(["C", "en_US.UTF-8"].flatMap((language) => ["a folder", "a Note", "a Map's other root"].map((place) => ({ language, place }))))(
+    "where a filter's own name can't be read, says that and no way out: $place, $language", async ({ language, place }) => {
+      const other = place === "a Map's other root";
+      const where = other ? join(root, "other") : root;
+      const target = place === "a folder" ? root : other ? "notes/other.map.md" : "notes/finding.md";
+      if (other) {
+        originUrlMock.mockImplementation((dir: string) => `https://git.example.test/repos/${dir === where ? "n_aaaaaaaaaaaaaaaaaaaaaaaa" : ROOT_NODE_ID}.git`);
+        mkdirSync(join(where, "_agent"), { recursive: true });
+        writeFileSync(join(where, "_agent", "agreement.md"), "---\nname: Other\nroot_node_id: n_aaaaaaaaaaaaaaaaaaaaaaaa\n---\n# Other\n");
+        git(["init", "-q", "-b", "main"], where); git(["config", "user.email", "map@example.com"], where); git(["config", "user.name", "Map Selection Test"], where);
+        git(["add", "."], where); git(["commit", "-q", "-m", "other"], where);
+        writeFileSync(join(root, "notes", "other.map.md"), "---\nname: Links\nmap:\n  roots:\n    - root_node_id: n_aaaaaaaaaaaaaaaaaaaaaaaa\n  members:\n    - root: 0\n      position: _agent/agreement.md\n---\n# Links\n");
+        git(["add", "notes/other.map.md"]); git(["commit", "-q", "-m", "map another root"]); git(["push", "-q", "origin", "main"]);
+      }
+      appendFileSync(join(where, ".git", "config"), Buffer.concat([Buffer.from('[filter "o'), Buffer.from([0xff]), Buffer.from('n"]\n\tclean = cat\n')]));
+      vi.stubEnv("LC_ALL", language);
+      try {
+        const { code, stderr } = await run(target);
+        expect(code).toBe(1);
+        expect(stderr).toContain("name a filter whose name isn't UTF-8, so whether files changed can't be read here");
+        if (place !== "a Note") expect(stderr).toContain(`${other ? "Map root 0 (n_aaaaaaaaaaaaaaaaaaaaaaaa)" : "The selected repository"} may differ from HEAD: `);
+        expect(stderr).not.toContain("retry");
+      } finally { vi.unstubAllEnvs(); }
+    });
 });
