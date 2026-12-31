@@ -282,6 +282,7 @@ describe("board check", () => {
     write("boards/garden/own.js", "draw('file')");
     write("boards/garden/costs.html", page("<script>draw('one')</script><script>draw(\"two\")</script><script src=own.js></script>"));
     write("boards/garden/dates.html", page("<a href='costs.html#one'></a><a href='costs.html#two'></a><a href='costs.html#file'></a><a href='index.html#one'></a><a href='index.html#file'></a>"));
+    write("boards/garden/index.html", page("<script>draw('other')</script>"));
     expect(one().to_know.filter(({ code }) => code === "part_missing").map(({ target }) => target)).toEqual(["index.html#one", "index.html#file"]);
   });
 
@@ -289,17 +290,17 @@ describe("board check", () => {
     for (let i = 0; i < 1_500; i++) write(`boards/garden/js/${i}.js`, `"f${i}"`);
     write("boards/garden/costs.html", `<h2 id=paid></h2>${"<script>'a'</script>".repeat(9_000)}`);
     write("boards/garden/dates.html", Array.from({ length: 1_500 }, (_, i) => `<script src=js/${i}.js></script>`).join(""));
-    for (let n = 0; n < 20; n++) write(`boards/garden/many-${n}.html`, Array.from({ length: 6_000 }, (_, i) => `<a href=${i % 2 ? "costs" : "dates"}.html#p${n}-${i}>`).join(""));
+    for (let n = 0; n < 60; n++) write(`boards/garden/many-${n}.html`, Array.from({ length: 6_000 }, (_, i) => `<a href=${i % 2 ? "costs" : "dates"}.html#p${n}-${i}>`).join(""));
     const started = performance.now();
-    expect(one().to_know.filter(({ code }) => code === "part_missing")).toHaveLength(120_000);
+    expect(one().to_know.filter(({ code }) => code === "part_missing")).toHaveLength(360_000);
     expect(performance.now() - started).toBeLessThan(10_000);
   }, 60_000);
 
   // The slow Git is a shell script.
-  it.skipIf(process.platform === "win32").each([["each lookup takes a while", "0.4", 4], ["one lookup takes very long", "20", 1]] as const)("stops looking in history when the time is up: %s", (_, seconds, most) => {
+  it.skipIf(process.platform === "win32").each([["each lookup takes a while", "log", "0.4", 4], ["one lookup of a text takes very long", "*.md", "20", 1]] as const)("stops looking in history when the time is up: %s", (_, asks, seconds, most) => {
     const slow = join(root, ".git", "slow-git");
     const asked = join(root, ".git", "asked");
-    writeFileSync(slow, `#!/bin/sh\nfor a in "$@"; do [ "$a" = log ] && { echo log >> '${asked}'; sleep ${seconds}; }; done\nexec git "$@"\n`, { mode: 0o755 });
+    writeFileSync(slow, `#!/bin/sh\nfor a in "$@"; do case "$a" in ${asks}) echo asked >> '${asked}'; sleep ${seconds};; esac; done\nexec git "$@"\n`, { mode: 0o755 });
     vi.stubEnv("IDEASPACES_GIT_BIN", slow);
     try {
       const started = performance.now();
