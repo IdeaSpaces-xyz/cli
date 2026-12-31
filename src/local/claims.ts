@@ -38,13 +38,16 @@ export function claimedBy(author: unknown): string {
   return name ? `claimed by ${name}` : "no author claimed";
 }
 
+/** Whether an entry names no other writer: no `written_by`, or an empty one (`written_by:` with nothing after it), as with an empty `to` or `map`. */
+export const namesNoWriter = (frontmatter: object): boolean => ((frontmatter as Record<string, unknown>).written_by ?? undefined) === undefined;
+
 /**
  * Who wrote an entry, for a line a person or an agent reads: the agent `written_by` names, shown as its
  * owner's agent and never alone, else the author. Both are claims.
  */
 export function claimedWriter(frontmatter: Record<string, unknown>): string {
   const by = writtenBy(frontmatter);
-  if (!by) return claimedBy(frontmatter.written_by === undefined ? frontmatter.author : undefined);
+  if (!by) return claimedBy(namesNoWriter(frontmatter) ? frontmatter.author : undefined);
   const agent = singleLine(by.name);
   const person = singleLine(frontmatter.author);
   return `claimed by ${agent}, ${person ? `${person}'s agent` : "an agent"}`;
@@ -52,11 +55,10 @@ export function claimedWriter(frontmatter: Record<string, unknown>): string {
 
 /**
  * `written_by` for a row that also gives `author`, so its reader can tell who did the writing: the claim; `null` when the post
- * carries one that can't be read, so the author is never taken for the writer; absent when the post carries none.
+ * carries one that can't be read, so the author is never taken for the writer; absent when the post carries none, or an empty one.
  */
 export function writtenByRow(frontmatter: object): { written_by?: WrittenBy | null } {
-  const given = (frontmatter as Record<string, unknown>).written_by;
-  return given === undefined || given === null ? {} : { written_by: writtenBy(frontmatter as Record<string, unknown>) ?? null };
+  return namesNoWriter(frontmatter) ? {} : { written_by: writtenBy(frontmatter as Record<string, unknown>) ?? null };
 }
 
 /**

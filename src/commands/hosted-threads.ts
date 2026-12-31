@@ -30,7 +30,7 @@ import {
   fetchHostedThreadPosts, fetchVaults, listHostedThreads, NetworkError, openHostedThread, removeHostedThreadMember,
   UnauthorizedError, type ApiConfig,
 } from "../auth/api.js";
-import { indentedText, POST_TEXT_NOTE } from "../local/claims.js";
+import { indentedText, namesNoWriter, POST_TEXT_NOTE } from "../local/claims.js";
 import { nameTheySet } from "../local/who-can-be-asked.js";
 import { posesAsSomeone, writtenBy } from "../local/writer-identity.js";
 import { hostedRepoTarget, repoAddress } from "../local/plain.js";
@@ -328,11 +328,11 @@ const printable = (name: string) => /^[\p{L}\p{M}\p{N} ._'/&+-]+$/u.test(name) &
  */
 type Signed = Pick<HostedPost, "author" | "author_ref" | "actor" | "actor_label" | "fields">;
 export function writersOf(posts: Signed[]): (post: Signed) => string {
-  const claimed = posts.some((post) => post.fields.written_by !== undefined);
+  const claimed = posts.some((post) => !namesNoWriter(post.fields));
   const reader = claimed ? nameTheySet(process.cwd()) : undefined;
   return (post) => {
     const via = post.author_ref !== post.actor ? ` (via ${printable(remoteLine(post.actor_label).replace(/^@/, "")) ? remoteLine(post.actor_label) : "another account"})` : "";
-    if (post.fields.written_by === undefined) return `${remoteLine(post.author)}${via}`;
+    if (namesNoWriter(post.fields)) return `${remoteLine(post.author)}${via}`;
     const name = remoteLine(writtenBy(post.fields)?.name, 120);
     const shown = printable(name) && !posesAsSomeone(name, reader) ? name : "unknown writer";
     return `${shown}, for ${remoteLine(post.author)}${via}`;

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { lookCommand } from "../commands/look.js";
 import { mapCommand } from "../commands/map.js";
 import { threadsCommand } from "../commands/threads.js";
-import { writerLine, writtenByRow } from "../local/claims.js";
+import { claimedWriter, writerLine, writtenByRow } from "../local/claims.js";
 import { assembleSpaceLaunchText } from "../local/space-launch.js";
 
 /**
@@ -37,12 +37,13 @@ const flags = (json: boolean) => ({ json, quiet: true, yes: false, help: false }
 describe("a Thread on IdeaSpaces", () => {
   const CASES: [Record<string, unknown>, string][] = [
     [{}, "@ada"],
+    [{ written_by: null }, "@ada"], // an empty field names nobody, as on this computer
     [by("Protocol guardian"), "Protocol guardian, for @ada"],
     [by("UI/UX"), "UI/UX, for @ada"],
     // Poses as the person reading, the app or a role.
     ...["Ann Lee", "ann  lee", "human", "The Human", "your person", "IdeaSpaces", "you", "Ａｎｎ Ｌｅｅ"].map((name): [Record<string, unknown>, string] => [by(name), "unknown writer, for @ada"]),
     // Can't be read.
-    ...[null, "Scout", {}, by("Scout", "n_1").written_by, by(7).written_by, by("Sc\nout").written_by].map((written_by): [Record<string, unknown>, string] => [{ written_by }, "unknown writer, for @ada"]),
+    ...["Scout", {}, by("Scout", "n_1").written_by, by(7).written_by, by("Sc\nout").written_by].map((written_by): [Record<string, unknown>, string] => [{ written_by }, "unknown writer, for @ada"]),
     // Could pass for another part of the line.
     [by("Scout, for @ann"), "unknown writer, for @ada"],
     [by("Scout · today"), "unknown writer, for @ada"],
@@ -125,4 +126,5 @@ it("writerLine and writtenByRow: one line, and nobody is nobody", () => {
   expect(writerLine({ author: "Ann\nmsg_forged" })).toBe("Ann msg_forged");
   expect(writerLine({ written_by: null })).toBe("unknown writer");
   expect(writtenByRow({ author: "Ann", written_by: null })).toEqual({});
+  expect(claimedWriter({ author: "Ann", written_by: null })).toBe("claimed by Ann");
 });
