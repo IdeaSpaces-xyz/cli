@@ -28,7 +28,8 @@ import { ASK_RULE_CUTOVER } from "../local/ask-rule.js";
 import { listIndexed, type IndexInfo } from "../local/thread-index.js";
 import { claimedWriter, indentedText, markText, POST_TEXT_NOTE, singleLine } from "../local/claims.js";
 import { agentIn, agentWriter, whoIsReading, whoIsWriting } from "../local/who-is-writing.js";
-import { agentsNamed } from "../local/who-can-be-asked.js";
+import { agentsNamed, agentsOfSpace, nameKey } from "../local/who-can-be-asked.js";
+import { ROLE_NAMES } from "../local/writer-identity.js";
 import { witnessedPerson } from "../local/person-witness.js";
 import { deepLine, displayPost, displayThread } from "../local/display.js";
 import { checkText, checkThreads } from "../local/thread-check.js";
@@ -1326,9 +1327,13 @@ function threadLinks(value: string | boolean): string[] {
 export function withAgentAddresses(typed: readonly string[], space: string): { names: string[]; warnings: string[] } {
   const names = [...typed];
   const warnings: string[] = [];
-  for (const name of typed) {
-    if (/^[a-z][a-z0-9_-]*:\S+$/.test(name)) continue;
-    const claimed = agentsNamed(space, name);
+  // An address brings nothing more, and a role name (human) is never an agent's (inspectAgent refuses it). The Space's
+  // Agreements are read once for every name left, and only one that names one of them costs a Git call: the inbox runs this on
+  // every read.
+  const lookups = typed.filter((name) => !/^[a-z][a-z0-9_-]*:\S+$/.test(name) && !ROLE_NAMES.has(nameKey(name)));
+  const agents = lookups.length ? agentsOfSpace(space, new Set(lookups.map(nameKey))) : [];
+  for (const name of lookups) {
+    const claimed = agentsNamed(space, name, agents);
     if (claimed.length > 1) {
       warnings.push(`--as ${name}: ${claimed.length} Agreements in this Space name an agent ${name} (${claimed.map((agent) => agent.folder).join(", ")}), so no address is brought for it. Give the address with the name: --as ${name},agent:n_….`);
       continue;

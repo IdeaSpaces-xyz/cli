@@ -31,13 +31,14 @@ export interface Askable {
 }
 
 /** Discovery checks names without catching exceptions: only a rejected name is omitted. */
-function inspectAgent(folder: string, spacePerson?: string): { agent?: { name: string; address?: string }; rejectedName?: string } {
+function inspectAgent(folder: string, spacePerson?: string, known?: { localPerson?: string }): { agent?: { name: string; address?: string }; rejectedName?: string } {
   const agreement = join(folder, "_agent", "agreement.md");
   if (!existsSync(agreement)) return {};
   const agent = agentIn(readFileSync(agreement, "utf8"));
   if (!agent) return {};
-  // The same name predicates as checkAgentName; file and settings failures are not caught.
-  const localPerson = nameTheySet(folder);
+  // The same name predicates as checkAgentName; file and settings failures are not caught. `known` is the folder's name,
+  // already read by the caller (the Space's own folder), so Git is not asked twice for one answer.
+  const localPerson = known ? known.localPerson : nameTheySet(folder);
   if (ROLE_NAMES.has(nameKey(agent.name)) || isPersonName(agent.name, localPerson, spacePerson)) {
     return { rejectedName: agent.name };
   }
@@ -74,22 +75,37 @@ export function whoCanBeAsked(dir: string, writers: readonly string[] = []): Ask
 }
 
 /**
- * Every Agreement in the Space of `dir` that names an agent `name`, compared as `nameKey` compares: the Space's own and each
- * folder of `agents/`. More than one means the name is claimed twice, and nobody may take an address from it.
+ * The agents the Agreements in the Space of `dir` name: the Space's own and each folder of `agents/`, read once. Checking that a
+ * name is not a person's costs a Git call a folder (macOS's /usr/bin/git is slow to start), so with `wanted` only an Agreement
+ * whose name is in it is checked; the rest are never asked about, and the answer for those names is the same.
  */
-export function agentsNamed(dir: string, name: string): Array<{ name: string; address?: string; folder: string }> {
+export function agentsOfSpace(dir: string, wanted?: ReadonlySet<string>): Array<{ name: string; address?: string; folder: string }> {
   const space = spaceOf(dir);
-  const set = nameTheySet(space);
   const folders = [space];
   const agents = join(space, "agents");
   if (existsSync(agents)) {
     for (const entry of readdirSync(agents, { withFileTypes: true })) if (entry.isDirectory() && !entry.name.startsWith(".")) folders.push(join(agents, entry.name));
   }
-  const key = nameKey(name);
+  let set: { name?: string } | undefined;
+  const spacePerson = () => (set ??= { name: nameTheySet(space) }).name;
   return folders.flatMap((folder) => {
-    const { agent } = inspectAgent(folder, set);
-    return agent && nameKey(agent.name) === key ? [{ ...agent, folder }] : [];
+    if (wanted) {
+      const agreement = join(folder, "_agent", "agreement.md");
+      const named = existsSync(agreement) ? agentIn(readFileSync(agreement, "utf8")) : undefined;
+      if (!named || !wanted.has(nameKey(named.name))) return [];
+    }
+    const { agent } = inspectAgent(folder, spacePerson(), folder === space ? { localPerson: spacePerson() } : undefined);
+    return agent ? [{ ...agent, folder }] : [];
   });
+}
+
+/**
+ * Every Agreement in the Space of `dir` that names an agent `name`, compared as `nameKey` compares: the Space's own and each
+ * folder of `agents/`. More than one means the name is claimed twice, and nobody may take an address from it.
+ */
+export function agentsNamed(dir: string, name: string, agents = agentsOfSpace(dir, new Set([nameKey(name)]))): Array<{ name: string; address?: string; folder: string }> {
+  const key = nameKey(name);
+  return agents.filter((agent) => nameKey(agent.name) === key);
 }
 
 function discoverAskable(dir: string, writers: readonly string[]): { list: Askable[]; refused: Set<string>; excluded: boolean } {
