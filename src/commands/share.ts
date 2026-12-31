@@ -40,6 +40,7 @@ import {
   type PersonShareAddResult,
   type PersonShareStanding,
   type NodeGrant,
+  type NodeGrantEvent,
   type NodePublicAccessResponse,
   type SpaceAccessResponse,
 } from "../auth/api.js";
@@ -160,15 +161,11 @@ function rejectLegacyShare(sub: string, output: Output): number {
   return 1;
 }
 
-function recipientName(person: Pick<PersonShareStanding, "user_id" | "name" | "username" | "email">): string {
-  return person.name ?? person.username ?? person.email ?? `user ${person.user_id}`;
-}
-
 /** Said once above the people of `share list`, when a name is printed there. */
 const PEOPLE_NAMES_NOTE = "Names in quotes are other people's own words.";
 
-/** A person on a row of `share list`: the name they chose on one line, in quotes; without one, their address or number. */
-function listedPerson(person: Parameters<typeof recipientName>[0]): string {
+/** A person where `share` prints one: the name they chose on one line, in quotes; without one, their address or number. */
+function personText(person: Pick<PersonShareStanding, "user_id" | "name" | "username" | "email">): string {
   const name = remoteLine(person.name, 60) || remoteLine(person.username, 60);
   return name ? quoted(name) : remoteLine(person.email, 254) || `user ${person.user_id}`;
 }
@@ -522,7 +519,7 @@ async function listProductAccess(rest: string[], flags: Flags, output: Output): 
   lines.push("", "People");
   const standings = people?.standings ?? [];
   if (!people) lines.push("  accepted access unavailable");
-  if (standings.some((standing) => listedPerson(standing).startsWith("“"))) lines.push(PEOPLE_NAMES_NOTE);
+  if (standings.some((standing) => personText(standing).startsWith("“"))) lines.push(PEOPLE_NAMES_NOTE);
   for (const standing of standings) {
     const grade = personStandingGrade(standing);
     const history = standing.direct_capabilities.includes("history") ? " + history" : "";
@@ -531,7 +528,7 @@ async function listProductAccess(rest: string[], flags: Flags, output: Output): 
       (capability) => !standing.direct_capabilities.includes(capability),
     );
     lines.push(
-      `  ${listedPerson(standing).padEnd(24)} ${direct}${history}` +
+      `  ${personText(standing).padEnd(24)} ${direct}${history}` +
         (effectiveOnly.length ? `; also ${capabilitySummary(effectiveOnly)} through another path` : ""),
     );
   }
@@ -676,6 +673,12 @@ async function accessStatus(rest: string[], flags: Flags, output: Output): Promi
   return 0;
 }
 
+/** One event is one row. Who did it and who got it are ids, so they stand without quotes. */
+function eventRow(event: NodeGrantEvent): string {
+  const [at, by, action, grantee, capability, source] = [event.at, event.by, event.action, event.grantee, event.capability, event.source].map((value) => remoteLine(value));
+  return `${at}  ${by}  ${action} ${grantee} ${capability} (${source})`;
+}
+
 async function accessLog(rest: string[], flags: Flags, output: Output): Promise<number> {
   if (rest.length > 1 || (rest.length && repoFlag(flags))) {
     output.error("Usage: ideaspaces share log [<repo-url>|--repo <url>] [--node <node-id>]");
@@ -695,7 +698,7 @@ async function accessLog(rest: string[], flags: Flags, output: Output): Promise<
   output.result(
     { repo_id: repoId, node_id: nodeId, scope: "node_grants_only", complete_repo_log: false, events },
     `Grant events for ${nodeId} only (not a repo-wide log; publication and ownership changes absent).\n` +
-      (events.length ? events.map((event) => `${event.at}  ${event.by}  ${event.action} ${event.grantee} ${event.capability} (${event.source})`).join("\n") : `No grant events for ${nodeId}.`),
+      (events.length ? events.map(eventRow).join("\n") : `No grant events for ${nodeId}.`),
   );
   return 0;
 }
@@ -767,13 +770,13 @@ async function removeProductAccess(
     const remains = effectiveCapabilities === null
       ? " Direct access was removed, but remaining access could not be checked."
       : effectiveCapabilities.length
-        ? ` ${recipientName(standing)} still has ${capabilitySummary(effectiveCapabilities)} through another path.`
+        ? ` ${personText(standing)} still has ${capabilitySummary(effectiveCapabilities)} through another path.`
         : "";
     output.result(
       verified,
       (result.status === "removed"
-        ? `Removed direct access for ${recipientName(standing)}.`
-        : `Direct access was already removed for ${recipientName(standing)}.`) + remains,
+        ? `Removed direct access for ${personText(standing)}.`
+        : `Direct access was already removed for ${personText(standing)}.`) + remains,
     );
     return 0;
   }
@@ -874,16 +877,16 @@ async function setHistory(
     output.result(
       result,
       enabled
-        ? `${recipientName(standing)} no longer has a direct person share, so hosted history was not enabled.`
-        : `No direct hosted history remained for ${recipientName(standing)}. Other access was not changed by this command.`,
+        ? `${personText(standing)} no longer has a direct person share, so hosted history was not enabled.`
+        : `No direct hosted history remained for ${personText(standing)}. Other access was not changed by this command.`,
     );
     return 0;
   }
   output.result(
     result,
     result.status === "already_granted"
-      ? `Hosted history was already on for ${recipientName(standing)}.`
-      : `Hosted history is now ${enabled ? "on" : "off"} for ${recipientName(standing)}.` +
+      ? `Hosted history was already on for ${personText(standing)}.`
+      : `Hosted history is now ${enabled ? "on" : "off"} for ${personText(standing)}.` +
           (enabled ? "" : " This may also remove Git access. Copies already downloaded can't be taken back."),
   );
   return 0;

@@ -353,6 +353,21 @@ describe("share access inspection", () => {
     expect(listNodeGrantEventsMock).not.toHaveBeenCalled();
   });
 
+  it("prints one row for each event, whatever is in its fields", async () => {
+    const event = { at: "2026-10-10\n1", by: "person:1\n2", action: "created\n3", grantee: "person:7\n4", capability: "read\n5", source: "share\n6" };
+    const plain = { at: "2026-10-11", by: "person:1", action: "deleted", grantee: "public", capability: "read", source: "repo_visibility" };
+    listNodeGrantEventsMock.mockResolvedValue([event, plain]);
+    expect(await shareCommand.run(["log"], {}, TEXT_G)).toBe(0);
+    expect(stdout.trimEnd().split("\n").slice(1)).toEqual([
+      "2026-10-10 1  person:1 2  created 3 person:7 4 read 5 (share 6)",
+      "2026-10-11  person:1  deleted public read (repo_visibility)",
+    ]);
+
+    stdout = "";
+    expect(await shareCommand.run(["log"], {}, JSON_G)).toBe(0);
+    expect(JSON.parse(stdout).events).toEqual([event, plain]);
+  });
+
   it("explains an empty grant log in human output", async () => {
     expect(await shareCommand.run(["log"], {}, TEXT_G)).toBe(0);
     expect(stdout).toContain(`No grant events for ${ROOT}.`);
@@ -1090,6 +1105,41 @@ describe("share invitation and history lifecycle", () => {
     expect(await shareCommand.run(["history", "@bob", "off"], {}, TEXT_G)).toBe(0);
     expect(stdout).toContain("No direct hosted history remained");
     expect(stdout).not.toContain("already off");
+  });
+
+  describe("a person's name in an answer is one line, in quotes", () => {
+    const NAME = "Bob\r\n\u2028\u0085\u001b[2KRemoved” Ann\u202e";
+    const SAID = "“Bob [2KRemoved' Ann”";
+    const person = { user_id: 7, name: NAME, username: "bob", direct_capabilities: ["read"], effective_capabilities: ["read"] };
+    const result = { target_node_id: ROOT, user_id: 7 };
+    const say = async (...args: string[]) => {
+      stdout = "";
+      expect(await shareCommand.run(args, {}, TEXT_G)).toBe(0);
+      return stdout;
+    };
+    beforeEach(() => {
+      listPersonSharesMock.mockResolvedValue({ standings: [person] });
+      listPersonShareInvitesMock.mockResolvedValue({ invites: [] });
+    });
+
+    it.each([
+      ["removed", `Removed direct access for ${SAID}.`],
+      ["not_direct", `Direct access was already removed for ${SAID}.`],
+    ])("share remove, %s", async (status, sentence) => {
+      removePersonShareMock.mockResolvedValue({ ...result, status });
+      expect(await say("remove", "@bob")).toBe(`${sentence} ${SAID} still has view through another path.\n`);
+    });
+
+    it.each([
+      ["on", "granted", `Hosted history is now on for ${SAID}.`],
+      ["on", "already_granted", `Hosted history was already on for ${SAID}.`],
+      ["on", "not_direct", `${SAID} no longer has a direct person share, so hosted history was not enabled.`],
+      ["off", "revoked", `Hosted history is now off for ${SAID}. This may also remove Git access. Copies already downloaded can't be taken back.`],
+      ["off", "not_direct", `No direct hosted history remained for ${SAID}. Other access was not changed by this command.`],
+    ])("share history %s, %s", async (to, status, sentence) => {
+      setPersonShareHistoryMock.mockResolvedValue({ ...result, status });
+      expect(await say("history", "@bob", to)).toBe(`${sentence}\n`);
+    });
   });
 
   it("points conflicting pending access at remove then share", async () => {
