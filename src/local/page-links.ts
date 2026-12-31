@@ -125,6 +125,11 @@ export function pageNames(html: string): PageNames {
   return { loads, links, parts, scripts, base };
 }
 
+/** Every text a script has between two quotes of one kind, however the quotes pair up: the names it could give a part. */
+export function betweenQuotes(script: string): Set<string> {
+  return new Set(["\"", "'", "`"].flatMap((quote) => script.split(quote).slice(1, -1)));
+}
+
 export type Points =
   /** Nothing to look for: a mail address, a script, data in the page itself. */
   | { to: "nothing" }

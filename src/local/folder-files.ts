@@ -7,7 +7,7 @@
 import { spawnSync } from "node:child_process";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { gitBinary, sanitizedGitEnvironment } from "../git.js";
+import { changedOnDisk, gitBinary, LOCAL_READ, namedStepsOff, ownFilters, READ_ONLY, sanitizedGitEnvironment, SUBMODULE_AT } from "../git.js";
 
 export interface FolderFile {
   /** From the top, with forward slashes. */
@@ -26,19 +26,49 @@ export interface FolderFiles {
 const MOST_FILES = 50_000;
 export class TooManyFiles extends Error {}
 
-/** Git, read only: no lock taken, no hook or watcher started, a path never read as a pattern. Null when it fails. */
-export function readGit(cwd: string, args: string[]): string | null {
-  const run = spawnSync(gitBinary(), ["--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], {
-    cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0" }),
-  });
-  return run.status === 0 ? run.stdout : null;
+/** One read by Git; null when it fails. */
+export type GitRead = (args: string[]) => string | null;
+
+/** Git in one folder, the same way as the CLI's other reads; a path is never read as a pattern. */
+function reader(cwd: string, env: NodeJS.ProcessEnv): GitRead {
+  const whole = namedStepsOff(env, cwd);
+  return (args) => {
+    const run = spawnSync(gitBinary(), ["--literal-pathspecs", ...READ_ONLY, ...args], { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: whole });
+    return run.status === 0 ? run.stdout : null;
+  };
+}
+export const gitReader = (cwd: string): GitRead => reader(cwd, sanitizedGitEnvironment(LOCAL_READ));
+
+export interface Unsaved {
+  /** The files with changes that aren't in history, from the repo's top. */
+  changed: Set<string>;
+  /** The files that only look changed because a filter of this repo's own wasn't run: whether they are isn't known. */
+  undetermined: Set<string>;
+}
+
+/** What isn't saved in this repo. "settings" when its Git settings can't all be read, and null when Git can't say. */
+export function unsavedFiles(top: string): Unsaved | "settings" | null {
+  let filters;
+  try { filters = ownFilters(sanitizedGitEnvironment(LOCAL_READ), top); } catch { return "settings"; }
+  const status = reader(top, filters.env)(["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", SUBMODULE_AT]);
+  if (status === null) return null;
+  const undetermined = new Set(filters.undetermined(changedOnDisk(status)));
+  const changed = new Set<string>();
+  for (const entry of status.split("\0")) {
+    const path = entry.slice(3);
+    if (!path) continue;
+    // What is staged is a change whatever a filter does.
+    if (entry[0] !== " ") undetermined.delete(path);
+    if (!undetermined.has(path)) changed.add(path);
+  }
+  return { changed, undetermined };
 }
 
 export function listFolderFiles(folder: string): FolderFiles {
   const start = realpathSync.native(resolve(folder));
-  const found = readGit(start, ["rev-parse", "--show-toplevel"])?.replace(/\r?\n$/, "");
+  const found = gitReader(start)(["rev-parse", "--show-toplevel"])?.replace(/\r?\n$/, "");
   const top = found ? realpathSync.native(found) : start;
-  const listed = found ? readGit(top, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]) : undefined;
+  const listed = found ? gitReader(top)(["ls-files", "-z", "--cached", "--others", "--exclude-standard"]) : undefined;
   if (listed === null) throw new Error("Git couldn't list this repo's files.");
   const paths = listed?.split("\0");
   const files: FolderFile[] = [];

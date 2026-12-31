@@ -257,6 +257,8 @@ describe.skipIf(!posix)("the commands that read, on a Space with such folders be
     repo(join(space, "code", "other"), OTHER);
     writeFileSync(join(space, "home.map.md"), `---\nname: Map\nsummary: A map.\nmap:\n  roots:\n    - root_node_id: ${NAMED}\n      sha: ${pin}\n  members:\n    - root: 0\n      position: note.md\n      depth: full\n---\n`);
     writeFileSync(join(space, ".gitignore"), "/code/\n");
+    // The top is a board too.
+    writeFileSync(join(space, "index.html"), "<p>\n"); writeFileSync(join(space, "README.md"), "---\nname: Board\nsummary: A board.\n---\n");
     git(space, "add", "."); git(space, "commit", "-q", "-m", "map");
     withoutContent(join(space, "code", "other"), join(space, "code", "copy"));
     withoutContent(join(space, "code", "other"), join(space, "code", "copy-2"), "tree:0");
@@ -269,9 +271,19 @@ describe.skipIf(!posix)("the commands that read, on a Space with such folders be
   });
   const cli = (...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { cwd: space, encoding: "utf8", env: { ...process.env, HOME: tmp, IDEASPACES_NO_UPDATE_CHECK: "1" } });
 
-  it.each(["map", "map home.map.md", "map home.map.md --orientation", "navigate", "look note.md", "status", "search note"])("%s", (line) => {
+  it.each(["map", "map home.map.md", "map home.map.md --orientation", "navigate", "look note.md", "status", "search note", "board check"])("%s", (line) => {
     const answer = cli(...line.split(" "));
     expect(answer.status, answer.stderr).toBe(0);
+    expect(marked()).toBe(false);
+  });
+  it.each(["copy", "copy-2"])("board check in a copy made without its content (%s)", (name) => {
+    const copy = join(space, "code", name);
+    for (const file of ["index.html", "README.md"]) writeFileSync(join(copy, file), "---\nname: Board\nsummary: A board.\n---\n");
+    run(copy, "show", "HEAD:note.md");
+    expect(marked()).toBe(true); // the control
+    const answer = cli("board", "check", copy);
+    expect(answer.status, answer.stderr).toBe(0);
+    expect(answer.stdout).toContain("Can't tell whether the text changed after “index.html”");
     expect(marked()).toBe(false);
   });
   it("threads launch-text, from a post whose Map pins a file in an unpacked folder", () => {
@@ -295,7 +307,7 @@ describe.skipIf(!posix)("the commands that read, on a Space with such folders be
     expect(marked()).toBe(false);
     expect(git(space, "rev-parse", "refs/ideaspaces/seen")).toBe(git(space, "rev-parse", "HEAD"));
   });
-  it.skipIf(!named).each(["map home.map.md", "navigate", "look note.md", "status", "search note", "navigate --mark-seen"])("%s, where the settings name a step", (line) => {
+  it.skipIf(!named).each(["map home.map.md", "navigate", "look note.md", "status", "search note", "navigate --mark-seen", "board check"])("%s, where the settings name a step", (line) => {
     namesAStep(space);
     run(space, "update-ref", "refs/test/control", "HEAD");
     expect(marked()).toBe(true); // the control

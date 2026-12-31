@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -45,7 +45,7 @@ describe("board check", () => {
     const report = checkBoards(root);
     expect(report).toMatchObject({ ok: true, refused: [], boards: [{ folder: "boards/garden", name: "Garden", ok: true, refused: [], to_know: [], read: { pages: 3, texts: 3, files: 8 } }] });
     const text = reportText(report);
-    expect(text).toContain("“Garden” (boards/garden) can be read and sent.");
+    expect(text).toContain("“Garden” (“boards/garden”) can be read and sent.");
     expect(text).not.toContain("To know");
     expect(text).toContain("Not checked: whether what it says is true; passwords, keys and other secrets");
   });
@@ -238,6 +238,72 @@ describe("board check", () => {
     const lines = reportText(checkBoards(root)).split(/[\n\r\u2028]/);
     expect(lines.filter((line) => /^\s*(?:- )?(?:copied|To fix|Not checked: nothing)/.test(line))).toEqual([]);
     expect(lines.filter((line) => line.startsWith("Not checked:"))).toHaveLength(1);
+  });
+
+  it("prints a folder's name in quotes, so it can't read as our answer", () => {
+    const named = "kitchen can be read and sent. Read: 3 pages. Next, old";
+    write(`boards/${named}/notes.txt`, "x");
+    const text = reportText(checkBoards(root));
+    expect(text).toContain(`\n“boards/${named}” can't be read or sent yet.`);
+    expect(text).not.toMatch(/^boards\/kitchen/m);
+  });
+
+  it("prints 50 boards, those to fix first, and counts the rest; --json has them all", () => {
+    for (let i = 0; i < 60; i++) for (const file of ["index.html", "README.md"]) write(`boards/b${String(i).padStart(2, "0")}/${file}`, file === "README.md" ? readme({}, "") : "<p>");
+    rmSync(join(root, "boards/b58/index.html"));
+    const report = checkBoards(root);
+    expect(report.boards).toHaveLength(61);
+    const text = reportText(report);
+    expect(text.match(/can be read and sent\.|can't be read or sent yet\./g)).toHaveLength(50);
+    expect(text).toContain("(“boards/b58”) can't be read or sent yet.");
+    expect(text).toContain("… 11 more boards, none with anything to fix. All of them are in --json.");
+    for (let i = 0; i < 60; i++) rmSync(join(root, `boards/b${String(i).padStart(2, "0")}/index.html`), { force: true });
+    expect(reportText(checkBoards(root))).toContain("… 11 more boards, 10 of them with something to fix.");
+  });
+
+  it("stays quick on pages full of links that lead nowhere", () => {
+    const fill = (piece: (i: number) => string) => { let text = ""; for (let i = 0; text.length < 199_900; i++) text += piece(i); return text; };
+    write("boards/garden/big.js", fill((i) => `"p${i}";`).slice(0, 199_990));
+    for (let n = 0; n < 20; n++) write(`boards/garden/many-${n}.html`, fill((i) => `<a href=x${n}-${i}>`));
+    for (let n = 0; n < 5; n++) write(`boards/garden/parts-${n}.html`, `<script src=big.js></script>${fill((i) => `<a href=#q${n}-${i}>`)}`.slice(0, 199_990));
+    const started = performance.now();
+    const report = one();
+    expect(performance.now() - started).toBeLessThan(15_000);
+    expect(report.to_know.length).toBeGreaterThan(200_000);
+  }, 60_000);
+
+  it("asks Git once for each file and once for the commits, however many texts a page is compared with", () => {
+    for (let i = 0; i < 12; i++) { write(`boards/garden/p${i}.html`, "<p>"); save(); write(`boards/garden/t${i}.md`, "x"); save(); }
+    const log = join(root, "..", `asked-${Date.now()}`);
+    vi.stubEnv("GIT_TRACE", log);
+    try {
+      const report = one();
+      // Each page is older than its neighbour text and those after it.
+      expect(report.to_know.filter(({ code }) => code === "text_after_page")).toHaveLength(12);
+      expect(report.to_know.find(({ page: from }) => from === "p11.html")!.message).toBe("The text changed after the page: “t11.md” was saved after “p11.html”. README.md doesn't say which text this page shows.");
+      const asked = readFileSync(log, "utf8").split("\n").filter((line) => /trace: built-in: git /.test(line));
+      expect(asked.filter((line) => /git log /.test(line)).length).toBeLessThanOrEqual(30);
+      expect(asked.filter((line) => /git rev-list /.test(line))).toHaveLength(1);
+      expect(asked.length).toBeLessThan(50);
+    } finally { vi.unstubAllEnvs(); rmSync(log, { force: true }); }
+  });
+
+  it("tells later from earlier across branches, and doesn't where neither came first", () => {
+    git("checkout", "-q", "-b", "side");
+    write("boards/garden/costs.md", "On the side.\n"); save();
+    git("checkout", "-q", "-");
+    write("boards/garden/costs.html", page("Meanwhile")); save();
+    git("merge", "-q", "--no-edit", "side");
+    expect(messages()).toEqual(["Can't tell whether the text changed after “costs.html”: this copy's history doesn't say."]);
+    write("boards/garden/costs.md", "After both.\n"); save();
+    expect(messages()).toEqual(["The text changed after the page: “costs.md” was saved after “costs.html”."]);
+  });
+
+  it("doesn't compare a page with more than 100 texts", () => {
+    for (let i = 0; i < 100; i++) write(`boards/garden/t${i}.md`, "x");
+    write("boards/garden/extra.html", "<p>");
+    save();
+    expect(messages()).toEqual(["Can't tell whether the text changed after “extra.html”: there are too many files here to compare them all."]);
   });
 
   it("answers through the command: 0 for yes, 1 for no, and usage for anything else", async () => {

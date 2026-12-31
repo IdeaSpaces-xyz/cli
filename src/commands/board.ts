@@ -9,8 +9,8 @@
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { inspectFrontmatterSyntax, parseFrontmatter, parseMap } from "@ideaspaces/protocol";
-import { listFolderFiles, readFileWithin, readGit, TooManyFiles, type FolderFiles } from "../local/folder-files.js";
-import { cssLoads, pageNames, pointsTo, type PageNames } from "../local/page-links.js";
+import { gitReader, listFolderFiles, readFileWithin, TooManyFiles, unsavedFiles, type FolderFiles } from "../local/folder-files.js";
+import { betweenQuotes, cssLoads, pageNames, pointsTo, type PageNames } from "../local/page-links.js";
 import { hostedRepoTarget } from "../local/plain.js";
 import { createOutput } from "../output.js";
 import { SIZE_CAP_BYTES } from "../sync-push.js";
@@ -30,6 +30,12 @@ const SITE = {
 const REPOS_OWN = /^(?:_agent\/|\.git(?:attributes|ignore)$)/;
 /** Lines of one kind printed for one board; the rest are counted, and all of them are in `--json`. */
 const MOST_LINES = 12;
+/** Boards printed; the rest are counted the same way. */
+const MOST_BOARDS = 50;
+/** Files whose last save is looked up in one run: Git is asked once for each. */
+const MOST_ASKED = 1_000;
+/** A page whose text isn't known is compared with every text of the board, up to this many. */
+const MOST_TEXTS = 100;
 
 export interface Finding {
   code: string;
@@ -102,33 +108,80 @@ function textsOf(readme: string, pages: string[], texts: Set<string>): Map<strin
   return shown;
 }
 
-/** Whether a text was saved after its page, from this copy's history. Never from the files' dates: a fresh copy gives them all the same one. */
-function order(top: string, prefix: string) {
-  const changed = readGit(top, ["status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all", "--", prefix || "."]);
-  const whole = readGit(top, ["rev-parse", "--is-shallow-repository"])?.trim() === "false";
-  const unsaved = new Set((changed ?? "").split("\0").map((entry) => entry.slice(3)));
-  const saved = new Map<string, string>();
-  const lastSaved = (path: string): string => {
-    if (!saved.has(path)) saved.set(path, readGit(top, ["log", "-1", "--format=%H", "--", path])?.trim() ?? "");
+type Order = "in_line" | "text_after" | "unsaved_after" | keyof typeof CANT_TELL;
+const CANT_TELL = {
+  both_unsaved: "both have changes that aren't saved yet",
+  no_history: "this copy's history doesn't say",
+  own_filter: "this repo has a Git filter of its own for one of them, and a check doesn't run it",
+  settings: "this repo's Git settings couldn't all be read, so nothing was compared",
+  too_many: "there are too many files here to compare them all",
+} as const;
+
+/**
+ * Whether a text was saved after its page, from this copy's history. Never from the files' dates: a fresh copy gives
+ * them all the same one. One for the whole repo, so Git is asked once for what is unsaved, once for the commits, and
+ * once for each file.
+ */
+function historyOf(top: string) {
+  const git = gitReader(top);
+  const unsaved = unsavedFiles(top);
+  const whole = git(["rev-parse", "--is-shallow-repository"])?.trim() === "false";
+  /** The commit that saved a file last; "" when history has none, null when too many were asked for. */
+  const saved = new Map<string, string | null>();
+  const lastSaved = (path: string): string | null => {
+    if (!saved.has(path)) saved.set(path, saved.size < MOST_ASKED ? git(["log", "-1", "--format=%H", "--", path])?.trim() ?? "" : null);
     return saved.get(path)!;
   };
-  return (page: string, text: string): "in_line" | "text_after" | "unsaved_after" | "both_unsaved" | "no_history" => {
-    if (changed === null) return "no_history";
-    if (unsaved.has(prefix + page)) return unsaved.has(prefix + text) ? "both_unsaved" : "in_line";
-    if (unsaved.has(prefix + text)) return "unsaved_after";
-    const [p, t] = [lastSaved(prefix + page), lastSaved(prefix + text)];
-    if (!p || !t || !whole) return "no_history";
-    if (p === t || readGit(top, ["merge-base", "--is-ancestor", t, p]) !== null) return "in_line";
-    return readGit(top, ["merge-base", "--is-ancestor", p, t]) !== null ? "text_after" : "no_history";
+  /** Each commit with its parents, parents first. */
+  let commits: { lines: string[]; at: Map<string, number> } | undefined;
+  /** Of these commits, which are in the history of which. */
+  const within = (asked: Set<string>): ((older: string, newer: string) => boolean) => {
+    if (!commits) {
+      const lines = (git(["rev-list", "--topo-order", "--reverse", "--parents", "HEAD"]) ?? "").split("\n").filter(Boolean);
+      commits = { lines, at: new Map(lines.map((line, i) => [line.split(" ", 1)[0]!, i])) };
+    }
+    const { lines, at } = commits;
+    const bits = new Map([...asked].filter((commit) => at.has(commit)).map((commit, i) => [commit, 1n << BigInt(i)]));
+    const holds = new Map<string, bigint>();
+    // Whatever joins two of them lies between the first and the last.
+    let [first, last] = [Infinity, -1];
+    for (const commit of bits.keys()) { first = Math.min(first, at.get(commit)!); last = Math.max(last, at.get(commit)!); }
+    for (let i = first; i <= last; i++) {
+      const [commit, ...parents] = lines[i]!.split(" ");
+      const all = parents.reduce((sum, parent) => sum | (holds.get(parent) ?? 0n), bits.get(commit!) ?? 0n);
+      if (all) holds.set(commit!, all);
+    }
+    return (older, newer) => ((holds.get(newer) ?? 0n) & (bits.get(older) ?? 0n)) !== 0n;
+  };
+
+  /** Pages and texts by their paths from the top. */
+  return (pairs: ReadonlyArray<{ page: string; text: string }>): Order[] => {
+    const first = pairs.map(({ page, text }): Order | { page: string; text: string } => {
+      if (unsaved === "settings") return "settings";
+      if (unsaved === null) return "no_history";
+      if (unsaved.undetermined.has(page) || unsaved.undetermined.has(text)) return "own_filter";
+      if (unsaved.changed.has(page)) return unsaved.changed.has(text) ? "both_unsaved" : "in_line";
+      if (unsaved.changed.has(text)) return "unsaved_after";
+      if (!whole) return "no_history";
+      const [p, t] = [lastSaved(page), lastSaved(text)];
+      if (p === null || t === null) return "too_many";
+      return !p || !t ? "no_history" : p === t ? "in_line" : { page: p, text: t };
+    });
+    const apart = first.filter((is) => typeof is !== "string");
+    const isIn = apart.length ? within(new Set(apart.flatMap(({ page, text }) => [page, text]))) : undefined;
+    return first.map((is) => (typeof is === "string" ? is : isIn!(is.text, is.page) ? "in_line" : isIn!(is.page, is.text) ? "text_after" : "no_history"));
   };
 }
 
-function checkOne(all: FolderFiles, folder: string, identity: string | null): BoardReport {
+function checkOne(all: FolderFiles, folder: string, identity: string | null, order: () => ReturnType<typeof historyOf>): BoardReport {
   const prefix = folder === "." ? "" : `${folder}/`;
   const refused: Finding[] = [];
   const toKnow: Finding[] = [];
+  const known = new Set<string>();
   const know = (code: string, message: string, more: Partial<Finding> = {}): void => {
-    if (!toKnow.some((known) => known.message === message)) toKnow.push({ code, message, ...more });
+    if (known.has(message)) return;
+    known.add(message);
+    toKnow.push({ code, message, ...more });
   };
 
   // What the site would show, by its name there; and what it would leave out.
@@ -196,11 +249,21 @@ function checkOne(all: FolderFiles, folder: string, identity: string | null): Bo
     if (html === null) continue;
     names.set(page, pageNames(html));
   }
-  /** Every script of a page that is here: a script can make a part, so one it names isn't called missing. */
-  const scriptsOf = (page: string): string[] => {
+  /** What the scripts of a page that is here could name a part: a script can make one, so it isn't called missing. */
+  const quotedIn = new Map<string, Set<string>>();
+  const fromScripts = new Map<string, Set<string>[]>();
+  const scriptsOf = (page: string): Set<string>[] => {
+    let scripts = fromScripts.get(page);
+    if (scripts) return scripts;
     const found = names.get(page)!;
+    scripts = found.scripts.filter((script) => script.trim()).map(betweenQuotes);
     const files = found.loads.flatMap((address) => { const at = pointsTo(address, page); return at.to === "file" && /\.m?js$/i.test(at.path) && here.has(at.path) ? [at.path] : []; });
-    return [...found.scripts, ...[...new Set(files)].map((file) => read(file) ?? "")].filter((script) => script.trim());
+    for (const file of new Set(files)) {
+      if (!quotedIn.has(file)) quotedIn.set(file, betweenQuotes(read(file) ?? ""));
+      scripts.push(quotedIn.get(file)!);
+    }
+    fromScripts.set(page, scripts);
+    return scripts;
   };
   const gone = (path: string): string =>
     left.has(path) ? "which the site leaves out"
@@ -231,7 +294,7 @@ function checkOne(all: FolderFiles, folder: string, identity: string | null): Bo
       else if (at.to === "file" && at.part && at.part !== "top" && names.has(at.path)) {
         if (names.get(at.path)!.parts.has(at.part)) continue;
         const scripts = scriptsOf(at.path);
-        if (scripts.some((script) => ["\"", "'", "`"].some((quote) => script.includes(quote + at.part + quote)))) continue;
+        if (scripts.some((quotes) => quotes.has(at.part))) continue;
         know("part_missing", `${said(page)} links to ${what}, and ${at.path === page ? "it" : said(at.path)} has no part with that name${scripts.length ? ", unless a script makes it" : ""}.`, more);
       }
     }
@@ -244,23 +307,26 @@ function checkOne(all: FolderFiles, folder: string, identity: string | null): Bo
   // The text is the truth, so a page older than its text is named.
   if (texts.size && pages.length) {
     const shown = textsOf(readme ?? "", pages, texts);
-    const compare = all.repo ? order(all.top, prefix) : () => "no_history" as const;
-    const unknown = new Map<string, string[]>();
-    for (const page of pages) {
+    const every = texts.size > MOST_TEXTS ? [] : [...texts];
+    const pairs = pages.flatMap((page) => (shown.has(page) ? [shown.get(page)!] : every).map((text) => ({ page, text })));
+    const is = all.repo ? order()(pairs.map(({ page, text }) => ({ page: prefix + page, text: prefix + text }))) : pairs.map(() => "no_history" as const);
+    const compared = new Map<string, Array<{ text: string; is: Order }>>(pages.map((page) => [page, []]));
+    pairs.forEach(({ page, text }, i) => compared.get(page)!.push({ text, is: is[i]! }));
+    const unknown = new Map<keyof typeof CANT_TELL, string[]>();
+    for (const [page, answers] of compared) {
       const own = shown.get(page);
-      const answers = (own ? [own] : [...texts]).map((text) => ({ text, is: compare(page, text) }));
       const after = answers.filter(({ is }) => is === "text_after" || is === "unsaved_after");
       if (after.length) {
         const which = own ? said(own) : oneOf(after.map(({ text }) => text));
         const unsaved = after.some(({ is }) => is === "unsaved_after");
         know("text_after_page", `The text changed after the page: ${which} ${unsaved ? "has changes that aren't saved yet, and" : "was saved after"} ${said(page)}${unsaved ? " has none" : ""}.${own ? "" : " README.md doesn't say which text this page shows."}`, { page, text: after[0]!.text });
       } else {
-        const why = answers.find(({ is }) => is !== "in_line")?.is;
-        if (why) unknown.set(why, [...(unknown.get(why) ?? []), page]);
+        const why = answers.length ? answers.map(({ is }) => is).find((is): is is keyof typeof CANT_TELL => is in CANT_TELL) : "too_many";
+        if (why) unknown.has(why) ? unknown.get(why)!.push(page) : unknown.set(why, [page]);
       }
     }
     for (const [why, which] of unknown) {
-      know("order_unknown", `Can't tell whether the text changed after ${oneOf(which)}: ${why === "both_unsaved" ? "both have changes that aren't saved yet" : "this copy's history doesn't say"}.`, { page: which[0] });
+      know("order_unknown", `Can't tell whether the text changed after ${oneOf(which)}: ${CANT_TELL[why]}.`, { page: which[0] });
     }
   }
 
@@ -298,7 +364,8 @@ export function checkBoards(folder: string, named = true): CheckReport {
     code: "file_too_large", path: file.path,
     message: `${said(file.path)} is ${several(file.bytes, "byte")}, over the ${SIZE_CAP_BYTES.toLocaleString("en-US")} IdeaSpaces takes.`,
   }));
-  const boards = boardsIn(all, from).map((at) => checkOne(all, at, identity));
+  let history: ReturnType<typeof historyOf> | undefined;
+  const boards = boardsIn(all, from).map((at) => checkOne(all, at, identity, () => (history ??= historyOf(all.top))));
   return { schema: "ideaspaces.board-check.v1", ok: !refused.length && boards.every((one) => one.ok), repo: all.top, refused, boards, not_checked: NOT_CHECKED };
 }
 
@@ -314,13 +381,21 @@ export function reportText(report: CheckReport): string {
     list("To fix", report.refused);
     lines.push("");
   }
-  for (const one of report.boards) {
-    const at = one.folder === "." ? "the top of this folder" : one.folder;
+  // Where not all are printed, the ones to fix come first.
+  const boards = report.boards.length > MOST_BOARDS ? [...report.boards].sort((a, b) => Number(a.ok) - Number(b.ok)) : report.boards;
+  for (const one of boards.slice(0, MOST_BOARDS)) {
+    // A folder's name is its author's words too.
+    const at = one.folder === "." ? "the top of this folder" : quoted(remoteLine(one.folder, 300));
     const verdict = !one.ok ? "can't be read or sent yet" : report.refused.length ? "can be read. It can't be sent yet, for the reason above" : "can be read and sent";
-    lines.push(`${one.name ? `${said(one.name)} (${remoteLine(at, 300)})` : remoteLine(at, 300)} ${verdict}.`);
+    lines.push(`${one.name ? `${said(one.name)} (${at})` : at} ${verdict}.`);
     list("To fix", one.refused);
     list("To know", one.to_know);
     lines.push(`  Read: ${several(one.read.pages, "page")}, ${several(one.read.texts, "text")}, ${several(one.read.files, "file")} in all.`, "");
+  }
+  const rest = boards.slice(MOST_BOARDS);
+  if (rest.length) {
+    const stopped = rest.filter((one) => !one.ok).length;
+    lines.push(`… ${several(rest.length, "more board")}, ${stopped ? `${stopped.toLocaleString("en-US")} of them with something to fix` : "none with anything to fix"}. All of them are in --json.`, "");
   }
   lines.push(`Not checked: ${report.not_checked.join("; ")}.`);
   return lines.join("\n");
@@ -353,7 +428,7 @@ and what the site doesn't show. It ends with what it didn't check.`,
     }
     try {
       if (folder !== undefined && !statSync(folder).isDirectory()) {
-        output.error(`${folder} is a file. Name the folder it is in.`);
+        output.error(`${said(folder)} is a file. Name the folder it is in.`);
         return 1;
       }
       const report = checkBoards(folder ?? process.cwd(), folder !== undefined);
@@ -361,8 +436,8 @@ and what the site doesn't show. It ends with what it didn't check.`,
       return report.ok ? 0 : 1;
     } catch (error) {
       if (error instanceof TooManyFiles) output.error("Not checked: there are too many files here. Name the board's own repo.");
-      else if ((error as NodeJS.ErrnoException).code === "ENOENT") output.error(`Not checked: ${folder ?? "this folder"} isn't there.`);
-      else output.error(`Not checked: ${error instanceof Error ? error.message : String(error)}`);
+      else if ((error as NodeJS.ErrnoException).code === "ENOENT") output.error(`Not checked: ${folder === undefined ? "this folder" : said(folder)} isn't there.`);
+      else output.error(`Not checked: ${remoteLine(error instanceof Error ? error.message : String(error), 500)}`);
       return 1;
     }
   },
