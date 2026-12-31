@@ -14,6 +14,7 @@ import {
   type CurrentMap, type Entry, type EntrySource, type TimeCursor, type TimeKeeping,
 } from "@ideaspaces/protocol";
 import { repoRoot } from "../git.js";
+import { singleLine } from "./claims.js";
 import { attachmentText, loadThread, parseTimeCursor, type LocalThread } from "./threads.js";
 
 export interface FolderState {
@@ -185,5 +186,6 @@ export function renderFolderState(state: FolderState): string {
   const map = state.current_map;
   lines.push(`  current Map: ${map.status === "none" ? `none (${map.reason === "empty" ? "no entries yet" : map.reason === "opening_unknown" ? "the opening was not read" : "no entry carries one"})` : `${map.status === "opening" ? "the opening entry" : "entry"} ${map.post}${map.kind && map.kind !== "post" ? ` (${map.kind})` : ""} · ${map.members} member${map.members === 1 ? "" : "s"}`}`);
   lines.push(`  entries: ${state.entries}${state.keeping === "agreement" ? ` · notes: ${state.notes}` : ""}${state.unreadable.length ? ` · unreadable: ${state.unreadable.length}` : ""}${state.superseded.length ? ` · superseded: ${state.superseded.join(", ")}` : ""}`);
-  return lines.join("\n");
+  // A name, an id or a link in it is what a writer typed: each row stays one line.
+  return lines.map((line, i) => `${i ? "  " : ""}${singleLine(line, Number.MAX_SAFE_INTEGER)}`).join("\n");
 }

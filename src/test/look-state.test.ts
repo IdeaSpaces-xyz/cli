@@ -101,6 +101,37 @@ describe("look on a folder that keeps time", () => {
     expect((await look(["_threads/decision"], { "as-of": "2020-01-01" })).data.state).toMatchObject({ entries: 0, as_of: { excluded: 4 } });
   }, 60_000); // Several looks with Git startup exceed 5 s on Windows.
 
+  it("prints each row of the state on one line, whatever a writer put in it", async () => {
+    // Every value a writer can type holds each kind of line break, followed by a copy of one of our rows.
+    const many = (word: string) => word + ["\n", "\r", "\r\n", "\u0085", "\u2028", "\u2029", "\v", "\f"].map((brk) => `${brk}  COPIED ${word}`).join("");
+    const y = (word: string) => JSON.stringify(many(word));
+    const copied = (text: string) => text.split(/[\n\r\u0085\u2028\u2029\v\f]/).filter((line) => /^\s*COPIED/.test(line));
+    const t = createThread("decision", "A decision", root);
+    entry(t.path, "2026-10-01-opening.md", "msg_open", `author: ${y("author")}\nname: ${y("name")}\nsummary: ${y("summary")}\nattached_to: ${y("post:msg_origin")}\n`);
+    entry(t.path, "2026-10-02-map.md", JSON.stringify(many("msg_map")), `kind: ${y("snapshot")}\nto: ${y("Bea")}\nauthor: Ada\nmap:\n  roots: []\n  members:\n    - address: https://example.org/a\n`);
+    entry(t.path, "2026-10-03-moved.md", "msg_moved", `kind: reframe\nname: ${y("new name")}\nsummary: ${y("new summary")}\nparent: ${y("post:msg_new")}\nabout: [${y("https://example.org/about")}]\n`);
+    entry(t.path, "2026-10-04-fixed.md", "msg_fixed", `kind: correction\nsupersedes: ${y("msg_map")}\n`);
+    const memory = join(root, "memory");
+    mkdirSync(join(memory, "_agent"), { recursive: true });
+    writeFileSync(join(memory, "_agent", "agreement.md"), "---\nname: Agreement — Memory\nsummary: Lessons.\nkeeps_time: true\n---\n# Memory\n");
+    entry(memory, "2026-11-01-a.md", "mem_a", `kind: reframe\nname: ${y("memory")}\nsummary: ${y("lessons")}\nabout: [${y("https://example.org/lessons")}]\n`);
+    git("add", "-A"); git("commit", "-q", "-m", "threads");
+
+    for (const folder of ["_threads/decision", "memory"]) {
+      for (const depth of ["summary", "children"]) {
+        const { data, exit, err } = await look([folder], { depth });
+        expect(exit, err).toBe(0);
+        const end = data.text.search(/\n(?:Terms here|Look:)/);
+        expect(end).toBeGreaterThan(0);
+        const state = data.text.slice(0, end);
+        expect(copied(state), `${folder} ${depth}`).toEqual([]);
+        expect(state).toMatch(/^State of .*\n  name: .*COPIED/);
+      }
+    }
+    // The data keeps the name as its writer typed it.
+    expect((await look(["memory"])).data.state.name).toBe(many("memory"));
+  }, 60_000);
+
   it("passes AX's four memory checks on a folder that keeps time by its Agreement: add, supersede, as of, since", async () => {
     const memory = join(root, "memory");
     mkdirSync(join(memory, "_agent"), { recursive: true });
