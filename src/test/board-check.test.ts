@@ -247,7 +247,7 @@ describe("board check", () => {
   });
 
   it("prints a folder's name in quotes, so it can't read as our answer", () => {
-    const named = "kitchen can be read and sent. Read: 3 pages. Next, old";
+    const named = "kitchen can be read and sent. Read 3 pages. Next, old";
     write(`boards/${named}/notes.txt`, "x");
     const text = reportText(checkBoards(root));
     expect(text).toContain(`\n“boards/${named}” can't be read or sent yet.`);
