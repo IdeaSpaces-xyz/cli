@@ -14,6 +14,7 @@ import { navigateCommand } from "./commands/navigate.js";
 import { mapCommand } from "./commands/map.js";
 import { postCommand } from "./commands/post.js";
 import { inspectCommand } from "./commands/inspect.js";
+import { boardCommand } from "./commands/board.js";
 import { statusCommand } from "./commands/status.js";
 import { syncCommand } from "./commands/sync.js";
 import { pushCommand } from "./commands/push.js";
@@ -113,6 +114,7 @@ const topLevel: CommandDef[] = [
   mapCommand,
   postCommand,
   inspectCommand,
+  boardCommand,
   statusCommand,
   timesCommand,
   shareCommand,

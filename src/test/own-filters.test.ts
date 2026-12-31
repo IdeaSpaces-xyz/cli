@@ -48,6 +48,9 @@ beforeEach(() => {
   writeFileSync(join(space, "_agent", "agreement.md"), "---\nname: Test\nsummary: Test.\nroot_node_id: n_cccccccccccccccccccccccc\n---\n\n# Test\n");
   writeFileSync(join(space, "note.md"), note("plain 1"));
   writeFileSync(join(space, "notes", "two.md"), note("plain 1"));
+  // The top is a board too: one page, whose text is note.md.
+  writeFileSync(join(space, "index.html"), "<p>plain</p>\n");
+  writeFileSync(join(space, "README.md"), note("[Page](index.html), [as text](note.md)"));
   git(space, "add", "."); git(space, "commit", "-q", "-m", "initial");
   const opened = cli("threads", "new", "work", "--about", "Work", "--summary", "Begin.");
   if (opened.status !== 0) throw new Error(opened.stderr);
@@ -63,6 +66,7 @@ const inLanguage = (language: string) => { beforeEach(() => { vi.stubEnv("LC_ALL
 const READS = [
   "map", "map .", "map . --kind threads", "navigate", "look .", "look note.md", "look notes", "look _threads/THREAD", "status", "search plain",
   "catalog", "threads list", "threads open _threads/THREAD", "threads open _threads/THREAD --since 2020-01-01", "threads check",
+  "board check",
 ];
 
 describe.skipIf(!posix).each(["clean", "process"] as const)("a folder whose own settings name a filter (%s)", (kind) => {
@@ -100,6 +104,19 @@ describe.skipIf(!posix)("what is said of a file with such a filter", () => {
     expect(json("map")).toMatchObject({ dirty: false, portable: false, undetermined: ["note.md"] });
     expect(cli("map").stdout).toContain("State: couldn't tell for 1 file");
     expect(json("search", "plain")).toMatchObject({ dirty: false, map_status: "projection_pending", undetermined: ["note.md"] });
+  });
+  it("board check can't tell whether that text came after its page, and still says it of another", () => {
+    const unknown = "Can't tell whether the text changed after “index.html”: this repo has a Git filter of its own for one of them, and a check doesn't run it.";
+    expect(json("board", "check")).toMatchObject({ ok: true, boards: [{ to_know: expect.arrayContaining([expect.objectContaining({ code: "order_unknown", message: unknown })]) }] });
+    writeFileSync(join(space, "two.html"), "<p>plain</p>\n"); writeFileSync(join(space, "two.txt"), "1\n");
+    git(space, "add", "two.html", "two.txt"); git(space, "commit", "-q", "-m", "two", "--", "two.html", "two.txt");
+    writeFileSync(join(space, "two.md"), "plain\n"); marked();
+    const said = json("board", "check").boards[0].to_know;
+    expect(said).toContainEqual(expect.objectContaining({ code: "text_after_page", page: "two.html", text: "two.md" }));
+    // Staged is a change, whatever the filter does.
+    git(space, "add", "note.md"); marked();
+    expect(json("board", "check").boards[0].to_know).toContainEqual(expect.objectContaining({ code: "text_after_page", page: "index.html", text: "note.md" }));
+    expect(marked()).toBe(false);
   });
   it("the threads check doesn't say it was made", () => {
     writeFileSync(join(space, post), readFileSync(join(space, post), "utf8").replace("Begin.", "Begun."));
@@ -165,6 +182,12 @@ describe.skipIf(!posix).each(LANGUAGES.flatMap((language) => [[language, "clean"
     expect(`${answer.stderr}${answer.stdout}`).not.toMatch(/\bclean\b|unchanged|is made|were made/);
     expect(answer.stdout).not.toContain("keeps no history");
     if (answer.status !== 0) expect(answer.stderr).toMatch(/isn't UTF-8|couldn't tell/);
+  });
+  it("board check compares nothing, and says so", () => {
+    const answer = cli("board", "check");
+    expect(answer.status, answer.stderr).toBe(0);
+    expect(answer.stdout).toContain("Can't tell whether the text changed after “index.html”: this repo's Git settings couldn't all be read, so nothing was compared.");
+    expect(marked()).toBe(false);
   });
   it("a look still says where the file is in history, and that it can't tell the rest", () => {
     const look = (at: string) => { const answer = JSON.parse(cli("look", at, "--json").stdout); return answer.data ?? answer; };
@@ -232,7 +255,7 @@ describe.skipIf(!posix)("a submodule", () => {
     writeFileSync(join(inner, "a.md"), "other\n");
     run(space, "status", "--porcelain");
     expect(marked()).toBe(true); // the control
-    for (const line of ["status", "map", "look .", "navigate", "search plain"]) {
+    for (const line of ["status", "map", "look .", "navigate", "search plain", "board check"]) {
       const answer = cli(...line.split(" "), "--json");
       expect(marked(), line).toBe(false);
       expect(answer.stdout, line).not.toContain('"dirty": true');

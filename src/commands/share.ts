@@ -40,6 +40,7 @@ import {
   type PersonShareAddResult,
   type PersonShareStanding,
   type NodeGrant,
+  type NodeGrantEvent,
   type NodePublicAccessResponse,
   type SpaceAccessResponse,
 } from "../auth/api.js";
@@ -51,6 +52,7 @@ import { parseRepoLocator } from "../repo-locator.js";
 import { createOutput, type Output } from "../output.js";
 import { personUndo, removeCommand, standingsOrUndefined, teamUndo, undoText, type ShareUndo } from "../share-undo.js";
 import type { CommandDef, GlobalFlags } from "../types.js";
+import { quoted, remoteLine } from "./hosted-threads.js";
 import { NODE_ID } from "./thread-flags.js";
 import { INVALID_GRADE, parseShareGrade, SHARE_GRADE_FLAG, SHARE_GRADE_HELP, shareGradeLabel } from "../share-grades.js";
 
@@ -69,6 +71,10 @@ const USAGE =
 
 const COLLABORATE_HISTORY_WARNING =
   "Including version history gives them a Git clone with the full history. A downloaded clone cannot be withdrawn.";
+
+/** A team at Collaborate always gets the past: the service gives it with the right to change, and has no way to leave it out. */
+const TEAM_COLLABORATE_WARNING =
+  "At Collaborate, everyone in the team, now or later, gets every earlier version too. A full copy they take cannot be withdrawn.";
 
 /** The session, or null after saying so. Recipient-shaped verbs have no repo id. */
 function requireConfig(output: Output) {
@@ -155,8 +161,13 @@ function rejectLegacyShare(sub: string, output: Output): number {
   return 1;
 }
 
-function recipientName(person: Pick<PersonShareStanding, "user_id" | "name" | "username" | "email">): string {
-  return person.name ?? person.username ?? person.email ?? `user ${person.user_id}`;
+/** Said once above the people of `share list`, when a name is printed there. */
+const PEOPLE_NAMES_NOTE = "Names in quotes are other people's own words.";
+
+/** A person where `share` prints one: the name they chose on one line, in quotes; without one, their address or number. */
+function personText(person: Pick<PersonShareStanding, "user_id" | "name" | "username" | "email">): string {
+  const name = remoteLine(person.name, 60) || remoteLine(person.username, 60);
+  return name ? quoted(name) : remoteLine(person.email, 254) || `user ${person.user_id}`;
 }
 
 /** Derive a product grade only from an exact direct bundle. */
@@ -184,8 +195,9 @@ function invitationDeliverySummary(invite: {
 }): string {
   if (invite.delivery_status === "sent") return "";
   if (invite.delivery_status === "sending") return "; delivery in progress";
+  const why = remoteLine(invite.delivery_error);
   const state = invite.delivery_status === "failed"
-    ? `; delivery failed${invite.delivery_error ? ` (${invite.delivery_error})` : ""}`
+    ? `; delivery failed${why ? ` (${why})` : ""}`
     : "; delivery status unknown";
   if (invite.can_resend) return `${state}; resend available`;
   const wait = invite.resend_retry_after_seconds;
@@ -414,11 +426,16 @@ async function shareWithTeam(
   const history = historyChoice(flags, output);
   if (history === null) return 1;
   if (history) {
-    output.error("Hosted history is person-specific and cannot be attached to a team grade.");
+    output.error("A team gets every earlier version at Collaborate, and never at Explore or Copy. Leave out --history. Nothing was shared.");
     return 1;
   }
   const grade = parseGrade(flags, output);
   if (!grade) return 1;
+  // As for a person: said no to history, and asked for the grade that carries it.
+  if (grade === "collaborate" && flags.history !== undefined) {
+    output.error("At Collaborate a team always gets every earlier version, so it can't be shared with history off. Choose Explore or Copy. Nothing was shared.");
+    return 1;
+  }
   const config = requireConfig(output);
   if (!config) return 1;
   const target = await resolveTarget(repoFlag(flags), config, output);
@@ -437,6 +454,8 @@ async function shareWithTeam(
     return 1;
   }
 
+  // Said before the write, and on stderr, so --json and --quiet carry it too.
+  if (grade === "collaborate") output.error(TEAM_COLLABORATE_WARNING);
   // Read what the team holds before changing it: an earlier grade is restored, not removed.
   const before = await listTeamShares(config, target).then(
     (collection) => collection.relationships.find((row) => row.org_node_id === matches[0].org_node_id) ?? null,
@@ -449,7 +468,7 @@ async function shareWithTeam(
     { ...result, ...undo },
     (unchanged
       ? `${hostname} already has ${shareGradeLabel(grade)} access.`
-      : `${hostname}'s access is now ${shareGradeLabel(grade)}.`) + undoText(undo),
+      : `${hostname}'s access is now ${shareGradeLabel(grade)}${grade === "collaborate" ? ", with every earlier version" : ""}.`) + undoText(undo),
   );
   return 0;
 }
@@ -505,6 +524,7 @@ async function listProductAccess(rest: string[], flags: Flags, output: Output): 
   lines.push("", "People");
   const standings = people?.standings ?? [];
   if (!people) lines.push("  accepted access unavailable");
+  if (standings.some((standing) => personText(standing).startsWith("“"))) lines.push(PEOPLE_NAMES_NOTE);
   for (const standing of standings) {
     const grade = personStandingGrade(standing);
     const history = standing.direct_capabilities.includes("history") ? " + history" : "";
@@ -513,13 +533,13 @@ async function listProductAccess(rest: string[], flags: Flags, output: Output): 
       (capability) => !standing.direct_capabilities.includes(capability),
     );
     lines.push(
-      `  ${recipientName(standing).padEnd(24)} ${direct}${history}` +
+      `  ${personText(standing).padEnd(24)} ${direct}${history}` +
         (effectiveOnly.length ? `; also ${capabilitySummary(effectiveOnly)} through another path` : ""),
     );
   }
   for (const invite of invites) {
     lines.push(
-      `  ${invite.invited_email.padEnd(24)} invited (${shareGradeLabel(invite.grade)}${invite.share_history ? " + history" : ""})` +
+      `  ${remoteLine(invite.invited_email, 254).padEnd(24)} invited (${shareGradeLabel(invite.grade)}${invite.share_history ? " + history" : ""})` +
         invitationDeliverySummary(invite),
     );
   }
@@ -528,10 +548,10 @@ async function listProductAccess(rest: string[], flags: Flags, output: Output): 
     lines.push("  none");
   }
   if (people && !people.actions.can_add && people.actions.add_blocked_reason) {
-    lines.push(`  You cannot add people here: ${people.actions.add_blocked_reason}`);
+    lines.push(`  You cannot add people here: ${remoteLine(people.actions.add_blocked_reason)}`);
   }
   if (people && !people.actions.can_manage_existing && people.actions.manage_blocked_reason) {
-    lines.push(`  You cannot change who has it: ${people.actions.manage_blocked_reason}`);
+    lines.push(`  You cannot change who has it: ${remoteLine(people.actions.manage_blocked_reason)}`);
   }
 
   lines.push("", "Teams");
@@ -542,7 +562,7 @@ async function listProductAccess(rest: string[], flags: Flags, output: Output): 
   } else {
     for (const team of teams.relationships) {
       lines.push(
-        `  ${(team.hostname ?? "unavailable team").padEnd(24)} ${team.grade ? shareGradeLabel(team.grade) : (capabilitySummary(team.direct_capabilities) || "no exact grade")}`,
+        `  ${(remoteLine(team.hostname, 253) || "unavailable team").padEnd(24)} ${team.grade ? shareGradeLabel(team.grade) : (capabilitySummary(team.direct_capabilities) || "no exact grade")}`,
       );
     }
   }
@@ -658,6 +678,12 @@ async function accessStatus(rest: string[], flags: Flags, output: Output): Promi
   return 0;
 }
 
+/** One event is one row. Who did it and who got it are ids, so they stand without quotes. */
+function eventRow(event: NodeGrantEvent): string {
+  const [at, by, action, grantee, capability, source] = [event.at, event.by, event.action, event.grantee, event.capability, event.source].map((value) => remoteLine(value));
+  return `${at}  ${by}  ${action} ${grantee} ${capability} (${source})`;
+}
+
 async function accessLog(rest: string[], flags: Flags, output: Output): Promise<number> {
   if (rest.length > 1 || (rest.length && repoFlag(flags))) {
     output.error("Usage: ideaspaces share log [<repo-url>|--repo <url>] [--node <node-id>]");
@@ -677,7 +703,7 @@ async function accessLog(rest: string[], flags: Flags, output: Output): Promise<
   output.result(
     { repo_id: repoId, node_id: nodeId, scope: "node_grants_only", complete_repo_log: false, events },
     `Grant events for ${nodeId} only (not a repo-wide log; publication and ownership changes absent).\n` +
-      (events.length ? events.map((event) => `${event.at}  ${event.by}  ${event.action} ${event.grantee} ${event.capability} (${event.source})`).join("\n") : `No grant events for ${nodeId}.`),
+      (events.length ? events.map(eventRow).join("\n") : `No grant events for ${nodeId}.`),
   );
   return 0;
 }
@@ -749,13 +775,13 @@ async function removeProductAccess(
     const remains = effectiveCapabilities === null
       ? " Direct access was removed, but remaining access could not be checked."
       : effectiveCapabilities.length
-        ? ` ${recipientName(standing)} still has ${capabilitySummary(effectiveCapabilities)} through another path.`
+        ? ` ${personText(standing)} still has ${capabilitySummary(effectiveCapabilities)} through another path.`
         : "";
     output.result(
       verified,
       (result.status === "removed"
-        ? `Removed direct access for ${recipientName(standing)}.`
-        : `Direct access was already removed for ${recipientName(standing)}.`) + remains,
+        ? `Removed direct access for ${personText(standing)}.`
+        : `Direct access was already removed for ${personText(standing)}.`) + remains,
     );
     return 0;
   }
@@ -856,16 +882,16 @@ async function setHistory(
     output.result(
       result,
       enabled
-        ? `${recipientName(standing)} no longer has a direct person share, so hosted history was not enabled.`
-        : `No direct hosted history remained for ${recipientName(standing)}. Other access was not changed by this command.`,
+        ? `${personText(standing)} no longer has a direct person share, so hosted history was not enabled.`
+        : `No direct hosted history remained for ${personText(standing)}. Other access was not changed by this command.`,
     );
     return 0;
   }
   output.result(
     result,
     result.status === "already_granted"
-      ? `Hosted history was already on for ${recipientName(standing)}.`
-      : `Hosted history is now ${enabled ? "on" : "off"} for ${recipientName(standing)}.` +
+      ? `Hosted history was already on for ${personText(standing)}.`
+      : `Hosted history is now ${enabled ? "on" : "off"} for ${personText(standing)}.` +
           (enabled ? "" : " This may also remove Git access. Copies already downloaded can't be taken back."),
   );
   return 0;
@@ -1008,7 +1034,7 @@ export const shareCommand: CommandDef = {
     "ideaspaces share person @someone --grade explore",
     "ideaspaces share person @someone --grade copy",
     `ideaspaces share person @someone --grade collaborate --history  # ${COLLABORATE_HISTORY_WARNING}`,
-    "ideaspaces share team acme.com --grade collaborate",
+    `ideaspaces share team acme.com --grade collaborate  # ${TEAM_COLLABORATE_WARNING}`,
     "ideaspaces share status --repo https://ideaspaces.xyz/repos/n_0123456789abcdef01234567  # crawls the whole repo; may take a while, exits nonzero on failure",
     "ideaspaces share log --node n_0123456789abcdef01234567 --json  # per-node events; scope identifies this partial log",
     "ideaspaces share list",
