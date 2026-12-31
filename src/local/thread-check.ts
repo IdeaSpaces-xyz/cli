@@ -8,8 +8,9 @@
  * uncommitted edit now. It repairs nothing and ignores READMEs and `_agent/`, which are curated on
  * purpose. One `git log` and one `git status` cover a whole Space.
  */
+import { undeterminedNote } from "@ideaspaces/protocol";
 import { spawnSync } from "node:child_process";
-import { gitBinary, sanitizedGitEnvironment } from "../git.js";
+import { changedOnDisk, gitBinary, LOCAL_READ, ownFilters, type OwnFilters, sanitizedGitEnvironment, SUBMODULE_AT } from "../git.js";
 import { singleLine } from "./claims.js";
 
 /** Nothing is cut: a report names the real file, author and subject. */
@@ -31,8 +32,8 @@ export interface ThreadCheck {
 }
 
 // Reading must not write: `git status` otherwise refreshes the index and can take index.lock under a concurrent commit.
-function git(cwd: string, args: string[]): { ok: boolean; out: string; err: string } {
-  const result = spawnSync(gitBinary(), args, { cwd, encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0" }), maxBuffer: 512 * 1024 * 1024, timeout: 120_000 });
+function git(cwd: string, args: string[], env = sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ })): { ok: boolean; out: string; err: string } {
+  const result = spawnSync(gitBinary(), args, { cwd, encoding: "utf8", env, maxBuffer: 512 * 1024 * 1024, timeout: 120_000 });
   return { ok: !result.error && result.status === 0, out: result.stdout ?? "", err: (result.stderr ?? "").trim() || result.error?.message || "" };
 }
 
@@ -68,6 +69,15 @@ export function checkThreads(threadsDir: string, only?: string): ThreadCheck {
 }
 
 function scan(threadsDir: string, only?: string): ThreadCheck {
+  const filters = ownFilters(sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), threadsDir);
+  const undetermined: string[] = [];
+  const result = compare(threadsDir, only, filters, undetermined);
+  // A post that only looks changed is neither: the check couldn't be made for it, and what was found is still listed.
+  const unknown = undeterminedNote({ undetermined });
+  return unknown ? { ...result, checked: false, note: [result.note, unknown].filter(Boolean).join("; ") } : result;
+}
+
+function compare(threadsDir: string, only: string | undefined, filters: OwnFilters, undetermined: string[]): ThreadCheck {
   const inside = git(threadsDir, ["rev-parse", "--is-inside-work-tree"]);
   if (!inside.ok || inside.out.trim() !== "true") {
     return { checked: false, note: "this folder keeps no history, so there is nothing to check; posts here can't be shown to be unchanged", modified: [] };
@@ -94,9 +104,10 @@ function scan(threadsDir: string, only?: string): ThreadCheck {
   // `status` names paths from the repository root; `log --relative` names them from here.
   const prefix = git(threadsDir, ["rev-parse", "--show-prefix"]).out.trim();
   const fromHere = (path: string) => (prefix && path.startsWith(prefix) ? path.slice(prefix.length) : path);
-  const status = git(threadsDir, ["status", "--porcelain=v1", "-z", "--untracked-files=no", "--", ...scope]);
+  const status = git(threadsDir, ["status", "--porcelain=v1", "-z", "--untracked-files=no", SUBMODULE_AT, "--", ...scope], filters.env);
   if (!status.ok) return { checked: false, note: singleLine(`Git could not report the working tree${status.err ? `: ${status.err.split("\n").pop()}` : ""}`, NO_CUT), modified: [] };
   const entries = status.out.split("\0").filter(Boolean);
+  const apart = new Set(filters.undetermined(changedOnDisk(status.out)));
   for (let i = 0; i < entries.length; i++) {
     const code = entries[i].slice(0, 2), path = fromHere(entries[i].slice(3));
     // A rename or copy names its source in the next entry. The source is gone from this name; the new name is the post's file now.
@@ -104,6 +115,10 @@ function scan(threadsDir: string, only?: string): ThreadCheck {
       const origin = fromHere(entries[++i] ?? "");
       if (code[0] === "R" && origin) add(origin, { kind: "uncommitted-delete" });
       add(path, { kind: "uncommitted-edit" });
+      continue;
+    }
+    if (code === " M" && apart.has(entries[i].slice(3))) {
+      if (postPath(path)) undetermined.push(path);
       continue;
     }
     // Staged as new (`A`, `AM`, `AD`) means it was never committed: an addition, not a change after commit.
