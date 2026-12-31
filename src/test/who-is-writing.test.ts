@@ -296,6 +296,7 @@ describe("an agent cannot stand in for the person", () => {
     const { writerNames } = await import("../local/who-is-writing.js");
     expect(writerNames({ author: "human", written_by: { agent: `agent:${PILOT}`, name: "human" } })).not.toContain("human");
     expect(writerNames({ author: "human", written_by: {} })).toEqual([]);
+    expect(writerNames({ author: "Ann Lee", written_by: null })).toEqual(["Ann Lee"]);
   });
 });
 
