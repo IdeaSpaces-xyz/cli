@@ -2,12 +2,12 @@
   "schema": "ideaspaces.agent-tools",
   "version": 1,
   "cli": {
-    "version": "0.15.2",
-    "commit": "98e70740fa339f45d43b855a6ae99a591caf16bb"
+    "version": "0.15.3",
+    "commit": "81177f1e878e02617a05f59bff37908615aa6466"
   },
   "protocol": {
     "version": "0.40.0",
-    "commit": "4873d918c5eff3eea553f3043512d532e0642c04"
+    "commit": "2ad158251f434558ba7969f71644350e95f6cec3"
   },
   "digest": "sha256:a108e3a6acef2627eff9a51699fae10f58a0ef71fe967e072548d54486749e11",
   "groups": [

@@ -10,7 +10,7 @@ import {
   type MapRoot,
 } from "@ideaspaces/protocol";
 import { isHostedSpaceRecord, loadSpaces, type SpacesMap } from "../auth/spaces.js";
-import { gitAvailability, gitBinary, repoRoot, sanitizedGitEnvironment } from "../git.js";
+import { gitAvailability, gitBinary, GitError, LOCAL_READ, namedStepsOff, type OwnFilters, ownFilters, READ_ONLY, repoRoot, sanitizedGitEnvironment, SUBMODULE_AT } from "../git.js";
 import type { LoadedMapNote } from "./map-note.js";
 import { CHECKOUT_SEARCH_LIMIT, checkoutRootNodeId, inspectSpaceMapRoots, mapContextDir, type SpaceMapRootDrift } from "./space-map.js";
 
@@ -247,7 +247,7 @@ export function readCheckoutAt(
   const git = (args: string[], buffer = 64 * 1024, input?: string) =>
     spawnSync(gitBinary(), ["-C", checkoutPath, ...args], {
       encoding: "utf8",
-      env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0" }),
+      env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0", ...LOCAL_READ }),
       maxBuffer: buffer,
       ...(input === undefined ? {} : { input }),
     });
@@ -276,6 +276,11 @@ export function readCheckoutAt(
   const path = isThreads ? resolveThreadGitPath(position, has) : has(position) ? position : null;
   const object = path === null ? undefined : found.get(path || ".");
   if (path === null || !object || (object.type !== "blob" && object.type !== "tree")) {
+    // A checkout made without some files' content still lists them: say that, not that the commit has no such file.
+    const listed = git(["ls-tree", "-z", "--name-only", commit, "--", ...candidates.filter((c) => c && c !== ".").map((c) => `:(literal)${c}`)]);
+    if (listed.status !== 0 || listed.stdout) {
+      return { status: "git_error", reason: `${position} is in commit ${commit}, but the checkout at ${checkoutPath} was made without its content. Fetch it there with Git, then try again.` };
+    }
     return { status: "missing_path", reason: `${position} is not in commit ${commit}.` };
   }
 
@@ -350,7 +355,7 @@ export function commitDate(checkoutPath: string, commit: string): string | undef
   if (!SHA.test(commit) || gitAvailability().state !== "usable") return undefined;
   const run = spawnSync(gitBinary(), ["-C", checkoutPath, "show", "-s", "--format=%cI", `${commit}^{commit}`], {
     encoding: "utf8",
-    env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0" }),
+    env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0", ...LOCAL_READ }),
   });
   const date = run.status === 0 ? run.stdout.trim() : "";
   return /^\d{4}-\d{2}-\d{2}T/.test(date) ? date : undefined;
@@ -372,8 +377,8 @@ export interface MovedSinceAsk {
 /**
  * Which members of one checkout changed since one pin: in history (the pin against HEAD) and on disk (HEAD against the
  * working tree, with files Git doesn't track yet under a folder member). Three Git calls per checkout, however many members;
- * nothing is written, and Git is asked not to take the index lock. A Map's Note carries no content id or size for this: the
- * pin and the checkout are enough (AX's hypothesis, Integrator's check, 2026-12-22).
+ * nothing is written, and Git is asked not to take the index lock. A submodule counts by the commit it is at. A Map's Note
+ * carries no content id or size for this: the pin and the checkout are enough (AX's hypothesis, Integrator's check, 2026-12-22).
  */
 export function movedSincePin(checkoutPath: string, pin: string, asks: readonly MovedSinceAsk[]): Map<number, MovedSince> {
   const answer = new Map<number, MovedSince>();
@@ -388,10 +393,18 @@ export function movedSincePin(checkoutPath: string, pin: string, asks: readonly 
   const root = (path: string) => path === "" || path === ".";
   // Literal pathspecs: a position is a path, never a glob.
   const specs = [...new Set(asks.map((ask) => root(ask.gitPath) ? "." : `:(literal)${ask.gitPath}`))];
+  let filters: OwnFilters;
+  try {
+    filters = ownFilters(sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), checkoutPath);
+  } catch (error) {
+    if (error instanceof GitError) return unknown(error.message);
+    throw error;
+  }
+  const env = namedStepsOff(filters.env, checkoutPath);
   const names = (args: string[]): string[] | string => {
-    const run = spawnSync(gitBinary(), ["-C", checkoutPath, ...args, "--", ...specs], {
+    const run = spawnSync(gitBinary(), ["-C", checkoutPath, ...READ_ONLY, ...args, "--", ...specs], {
       encoding: "utf8",
-      env: sanitizedGitEnvironment({ GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" }),
+      env,
       maxBuffer: 16 * 1024 * 1024,
     });
     if (run.error) return run.error.message;
@@ -406,16 +419,27 @@ export function movedSincePin(checkoutPath: string, pin: string, asks: readonly 
     return match ? [{ path: match[3]!, added: match[1] === "-" ? undefined : Number(match[1]), removed: match[2] === "-" ? undefined : Number(match[2]) }] : [];
   });
   const history = numstat.map((row) => row.path);
-  const edited = names(["diff", "--name-only", "-z", "--no-renames", "HEAD"]);
-  if (typeof edited === "string") return unknown(`Git could not compare HEAD with the files on disk here: ${edited}`);
+  // `diff` notes file times again in the index. With a filter off that would be from half a comparison, and a later commit
+  // would leave the change out: there `status` answers, which writes nothing.
+  const compared = names(filters.own
+    ? ["status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", SUBMODULE_AT]
+    : ["diff", "--name-only", "-z", "--no-renames", SUBMODULE_AT, "HEAD"]);
+  if (typeof compared === "string") return unknown(`Git could not compare HEAD with the files on disk here: ${compared}`);
+  const edited = filters.own ? compared.map((entry) => entry.slice(3)) : compared;
   const added = names(["ls-files", "--others", "--exclude-standard", "-z"]);
   if (typeof added === "string") return unknown(`Git could not list the new files here: ${added}`);
-  const disk = [...edited, ...added];
+  // What is staged differs from HEAD in any case.
+  const apart = new Set(filters.undetermined(compared.filter((entry) => entry.startsWith(" M")).map((entry) => entry.slice(3))));
+  const disk = [...edited.filter((path) => !apart.has(path)), ...added];
   const under = (path: string, list: readonly string[]) => root(path) ? list.length > 0 : list.some((name) => name === path || name.startsWith(`${path}/`));
   for (const ask of asks) {
     const inHistory = under(ask.gitPath, history);
     const onDisk = under(ask.gitPath, disk);
     const rows = numstat.filter((row) => root(ask.gitPath) || row.path === ask.gitPath || row.path.startsWith(`${ask.gitPath}/`));
+    if (!inHistory && !onDisk && under(ask.gitPath, [...apart])) {
+      answer.set(ask.key, { state: "unknown", reason: "a filter of this repository's own settings applies to it, and a read doesn't run that" });
+      continue;
+    }
     const lines = rows.some((row) => row.added !== undefined) ? { added: rows.reduce((sum, row) => sum + (row.added ?? 0), 0), removed: rows.reduce((sum, row) => sum + (row.removed ?? 0), 0) } : undefined;
     answer.set(ask.key, inHistory || onDisk ? { state: "moved", history: inHistory, disk: onDisk, ...(inHistory && lines ? { lines } : {}) } : { state: "unchanged" });
   }
