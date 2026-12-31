@@ -157,6 +157,18 @@ describe("Thread launch (local and hosted)", () => {
     expect(launch.orientation).toContain("Can we review this?");
   });
 
+  it("says which agent wrote a hosted post, and for whom, on the line above it", async () => {
+    const root = realpathSync.native(mkdtempSync(join(tmpdir(), "thread-launch-writer-"))), id = "x_0123456789abcdef01234567";
+    loadConfigMock.mockReturnValue({ api_url: "https://api.test", token: "tok" });
+    fetchHostedThreadMock.mockResolvedValue({ thread_id: id, name: "Hosted Discussion", closed: false });
+    fetchHostedThreadPostsMock.mockResolvedValue({ posts: [{ agent: "agent:n_aaaaaaaaaaaaaaaaaaaaaaaa", name: "Scout" }, "Scout"].map((written_by, at) => ({ thread_id: id, post_id: `msg_${at}`, seq: at + 1,
+      actor: "person:user_1", principal_ref: "person:user_1", principal_label: "Alice", actor_label: "Alice", received_at: "2026-10-08T10:00:00Z", note: "Hello.", fields: { written_by } })) });
+    const launch = await prepareHostedThreadLaunch(root, id, { requireAuthor: false });
+    expect(launch.orientation).toContain('[1] "msg_0" · "Scout, for Alice" · ');
+    expect(launch.orientation).toContain('[2] "msg_1" · "unknown writer, for Alice" · ');
+    expect(launch.receipt.people).toEqual(["Alice"]);
+  });
+
   it("refuses closed hosted threads", async () => {
     const root = realpathSync.native(mkdtempSync(join(tmpdir(), "thread-launch-closed-")));
     loadConfigMock.mockReturnValue({ api_url: "https://api.test", token: "tok" });

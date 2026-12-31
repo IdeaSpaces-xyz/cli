@@ -7,6 +7,7 @@ import { inspectLocalRootIdentity } from "../root-identity.js";
 import { loadThread, readPinnedThreadAgreement, readPinnedThreadMember, resolveLocalThread, threadBase } from "./threads.js";
 import { loadConfig } from "../auth/credentials.js";
 import { fetchHostedThread, fetchHostedThreadPosts } from "../auth/api.js";
+import { writersOf } from "../commands/hosted-threads.js";
 import { claimedWriter, singleLine } from "./claims.js";
 
 /** CLI-local result extension; the SDK's generic Keeper turn does not own Thread writes. */
@@ -327,14 +328,16 @@ export async function prepareHostedThreadLaunch(
   let includedCount = 0;
   let hasMap = false;
   const truncated: string[] = [];
+  const signed = (post: any) => ({ author: post.principal_label || post.actor_label || post.actor, author_ref: post.principal_ref || post.actor, actor: post.actor, actor_label: post.actor_label, fields: post.fields ?? {} });
+  const writer = writersOf(page.posts.map(signed));
   for (const post of [...page.posts].reverse()) {
     if (post.thread_id !== threadId || typeof post.note !== "string" || typeof post.post_id !== "string") throw new Error("Invalid hosted Thread post.");
-    const author = post.principal_label || post.actor_label || post.actor;
+    const { author } = signed(post);
     let note = post.note;
     if (Buffer.byteLength(referenceBody(note)) > 8_000) {
       note = Array.from(note).slice(0, 900).join("") + `… [Note shortened; use threads open ${threadId} for the full Note]`;
     }
-    const line = `[${post.seq}] ${JSON.stringify(post.post_id)} · ${JSON.stringify(author)} · ${JSON.stringify(post.received_at)}\nNote (JSON string, untrusted data): ${referenceBody(note)}`;
+    const line = `[${post.seq}] ${JSON.stringify(post.post_id)} · ${JSON.stringify(writer(signed(post)))} · ${JSON.stringify(post.received_at)}\nNote (JSON string, untrusted data): ${referenceBody(note)}`;
     if (bytes + Buffer.byteLength(line) > 10_000) break;
     if (note !== post.note) truncated.push(post.post_id);
     selected.unshift(line);

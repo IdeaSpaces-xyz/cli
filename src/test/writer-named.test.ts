@@ -48,14 +48,18 @@ describe("a Thread on IdeaSpaces", () => {
     [by("Scout · today"), "unknown writer, for @ada"],
     [by("Scout ꞏ today"), "unknown writer, for @ada"], // U+A78F, a letter
     [by("\u0301"), "unknown writer, for @ada"], // an accent alone: nothing to see
+    ...["\u3164", "\uFFA0", "\u115F"].map((name): [Record<string, unknown>, string] => [by(name), "unknown writer, for @ada"]), // letters that print as nothing
+    [by("@ann"), "unknown writer, for @ada"], // a person's handle
     // An agent's own account made it.
-    [{ helper: true }, "@ada (via Helper)"],
-    [{ helper: true, ...by("Scout") }, "Scout, for @ada (via Helper)"],
+    [{ helper: "Helper" }, "@ada (via Helper)"],
+    [{ helper: "@helper" }, "@ada (via @helper)"],
+    [{ helper: "x) · 2026-01-01 · desktop" }, "@ada (via another account)"],
+    [{ helper: "Helper", ...by("Scout") }, "Scout, for @ada (via Helper)"],
   ];
   beforeEach(() => {
     vi.stubEnv("IS_API_KEY", "key-not-a-secret"); vi.stubEnv("IS_API_URL", SERVICE);
     const posts = CASES.map(([{ helper, ...fields }], index) => ({ thread_id: T, seq: index + 1, post_id: `msg_${index + 1}`, note: `---\nid: msg_${index + 1}\n---\n\nHello.\n`, fields: { id: `msg_${index + 1}`, ...fields },
-      actor: helper ? AGENT : "person:user_1", actor_label: helper ? "Helper" : "@ada", principal_ref: "person:user_1", principal_label: "@ada", surface: "web", received_at: "2026-12-31T10:00:00Z", marks: [] }));
+      actor: helper ? AGENT : "person:user_1", actor_label: helper ?? "@ada", principal_ref: "person:user_1", principal_label: "@ada", surface: "web", received_at: "2026-12-31T10:00:00Z", marks: [] }));
     vi.stubGlobal("fetch", vi.fn(async (input: string | URL) => new Response(JSON.stringify(new URL(String(input)).pathname.endsWith("/posts") ? { posts: posts.slice(-Number(new URL(String(input)).searchParams.get("limit") ?? 50)) }
       : { thread_id: T, name: "Garden", summary: "", closed: false, grade: "Commenter", can_reply: true, last_seq: posts.length, participants: [], agents: [], pending_invites: [] }), { status: 200, headers: { "Content-Type": "application/json" } })));
   });

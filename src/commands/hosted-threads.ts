@@ -315,20 +315,26 @@ export function mapText(post: HostedPost, limit = 40): string {
 }
 
 /**
+ * Whether a name can stand in a line of ours: no sign that could pass for another part of it (U+A78F is a letter that looks like the
+ * line's dot), no letter that prints as nothing, and at least one letter or digit.
+ */
+const printable = (name: string) => /^[\p{L}\p{M}\p{N} ._'/&+-]+$/u.test(name) && /[\p{L}\p{N}]/u.test(name) && !/[\uA78F\p{Default_Ignorable_Code_Point}]/u.test(name);
+
+/**
  * Who wrote each of these posts, on one line: `Scout, for @ann`, the agent its `written_by` names and the account the service
  * vouches for, with `(via …)` where another account made the post. The agent's name is a claim: one that poses as the person reading,
- * the app or a role, that can't be read, that has no letter or digit, or that has a sign which could pass for another part of the line
- * (U+A78F is a letter that looks like the line's dot), is `unknown writer`. The account never stands alone where the post says someone
- * else did the writing.
+ * the app or a role, that can't be read, or that can't stand in the line, is `unknown writer`. The account never stands alone where the
+ * post says someone else did the writing.
  */
-function writersOf(posts: HostedPost[]): (post: HostedPost) => string {
+type Signed = Pick<HostedPost, "author" | "author_ref" | "actor" | "actor_label" | "fields">;
+export function writersOf(posts: Signed[]): (post: Signed) => string {
   const claimed = posts.some((post) => post.fields.written_by !== undefined);
   const reader = claimed ? nameTheySet(process.cwd()) : undefined;
   return (post) => {
-    const via = post.author_ref !== post.actor ? ` (via ${remoteLine(post.actor_label)})` : "";
+    const via = post.author_ref !== post.actor ? ` (via ${printable(remoteLine(post.actor_label).replace(/^@/, "")) ? remoteLine(post.actor_label) : "another account"})` : "";
     if (post.fields.written_by === undefined) return `${remoteLine(post.author)}${via}`;
     const name = remoteLine(writtenBy(post.fields)?.name, 120);
-    const shown = /^[\p{L}\p{M}\p{N} ._'/&+-]+$/u.test(name) && /[\p{L}\p{N}]/u.test(name) && !name.includes("\uA78F") && !posesAsSomeone(name, reader) ? name : "unknown writer";
+    const shown = printable(name) && !posesAsSomeone(name, reader) ? name : "unknown writer";
     return `${shown}, for ${remoteLine(post.author)}${via}`;
   };
 }
