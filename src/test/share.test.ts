@@ -644,6 +644,55 @@ describe("the product Share surface", () => {
     expect(stdout).toContain("acme.com                 Collaborate");
   });
 
+  it("gives each person, invitation and team one row, whatever is in their fields", async () => {
+    const breaks = "\r\n\u2028\u0085\u001b[2K";
+    const person = (over: Record<string, unknown>) => ({ user_id: 7, account_status: "active", direct_capabilities: ["read"], effective_capabilities: ["read"], ...over });
+    const standings = [
+      person({ name: `Bob${breaks}  Ann” Collaborate\u202e`, username: "bob" }),
+      person({ name: "\n", username: "carol" }),
+      person({ name: "d".repeat(300) }),
+      person({ email: "eve@example.com\nx" }),
+      person({}),
+    ];
+    listPersonSharesMock.mockResolvedValue({ standings, actions: {
+      can_manage_existing: false, can_add: false, add_blocked_reason: "not_manager\nx", manage_blocked_reason: "not_manager\nx",
+    } });
+    listPersonShareInvitesMock.mockResolvedValue({ invites: [{
+      invite_id: "inv_1", invited_email: "new@example.com\nx", grade: "explore", share_history: false,
+      delivery_status: "failed", delivery_error: "provider\nrejected", can_resend: true,
+    }] });
+    listTeamSharesMock.mockResolvedValue({ relationships: [{ hostname: "acme.com\nx", org_node_id: "n_org", grade: "explore", direct_capabilities: ["read"] }] });
+
+    expect(await shareCommand.run(["list"], {}, TEXT_G)).toBe(0);
+    const lines = stdout.trimEnd().split("\n");
+    expect(lines.slice(lines.indexOf("People"))).toEqual([
+      "People",
+      "Names in quotes are other people's own words.",
+      "  “Bob [2K Ann' Collaborate” Explore",
+      `  ${"“carol”".padEnd(24)} Explore`,
+      `  “${"d".repeat(59)}…” Explore`,
+      `  ${"eve@example.com x".padEnd(24)} Explore`,
+      `  ${"user 7".padEnd(24)} Explore`,
+      `  ${"new@example.com x".padEnd(24)} invited (Explore); delivery failed (provider rejected); resend available`,
+      "  You cannot add people here: not_manager x",
+      "  You cannot change who has it: not_manager x",
+      "",
+      "Teams",
+      `  ${"acme.com x".padEnd(24)} Explore`,
+    ]);
+
+    stdout = "";
+    expect(await shareCommand.run(["list"], {}, JSON_G)).toBe(0);
+    expect(JSON.parse(stdout).people.standings).toEqual(standings);
+  });
+
+  it("leaves the line about names out when no name is listed", async () => {
+    listPersonSharesMock.mockResolvedValue({ standings: [], actions: {} });
+    listPersonShareInvitesMock.mockResolvedValue({ invites: [] });
+    expect(await shareCommand.run(["list"], {}, TEXT_G)).toBe(0);
+    expect(stdout).not.toContain("Names in quotes");
+  });
+
   it("surfaces person-management blocks on the primary list", async () => {
     listPersonSharesMock.mockResolvedValue({
       target_node_id: ROOT,
@@ -851,8 +900,8 @@ describe("share grade compatibility", () => {
       effective_capabilities: direct,
     }], actions: {} });
     expect(await shareCommand.run(["list"], {}, TEXT_G)).toBe(0);
-    const line = stdout.split("\n").find((line) => line.trimStart().startsWith("bob "));
-    expect(line?.trim()).toBe(`bob${" ".repeat(22)}${label}`);
+    const line = stdout.split("\n").find((line) => line.trimStart().startsWith("“bob” "));
+    expect(line?.trim()).toBe(`“bob”${" ".repeat(20)}${label}`);
   });
 
   it("does not turn an inherited edit right into a direct Collaborate label", async () => {

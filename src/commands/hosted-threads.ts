@@ -454,16 +454,23 @@ export async function runHosted(output: Output, json: boolean, what: string, sub
   }
 }
 
+const VAULT_NAMES_NOTE = "Names in quotes are people's own words. Under an organization or Shared with you, others may have written them.";
+
 export async function vaultsVerb(output: Output, json: boolean): Promise<number> {
   return runHosted(output, json, "Listing your Vaults", "vaults", async (config) => {
     const raw: any = await fetchVaults(config);
     const roots = (x: unknown) => Array.isArray(x) && x.every((r) => record(r) && typeof r.root_node_id === "string" && typeof r.name === "string");
     requireValue(record(raw) && record(raw.personal) && roots(raw.personal.roots) && Array.isArray(raw.orgs)
       && raw.orgs.every((o: unknown) => record(o) && typeof o.hostname === "string" && roots(o.roots)) && roots(raw.shared_with_me));
-    const line = (r: any) => `  ${r.root_node_id}  ${r.name}${r.level ? ` · ${r.level}` : ""}${r.archived ? " · archived" : ""}`;
+    // One root is one row, whatever is in its fields; the name is somebody's words, so it stands in quotes.
+    const word = (value: unknown) => { const text = remoteLine(value, 40); return text ? ` · ${text}` : ""; };
+    const line = (r: any) => `  ${remoteLine(r.root_node_id, 80)}  ${quoted(remoteLine(r.name))}${word(r.level)}${r.archived ? " · archived" : ""}`;
+    const handle = remoteLine(raw.personal.handle, 80);
+    const named = [raw.personal, ...raw.orgs].some((group: any) => group.roots.length) || raw.shared_with_me.length;
     const text = [
-      `Personal${raw.personal.handle ? ` (@${raw.personal.handle})` : ""}: ${raw.personal.roots.length} root(s)`, ...raw.personal.roots.map(line),
-      ...raw.orgs.flatMap((o: any) => [`${o.hostname}${o.my_role ? ` · ${o.my_role}` : ""}: ${o.roots.length} root(s)`, ...o.roots.map(line)]),
+      ...(named ? [VAULT_NAMES_NOTE] : []),
+      `Personal${handle ? ` (@${handle})` : ""}: ${raw.personal.roots.length} root(s)`, ...raw.personal.roots.map(line),
+      ...raw.orgs.flatMap((o: any) => [`${remoteLine(o.hostname, 253)}${word(o.my_role)}: ${o.roots.length} root(s)`, ...o.roots.map(line)]),
       `Shared with you: ${raw.shared_with_me.length} root(s)`, ...raw.shared_with_me.map(line),
     ].join("\n");
     // The service's answer, unchanged: personal, orgs and shared_with_me.

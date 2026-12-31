@@ -51,6 +51,7 @@ import { parseRepoLocator } from "../repo-locator.js";
 import { createOutput, type Output } from "../output.js";
 import { personUndo, removeCommand, standingsOrUndefined, teamUndo, undoText, type ShareUndo } from "../share-undo.js";
 import type { CommandDef, GlobalFlags } from "../types.js";
+import { quoted, remoteLine } from "./hosted-threads.js";
 import { NODE_ID } from "./thread-flags.js";
 import { INVALID_GRADE, parseShareGrade, SHARE_GRADE_FLAG, SHARE_GRADE_HELP, shareGradeLabel } from "../share-grades.js";
 
@@ -159,6 +160,15 @@ function recipientName(person: Pick<PersonShareStanding, "user_id" | "name" | "u
   return person.name ?? person.username ?? person.email ?? `user ${person.user_id}`;
 }
 
+/** Said once above the people of `share list`, when a name is printed there. */
+const PEOPLE_NAMES_NOTE = "Names in quotes are other people's own words.";
+
+/** A person on a row of `share list`: the name they chose on one line, in quotes; without one, their address or number. */
+function listedPerson(person: Parameters<typeof recipientName>[0]): string {
+  const name = remoteLine(person.name, 60) || remoteLine(person.username, 60);
+  return name ? quoted(name) : remoteLine(person.email, 254) || `user ${person.user_id}`;
+}
+
 /** Derive a product grade only from an exact direct bundle. */
 function personStandingGrade(standing: PersonShareStanding): ShareGrade | null {
   const direct = new Set(standing.direct_capabilities);
@@ -184,8 +194,9 @@ function invitationDeliverySummary(invite: {
 }): string {
   if (invite.delivery_status === "sent") return "";
   if (invite.delivery_status === "sending") return "; delivery in progress";
+  const why = remoteLine(invite.delivery_error);
   const state = invite.delivery_status === "failed"
-    ? `; delivery failed${invite.delivery_error ? ` (${invite.delivery_error})` : ""}`
+    ? `; delivery failed${why ? ` (${why})` : ""}`
     : "; delivery status unknown";
   if (invite.can_resend) return `${state}; resend available`;
   const wait = invite.resend_retry_after_seconds;
@@ -505,6 +516,7 @@ async function listProductAccess(rest: string[], flags: Flags, output: Output): 
   lines.push("", "People");
   const standings = people?.standings ?? [];
   if (!people) lines.push("  accepted access unavailable");
+  if (standings.some((standing) => listedPerson(standing).startsWith("“"))) lines.push(PEOPLE_NAMES_NOTE);
   for (const standing of standings) {
     const grade = personStandingGrade(standing);
     const history = standing.direct_capabilities.includes("history") ? " + history" : "";
@@ -513,13 +525,13 @@ async function listProductAccess(rest: string[], flags: Flags, output: Output): 
       (capability) => !standing.direct_capabilities.includes(capability),
     );
     lines.push(
-      `  ${recipientName(standing).padEnd(24)} ${direct}${history}` +
+      `  ${listedPerson(standing).padEnd(24)} ${direct}${history}` +
         (effectiveOnly.length ? `; also ${capabilitySummary(effectiveOnly)} through another path` : ""),
     );
   }
   for (const invite of invites) {
     lines.push(
-      `  ${invite.invited_email.padEnd(24)} invited (${shareGradeLabel(invite.grade)}${invite.share_history ? " + history" : ""})` +
+      `  ${remoteLine(invite.invited_email, 254).padEnd(24)} invited (${shareGradeLabel(invite.grade)}${invite.share_history ? " + history" : ""})` +
         invitationDeliverySummary(invite),
     );
   }
@@ -528,10 +540,10 @@ async function listProductAccess(rest: string[], flags: Flags, output: Output): 
     lines.push("  none");
   }
   if (people && !people.actions.can_add && people.actions.add_blocked_reason) {
-    lines.push(`  You cannot add people here: ${people.actions.add_blocked_reason}`);
+    lines.push(`  You cannot add people here: ${remoteLine(people.actions.add_blocked_reason)}`);
   }
   if (people && !people.actions.can_manage_existing && people.actions.manage_blocked_reason) {
-    lines.push(`  You cannot change who has it: ${people.actions.manage_blocked_reason}`);
+    lines.push(`  You cannot change who has it: ${remoteLine(people.actions.manage_blocked_reason)}`);
   }
 
   lines.push("", "Teams");
@@ -542,7 +554,7 @@ async function listProductAccess(rest: string[], flags: Flags, output: Output): 
   } else {
     for (const team of teams.relationships) {
       lines.push(
-        `  ${(team.hostname ?? "unavailable team").padEnd(24)} ${team.grade ? shareGradeLabel(team.grade) : (capabilitySummary(team.direct_capabilities) || "no exact grade")}`,
+        `  ${(remoteLine(team.hostname, 253) || "unavailable team").padEnd(24)} ${team.grade ? shareGradeLabel(team.grade) : (capabilitySummary(team.direct_capabilities) || "no exact grade")}`,
       );
     }
   }
