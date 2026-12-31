@@ -156,7 +156,11 @@ export const lookCommand: CommandDef = {
     }
     const repo = hostedRepoTarget(raw);
     const hosted = looksLikeMapAddress(raw) || repo ? undefined : hostedThreadId(raw);
-    if (repo === "unreadable" || (!repo && !hosted && !looksLikeMapAddress(raw) && isAddress(raw))) {
+    if (repo === "unreadable") {
+      output.error(`Not read: ${raw} isn't an address look can open. Give repo:n_… for a repo's top, or repo:n_…//<path> for something in it, with no . or .. in the path.`);
+      return 1;
+    }
+    if (!repo && !hosted && !looksLikeMapAddress(raw) && isAddress(raw)) {
       output.error(`Not read: look can't open ${raw} yet. It reads a path or Map address on this computer, ${HOSTED_FORMS}, or ${REPO_FORMS}.`);
       return 1;
     }

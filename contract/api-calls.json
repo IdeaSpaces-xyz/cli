@@ -92,6 +92,10 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/n/{nodeId}"
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/nodes/{rootNodeId}/team-shares"
     },
     {

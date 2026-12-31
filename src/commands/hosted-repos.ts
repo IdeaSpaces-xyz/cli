@@ -9,8 +9,8 @@
  *     get the same words, and nothing about it is named.
  *   - `--pin` asks for a file as a Map pinned it. Earlier versions need more access than reading does,
  *     so when they can't be opened the file is shown as it is now, and `version` says which was shown.
- *   - The text is someone else's. Everything of ours is printed above it and nothing below it, so no
- *     line in it can pass for one of ours.
+ *   - The text is someone else's. Everything of ours is printed above it and nothing below it, and the
+ *     names and summaries among our lines are on one line and in quotes, so none of it passes for ours.
  */
 
 import { inspectMarkdown, parseMap } from "@ideaspaces/protocol";
@@ -263,8 +263,8 @@ export async function lookRepoVerb(output: Output, json: boolean, target: Hosted
         ...(paged.page.nextCursor ? [`  More: add --depth children --since ${shellWord(remoteLine(paged.page.nextCursor, 300))}`] : [])].join("\n")
       : depth === "children" ? "In it now: no folders and no Markdown." : "");
     const text = depth === "name" ? name : [
-      [`${name} (on IdeaSpaces, ${address})`, summary, note, versionLine(version),
-        folder && !read ? "It has no README." : "",
+      [`“${name}” (on IdeaSpaces, ${address})`, summary && `“${summary}”`, note, versionLine(version),
+        folder && !read && !note ? "It has no README." : "",
         map && !withMap ? (map.valid ? `Map: ${map.places.length} ${map.places.length === 1 ? "place" : "places"} to go next. See them with --depth children.` : mapLines(map)) : ""].filter(Boolean).join("\n"),
       map && withMap ? mapLines(map) : "",
       list ?? "",

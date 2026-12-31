@@ -267,7 +267,7 @@ describe("look at a hosted Thread", () => {
   });
 
   it("refuses what it can't read there yet, before any call", async () => {
-    for (const [target, flags] of [[`thread:${T}`, { post: "msg_reply_one" }], ["repo:n_0123456789abcdef01234567", {}], ["ideaspaces", {}]] as const) {
+    for (const [target, flags] of [[`thread:${T}`, { post: "msg_reply_one" }], ["hostname:example.test", {}], ["ideaspaces", {}]] as const) {
       const refused = await run(lookCommand, [target], { ...flags });
       expect(refused.exit).toBe(1);
       plainly(refused.all);
