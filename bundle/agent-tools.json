@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.15.1",
-    "commit": "eb30862a0eefc08acab4b29cb7bdf695f7478cbe"
+    "commit": "42d9cb73165af305682f3e228eb7c5de9e1047e1"
   },
   "protocol": {
     "version": "0.40.0",
     "commit": "4873d918c5eff3eea553f3043512d532e0642c04"
   },
-  "digest": "sha256:fb1b1c5e6f0fbb6607772901f33cb5f436fd02c05493b926957aac71042e3012",
+  "digest": "sha256:fb54665562e65bf2b5975c54583ac852e8e15d2981121b44694b46974a44bd74",
   "groups": [
     {
       "id": "read",
@@ -124,7 +124,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "Local path to the target."
+            "description": "Local path to the target. In the CLI also repo:n_…, an artifact on IdeaSpaces the person can open, or repo:n_…//<path>, any folder or text file in that repo; without depth those are read whole, and pin asks for the version a Map gives."
           },
           "depth": {
             "type": "string",
