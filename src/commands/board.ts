@@ -267,14 +267,19 @@ function checkOne(all: FolderFiles, folder: string, identity: string | null, ord
     if (html === null) continue;
     names.set(page, pageNames(html));
   }
-  /** Which files have a script that names this text: it could make a part of that name, so that isn't called missing. */
-  const quotedIn = new Map<string, Set<string>>();
+  /**
+   * Which files have a script that names this text: it could make a part of that name, so that isn't called missing.
+   * Only the texts that a link asks for, in the link's own string: one cut from a script would keep all of it in memory.
+   */
+  const quotedIn = new Map<string, Set<string> | null>();
+  for (const [page, found] of names) for (const address of found.links) { const at = pointsTo(address, page); if (at.to === "file" && at.part) quotedIn.set(at.part, null); }
   const indexed = new Set<string>();
   const index = (from: string, scripts: string[]): void => {
     if (indexed.has(from)) return;
     indexed.add(from);
     for (const script of scripts) for (const text of betweenQuotes(script)) {
       const files = quotedIn.get(text);
+      if (files === undefined) continue;
       if (files) files.add(from); else quotedIn.set(text, new Set([from]));
     }
   };

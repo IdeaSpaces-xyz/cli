@@ -297,6 +297,15 @@ describe("board check", () => {
     expect(performance.now() - started).toBeLessThan(10_000);
   }, 120_000);
 
+  it("reads many large scripts in little memory, also when a link asks for a text in each", () => {
+    const files = 500;
+    const filler = Array.from({ length: 4_500 }, (_, i) => `a("quoted text number ${i}`);
+    for (let n = 0; n < files; n++) write(`boards/garden/js/${n}.js`, `f("wanted-by-a-link-${n}");\n${filler.map((text) => `${text} of ${n}");`).join("\n")}`);
+    write("boards/garden/costs.html", Array.from({ length: files }, (_, n) => `<script src=js/${n}.js></script><a href="#wanted-by-a-link-${n}"></a><a href="#not-there-${n}"></a>`).join(""));
+    const out = execFileSync(process.execPath, ["--max-old-space-size=60", resolve("bundle/ideaspaces.js"), "board", "check", root, "--json"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, IDEASPACES_NO_UPDATE_CHECK: "1" } });
+    expect((JSON.parse(out) as { boards: BoardReport[] }).boards[0]!.to_know.filter(({ code, target }) => code === "part_missing" && target!.startsWith("#")).map(({ target }) => target)).toEqual(Array.from({ length: files }, (_, n) => `#not-there-${n}`));
+  }, 60_000);
+
   // The slow Git is a shell script.
   it.skipIf(process.platform === "win32").each([["each lookup takes a while", "log", "0.4", 4], ["one lookup of a text takes very long", "*.md", "20", 1], ["the list of commits takes very long", "rev-list", "20", 1]] as const)("stops looking in history when the time is up: %s", (_, asks, seconds, most) => {
     const slow = join(root, ".git", "slow-git");
