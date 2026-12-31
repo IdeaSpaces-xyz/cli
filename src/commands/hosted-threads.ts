@@ -274,7 +274,7 @@ function bodyOf(note: string): string {
 
 /** Remote text on one line, with control and format characters (bidi included) removed. */
 export function remoteLine(value: unknown, max = 200): string {
-  const text = typeof value === "string" ? value.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").replace(/\s+/g, " ").trim() : "";
+  const text = typeof value === "string" ? value.replace(/[\p{Cc}\p{Cf}\u2028\u2029\u{E0000}-\u{E007F}]+/gu, " ").replace(/\s+/g, " ").trim() : "";
   return [...text].length > max ? `${[...text].slice(0, max - 1).join("")}…` : text;
 }
 

@@ -10,14 +10,15 @@
  *   - `--pin` asks for a file as a Map pinned it. Earlier versions need more access than reading does,
  *     so when they can't be opened the file is shown as it is now, and `version` says which was shown.
  *   - The text is someone else's. Everything of ours is printed above it and nothing below it, and the
- *     names and summaries among our lines are on one line and in quotes, so none of it passes for ours.
+ *     names, summaries and unread addresses among our lines are on one line and in quotes they can't
+ *     close, so none of it passes for ours.
  */
 
 import { inspectMarkdown, parseMap } from "@ideaspaces/protocol";
 import {
   ApiStatusError, fetchContentTree, fetchRepoFile, resolveNode, type ApiConfig, type ContentTreeResponse, type RepoFile,
 } from "../auth/api.js";
-import { repoAddress, type HostedRepoTarget } from "../local/plain.js";
+import { hostedRepoTarget, repoAddress, type HostedRepoTarget } from "../local/plain.js";
 import type { Output } from "../output.js";
 import { HostedError, record, remoteLine, requireValue, runHosted, str } from "./hosted-threads.js";
 import { NODE_ID } from "./thread-flags.js";
@@ -112,10 +113,13 @@ function versionLine(version: Version): string {
   return `Shown: as it is now, not as it was at ${at}. ${why}`;
 }
 
-/** Someone else's text for a terminal or a window: lines and tabs stay; other control characters and the ones that reorder text go. */
+/** Someone else's text for a terminal or a window: lines and tabs stay; control characters, the ones that reorder text and invisible tags go. */
 function remoteText(value: string): string {
-  return value.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim();
+  return value.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\u{E0000}-\u{E007F}]/gu, "").trim();
 }
+
+/** Someone else's words among ours, in quotes: no double quote of any kind stays inside, so the words can't close them. */
+const quoted = (words: string) => `“${words.replace(/["“”„‟❝❞〝〞〟＂]/g, "'")}”`;
 
 /** The places a README's Map points at, each as `look` takes it. The names are its author's; none of them says you can open it. */
 function placesOf(value: unknown): { places: Place[]; valid: boolean } | null {
@@ -128,7 +132,10 @@ function placesOf(value: unknown): { places: Place[]; valid: boolean } | null {
     const root = typeof member.root === "number" ? roots[member.root] : undefined;
     const id = root?.root_node_id ?? /\/(n_[0-9a-f]+)$/.exec(String(root?.repo ?? ""))?.[1];
     const position = typeof member.position === "string" ? member.position : undefined;
-    const open = id && NODE_ID.test(id) && position !== undefined ? repoAddress(id, position === "." ? "" : position) : undefined;
+    const free = position === undefined && typeof member.address === "string" ? member.address : undefined;
+    const named = free === undefined ? undefined : hostedRepoTarget(free);
+    const open = id && NODE_ID.test(id) && position !== undefined ? repoAddress(id, position === "." ? "" : position)
+      : named && named !== "unreadable" ? repoAddress(named.id, named.position) : undefined;
     const name = remoteLine(member.disclosure?.name ?? member.name, 120);
     const summary = remoteLine(member.disclosure?.summary ?? member.summary, 240);
     const depth = remoteLine(member.depth, 16);
@@ -139,14 +146,14 @@ function placesOf(value: unknown): { places: Place[]; valid: boolean } | null {
   }) };
 }
 
-const said = (name?: string, summary?: string) => { const words = [name, summary].filter(Boolean).join(": "); return words ? ` — “${words}”` : ""; };
+const said = (name?: string, summary?: string) => { const words = [name, summary].filter(Boolean).join(": "); return words ? ` — ${quoted(words)}` : ""; };
 
 function mapLines(map: NonNullable<ReturnType<typeof placesOf>>): string {
   if (!map.valid) return "Map: present, but it can't be read as one.";
   if (!map.places.length) return "Map: empty.";
-  const lines = map.places.slice(0, MAP_LINES).map((place) => `  ${place.open ?? place.address}${place.pin ? ` --pin ${place.pin}` : ""}${said(place.name, place.summary)}`);
+  const lines = map.places.slice(0, MAP_LINES).map((place) => `  ${place.open ?? quoted(place.address ?? "")}${place.pin ? ` --pin ${place.pin}` : ""}${said(place.name, place.summary)}`);
   const more = map.places.length - lines.length;
-  return [`Map, where to go next (${map.places.length}; the names are its author's, and being listed doesn't mean you can open it). Read a repo: line with ideaspaces look:`, ...lines,
+  return [`Map, where to go next (${map.places.length}; the names are its author's, and being listed doesn't mean you can open it). Read a repo: line with ideaspaces look; a line that starts in quotes is only its author's words:`, ...lines,
     ...(more > 0 ? [`  … ${more} more, all of them in --json`] : [])].join("\n");
 }
 
@@ -263,7 +270,7 @@ export async function lookRepoVerb(output: Output, json: boolean, target: Hosted
         ...(paged.page.nextCursor ? [`  More: add --depth children --since ${shellWord(remoteLine(paged.page.nextCursor, 300))}`] : [])].join("\n")
       : depth === "children" ? "In it now: no folders and no Markdown." : "");
     const text = depth === "name" ? name : [
-      [`“${name}” (on IdeaSpaces, ${address})`, summary && `“${summary}”`, note, versionLine(version),
+      [`${quoted(name)} (on IdeaSpaces, ${address})`, summary && quoted(summary), note, versionLine(version),
         folder && !read && !note ? "It has no README." : "",
         map && !withMap ? (map.valid ? `Map: ${map.places.length} ${map.places.length === 1 ? "place" : "places"} to go next. See them with --depth children.` : mapLines(map)) : ""].filter(Boolean).join("\n"),
       map && withMap ? mapLines(map) : "",
