@@ -95,6 +95,26 @@ for (const mode of ["index", "files"] as const) {
   });
 }
 
+describe("threads inbox --as a role name or the person's name", () => {
+  it("brings no address, even where an Agreement is named so, and a reply signed with that address ends nothing", async () => {
+    const dir = space();
+    // Two Agreements no one may take an address from: one named as a role, one named as the person (Git's user.name, er).
+    const ROLE_ID = "n_bbbbbbbbbbbbbbbbbbbbbbbb", PERSON_ID = "n_cccccccccccccccccccccccc";
+    for (const [folder, name, id] of [["role", "Human", ROLE_ID], ["person", "er", PERSON_ID]]) {
+      mkdirSync(join(dir, "agents", folder, "_agent"), { recursive: true });
+      writeFileSync(join(dir, "agents", folder, "_agent", "agreement.md"), `---\nname: Agreement — ${name}\nsummary: ${name}.\nagreement: agent:repo:${id}\nroot_node_id: ${id}\n---\n`);
+    }
+    expect(withAgentAddresses(["human"], dir)).toEqual({ names: ["human"], warnings: [] });
+    expect(withAgentAddresses(["Human"], dir)).toEqual({ names: ["Human"], warnings: [] });
+    expect(withAgentAddresses(["er"], dir)).toEqual({ names: ["er"], warnings: [] });
+    expect(withAgentAddresses(["human", "er", "AX"], dir)).toEqual({ names: ["human", "er", "AX", `agent:${AX_ID}`], warnings: [] });
+    await run(threadsCommand, dir, ["new", "lane"], { about: "Lane" });
+    const ask = post(dir, "lane", { body: "Which colour?", author: "d-pm", to: ["human"] });
+    post(dir, "lane", { body: "Done.", author: "d-pm", writtenBy: { agent: `agent:${ROLE_ID}`, name: "Human" }, replyTo: [ask.id] });
+    expect((await run(threadsCommand, dir, ["inbox"], { as: "human" })).json.asks.map((one: any) => one.post.id)).toEqual([ask.id]);
+  });
+});
+
 describe("a post's Map with an unpinned root (row 6)", () => {
   it("is refused with the command that pins it, and that command makes a Map the post takes", async () => {
     const dir = space();
