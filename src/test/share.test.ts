@@ -595,7 +595,7 @@ describe("the product Share surface", () => {
 
   it("rejects team history and invalid grades before lookup", async () => {
     expect(await shareCommand.run(["team", "acme.com"], { history: true }, JSON_G)).toBe(1);
-    expect(stderr).toContain("person-specific");
+    expect(stderr).toContain("A team gets every earlier version at Collaborate, and never at Explore or Copy.");
 
     stderr = "";
     expect(await shareCommand.run(["team", "acme.com"], { grade: "owner" }, JSON_G)).toBe(1);

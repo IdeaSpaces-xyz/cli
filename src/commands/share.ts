@@ -426,7 +426,7 @@ async function shareWithTeam(
   const history = historyChoice(flags, output);
   if (history === null) return 1;
   if (history) {
-    output.error("Hosted history is person-specific and cannot be attached to a team grade.");
+    output.error("A team gets every earlier version at Collaborate, and never at Explore or Copy. Leave out --history. Nothing was shared.");
     return 1;
   }
   const grade = parseGrade(flags, output);

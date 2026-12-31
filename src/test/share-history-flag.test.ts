@@ -63,14 +63,14 @@ describe("share person --history", () => {
 });
 
 describe("share team --history", () => {
-  it("shares with history off, which a team grade never attaches", async () => {
+  it("shares at Explore with history off", async () => {
     expect(await share("team acme.com --history off")).toBe(0);
     expect(sent).toEqual([{ grade: "explore" }]);
   });
 
-  it.each(["--history", "--history on"])("still refuses %s", async (flag) => {
+  it.each(["--history", "--history on", "--grade copy --history", "--grade collaborate --history"])("refuses %s, and says which level has the earlier versions", async (flag) => {
     expect(await share(`team acme.com ${flag}`)).toBe(1);
-    expect(stderr).toContain("cannot be attached to a team grade");
+    expect(stderr).toBe("A team gets every earlier version at Collaborate, and never at Explore or Copy. Leave out --history. Nothing was shared.\n");
     expect(sent).toEqual([]);
   });
 });
