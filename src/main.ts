@@ -114,7 +114,7 @@ if (global.help) {
 
 // The protocol's own reads start Git with this process's environment, so the CLI's settings have to be in it.
 // The commands that only read get the read setting too. None of them starts an agent, which would inherit it.
-Object.assign(process.env, withCallSettings(process.env), ["map", "look", "navigate", "status", "search", "catalog"].includes(cmd.name) ? READING_COMMAND : {});
+Object.assign(process.env, withCallSettings(process.env), ["map", "look", "navigate", "status", "search", "catalog", "board"].includes(cmd.name) ? READING_COMMAND : {});
 
 try {
   // First, so a refusal below still leaves it closed: the person's witness, read once (person-witness.ts).
