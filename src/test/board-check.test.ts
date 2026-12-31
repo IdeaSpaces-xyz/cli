@@ -298,7 +298,7 @@ describe("board check", () => {
   }, 120_000);
 
   // The slow Git is a shell script.
-  it.skipIf(process.platform === "win32").each([["each lookup takes a while", "log", "0.4", 4], ["one lookup of a text takes very long", "*.md", "20", 1]] as const)("stops looking in history when the time is up: %s", (_, asks, seconds, most) => {
+  it.skipIf(process.platform === "win32").each([["each lookup takes a while", "log", "0.4", 4], ["one lookup of a text takes very long", "*.md", "20", 1], ["the list of commits takes very long", "rev-list", "20", 1]] as const)("stops looking in history when the time is up: %s", (_, asks, seconds, most) => {
     const slow = join(root, ".git", "slow-git");
     const asked = join(root, ".git", "asked");
     writeFileSync(slow, `#!/bin/sh\nfor a in "$@"; do case "$a" in ${asks}) echo asked >> '${asked}'; sleep ${seconds};; esac; done\nexec git "$@"\n`, { mode: 0o755 });

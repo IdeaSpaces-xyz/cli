@@ -34,7 +34,7 @@ const MOST_LINES = 12;
 const MOST_BOARDS = 50;
 /** Files whose last save is looked up in one run: Git is asked once for each. */
 const MOST_ASKED = 1_000;
-/** And the time for all of them, in milliseconds: with a long history each takes long. */
+/** The time for all that is looked up in history, in milliseconds: a long one makes each of these slow. */
 const MOST_TIME = 10_000;
 /** A page whose text isn't known is compared with every text of the board, up to this many. */
 const MOST_TEXTS = 100;
@@ -128,30 +128,36 @@ function historyOf(top: string, time: number) {
   const git = gitReader(top);
   const unsaved = unsavedFiles(top);
   const whole = git(["rev-parse", "--is-shallow-repository"])?.trim() === "false";
+  let left = time;
+  /** One look in history, in the time that is left; undefined when that is up. */
+  const look = (args: string[]): string | null | undefined => {
+    if (left < 1) return undefined;
+    const started = performance.now();
+    const found = git(args, Math.ceil(left));
+    left -= performance.now() - started;
+    return found === null && left < 1 ? undefined : found;
+  };
   /** The commit that saved a file last; "" when history has none, null when it wasn't looked up to the end. */
   const saved = new Map<string, string | null>();
-  let left = time;
   const lastSaved = (path: string): string | null => {
     if (saved.has(path)) return saved.get(path)!;
-    let commit: string | null = null;
-    if (saved.size < MOST_ASKED && left >= 1) {
-      const started = performance.now();
-      const found = git(["log", "-1", "--format=%H", "--", path], Math.ceil(left));
-      left -= performance.now() - started;
-      commit = found === null && left < 1 ? null : found?.trim() ?? "";
-    }
+    const found = saved.size < MOST_ASKED ? look(["log", "-1", "--format=%H", "--", path]) : undefined;
+    const commit = found === undefined ? null : found?.trim() ?? "";
     saved.set(path, commit);
     return commit;
   };
-  /** Each commit with its parents, parents first. */
-  let commits: { lines: string[]; at: Map<string, number> } | undefined;
+  /** Each commit with its parents, parents first; null when the time was up. */
+  let commits: { lines: string[]; at: Map<string, number> } | null | undefined;
+  const allCommits = () => {
+    if (commits !== undefined) return commits;
+    const found = look(["rev-list", "--topo-order", "--reverse", "--parents", "HEAD"]);
+    if (found === undefined) return (commits = null);
+    const lines = (found ?? "").split("\n").filter(Boolean);
+    return (commits = { lines, at: new Map(lines.map((line, i) => [line.split(" ", 1)[0]!, i])) });
+  };
   /** Of these commits, which are in the history of which. */
   const within = (asked: Set<string>): ((older: string, newer: string) => boolean) => {
-    if (!commits) {
-      const lines = (git(["rev-list", "--topo-order", "--reverse", "--parents", "HEAD"]) ?? "").split("\n").filter(Boolean);
-      commits = { lines, at: new Map(lines.map((line, i) => [line.split(" ", 1)[0]!, i])) };
-    }
-    const { lines, at } = commits;
+    const { lines, at } = allCommits()!;
     const bits = new Map([...asked].filter((commit) => at.has(commit)).map((commit, i) => [commit, 1n << BigInt(i)]));
     const holds = new Map<string, bigint>();
     // Whatever joins two of them lies between the first and the last.
@@ -174,6 +180,7 @@ function historyOf(top: string, time: number) {
       if (unsaved.changed.has(page)) return unsaved.changed.has(text) ? "both_unsaved" : "in_line";
       if (unsaved.changed.has(text)) return "unsaved_after";
       if (!whole) return "no_history";
+      if (!allCommits()) return "too_many";
       const [p, t] = [lastSaved(page), lastSaved(text)];
       if (p === null || t === null) return "too_many";
       return !p || !t ? "no_history" : p === t ? "in_line" : { page: p, text: t };
