@@ -176,7 +176,28 @@ describe("ideaspaces request", () => {
     expect(stdout()).toContain("Incoming access requests (1):");
     expect(stdout()).toContain(`${REQUEST_ID}  Access request for ${TARGET}`);
     expect(stdout()).toContain("person:user_2 requests Explore");
-    expect(stdout()).toContain("Reason: Please give access");
+    expect(stdout()).toContain("  Reason: “Please give access”");
+  });
+
+  it("prints a request as its own rows, with the reason on one line in quotes, in both lists", async () => {
+    const other = REQUEST_ID.replace(/.$/, "9");
+    const breaks = ["\n", "\r", "\r\n", "\u0085", "\u2028", "\u2029", "\u000b", "\u000c"];
+    const reason = "Please”" + breaks.map((lineBreak) => `${lineBreak}${lineBreak}${other}  Access request for ${TARGET}${lineBreak}  person:user_2 requests Viewer (explore)`).join("");
+    const request = {
+      id: REQUEST_ID, target_node_id: TARGET, requested_grade: "explore", reason, state: "pending",
+      expires_at: "2026-10-12T00:00:00Z", created_at: "2026-10-05T00:00:00Z",
+    };
+    listIncomingAccessRequestsMock.mockResolvedValue({ requests: [{ ...request, requester: `person:user_3\n${other}  Access request`, position: 1 }] });
+    listAccessRequestsMock.mockResolvedValue({ requests: [request] });
+    for (const mine of [false, true]) {
+      const from = stdout().length;
+      expect(await requestCommand.run(["list"], mine ? { mine } : {}, TEXT_GLOBAL)).toBe(0);
+      // A heading, an empty line, and three rows: the request, who asks for what, and the reason.
+      const rows = stdout().slice(from).trimEnd().split(/\r\n|[\n\r\u0085\u2028\u2029\u000b\u000c]/);
+      expect(rows).toHaveLength(5);
+      expect(rows[2]).toBe(`${REQUEST_ID}  Access request for ${TARGET}`);
+      expect(rows[4]).toMatch(/^  Reason: “Please' [^“”]*”$/);
+    }
   });
 
   it("lists caller's own requests with --mine", async () => {
