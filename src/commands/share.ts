@@ -71,6 +71,10 @@ const USAGE =
 const COLLABORATE_HISTORY_WARNING =
   "Including version history gives them a Git clone with the full history. A downloaded clone cannot be withdrawn.";
 
+/** A team at Collaborate always gets the past: the service gives it with the right to change, and has no way to leave it out. */
+const TEAM_COLLABORATE_WARNING =
+  "At Collaborate, everyone in the team, now or later, gets every earlier version too. A full copy they take cannot be withdrawn.";
+
 /** The session, or null after saying so. Recipient-shaped verbs have no repo id. */
 function requireConfig(output: Output) {
   const config = loadConfig();
@@ -448,6 +452,8 @@ async function shareWithTeam(
     return 1;
   }
 
+  // Said before the write, and on stderr, so --json and --quiet carry it too.
+  if (grade === "collaborate") output.error(TEAM_COLLABORATE_WARNING);
   // Read what the team holds before changing it: an earlier grade is restored, not removed.
   const before = await listTeamShares(config, target).then(
     (collection) => collection.relationships.find((row) => row.org_node_id === matches[0].org_node_id) ?? null,
@@ -460,7 +466,7 @@ async function shareWithTeam(
     { ...result, ...undo },
     (unchanged
       ? `${hostname} already has ${shareGradeLabel(grade)} access.`
-      : `${hostname}'s access is now ${shareGradeLabel(grade)}.`) + undoText(undo),
+      : `${hostname}'s access is now ${shareGradeLabel(grade)}${grade === "collaborate" ? ", with every earlier version" : ""}.`) + undoText(undo),
   );
   return 0;
 }
@@ -1020,7 +1026,7 @@ export const shareCommand: CommandDef = {
     "ideaspaces share person @someone --grade explore",
     "ideaspaces share person @someone --grade copy",
     `ideaspaces share person @someone --grade collaborate --history  # ${COLLABORATE_HISTORY_WARNING}`,
-    "ideaspaces share team acme.com --grade collaborate",
+    `ideaspaces share team acme.com --grade collaborate  # ${TEAM_COLLABORATE_WARNING}`,
     "ideaspaces share status --repo https://ideaspaces.xyz/repos/n_0123456789abcdef01234567  # crawls the whole repo; may take a while, exits nonzero on failure",
     "ideaspaces share log --node n_0123456789abcdef01234567 --json  # per-node events; scope identifies this partial log",
     "ideaspaces share list",

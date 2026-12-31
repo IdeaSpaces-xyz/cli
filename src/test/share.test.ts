@@ -559,6 +559,25 @@ describe("the product Share surface", () => {
     expect(JSON.stringify(setTeamShareMock.mock.calls)).not.toContain("node:n_org:members");
   });
 
+  it.each([["collaborate", true], ["copy", false], ["explore", false]] as const)("says for a team at %s whether every earlier version goes along", async (grade, goes) => {
+    listEligibleTeamAudiencesMock.mockResolvedValue([{ audience: "org_members", hostname: "acme.com", org_node_id: "n_org", grantee: "g", label: "Acme", role: "OWNER" }]);
+    const warning = "At Collaborate, everyone in the team, now or later, gets every earlier version too. A full copy they take cannot be withdrawn.\n";
+    let before = "";
+    setTeamShareMock.mockImplementation(async () => {
+      before = stderr;
+      return { target_node_id: ROOT, org_node_id: "n_org", status: "shared" };
+    });
+
+    expect(await shareCommand.run(["team", "acme.com"], { grade }, TEXT_G)).toBe(0);
+    expect(before).toBe(goes ? warning : "");
+    expect(stdout.split("\n")[0]).toBe(`acme.com's access is now ${{ collaborate: "Collaborate, with every earlier version", copy: "Copy", explore: "Explore" }[grade]}.`);
+
+    stdout = ""; stderr = "";
+    expect(await shareCommand.run(["team", "acme.com"], { grade }, JSON_G)).toBe(0);
+    expect(before).toBe(goes ? warning : "");
+    expect(JSON.parse(stdout)).toMatchObject({ status: "shared" });
+  });
+
   it("rejects team history and invalid grades before lookup", async () => {
     expect(await shareCommand.run(["team", "acme.com"], { history: true }, JSON_G)).toBe(1);
     expect(stderr).toContain("person-specific");
