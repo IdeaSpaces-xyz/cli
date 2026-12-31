@@ -26,7 +26,7 @@ import { aboutLinkProblem } from "../local/about-links.js";
 import { readInbox, readInboxReaders, type AskSince, type InboxAsk, type InboxGroup, type InboxReply, type SincePost } from "../local/inbox.js";
 import { ASK_RULE_CUTOVER } from "../local/ask-rule.js";
 import { listIndexed, type IndexInfo } from "../local/thread-index.js";
-import { claimedWriter, markText, singleLine } from "../local/claims.js";
+import { claimedWriter, indentedText, markText, POST_TEXT_NOTE, singleLine } from "../local/claims.js";
 import { agentIn, agentWriter, whoIsReading, whoIsWriting } from "../local/who-is-writing.js";
 import { agentsNamed } from "../local/who-can-be-asked.js";
 import { witnessedPerson } from "../local/person-witness.js";
@@ -35,7 +35,7 @@ import { checkText, checkThreads } from "../local/thread-check.js";
 import { readThreadShare, shareLine, STATE_WORDS, type ThreadShare } from "../local/thread-state.js";
 import { acknowledgeRecent, PERSON_READER, readerName, recentForReader, recentSince, type MovedThread } from "../local/thread-recent.js";
 import { hostedVerbFlagError, threadFlagError, type Flags } from "./thread-flags.js";
-import { ackVerb, addVerb, hostedListPage, lifecycleVerb, HostedError, hostedFailure, listVerb, membersVerb, NAMED_THREAD_HINT, newVerb, openVerb, postVerb, removeVerb, reportHostedRefusal } from "./hosted-threads.js";
+import { ackVerb, addVerb, hostedListPage, lifecycleVerb, HostedError, hostedFailure, listVerb, membersVerb, NAMED_THREAD_HINT, newVerb, openVerb, postVerb, remoteLine, removeVerb, reportHostedRefusal } from "./hosted-threads.js";
 
 /** How to answer an ask, and when one ends (protocol 0.35.0's one rule). */
 const ANSWER_LINE = "Answer with threads post <folder> --reply-to <post-id>, or end one with --kind mark --mark done --reply-to <post-id>: an ask stays open until you reply to it or mark it, the asker withdraws it, or the Thread closes. Writing elsewhere in its Thread ends nothing.";
@@ -296,7 +296,7 @@ function localText(
   }
 
   const shared = options?.share ? shareLine(options.share) : undefined;
-  const context = `${rung === "full" ? thread.name : clip(thread.name, 200)} (${singleLine(thread.path, Number.MAX_SAFE_INTEGER)})\n${rung === "full" ? thread.summary : clip(thread.summary, 400)}\n${thread.closed === "unknown" ? "closed: unknown" : thread.closed ? "closed" : "open"} · ${thread.allPosts.length} posts${shared ? `\n${shared}` : ""}\n${clip(currentMapLine(thread), 600)}${thread.allPosts.length ? `\n${AUTHOR_CLAIM_NOTE}` : ""}`;
+  const context = `${rung === "full" ? thread.name : clip(thread.name, 200)} (${singleLine(thread.path, Number.MAX_SAFE_INTEGER)})\n${rung === "full" ? thread.summary : clip(thread.summary, 400)}\n${thread.closed === "unknown" ? "closed: unknown" : thread.closed ? "closed" : "open"} · ${thread.allPosts.length} posts${shared ? `\n${shared}` : ""}\n${clip(currentMapLine(thread), 600)}${thread.allPosts.length ? `\n${AUTHOR_CLAIM_NOTE}${(rung === "surface" || rung === "full") && posts.length ? `\n${POST_TEXT_NOTE}` : ""}` : ""}`;
   const stateOf = (p: LocalThread["posts"][number]): string => { const state = options?.share?.states.get(p.path); return state ? ` · ${STATE_WORDS[state]}` : ""; };
 
   if (rung === "summary") {
@@ -350,7 +350,7 @@ function localText(
     context,
     ...posts.map(
       (p) =>
-        `\n${p.id} · ${claimedWriter(p.frontmatter)} · ${p.kind}${stateOf(p)}${p.inReplyTo.length ? ` ↳ ${p.inReplyTo.join(", ")}` : ""}${p.frontmatter.tags?.length ? ` · tags: ${p.frontmatter.tags.join(", ")}` : ""}${p.to?.length ? ` · asks: ${p.to.join(", ")}` : ""}\n${p.frontmatter.name ?? ""}\n${p.body}${p.marks?.length ? `\nMarks: ${p.marks.map((m) => `${markText(m)}`).join(", ")}` : ""}`,
+        `\n${p.id} · ${claimedWriter(p.frontmatter)} · ${p.kind}${stateOf(p)}${p.inReplyTo.length ? ` ↳ ${p.inReplyTo.join(", ")}` : ""}${p.frontmatter.tags?.length ? ` · tags: ${p.frontmatter.tags.join(", ")}` : ""}${p.to?.length ? ` · asks: ${p.to.join(", ")}` : ""}\n${p.frontmatter.name ? `Name: ${p.frontmatter.name}\n` : ""}${indentedText(p.body)}${p.marks?.length ? `\nMarks: ${p.marks.map((m) => `${markText(m)}`).join(", ")}` : ""}`,
     ),
   ].join("\n");
 }
@@ -717,7 +717,7 @@ export const threadsCommand: CommandDef = {
             : result.moved.threads.length ? `Moved (${result.moved.threads.length}${result.moved.moved > result.moved.threads.length ? ` of ${result.moved.moved}` : ""}):` : "Nothing moved.",
           ...result.moved.threads.map((row) => `  ${row.path}  ${row.new_thread ? `new Thread, ${row.new_posts} posts` : row.new_posts ? `${row.new_posts} new` : "changed"}${row.newest ? ` · newest ${row.newest.id}${row.newest.name ? ` · ${singleLine(row.newest.name)}` : ""}` : ""}`),
           ...(result.moved.yours ? [`  (${result.moved.yours} more Thread${result.moved.yours === 1 ? "" : "s"} moved only by your own posts: not listed.)`] : []),
-          ...hosted.map((row) => `  ${row.id}  ${row.unread_count} unread · ${row.name} · hosted`),
+          ...hosted.map((row) => `  ${row.id}  ${row.unread_count} unread · ${remoteLine(row.name)} · hosted`),
           ...(result.asks.length ? ["", READ_LINE, ANSWER_LINE] : []),
           ...(result.ended ? [`Ended in the last ${String(flags["ended-days"])} days: ${result.ended.length}.`] : []),
         ];
@@ -832,14 +832,15 @@ export const threadsCommand: CommandDef = {
           }
           return row;
         });
+        const line = (row: { source: string }, words: string) => (row.source === "hosted" ? remoteLine(words, 600) : singleLine(words, Number.MAX_SAFE_INTEGER));
         const text = rows.map((row) => {
-          if (rung === "name") return `${row.id}  ${row.name}${(row.closed === true ? " · closed" : "") + ("unread_count" in row && row.unread_count ? ` · ${row.unread_count} unread` : "")}${"closed" in row && row.closed === "unknown" ? " · closed: unknown" : ""}`;
+          if (rung === "name") return `${row.id}  ${line(row, row.name)}${(row.closed === true ? " · closed" : "") + ("unread_count" in row && row.unread_count ? ` · ${row.unread_count} unread` : "")}${"closed" in row && row.closed === "unknown" ? " · closed: unknown" : ""}`;
           if (rung === "full" && "posts" in row && Array.isArray(row.posts)) {
             const thread = localThreads.find((candidate) => candidate.path === row.id)!;
-            return localText(thread, row.posts, "full");
+            return localText(displayThread(thread), row.posts.map(displayPost), "full");
           }
           if (rung === "full" && "text" in row && typeof row.text === "string") return row.text;
-          return `${row.id}  ${row.name}${(row.closed === true ? " · closed" : "") + ("unread_count" in row && row.unread_count ? ` · ${row.unread_count} unread` : "")}${"closed" in row && row.closed === "unknown" ? " · closed: unknown" : ""}\n  ${"summary" in row ? row.summary : ""} · ${row.source}`;
+          return `${row.id}  ${line(row, row.name)}${(row.closed === true ? " · closed" : "") + ("unread_count" in row && row.unread_count ? ` · ${row.unread_count} unread` : "")}${"closed" in row && row.closed === "unknown" ? " · closed: unknown" : ""}\n  ${"summary" in row ? line(row, row.summary ?? "") : ""} · ${row.source}`;
         }).join("\n\n");
         const hint = !config && !rest.length ? isHostAuth()
           ? "\nHosted Threads not checked: this call came without the app's sign-in (--token-fd)."
@@ -1277,7 +1278,7 @@ export const threadsCommand: CommandDef = {
         const timeline = thread.posts.map((post) => ({ id: post.id, name: post.frontmatter.name ?? post.id, kind: post.kind,
           date: post.date ?? null, in_reply_to: post.inReplyTo, path: post.path }));
         output.result({ path: thread.path, readme: thread.readme, timeline },
-          `${thread.readme.trim()}\n\nTimeline (derived; README not overwritten):\n${timeline.map((p) => `- ${p.name} (${p.kind}) ${p.path}${p.in_reply_to.length ? ` ← ${p.in_reply_to.join(", ")}` : ""}`).join("\n")}`); return 0;
+          `${thread.readme.trim()}\n\nTimeline (derived; README not overwritten):\n${timeline.map((p) => `- ${singleLine(p.name, 200)} (${singleLine(p.kind)}) ${singleLine(p.path, 400)}${p.in_reply_to.length ? ` ← ${p.in_reply_to.map((id) => singleLine(id)).join(", ")}` : ""}`).join("\n")}`); return 0;
       }
       if (sub === "init") {
         if (rest.length) throw new Error("Usage: threads init");

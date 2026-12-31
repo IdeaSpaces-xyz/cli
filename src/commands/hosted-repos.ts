@@ -18,6 +18,7 @@ import { inspectMarkdown, parseMap } from "@ideaspaces/protocol";
 import {
   ApiStatusError, fetchContentTree, fetchRepoFile, resolveNode, type ApiConfig, type ContentTreeResponse, type RepoFile,
 } from "../auth/api.js";
+import { cleanText } from "../local/claims.js";
 import { hostedRepoTarget, repoAddress, type HostedRepoTarget } from "../local/plain.js";
 import type { Output } from "../output.js";
 import { HostedError, quoted, record, remoteLine, requireValue, runHosted, str } from "./hosted-threads.js";
@@ -113,11 +114,6 @@ function versionLine(version: Version): string {
   return `Shown: as it is now, not as it was at ${at}. ${why}`;
 }
 
-/** Someone else's text for a terminal or a window: lines and tabs stay; control characters, the ones that reorder text and invisible tags go. */
-function remoteText(value: string): string {
-  return value.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\u{E0000}-\u{E007F}]/gu, "").trim();
-}
-
 /** The places a README's Map points at, each as `look` takes it. The names are its author's; none of them says you can open it. */
 function placesOf(value: unknown): { places: Place[]; valid: boolean } | null {
   if (value === undefined || value === null) return null;
@@ -150,7 +146,7 @@ function mapLines(map: NonNullable<ReturnType<typeof placesOf>>): string {
   if (!map.places.length) return "Map: empty.";
   const lines = map.places.slice(0, MAP_LINES).map((place) => `  ${place.open ?? quoted(place.address ?? "")}${place.pin ? ` --pin ${place.pin}` : ""}${said(place.name, place.summary)}`);
   const more = map.places.length - lines.length;
-  return [`Map, where to go next (${map.places.length}; the names are its author's, and being listed doesn't mean you can open it). Read a repo: line with ideaspaces look; a line that starts in quotes is only its author's words:`, ...lines,
+  return [`Map, where to go next (${map.places.length}; the names are its author's, and being listed doesn't mean you can open it). Read a repo: address, without the words after it, with ideaspaces look; a line that starts in quotes is only its author's words:`, ...lines,
     ...(more > 0 ? [`  … ${more} more, all of them in --json`] : [])].join("\n");
 }
 
@@ -255,7 +251,7 @@ export async function lookRepoVerb(output: Output, json: boolean, target: Hosted
     const summary = remoteLine(authored("summary") ?? (opening?.mode === "summary" ? opening.summary : undefined), 600);
     const version: Version = read?.version ?? { shown: "now", ...(pin ? { pin, current: "unknown", why: "folder" } : {}) };
     const map = markdown ? placesOf(fields.map) : null;
-    const body = read && (depth === "surface" || depth === "full") ? remoteText(read.file.content) : undefined;
+    const body = read && (depth === "surface" || depth === "full") ? cleanText(read.file.content).trim() : undefined;
     const outline = depth === "children" && !folder && read && markdown ? inspectMarkdown(read.file.content, { mode: "outline" }) : undefined;
     const headings = outline?.mode === "outline" ? outline.headings.map((heading) => ({ level: heading.level, text: remoteLine(heading.text, 200) })) : undefined;
     const paged = listed && tree ? pageOf(childrenOf(id, tree), limit, since) : undefined;

@@ -37,6 +37,7 @@ import { MAP_SELECT_USAGE, runMapSelection } from "./map-selection.js";
 import { MAP_EDIT_USAGE, runMapEdit } from "./map-edit.js";
 import { folderKeeping, folderState } from "../local/folder-state.js";
 import { HOSTED_FORMS, hostedThreadId, isAddress, plainReason } from "../local/plain.js";
+import { singleLine } from "../local/claims.js";
 import { hereFiles, threadOwner } from "../local/thread-here.js";
 import { threadSubtree } from "../local/thread-subtree.js";
 import { localCard, parseItemLink, renderCard } from "../local/link-card.js";
@@ -158,10 +159,10 @@ function runThreadMap(dir: string, flags: Record<string, string | boolean>, outp
     `${here.thread.name} (a Thread on this computer)`,
     "",
     post ? `Current Map, from ${post}:` : "Current Map: none.",
-    ...members.map((member, index) => `  ${index}. ${member.address ?? member.position}${member.depth ? ` · ${member.depth}` : ""}`),
+    ...members.map((member, index) => `  ${index}. ${singleLine(member.address ?? member.position, 300)}${member.depth ? ` · ${singleLine(member.depth, 16)}` : ""}`),
     "",
     "Who is here (as the posts say):",
-    ...(here.who.length ? here.who.map((who) => `  ${who.name}${who.holds ? ", holds it" : ""}${who.asked.length ? `, asked ${who.asked.length}` : ""}`) : ["  nobody lately"]),
+    ...(here.who.length ? here.who.map((who) => `  ${singleLine(who.name)}${who.holds ? ", holds it" : ""}${who.asked.length ? `, asked ${who.asked.length}` : ""}`) : ["  nobody lately"]),
     "",
     tree.subthreads.length
       ? `Subthreads, ${levels === "all" ? "all the way down" : `${levels} ${levels === 1 ? "level" : "levels"} down`}. Read one: ideaspaces look <path> · go down: ideaspaces map <path>`

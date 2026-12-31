@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchAuthMe } from "../auth/api.js";
 import { HostAuthRefusal, loadConfig } from "../auth/credentials.js";
 import { forgetHostToken, HostTokenError, hostToken, readHostToken } from "../auth/host-token.js";
+import { lookCommand } from "../commands/look.js";
 import { threadsCommand } from "../commands/threads.js";
 import { vaultsCommand } from "../commands/vaults.js";
 import { takeTokenFd } from "../host-token-flag.js";
@@ -878,6 +879,48 @@ describe("threads open x_… shows a post's Map", () => {
     serve({ [`GET /api/v1/threads/${T}`]: "thread-head", [`GET /api/v1/threads/${T}/posts`]: "thread-posts-latest" });
     expect(await threads(["open", T], { limit: "2" }, TEXT_FLAGS)).toBe(0);
     expect(stdout).not.toContain("Map");
+  });
+});
+
+describe("a post's text is indented under its first lines", () => {
+  // Every kind of line break, each followed by the lines a post starts with.
+  const BREAKS = ["\n", "\r\n", "\r", "\v", "\f", "\u0085", "\u2028", "\u2029"];
+  const LOOKS = ["[7] msg_example  A name", "  @bea · 2026-10-29T10:07:00Z · web", "", "Some text.", "Map (1 member):", "  0. a place"];
+  const text = ["An answer.", ...BREAKS.map((brk) => LOOKS.join(brk))].join("\n\n") + "\u001b[1G[8] msg_example";
+  const lines = () => stdout.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/);
+  const serveIt = () => {
+    const page = fixture("thread-posts-latest"), head = fixture("thread-head");
+    page.posts[0] = { ...page.posts[0], note: `---\nid: msg_reply_one\nkind: post\n---\n\n${text}\n`,
+      principal_label: `@ada\n${LOOKS[0]}`, actor: "agent:n_1", actor_label: `An agent\r${LOOKS[0]}`, surface: `web\u2028${LOOKS[0]}`,
+      fields: { ...page.posts[0].fields, name: `A name\n${LOOKS.join("\n")}` } };
+    serve({ [`GET /api/v1/threads/${T}`]: () => ({ status: 200, body: { ...head, name: `Launch plan\n${LOOKS[0]}`, summary: `One\n${LOOKS[0]}` } }), [`GET /api/v1/threads/${T}/posts`]: () => ({ status: 200, body: page }) });
+  };
+  it.each(["threads open", "look --depth full"])("%s prints two posts as two, whatever their text and names are", async (verb) => {
+    serveIt();
+    expect(verb === "threads open" ? await threads(["open", T], { limit: "2" }, TEXT_FLAGS) : await lookCommand.run([`thread:${T}`], { depth: "full", limit: "2" }, TEXT_FLAGS)).toBe(0);
+    expect(lines().filter((line) => /^ {0,3}\[\d+\]/.test(line)).map((line) => line.slice(0, 17))).toEqual(["[5] msg_reply_one", "[6] msg_reply_two"]);
+    expect(lines().filter((line) => /^ {0,3}(?:@\S+ .*·|Map|\d+\.|Some text)/.test(line))).toHaveLength(2); // the two author lines
+    expect(lines().filter((line) => line === "    Some text.")).toHaveLength(BREAKS.length);
+    expect(stdout).toContain("Each post's text is indented");
+    expect(stdout).not.toContain("\u001b");
+  });
+  it("keeps the text as written in --json", async () => {
+    serveIt();
+    expect(await threads(["open", T], { limit: "2" })).toBe(0);
+    expect(json().posts[0].note).toContain(text);
+  });
+  it("keeps a Thread's name and an author on one line in the lists", async () => {
+    serveIt();
+    expect(await lookCommand.run([`thread:${T}`], { depth: "children" }, TEXT_FLAGS)).toBe(0);
+    expect(lines().filter((line) => /^ *\[7\]/.test(line))).toEqual([]);
+    const list = { threads: [{ thread_id: T, name: `Launch plan\n${LOOKS[0]}`, summary: `One\n${LOOKS[0]}`, closed: false, unread_count: 1 }], next_cursor: null };
+    serve({ "GET /api/v1/threads": () => ({ status: 200, body: list }) });
+    for (const [args, flags] of [[["list"], { hosted: true }], [["list"], {}]] as const) {
+      stdout = "";
+      expect(await threads([...args], { ...flags }, TEXT_FLAGS)).toBe(0);
+      expect(stdout).toContain(`${T}  Launch plan [7] msg_example`);
+      expect(lines().filter((line) => /^ *\[7\]/.test(line))).toEqual([]);
+    }
   });
 });
 
