@@ -34,6 +34,8 @@ const MOST_LINES = 12;
 const MOST_BOARDS = 50;
 /** Files whose last save is looked up in one run: Git is asked once for each. */
 const MOST_ASKED = 1_000;
+/** And the time for all of them, in milliseconds: with a long history each takes long. */
+const MOST_TIME = 10_000;
 /** A page whose text isn't known is compared with every text of the board, up to this many. */
 const MOST_TEXTS = 100;
 
@@ -114,7 +116,7 @@ const CANT_TELL = {
   no_history: "this copy's history doesn't say",
   own_filter: "this repo has a Git filter of its own for one of them, and a check doesn't run it",
   settings: "this repo's Git settings couldn't all be read, so nothing was compared",
-  too_many: "there are too many files here to compare them all",
+  too_many: "comparing them all would take too long",
 } as const;
 
 /**
@@ -122,15 +124,24 @@ const CANT_TELL = {
  * them all the same one. One for the whole repo, so Git is asked once for what is unsaved, once for the commits, and
  * once for each file.
  */
-function historyOf(top: string) {
+function historyOf(top: string, time: number) {
   const git = gitReader(top);
   const unsaved = unsavedFiles(top);
   const whole = git(["rev-parse", "--is-shallow-repository"])?.trim() === "false";
-  /** The commit that saved a file last; "" when history has none, null when too many were asked for. */
+  /** The commit that saved a file last; "" when history has none, null when it wasn't looked up to the end. */
   const saved = new Map<string, string | null>();
+  let left = time;
   const lastSaved = (path: string): string | null => {
-    if (!saved.has(path)) saved.set(path, saved.size < MOST_ASKED ? git(["log", "-1", "--format=%H", "--", path])?.trim() ?? "" : null);
-    return saved.get(path)!;
+    if (saved.has(path)) return saved.get(path)!;
+    let commit: string | null = null;
+    if (saved.size < MOST_ASKED && left >= 1) {
+      const started = performance.now();
+      const found = git(["log", "-1", "--format=%H", "--", path], Math.ceil(left));
+      left -= performance.now() - started;
+      commit = found === null && left < 1 ? null : found?.trim() ?? "";
+    }
+    saved.set(path, commit);
+    return commit;
   };
   /** Each commit with its parents, parents first. */
   let commits: { lines: string[]; at: Map<string, number> } | undefined;
@@ -249,21 +260,36 @@ function checkOne(all: FolderFiles, folder: string, identity: string | null, ord
     if (html === null) continue;
     names.set(page, pageNames(html));
   }
-  /** What the scripts of a page that is here could name a part: a script can make one, so it isn't called missing. */
+  /** Which files have a script that names this text: it could make a part of that name, so that isn't called missing. */
   const quotedIn = new Map<string, Set<string>>();
-  const fromScripts = new Map<string, Set<string>[]>();
-  const scriptsOf = (page: string): Set<string>[] => {
+  const indexed = new Set<string>();
+  const index = (from: string, scripts: string[]): void => {
+    if (indexed.has(from)) return;
+    indexed.add(from);
+    for (const script of scripts) for (const text of betweenQuotes(script)) {
+      const files = quotedIn.get(text);
+      if (files) files.add(from); else quotedIn.set(text, new Set([from]));
+    }
+  };
+  /** The files a page's scripts are in, itself among them. */
+  const fromScripts = new Map<string, Set<string>>();
+  const scriptsOf = (page: string): Set<string> => {
     let scripts = fromScripts.get(page);
     if (scripts) return scripts;
     const found = names.get(page)!;
-    scripts = found.scripts.filter((script) => script.trim()).map(betweenQuotes);
+    scripts = new Set();
+    if (found.scripts.some((script) => script.trim())) { scripts.add(page); index(page, found.scripts); }
     const files = found.loads.flatMap((address) => { const at = pointsTo(address, page); return at.to === "file" && /\.m?js$/i.test(at.path) && here.has(at.path) ? [at.path] : []; });
-    for (const file of new Set(files)) {
-      if (!quotedIn.has(file)) quotedIn.set(file, betweenQuotes(read(file) ?? ""));
-      scripts.push(quotedIn.get(file)!);
-    }
+    for (const file of files) if (!scripts.has(file)) { scripts.add(file); index(file, [read(file) ?? ""]); }
     fromScripts.set(page, scripts);
     return scripts;
+  };
+  const namesPart = (scripts: Set<string>, part: string): boolean => {
+    const files = quotedIn.get(part);
+    if (!files) return false;
+    const [fewer, more] = files.size < scripts.size ? [files, scripts] : [scripts, files];
+    for (const file of fewer) if (more.has(file)) return true;
+    return false;
   };
   const gone = (path: string): string =>
     left.has(path) ? "which the site leaves out"
@@ -294,8 +320,8 @@ function checkOne(all: FolderFiles, folder: string, identity: string | null, ord
       else if (at.to === "file" && at.part && at.part !== "top" && names.has(at.path)) {
         if (names.get(at.path)!.parts.has(at.part)) continue;
         const scripts = scriptsOf(at.path);
-        if (scripts.some((quotes) => quotes.has(at.part))) continue;
-        know("part_missing", `${said(page)} links to ${what}, and ${at.path === page ? "it" : said(at.path)} has no part with that name${scripts.length ? ", unless a script makes it" : ""}.`, more);
+        if (namesPart(scripts, at.part)) continue;
+        know("part_missing", `${said(page)} links to ${what}, and ${at.path === page ? "it" : said(at.path)} has no part with that name${scripts.size ? ", unless a script makes it" : ""}.`, more);
       }
     }
   }
@@ -354,7 +380,7 @@ function boardsIn(all: FolderFiles, start: string): string[] {
   return found.length ? found : [within || "."];
 }
 
-export function checkBoards(folder: string, named = true): CheckReport {
+export function checkBoards(folder: string, named = true, time = MOST_TIME): CheckReport {
   const start = realpathSync.native(resolve(folder));
   const all = listFolderFiles(start);
   const from = named ? start : all.top;
@@ -365,7 +391,7 @@ export function checkBoards(folder: string, named = true): CheckReport {
     message: `${said(file.path)} is ${several(file.bytes, "byte")}, over the ${SIZE_CAP_BYTES.toLocaleString("en-US")} IdeaSpaces takes.`,
   }));
   let history: ReturnType<typeof historyOf> | undefined;
-  const boards = boardsIn(all, from).map((at) => checkOne(all, at, identity, () => (history ??= historyOf(all.top))));
+  const boards = boardsIn(all, from).map((at) => checkOne(all, at, identity, () => (history ??= historyOf(all.top, time))));
   return { schema: "ideaspaces.board-check.v1", ok: !refused.length && boards.every((one) => one.ok), repo: all.top, refused, boards, not_checked: NOT_CHECKED };
 }
 

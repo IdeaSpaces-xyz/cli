@@ -26,14 +26,14 @@ export interface FolderFiles {
 const MOST_FILES = 50_000;
 export class TooManyFiles extends Error {}
 
-/** One read by Git; null when it fails. */
-export type GitRead = (args: string[]) => string | null;
+/** One read by Git; null when it fails, or takes longer than `most` milliseconds. */
+export type GitRead = (args: string[], most?: number) => string | null;
 
 /** Git in one folder, the same way as the CLI's other reads; a path is never read as a pattern. */
 function reader(cwd: string, env: NodeJS.ProcessEnv): GitRead {
   const whole = namedStepsOff(env, cwd);
-  return (args) => {
-    const run = spawnSync(gitBinary(), ["--literal-pathspecs", ...READ_ONLY, ...args], { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: whole });
+  return (args, most) => {
+    const run = spawnSync(gitBinary(), ["--literal-pathspecs", ...READ_ONLY, ...args], { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: whole, timeout: most });
     return run.status === 0 ? run.stdout : null;
   };
 }

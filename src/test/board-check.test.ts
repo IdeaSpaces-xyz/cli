@@ -278,6 +278,38 @@ describe("board check", () => {
     expect(report.to_know.length).toBeGreaterThan(200_000);
   }, 60_000);
 
+  it("knows a part from any script of the page it is on, and from no other page's", () => {
+    write("boards/garden/own.js", "draw('file')");
+    write("boards/garden/costs.html", page("<script>draw('one')</script><script>draw(\"two\")</script><script src=own.js></script>"));
+    write("boards/garden/dates.html", page("<a href='costs.html#one'></a><a href='costs.html#two'></a><a href='costs.html#file'></a><a href='index.html#one'></a><a href='index.html#file'></a>"));
+    expect(one().to_know.filter(({ code }) => code === "part_missing").map(({ target }) => target)).toEqual(["index.html#one", "index.html#file"]);
+  });
+
+  it("stays quick on a page with thousands of small scripts, written in it or in files", () => {
+    for (let i = 0; i < 1_500; i++) write(`boards/garden/js/${i}.js`, `"f${i}"`);
+    write("boards/garden/costs.html", `<h2 id=paid></h2>${"<script>'a'</script>".repeat(9_000)}`);
+    write("boards/garden/dates.html", Array.from({ length: 1_500 }, (_, i) => `<script src=js/${i}.js></script>`).join(""));
+    for (let n = 0; n < 20; n++) write(`boards/garden/many-${n}.html`, Array.from({ length: 6_000 }, (_, i) => `<a href=${i % 2 ? "costs" : "dates"}.html#p${n}-${i}>`).join(""));
+    const started = performance.now();
+    expect(one().to_know.filter(({ code }) => code === "part_missing")).toHaveLength(120_000);
+    expect(performance.now() - started).toBeLessThan(10_000);
+  }, 60_000);
+
+  // The slow Git is a shell script.
+  it.skipIf(process.platform === "win32").each([["each lookup takes a while", "0.4", 4], ["one lookup takes very long", "20", 1]] as const)("stops looking in history when the time is up: %s", (_, seconds, most) => {
+    const slow = join(root, ".git", "slow-git");
+    const asked = join(root, ".git", "asked");
+    writeFileSync(slow, `#!/bin/sh\nfor a in "$@"; do [ "$a" = log ] && { echo log >> '${asked}'; sleep ${seconds}; }; done\nexec git "$@"\n`, { mode: 0o755 });
+    vi.stubEnv("IDEASPACES_GIT_BIN", slow);
+    try {
+      const started = performance.now();
+      const report = checkBoards(root, true, 1_000);
+      expect(performance.now() - started).toBeLessThan(5_000);
+      expect(readFileSync(asked, "utf8").trim().split("\n").length).toBeLessThanOrEqual(most);
+      expect(report).toMatchObject({ ok: true, boards: [{ to_know: [{ code: "order_unknown", message: expect.stringContaining(": comparing them all would take too long.") }] }] });
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   // On Windows a stop signal always ends a process.
   it.skipIf(process.platform === "win32").each(["SIGINT", "SIGTERM", "SIGHUP"] as const)("ends at once on %s, also in the middle of its work", async (signal) => {
     const slow = join(root, ".git", "slow-git");
@@ -334,7 +366,7 @@ describe("board check", () => {
     for (let i = 0; i < 100; i++) write(`boards/garden/t${i}.md`, "x");
     write("boards/garden/extra.html", "<p>");
     save();
-    expect(messages()).toEqual(["Can't tell whether the text changed after “extra.html”: there are too many files here to compare them all."]);
+    expect(messages()).toEqual(["Can't tell whether the text changed after “extra.html”: comparing them all would take too long."]);
   });
 
   it("answers through the command: 0 for yes, 1 for no, and usage for anything else", async () => {
