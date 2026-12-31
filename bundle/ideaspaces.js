@@ -31366,6 +31366,11 @@ function isPersonName(name, ...people) {
   const key2 = nameKey(name);
   return key2 === SPACE_PERSON || people.some((person2) => person2 && nameKey(person2) === key2);
 }
+var NOT_AN_AGENT = /* @__PURE__ */ new Set(["app", "you", "me", "ideaspaces", "service", "engine"]);
+function posesAsSomeone(name, ...people) {
+  const key2 = nameKey(name.normalize("NFKC")), bare = key2.replace(/^(?:the|your|my) /, "");
+  return [key2, bare].some((one) => ROLE_NAMES.has(one) || NOT_AN_AGENT.has(one) || isPersonName(one, ...people));
+}
 function checkAgentName(name, ...people) {
   if (ROLE_NAMES.has(nameKey(name)) || isPersonName(name, ...people)) {
     throw new Error("An agent needs its own name, not a role or the person's name. Nothing was written.");
@@ -33991,6 +33996,17 @@ function claimedWriter(frontmatter2) {
   const person2 = singleLine2(frontmatter2.author);
   return `claimed by ${agent}, ${person2 ? `${person2}'s agent` : "an agent"}`;
 }
+function writtenByRow(frontmatter2) {
+  const given = frontmatter2.written_by;
+  return given === void 0 || given === null ? {} : { written_by: writtenBy(frontmatter2) ?? null };
+}
+function writerLine(row) {
+  const author = singleLine2(row.author);
+  if (row.written_by === void 0)
+    return author || void 0;
+  const writer = singleLine2(writtenBy(row)?.name) || "unknown writer";
+  return author ? `${writer}, for ${author}` : writer;
+}
 function markText(mark) {
   return `${singleLine2(mark.mark, 60)} (${claimedBy(mark.author)})`;
 }
@@ -34768,11 +34784,22 @@ function mapText(post, limit = 40) {
 Map (${members2.length} member${members2.length === 1 ? "" : "s"}; the author's own words, and naming a place grants no access to it):
 ${[...lines, ...more].join("\n")}`;
 }
-function postText(post) {
+function writersOf2(posts2) {
+  const claimed = posts2.some((post) => post.fields.written_by !== void 0);
+  const reader = claimed ? nameTheySet(process.cwd()) : void 0;
+  return (post) => {
+    const via = post.author_ref !== post.actor ? ` (via ${remoteLine(post.actor_label)})` : "";
+    if (post.fields.written_by === void 0)
+      return `${remoteLine(post.author)}${via}`;
+    const name = remoteLine(writtenBy(post.fields)?.name, 120);
+    const shown = /^[\p{L}\p{M}\p{N} ._'/&+-]+$/u.test(name) && /[\p{L}\p{N}]/u.test(name) && !name.includes("\uA78F") && !posesAsSomeone(name, reader) ? name : "unknown writer";
+    return `${shown}, for ${remoteLine(post.author)}${via}`;
+  };
+}
+function postText(post, writer) {
   const name = remoteLine(post.fields.name, 600);
-  const via = post.author_ref !== post.actor ? ` (via ${remoteLine(post.actor_label)})` : "";
   return `[${post.seq}] ${post.id}${name ? `  ${name}` : ""}
-  ${remoteLine(post.author)}${via} \xB7 ${remoteLine(post.date, 40)} \xB7 ${remoteLine(post.surface, 40)}
+  ${writer(post)} \xB7 ${remoteLine(post.date, 40)} \xB7 ${remoteLine(post.surface, 40)}
 
 ${indentedText(bodyOf(post.note))}${mapText(post)}`;
 }
@@ -34977,6 +35004,7 @@ async function openVerb(output, json, id, flags2) {
       rows = await posts(config, id, { limit, ...before !== void 0 ? { before_seq: before } : {} });
       next = Math.max(h.lastSeq, rows.at(-1)?.seq ?? 0);
     }
+    const writer = writersOf2(rows);
     const older = rows.length === limit && rows[0].seq > 1 ? encode2(config, "older", rows[0].seq, id) : null;
     const follow = encode2(config, "follow", next, id);
     const status = `${h.thread.closed ? "closed" : "open"} \xB7 ${gradeLabel(h.thread.grade)}${h.thread.can_reply ? "" : " \xB7 read only"}${knockStatus(h.thread.knock)}`;
@@ -34984,7 +35012,7 @@ async function openVerb(output, json, id, flags2) {
       `${id}  ${remoteLine(h.thread.name)}
 ${status}${rows.length ? `
 ${POST_TEXT_NOTE}` : ""}`,
-      ...rows.map(postText),
+      ...rows.map((post) => postText(post, writer)),
       [older && `Older: ideaspaces threads open ${id} --cursor ${older}`, `Newer: ideaspaces threads open ${id} --cursor ${follow}`, `Mark read: ideaspaces threads ack ${id} --cursor ${follow}`].filter(Boolean).join("\n")
     ].join("\n\n");
     return { data: { schema: "ideaspaces.hosted-thread.page.v1", thread: h.thread, posts: rows, older_cursor: older, cursor: follow, refresh, has_more: hasMore }, text: text2 };
@@ -35002,11 +35030,12 @@ async function lookVerb(output, json, id, depth2, flags2) {
     const rows = withPosts ? await posts(config, id, { limit, ...cursor ? { before_seq: Number(cursor.value) } : {} }) : [];
     const older = rows.length === limit && rows[0].seq > 1 ? encode2(config, "older", rows[0].seq, id) : null;
     const status = `${h.thread.closed ? "closed" : "open"} \xB7 ${gradeLabel(h.thread.grade)}${h.thread.can_reply ? "" : " \xB7 read only"}${knockStatus(h.thread.knock)}`;
-    const line4 = (post) => `  ${post.id}  ${remoteLine(post.author)}  ${remoteLine(post.date, 40)}  ${remoteLine(post.fields.name ?? bodyOf(post.note), 100)}`;
+    const writer = writersOf2(rows);
+    const line4 = (post) => `  ${post.id}  ${writer(post)}  ${remoteLine(post.date, 40)}  ${remoteLine(post.fields.name ?? bodyOf(post.note), 100)}`;
     const text2 = [
       depth2 === "name" ? name : [`${name} (a Thread on IdeaSpaces, thread:${id})`, status, summary].filter(Boolean).join("\n"),
       ...depth2 === "children" ? [rows.length ? rows.map(line4).join("\n") : "No posts."] : [],
-      ...depth2 === "full" && rows.length ? [POST_TEXT_NOTE, ...rows.map(postText)] : [],
+      ...depth2 === "full" && rows.length ? [POST_TEXT_NOTE, ...rows.map((post) => postText(post, writer))] : [],
       depth2 === "summary" || depth2 === "surface" ? `Posts: ideaspaces look thread:${id} --depth children` : "",
       older ? `Older: ideaspaces look thread:${id} --depth ${depth2} --since ${older}` : ""
     ].filter(Boolean).join("\n\n");
@@ -38832,7 +38861,7 @@ function askRow(thread, ask2, post, said3, places) {
       id: said3.id,
       date: said3.date ?? null,
       author: post.frontmatter.author ?? null,
-      ...writtenBy(post.frontmatter) ? { written_by: writtenBy(post.frontmatter) } : {},
+      ...writtenByRow(post.frontmatter),
       ...said3.frontmatter.name ? { name: said3.frontmatter.name } : {},
       ...said3.frontmatter.summary ? { summary: said3.frontmatter.summary } : {},
       excerpt: plain2(said3.body),
@@ -39232,7 +39261,6 @@ function repliesTo(thread, count3, names) {
     });
     if (mine === void 0)
       return [];
-    const written = writtenBy(post.frontmatter);
     return [{
       thread: thread.path,
       slug: thread.slug,
@@ -39241,7 +39269,7 @@ function repliesTo(thread, count3, names) {
         id: post.id,
         date: post.date ?? null,
         author: post.frontmatter.author ?? null,
-        ...written ? { written_by: written } : {},
+        ...writtenByRow(post.frontmatter),
         ...post.frontmatter.name ? { name: post.frontmatter.name } : {},
         ...post.frontmatter.summary ? { summary: post.frontmatter.summary } : {},
         ...post.kind !== "post" ? { kind: post.kind } : {},
@@ -39330,7 +39358,7 @@ function readInbox(root, threadsDir, names, reader, limit = 50, options = {}) {
   };
 }
 function newestOf(post) {
-  return { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null, ...post.frontmatter.name ? { name: post.frontmatter.name } : {} };
+  return { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null, ...writtenByRow(post.frontmatter), ...post.frontmatter.name ? { name: post.frontmatter.name } : {} };
 }
 function readInboxReaders(root, threadsDir, readers, options = {}) {
   const read = readAsks(threadsDir, root, readers.map((names) => new Set(names)), false, options);
@@ -39661,9 +39689,13 @@ function skillLines(root) {
 function forYouRows(you, inbox, max) {
   if (!you || !inbox)
     return ["For you: who you are isn't known to this launch (the app's facts or --pov name you), so nothing is picked out for you."];
+  const from = (post) => {
+    const writer = plain(writerLine(post), 200);
+    return writer ? ` from ${writer}` : "";
+  };
   const rows = [
-    ...inbox.asks.map((ask2) => `- asks you, open: ${ask2.post.id} in ${ask2.slug}${ask2.post.author ? ` from ${plain(ask2.post.author, 80)}` : ""}${ask2.post.name ? ` \u2014 ${referenceBody(plain(ask2.post.name, 140))}` : ""}`),
-    ...inbox.replies.map((reply) => `- replied to you: ${reply.post.id} in ${reply.slug}${reply.writer ? ` from ${plain(reply.writer, 80)}` : ""}${reply.post.name ? ` \u2014 ${referenceBody(plain(reply.post.name, 140))}` : ""}`)
+    ...inbox.asks.map((ask2) => `- asks you, open: ${ask2.post.id} in ${ask2.slug}${from(ask2.post)}${ask2.post.name ? ` \u2014 ${referenceBody(plain(ask2.post.name, 140))}` : ""}`),
+    ...inbox.replies.map((reply) => `- replied to you: ${reply.post.id} in ${reply.slug}${from(reply.post)}${reply.post.name ? ` \u2014 ${referenceBody(plain(reply.post.name, 140))}` : ""}`)
   ];
   if (!rows.length)
     return [`For you (${plain(you, 80)}): nothing in this Space asks you or replies to you now.`];
@@ -40592,7 +40624,7 @@ function inboxReplyLines(replies, cursor) {
   const lines = ["", `Replied to you (${replies.length}), oldest first:`];
   for (const reply of replies) {
     const what = reply.post.kind === "mark" && reply.post.mark ? `marked your post ${singleLine2(reply.post.mark, 40)} (${reply.replying_to})` : reply.post.kind && reply.post.kind !== "post" ? `${reply.post.kind} on your post ${reply.replying_to}` : `replying to ${reply.replying_to}`;
-    lines.push(`  ${reply.slug}  ${reply.post.id} \xB7 ${reply.writer ? singleLine2(reply.writer, 60) : "unsigned"} \xB7 ${what}`, `    ${singleLine2(reply.post.name ?? reply.post.excerpt, 200)}`);
+    lines.push(`  ${reply.slug}  ${reply.post.id} \xB7 ${writerLine(reply.post) ?? "unsigned"} \xB7 ${what}`, `    ${singleLine2(reply.post.name ?? reply.post.excerpt, 200)}`);
   }
   lines.push("", `One clears when you see it: threads ack <thread> --post <id> (or --through latest for a Thread's), or all with threads ack --recent ${cursor}. Reading them wakes no one and ends no ask.`);
   return lines;
@@ -41188,7 +41220,7 @@ ${matches2.map((t) => `- ${t.path}`).join("\n")}` : "Thread not found in the sup
             output.log(warning);
           const lines2 = result2.readers.flatMap((row) => [
             row.asks.length ? `${row.reader}: asks you (${row.asks.length}):` : `${row.reader}: nothing asks you.`,
-            ...row.asks.map((ask2) => `  ${ask2.slug}  ${ask2.post.id} \xB7 ${ask2.post.author ?? "unknown"} \xB7 to ${ask2.matched.join(", ")}
+            ...row.asks.map((ask2) => `  ${ask2.slug}  ${ask2.post.id} \xB7 ${writerLine(ask2.post) ?? "unknown"} \xB7 to ${ask2.matched.join(", ")}
     ${ask2.post.name ?? ask2.post.excerpt}`)
           ]);
           if (result2.readers.some((row) => row.asks.length))
@@ -41727,6 +41759,7 @@ ${post.id} \xB7 ${post.kind} \xB7 ${post.date ?? "undated"} \xB7 ${postName} \xB
           summary: p.frontmatter.summary ?? null,
           in_reply_to: p.inReplyTo,
           author: p.frontmatter.author ?? null,
+          ...writtenByRow(p.frontmatter),
           ...stateField(p),
           ...p.marks?.length ? { marks: p.marks } : {},
           ...p.frontmatter.tags?.length ? { tags: p.frontmatter.tags } : {},
@@ -42344,7 +42377,7 @@ function assembleThreadTree(start, options) {
       member2.child_slugs = [...node.children].sort(bySlug).map((child) => child.thread.slug);
     }
     if (options.depth === "surface" || options.depth === "full") {
-      member2.newest = t.posts.slice(-5).reverse().map((post) => ({ id: post.id, kind: post.kind, date: post.date ?? null, name: post.frontmatter.name ?? post.id, author: post.frontmatter.author ?? null }));
+      member2.newest = t.posts.slice(-5).reverse().map((post) => ({ id: post.id, kind: post.kind, date: post.date ?? null, name: post.frontmatter.name ?? post.id, author: post.frontmatter.author ?? null, ...writtenByRow(post.frontmatter) }));
     }
     members2.push(member2);
   }
@@ -42407,7 +42440,7 @@ function renderThreadTree(tree) {
     if (member2.child_slugs?.length && flat)
       lines.push(`${indent}  children: ${member2.child_slugs.join(", ")}`);
     for (const post of member2.newest ?? [])
-      lines.push(`${indent}    ${post.date?.slice(0, 10) ?? "undated"} ${post.id} (${post.kind}${post.author ? `, ${post.author}` : ""}) \u2014 ${clip2(post.name, 120)}`);
+      lines.push(`${indent}    ${post.date?.slice(0, 10) ?? "undated"} ${post.id} (${[post.kind, writerLine(post)].filter(Boolean).join(", ")}) \u2014 ${clip2(post.name, 120)}`);
   }
   if (tree.problems.length) {
     lines.push("", `Problems (${tree.problems.length}):`);

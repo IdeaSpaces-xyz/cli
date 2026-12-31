@@ -31,6 +31,8 @@ import {
   UnauthorizedError, type ApiConfig,
 } from "../auth/api.js";
 import { indentedText, POST_TEXT_NOTE } from "../local/claims.js";
+import { nameTheySet } from "../local/who-can-be-asked.js";
+import { posesAsSomeone, writtenBy } from "../local/writer-identity.js";
 import { hostedRepoTarget, repoAddress } from "../local/plain.js";
 import { HostAuthRefusal, hostedConfig, isHostAuth, type HostedConfig } from "../auth/credentials.js";
 import type { Output } from "../output.js";
@@ -312,11 +314,29 @@ export function mapText(post: HostedPost, limit = 40): string {
   return `\n\nMap (${members.length} member${members.length === 1 ? "" : "s"}; the author's own words, and naming a place grants no access to it):\n${[...lines, ...more].join("\n")}`;
 }
 
+/**
+ * Who wrote each of these posts, on one line: `Scout, for @ann`, the agent its `written_by` names and the account the service
+ * vouches for, with `(via …)` where another account made the post. The agent's name is a claim: one that poses as the person reading,
+ * the app or a role, that can't be read, that has no letter or digit, or that has a sign which could pass for another part of the line
+ * (U+A78F is a letter that looks like the line's dot), is `unknown writer`. The account never stands alone where the post says someone
+ * else did the writing.
+ */
+function writersOf(posts: HostedPost[]): (post: HostedPost) => string {
+  const claimed = posts.some((post) => post.fields.written_by !== undefined);
+  const reader = claimed ? nameTheySet(process.cwd()) : undefined;
+  return (post) => {
+    const via = post.author_ref !== post.actor ? ` (via ${remoteLine(post.actor_label)})` : "";
+    if (post.fields.written_by === undefined) return `${remoteLine(post.author)}${via}`;
+    const name = remoteLine(writtenBy(post.fields)?.name, 120);
+    const shown = /^[\p{L}\p{M}\p{N} ._'/&+-]+$/u.test(name) && /[\p{L}\p{N}]/u.test(name) && !name.includes("\uA78F") && !posesAsSomeone(name, reader) ? name : "unknown writer";
+    return `${shown}, for ${remoteLine(post.author)}${via}`;
+  };
+}
+
 /** One post among others: our two lines, then its text indented under them, so no line of it reads as one of ours. */
-function postText(post: HostedPost): string {
+function postText(post: HostedPost, writer: (post: HostedPost) => string): string {
   const name = remoteLine(post.fields.name, 600);
-  const via = post.author_ref !== post.actor ? ` (via ${remoteLine(post.actor_label)})` : "";
-  return `[${post.seq}] ${post.id}${name ? `  ${name}` : ""}\n  ${remoteLine(post.author)}${via} · ${remoteLine(post.date, 40)} · ${remoteLine(post.surface, 40)}\n\n${indentedText(bodyOf(post.note))}${mapText(post)}`;
+  return `[${post.seq}] ${post.id}${name ? `  ${name}` : ""}\n  ${writer(post)} · ${remoteLine(post.date, 40)} · ${remoteLine(post.surface, 40)}\n\n${indentedText(bodyOf(post.note))}${mapText(post)}`;
 }
 
 // ─── Notes ───────────────────────────────────────────────────────
@@ -525,12 +545,13 @@ export async function openVerb(output: Output, json: boolean, id: string, flags:
       // A page read may race a new append after the head: never move its cursor backwards.
       next = Math.max(h.lastSeq, rows.at(-1)?.seq ?? 0);
     }
+    const writer = writersOf(rows);
     const older = rows.length === limit && rows[0].seq > 1 ? encode(config, "older", rows[0].seq, id) : null;
     const follow = encode(config, "follow", next, id);
     const status = `${h.thread.closed ? "closed" : "open"} · ${gradeLabel(h.thread.grade)}${h.thread.can_reply ? "" : " · read only"}${knockStatus(h.thread.knock)}`;
     const text = [
       `${id}  ${remoteLine(h.thread.name)}\n${status}${rows.length ? `\n${POST_TEXT_NOTE}` : ""}`,
-      ...rows.map(postText),
+      ...rows.map((post) => postText(post, writer)),
       [older && `Older: ideaspaces threads open ${id} --cursor ${older}`, `Newer: ideaspaces threads open ${id} --cursor ${follow}`, `Mark read: ideaspaces threads ack ${id} --cursor ${follow}`].filter(Boolean).join("\n"),
     ].join("\n\n");
     return { data: { schema: "ideaspaces.hosted-thread.page.v1", thread: h.thread, posts: rows, older_cursor: older, cursor: follow, refresh, has_more: hasMore }, text };
@@ -550,11 +571,12 @@ export async function lookVerb(output: Output, json: boolean, id: string, depth:
     const rows = withPosts ? await posts(config, id, { limit, ...(cursor ? { before_seq: Number(cursor.value) } : {}) }) : [];
     const older = rows.length === limit && rows[0].seq > 1 ? encode(config, "older", rows[0].seq, id) : null;
     const status = `${h.thread.closed ? "closed" : "open"} · ${gradeLabel(h.thread.grade)}${h.thread.can_reply ? "" : " · read only"}${knockStatus(h.thread.knock)}`;
-    const line = (post: HostedPost) => `  ${post.id}  ${remoteLine(post.author)}  ${remoteLine(post.date, 40)}  ${remoteLine(post.fields.name ?? bodyOf(post.note), 100)}`;
+    const writer = writersOf(rows);
+    const line = (post: HostedPost) => `  ${post.id}  ${writer(post)}  ${remoteLine(post.date, 40)}  ${remoteLine(post.fields.name ?? bodyOf(post.note), 100)}`;
     const text = [
       depth === "name" ? name : [`${name} (a Thread on IdeaSpaces, thread:${id})`, status, summary].filter(Boolean).join("\n"),
       ...(depth === "children" ? [rows.length ? rows.map(line).join("\n") : "No posts."] : []),
-      ...(depth === "full" && rows.length ? [POST_TEXT_NOTE, ...rows.map(postText)] : []),
+      ...(depth === "full" && rows.length ? [POST_TEXT_NOTE, ...rows.map((post) => postText(post, writer))] : []),
       depth === "summary" || depth === "surface" ? `Posts: ideaspaces look thread:${id} --depth children` : "",
       older ? `Older: ideaspaces look thread:${id} --depth ${depth} --since ${older}` : "",
     ].filter(Boolean).join("\n\n");

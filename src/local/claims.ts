@@ -1,4 +1,4 @@
-import { writtenBy } from "./writer-identity.js";
+import { writtenBy, type WrittenBy } from "./writer-identity.js";
 /**
  * Words a local writer chose, put on one line.
  *
@@ -48,6 +48,26 @@ export function claimedWriter(frontmatter: Record<string, unknown>): string {
   const agent = singleLine(by.name);
   const person = singleLine(frontmatter.author);
   return `claimed by ${agent}, ${person ? `${person}'s agent` : "an agent"}`;
+}
+
+/**
+ * `written_by` for a row that also gives `author`, so its reader can tell who did the writing: the claim; `null` when the post
+ * carries one that can't be read, so the author is never taken for the writer; absent when the post carries none.
+ */
+export function writtenByRow(frontmatter: object): { written_by?: WrittenBy | null } {
+  const given = (frontmatter as Record<string, unknown>).written_by;
+  return given === undefined || given === null ? {} : { written_by: writtenBy(frontmatter as Record<string, unknown>) ?? null };
+}
+
+/**
+ * Who wrote a post, for a line in a list, as the protocol's `look` prints it: `Scout, for Ann Lee`; the author where the post names
+ * no other writer; `unknown writer, for Ann Lee` where it names one that can't be read. Undefined for nobody. All are claims.
+ */
+export function writerLine(row: { author?: unknown; written_by?: unknown }): string | undefined {
+  const author = singleLine(row.author);
+  if (row.written_by === undefined) return author || undefined;
+  const writer = singleLine(writtenBy(row as Record<string, unknown>)?.name) || "unknown writer";
+  return author ? `${writer}, for ${author}` : writer;
 }
 
 /** A folded mark as text: `done (claimed by Scout)`. A mark is a decision signal, so its author is a claim too. */
