@@ -1,6 +1,6 @@
 import type { MapRoot } from "@ideaspaces/protocol";
 import { getDefaultApiUrl, peekConfig } from "./auth/credentials.js";
-import { ignoredPaths, statusEntries } from "./git.js";
+import { ignoredPaths, readDifferences } from "./git.js";
 import { canonicalRepoUrl } from "./repo-locator.js";
 import { inspectLocalRootIdentity } from "./root-identity.js";
 
@@ -18,6 +18,8 @@ export interface PortableLocalRoot {
   portableRoot: MapRoot | null;
   dirty: boolean;
   localOnlyPaths: string[];
+  /** Files whose state isn't known; present only when there are some. The root isn't portable then, and isn't `dirty` for them. */
+  undetermined?: string[];
 }
 
 /**
@@ -43,15 +45,16 @@ export function inspectPortableLocalRoot(
       : {}),
   };
   const localOnlyPaths = ignoredInChunks(observedPaths, repoRoot);
-  const dirty = statusEntries(repoRoot).length > 0 || localOnlyPaths.length > 0;
-  const portableRoot: MapRoot | null = root.root_node_id && root.sha && !dirty
+  const { different, undetermined } = readDifferences(repoRoot);
+  const dirty = different || localOnlyPaths.length > 0;
+  const portableRoot: MapRoot | null = root.root_node_id && root.sha && !dirty && !undetermined.length
     ? {
         sha: root.sha,
         root_node_id: root.root_node_id,
         ...(root.repo ? { repo: root.repo } : {}),
       }
     : null;
-  return { root, portableRoot, dirty, localOnlyPaths };
+  return { root, portableRoot, dirty, localOnlyPaths, ...(undetermined.length ? { undetermined } : {}) };
 }
 
 function ignoredInChunks(paths: string[], repoRoot: string): string[] {
