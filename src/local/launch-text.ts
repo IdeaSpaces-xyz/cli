@@ -5,7 +5,7 @@ import { parseFrontmatter, type MapBlock, type MapPositionMember, type ThreadAtt
 import { validateAgentPov } from "./agent-pov.js";
 import { agreementSizeLine, aboutMember, type HeadPart, findLaunchMap, isThreadPostPosition, memberMatches, noteCandidates, postsSince, renderLaunchFrame, type LaunchFrame, type LaunchNote, type NoteChoice } from "./launch-point.js";
 import { inspectLocalRootIdentity } from "../root-identity.js";
-import { gitBinary, sanitizedGitEnvironment } from "../git.js";
+import { gitBinary, LOCAL_READ, sanitizedGitEnvironment } from "../git.js";
 import { hereFiles, threadOwner, HERE_CAPS, type HereCaps, type HereFacts } from "./thread-here.js";
 import { repliesTo } from "./inbox.js";
 import { loadMapNote } from "./map-note.js";
@@ -293,7 +293,7 @@ export const DEFAULT_NEWEST = 3;
 
 /** The repository's HEAD at launch, which fixes what the post meant; null outside Git. Read-only. */
 function headOf(repo: string): string | null {
-  const head = spawnSync(gitBinary(), ["-C", repo, "rev-parse", "--verify", "HEAD"], { encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0" }), timeout: 5_000 });
+  const head = spawnSync(gitBinary(), ["-C", repo, "rev-parse", "--verify", "HEAD"], { encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), timeout: 5_000 });
   const sha = head.status === 0 ? head.stdout.trim() : "";
   return /^[0-9a-f]{40}$/.test(sha) ? sha : null;
 }
@@ -304,7 +304,7 @@ function headOf(repo: string): string | null {
  * not move with every commit, which kept the card's pin line, above any Map, changing (the human, 2026-12-22 09:47). Read-only Git.
  */
 function committedAt(repo: string, position: string, text: string): string | null {
-  const run = (args: string[]) => spawnSync(gitBinary(), ["-C", repo, ...args], { encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0" }), maxBuffer: 16 * 1024 * 1024, timeout: 5_000 });
+  const run = (args: string[]) => spawnSync(gitBinary(), ["-C", repo, ...args], { encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), maxBuffer: 16 * 1024 * 1024, timeout: 5_000 });
   const last = run(["log", "-1", "--format=%H", "HEAD", "--", `./${position}`]);
   const sha = last.status === 0 ? last.stdout.trim() : "";
   if (!/^[0-9a-f]{40}$/.test(sha)) return null;

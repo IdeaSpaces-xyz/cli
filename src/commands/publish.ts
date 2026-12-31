@@ -45,7 +45,7 @@ import {
   identityEmail as formatIdentityEmail,
   identityName as formatIdentityName,
 } from "../auth/identity.js";
-import { gitBinary, NEVER_GUESS, normalizeRepoUrl } from "../git.js";
+import { gitBinary, NEVER_GUESS, normalizeRepoUrl, withCallSettings } from "../git.js";
 import { hasRootAction } from "../root-actions.js";
 import {
   inspectLocalRootIdentity,
@@ -66,7 +66,7 @@ interface PublishFlags {
 }
 
 function runGit(cwd: string, args: string[]): { ok: boolean; stderr: string; stdout: string } {
-  const r = spawnSync(gitBinary(), ["-C", cwd, ...args], { env: { ...process.env, GIT_CONFIG_PARAMETERS: undefined }, encoding: "utf-8" });
+  const r = spawnSync(gitBinary(), ["-C", cwd, ...args], { env: withCallSettings({ ...process.env, GIT_CONFIG_PARAMETERS: undefined }), encoding: "utf-8" });
   // ENOENT and friends — git not on PATH. spawnSync returns status: null and
   // sets r.error; without this guard the caller surfaces an empty-stderr 1.
   if (r.error) {
@@ -95,7 +95,7 @@ interface SizeOffender {
 }
 
 export function preflightSize(cwd: string): SizeOffender[] {
-  const r = spawnSync(gitBinary(), ["-C", cwd, "ls-files", "-z"], { encoding: "utf-8" });
+  const r = spawnSync(gitBinary(), ["-C", cwd, "ls-files", "-z"], { encoding: "utf-8", env: withCallSettings(process.env) });
   if (r.error) throw new Error(`git not available: ${r.error.message}`);
   if (r.status !== 0) {
     throw new Error(r.stderr.trim() || "git ls-files failed while checking blob sizes");
@@ -208,7 +208,7 @@ async function checkMarkdownFrontmatterSyntax(cwd: string): Promise<string | nul
 }
 
 function trackedMarkdownFiles(cwd: string): string[] {
-  const r = spawnSync(gitBinary(), ["-C", cwd, "ls-files", "-z", "--", "*.md"], { encoding: "utf-8" });
+  const r = spawnSync(gitBinary(), ["-C", cwd, "ls-files", "-z", "--", "*.md"], { encoding: "utf-8", env: withCallSettings(process.env) });
   if (r.error) throw new Error(`git not available: ${r.error.message}`);
   if (r.status !== 0) {
     throw new Error(r.stderr.trim() || "git ls-files failed while checking markdown identities");

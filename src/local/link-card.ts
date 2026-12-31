@@ -6,8 +6,8 @@
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
-import { parseFrontmatter } from "@ideaspaces/protocol";
-import { gitBinary, sanitizedGitEnvironment } from "../git.js";
+import { parseFrontmatter, undeterminedNote } from "@ideaspaces/protocol";
+import { gitBinary, LOCAL_READ, ownFilters, sanitizedGitEnvironment, SUBMODULE_AT } from "../git.js";
 import { isContained } from "./contained-path.js";
 import { folderKeeping, folderState } from "./folder-state.js";
 import { inspectSpaceMapRoots } from "./space-map.js";
@@ -34,6 +34,8 @@ export interface ItemCard {
   level: string | null;
   last_change: string | null;
   changed_since?: boolean;
+  /** What only looks changed, when there is any: the repository's own settings name a filter for it. */
+  undetermined?: string[];
   local: string | null;
   cantSay: Partial<Record<Fact, string>>;
 }
@@ -72,15 +74,18 @@ function frontmatter(path: string): Record<string, unknown> {
 
 const text = (value: unknown, cap: number) => (typeof value === "string" && value.trim() ? plain(value, cap) : null);
 
-function history(checkout: string, item: string): { last: string | null; changed: boolean; why?: string } {
-  const run = (args: string[]) => spawnSync(gitBinary(), args, { cwd: checkout, encoding: "utf8", env: sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0" }), timeout: 8_000 });
+function history(checkout: string, item: string): { last: string | null; changed: boolean; undetermined?: string[]; why?: string } {
+  const filters = ownFilters(sanitizedGitEnvironment({ GIT_OPTIONAL_LOCKS: "0", ...LOCAL_READ }), checkout);
+  const run = (args: string[]) => spawnSync(gitBinary(), args, { cwd: checkout, encoding: "utf8", env: filters.env, timeout: 8_000 });
   const inside = run(["rev-parse", "--is-inside-work-tree"]);
   if (inside.status !== 0) return { last: null, changed: false, why: "this copy keeps no history" };
   const path = relative(checkout, item) || ".";
   const log = run(["log", "-1", "--format=%cI", "--", path]);
-  const status = run(["status", "--porcelain", "--", path]);
+  const status = run(["status", "--porcelain", "-z", "--no-renames", SUBMODULE_AT, "--", path]);
+  const entries = status.status === 0 ? status.stdout.split("\0").filter(Boolean) : [];
+  const undetermined = filters.undetermined(entries.filter((entry) => entry.startsWith(" M")).map((entry) => entry.slice(3)));
   const last = log.status === 0 ? log.stdout.trim() : "";
-  return { last: last || null, changed: status.status === 0 && status.stdout.trim() !== "", ...(last ? {} : { why: "it is not in history yet" }) };
+  return { last: last || null, changed: entries.length > undetermined.length, ...(undetermined.length ? { undetermined } : {}), ...(last ? {} : { why: "it is not in history yet" }) };
 }
 
 /** The card of `@n_…//position` from the copy here, found by the repo's identity. */
@@ -120,6 +125,7 @@ export function localCard(address: string, link: { id: string; position: string 
   const past = history(checkout, item);
   card.last_change = past.last;
   card.changed_since = past.changed;
+  if (past.undetermined) card.undetermined = past.undetermined;
   if (past.why) card.cantSay.last_change = past.why;
   return card;
 }
@@ -132,7 +138,7 @@ export function renderCard(card: ItemCard): string {
     // A repo is a repo: Space is only the shared place (the human, 2026-12-15). `--json` keeps `repo` too.
     fact("kind", "kind", card.kind === "repo" ? `repo${card.repo_type ? ` (${card.repo_type})` : ""}` : card.kind),
     fact("summary", "summary", card.summary),
-    fact("last change", "last_change", card.last_change ? `${card.last_change.slice(0, 10)}${card.changed_since ? " (changed since, not in history yet)" : ""}` : null),
+    fact("last change", "last_change", card.last_change ? `${card.last_change.slice(0, 10)}${card.changed_since ? " (changed since, not in history yet)" : card.undetermined ? ` (${undeterminedNote(card)})` : ""}` : null),
     fact("on this computer", "local", card.local),
     fact("owner", "owner", card.owner),
     fact("your level", "level", card.level),
