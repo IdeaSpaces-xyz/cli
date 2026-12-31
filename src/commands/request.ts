@@ -8,6 +8,7 @@ import {
   listAccessRequests,
   listIncomingAccessRequests,
   UnauthorizedError,
+  type AccessRequestResponse,
   type IncomingAccessRequestResponse,
 } from "../auth/api.js";
 import { hostedConfig, isHostAuth, loadConfig } from "../auth/credentials.js";
@@ -15,6 +16,7 @@ import { createOutput, type Output } from "../output.js";
 import { INVALID_GRADE, parseShareGrade, SHARE_GRADE_FLAG, SHARE_GRADE_HELP, shareGradeLabel, type ShareGradeWord } from "../share-grades.js";
 import { approvalUndo, standingsOrUndefined, undoText, type ShareUndo } from "../share-undo.js";
 import type { CommandDef, GlobalFlags } from "../types.js";
+import { quoted, remoteLine } from "./hosted-threads.js";
 
 type Flags = Record<string, string | boolean>;
 
@@ -84,6 +86,12 @@ async function ask(target: string, flags: Flags, output: Output): Promise<number
   });
 }
 
+/** One request's rows: each is one line, and the reason someone gave is in quotes, as their words. */
+function requestRows(req: AccessRequestResponse, said: string): string[] {
+  const reason = remoteLine(req.reason, 600);
+  return [`${remoteLine(req.id)}  Access request for ${remoteLine(req.target_node_id)}`, `  ${said}`, ...(reason ? [`  Reason: ${quoted(reason)}`] : []), ""];
+}
+
 async function list(args: string[], flags: Flags, output: Output): Promise<number> {
   const mine = flags.mine === true || flags.own === true;
   return runAuthenticated(output, async (config) => {
@@ -95,14 +103,7 @@ async function list(args: string[], flags: Flags, output: Output): Promise<numbe
         return 0;
       }
       const lines = [`Your access requests (${requests.length}):`, ""];
-      for (const req of requests) {
-        lines.push(
-          `${req.id}  Access request for ${req.target_node_id}`,
-          `  Requested: ${shareGradeLabel(req.requested_grade)} · State: ${req.state}`,
-        );
-        if (req.reason) lines.push(`  Reason: ${req.reason}`);
-        lines.push("");
-      }
+      for (const req of requests) lines.push(...requestRows(req, `Requested: ${remoteLine(shareGradeLabel(req.requested_grade))} · State: ${remoteLine(req.state)}`));
       output.result({ requests }, lines.join("\n").trimEnd());
       return 0;
     }
@@ -117,14 +118,7 @@ async function list(args: string[], flags: Flags, output: Output): Promise<numbe
       return 1;
     }
     const lines = [requests.length ? `Incoming access requests (${requests.length}):` : "No incoming access requests.", ""];
-    for (const req of requests) {
-      lines.push(
-        `${req.id}  Access request for ${req.target_node_id}`,
-        `  ${req.requester} requests ${shareGradeLabel(req.requested_grade)}`,
-      );
-      if (req.reason) lines.push(`  Reason: ${req.reason}`);
-      lines.push("");
-    }
+    for (const req of requests) lines.push(...requestRows(req, `${remoteLine(req.requester)} requests ${remoteLine(shareGradeLabel(req.requested_grade))}`));
     for (const knock of inbox.knocks) {
       lines.push(`${knock.id}  Content knock`, `  Other people's text: ${JSON.stringify(knock.other_peoples_text)}`);
     }
