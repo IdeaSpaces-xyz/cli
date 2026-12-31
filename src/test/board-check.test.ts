@@ -288,13 +288,14 @@ describe("board check", () => {
 
   it("stays quick on a page with thousands of small scripts, written in it or in files", () => {
     for (let i = 0; i < 1_500; i++) write(`boards/garden/js/${i}.js`, `"f${i}"`);
-    write("boards/garden/costs.html", `<h2 id=paid></h2>${"<script>'a'</script>".repeat(9_000)}`);
+    write("boards/garden/costs.html", `<h2 id=paid></h2>${"<script>0</script>".repeat(11_000)}`);
     write("boards/garden/dates.html", Array.from({ length: 1_500 }, (_, i) => `<script src=js/${i}.js></script>`).join(""));
-    for (let n = 0; n < 60; n++) write(`boards/garden/many-${n}.html`, Array.from({ length: 6_000 }, (_, i) => `<a href=${i % 2 ? "costs" : "dates"}.html#p${n}-${i}>`).join(""));
+    const pages = 80;
+    for (let n = 0; n < pages; n++) write(`boards/garden/many-${n}.html`, Array.from({ length: 6_000 }, (_, i) => `<a href=${i % 6 ? "costs" : "dates"}.html#p${n}-${i}>`).join(""));
     const started = performance.now();
-    expect(one().to_know.filter(({ code }) => code === "part_missing")).toHaveLength(360_000);
+    expect(one().to_know.filter(({ code }) => code === "part_missing")).toHaveLength(pages * 6_000);
     expect(performance.now() - started).toBeLessThan(10_000);
-  }, 60_000);
+  }, 120_000);
 
   // The slow Git is a shell script.
   it.skipIf(process.platform === "win32").each([["each lookup takes a while", "log", "0.4", 4], ["one lookup of a text takes very long", "*.md", "20", 1]] as const)("stops looking in history when the time is up: %s", (_, asks, seconds, most) => {
