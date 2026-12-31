@@ -34,6 +34,33 @@ export function isAddress(target: string): boolean {
   return /^(?:repo|thread|person|hostname):/i.test(target) || /^[a-z][a-z0-9+.-]*:\/\//i.test(target) || (target === "ideaspaces" && !existsSync(target));
 }
 
+export interface HostedRepoTarget { id: string; position: string }
+
+const REPO_ID = /^n_(?:[0-9a-f]{12}|[0-9a-f]{24})$/;
+export const REPO_FORMS = "something in a repo by repo:n_… or repo:n_…//<path>";
+
+/**
+ * What `repo:n_…` or `repo:n_…//<path>` names on IdeaSpaces: `"unreadable"` for a `repo:` target that is neither,
+ * undefined for anything else. A path is only names joined by `/`: with a `.` or `..` part, the address asked of the
+ * service would be a different one.
+ */
+export function hostedRepoTarget(target: string): HostedRepoTarget | "unreadable" | undefined {
+  if (!target.startsWith("repo:")) return undefined;
+  const at = target.indexOf("//");
+  const id = target.slice("repo:".length, at < 0 ? undefined : at);
+  const position = at < 0 ? "" : target.slice(at + 2).replace(/\/$/, "");
+  if (!REPO_ID.test(id)) return "unreadable";
+  if (position && (/[\p{Cc}\\]/u.test(position) || position.split("/").some((part) => !part || part === "." || part === ".."))) return "unreadable";
+  return { id, position };
+}
+
+/** That address as a person or an agent can paste it after `look`: quoted when a shell would read it as more than one plain word. */
+export function repoAddress(id: string, position = ""): string {
+  const shown = position.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ");
+  const address = `repo:${id}${shown ? `//${shown}` : ""}`;
+  return /^[\p{L}\p{N}._/@+:-]+$/u.test(address) ? address : `'${address.replace(/'/g, `'\\''`)}'`;
+}
+
 export const HOSTED_FORMS = "a hosted Thread by its x_ id, thread:x_… or its link";
 
 const forbidden = new RegExp(`\\b(?:${SAID_FORBIDDEN_WORDS.join("|")})\\b`, "i");

@@ -868,6 +868,20 @@ export async function fetchContentTree(
   );
 }
 
+/** `GET /n/{id}`: what an id names for this sign-in, a repo's own id among them. 404 is also "not shared with you". */
+export async function resolveNode(config: ApiConfig, nodeId: string, opts?: RequestOptions): Promise<unknown> {
+  return request<unknown>(config, "GET", `${API_V1}/n/${encodeURIComponent(nodeId)}`, undefined, { ...opts, ...HOSTED });
+}
+
+/** One text file: its whole frontmatter as fields, and its text without it. */
+export interface RepoFile { path: string; content: string; frontmatter: Record<string, unknown> }
+
+/** `GET /repos/{id}/files/{path}`, as it is now or, with `at`, at an earlier version (which needs more than read). */
+export async function fetchRepoFile(config: ApiConfig, repoId: string, path: string, at?: string, opts?: RequestOptions): Promise<unknown> {
+  const file = `${API_V1}/repos/${encodeURIComponent(repoId)}/files/${path.split("/").map(encodeURIComponent).join("/")}`;
+  return request<unknown>(config, "GET", at ? `${file}?ref=${encodeURIComponent(at)}` : file, undefined, { ...opts, ...HOSTED });
+}
+
 export interface NodeDetail {
   node_id: string;
   name: string;
