@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SAID_FORBIDDEN_WORDS } from "@ideaspaces/protocol";
+import { SAID_FORBIDDEN_WORDS } from "../said-words.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lookCommand } from "../commands/look.js";
 import { hostedRepoTarget, repoAddress } from "../local/plain.js";
@@ -103,7 +103,7 @@ async function look(target: string, flags: Record<string, string | boolean> = {}
 /** What the CLI says itself, above the other person's text: no word for what keeps the history underneath. */
 function plainly(text: string) {
   const ours = text.split("From here to the end")[0]!.replace(/repo:n_\S+/g, "");
-  for (const word of SAID_FORBIDDEN_WORDS.filter((w) => w !== "repo" && w !== "repos")) expect(ours).not.toMatch(new RegExp(`(?<![\\w-])${word}(?![\\w-])`, "i"));
+  for (const word of SAID_FORBIDDEN_WORDS) expect(ours).not.toMatch(new RegExp(`(?<![\\w-])${word}(?![\\w-])`, "i"));
 }
 
 beforeEach(() => {

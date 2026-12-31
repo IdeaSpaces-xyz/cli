@@ -1,10 +1,11 @@
 /**
  * What the four verbs (`map`, `look`, `post`, `write`) share on their text route: the person's words,
- * never the words of what keeps the history underneath (protocol `schema/verbs.md`, "The words").
+ * never the words of what keeps the history underneath (contract/words.md).
  * `--json` field names are a host's contract and are not renamed here.
  */
 import { existsSync } from "node:fs";
-import { HOSTED_THREAD_ID, SAID_FORBIDDEN_WORDS } from "@ideaspaces/protocol";
+import { HOSTED_THREAD_ID } from "@ideaspaces/protocol";
+import { SAID_FORBIDDEN_WORDS } from "../said-words.js";
 import { isHostedThreadTarget } from "./threads.js";
 
 /** The sentences more than one verb says, in the protocol's words where its table has one. */

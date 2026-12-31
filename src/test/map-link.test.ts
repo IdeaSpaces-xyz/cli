@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SAID_FORBIDDEN_WORDS } from "@ideaspaces/protocol";
+import { SAID_FORBIDDEN_WORDS } from "../said-words.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mapCommand } from "../commands/map.js";
@@ -51,8 +51,7 @@ function neverEmpty(data: Record<string, unknown> & { cantSay: Record<string, st
 
 function plainly(text: string) {
   const read = text.split(space).join("<space>").replace(/\brepo:n_[0-9a-f]+/g, "<address>").replace(/https:\/\/ideaspaces\.xyz\/repos\/n_[0-9a-f]+/g, "<link>");
-  // "repo" is the card's own word for a repo (the human, 2026-12-15); the protocol list still forbids it elsewhere.
-  for (const word of SAID_FORBIDDEN_WORDS.filter((w) => w !== "repo")) expect(read, `"${word}" in:\n${read}`).not.toMatch(new RegExp(`(?<![\\w-])${word}(?![\\w-])`, "i"));
+  for (const word of SAID_FORBIDDEN_WORDS) expect(read, `"${word}" in:\n${read}`).not.toMatch(new RegExp(`(?<![\\w-])${word}(?![\\w-])`, "i"));
 }
 
 beforeEach(() => {
