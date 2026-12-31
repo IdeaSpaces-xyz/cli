@@ -30,6 +30,7 @@ import {
   fetchHostedThreadPosts, fetchVaults, listHostedThreads, NetworkError, openHostedThread, removeHostedThreadMember,
   UnauthorizedError, type ApiConfig,
 } from "../auth/api.js";
+import { hostedRepoTarget, repoAddress } from "../local/plain.js";
 import { HostAuthRefusal, hostedConfig, isHostAuth, type HostedConfig } from "../auth/credentials.js";
 import type { Output } from "../output.js";
 import { outOfDateMessage } from "../update-check.js";
@@ -278,6 +279,15 @@ export function remoteLine(value: unknown, max = 200): string {
   return [...text].length > max ? `${[...text].slice(0, max - 1).join("")}…` : text;
 }
 
+/** Someone else's words among ours, in quotes: no double quote of any kind stays inside, so the words can't close them. */
+export const quoted = (words: string) => `“${words.replace(/["“”„‟❝❞〝〞〟＂]/g, "'")}”`;
+
+/** A Map's free address: a repo's as `look` takes it, any other in quotes as its author's words. */
+function addressText(address: unknown): string {
+  const repo = typeof address === "string" ? hostedRepoTarget(address) : undefined;
+  return repo && repo !== "unreadable" ? repoAddress(repo.id, repo.position) : quoted(remoteLine(address, 160));
+}
+
 /**
  * The Map a hosted post carries, as lines a reader can see: where each member is, its depth, and what
  * its author disclosed. These are the author's words, not the note's, and naming a place grants no
@@ -293,9 +303,9 @@ export function mapText(post: HostedPost, limit = 40): string {
     const m = member as { root?: number; position?: string; address?: string; depth?: string; disclosure?: { name?: string; summary?: string } };
     const root = typeof m.root === "number" ? roots[m.root] : undefined;
     const rootText = root ? remoteLine(root.root_node_id ?? root.repo, 80) + (root.sha ? `@${remoteLine(root.sha, 80).slice(0, 12)}` : "") : "";
-    const where = typeof m.position === "string" ? `${rootText} ${remoteLine(m.position, 160)}`.trim() : remoteLine(m.address, 160);
+    const where = typeof m.position === "string" ? `${rootText} ${remoteLine(m.position, 160)}`.trim() : addressText(m.address);
     const said = [remoteLine(m.disclosure?.name, 120), remoteLine(m.disclosure?.summary, 240)].filter(Boolean).join(": ");
-    return `  ${i}. ${where}${m.depth ? ` · ${remoteLine(m.depth, 16)}` : ""}${said ? ` — “${said}”` : ""}`;
+    return `  ${i}. ${where}${m.depth ? ` · ${remoteLine(m.depth, 16)}` : ""}${said ? ` — ${quoted(said)}` : ""}`;
   });
   const more = members.length > limit ? [`  … ${members.length - limit} more members not shown`] : [];
   return `\n\nMap (${members.length} member${members.length === 1 ? "" : "s"}; the author's own words, and naming a place grants no access to it):\n${[...lines, ...more].join("\n")}`;

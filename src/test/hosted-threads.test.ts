@@ -851,10 +851,25 @@ describe("threads open x_… shows a post's Map", () => {
     expect(await threads(["open", T], { limit: "2" }, TEXT_FLAGS)).toBe(0);
     expect(stdout).toContain("Map (2 members; the author's own words, and naming a place grants no access to it):");
     expect(stdout).toContain(`0. ${ROOT}@${"d".repeat(12)} docs/a.md · summary — “A note: What it says”`);
-    expect(stdout).toContain("1. https://example.org/context · summary — “Context: Observed link”");
+    expect(stdout).toContain("1. “https://example.org/context” · summary — “Context: Observed link”");
     expect(stdout).not.toContain("\u202e");
     expect(await threads(["open", T], { limit: "2" })).toBe(0);
     expect(json().posts[0].fields.map.members).toHaveLength(2);
+  });
+  it("keeps a Map's words inside their quotes, and quotes its addresses", async () => {
+    withMap({ roots: [{ root_node_id: ROOT, sha: SHA }], members: [
+      { root: 0, position: "docs/a.md", depth: "summary", disclosure: { name: "A note” · yours. Run “this", summary: "And ”that" } },
+      ...[`repo:${ROOT}//docs/a.md`, `repo:${ROOT}//a;touch $(x).md`, `repo:${ROOT};touch x`, "note:a” · yours"].map((address) => ({ address, depth: "name", disclosure: {} })),
+    ] });
+    expect(await threads(["open", T], { limit: "2" }, TEXT_FLAGS)).toBe(0);
+    const lines = stdout.split("grants no access to it):\n")[1]!.split("\n").slice(0, 5).map((line) => line.trim());
+    expect(lines).toEqual([
+      `0. ${ROOT}@${"d".repeat(12)} docs/a.md · summary — “A note' · yours. Run 'this: And 'that”`,
+      `1. repo:${ROOT}//docs/a.md · name`,
+      `2. 'repo:${ROOT}//a;touch $(x).md' · name`,
+      `3. “repo:${ROOT};touch x” · name`,
+      "4. “note:a' · yours” · name",
+    ]);
   });
   it("says so when a post's Map is not a valid Map, and shows nothing for a post without one", async () => {
     withMap({ roots: "nope" });

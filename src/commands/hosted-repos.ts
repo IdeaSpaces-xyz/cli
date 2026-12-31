@@ -20,7 +20,7 @@ import {
 } from "../auth/api.js";
 import { hostedRepoTarget, repoAddress, type HostedRepoTarget } from "../local/plain.js";
 import type { Output } from "../output.js";
-import { HostedError, record, remoteLine, requireValue, runHosted, str } from "./hosted-threads.js";
+import { HostedError, quoted, record, remoteLine, requireValue, runHosted, str } from "./hosted-threads.js";
 import { NODE_ID } from "./thread-flags.js";
 
 const PIN = /^[0-9a-f]{40}$/;
@@ -117,9 +117,6 @@ function versionLine(version: Version): string {
 function remoteText(value: string): string {
   return value.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\u{E0000}-\u{E007F}]/gu, "").trim();
 }
-
-/** Someone else's words among ours, in quotes: no double quote of any kind stays inside, so the words can't close them. */
-const quoted = (words: string) => `“${words.replace(/["“”„‟❝❞〝〞〟＂]/g, "'")}”`;
 
 /** The places a README's Map points at, each as `look` takes it. The names are its author's; none of them says you can open it. */
 function placesOf(value: unknown): { places: Place[]; valid: boolean } | null {
