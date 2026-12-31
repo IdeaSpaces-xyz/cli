@@ -724,7 +724,7 @@ Gap 30.
 |---|---|---|---|
 | `not_on_ideaspaces` | the target is only on this computer | `sync push` with that `target` | Not shared: {name} is only on this computer, so sync it to IdeaSpaces first, then share it. |
 | `person_only` | the first send's undo (2.8). **An agent's `revoke` runs** (2026-12-15 15:15; guard 3) | `null` | *(AX to word)* Not taken off: only the person can take it off IdeaSpaces, so ask them. |
-| `person_press` | `public: true`, while the person hasn't agreed to automate it (3.7). Nothing has changed. **Not built** (Gap 33) | `null` | *(AX to word)* Not public yet: anyone could read and copy {name}, so the person has to confirm it. |
+| `person_press` | `public: true`, while the person hasn't agreed to automate it (3.7). Nothing has changed. **Not built** (Gap 33). The words are the app's, and hold only where it shows its card. Where someone at a terminal presses isn't decided (Gap 33) | `null` | *In the app, while its card waits:* Not public yet: a card in your person's conversation asks them about “{name}”, because anyone could then read and copy it. Only their press on that card makes it public. Nothing has changed on IdeaSpaces. Sending this again doesn't help, and neither does --yes or their yes in words. Next: tell them the card is waiting, and go on with what doesn't need it. *In the app, after "Not now":* Not public: your person pressed Not now for “{name}”. Nothing has changed on IdeaSpaces. Don't ask again unless they bring it up. |
 | `new_to_person` | on a Thread: they are new to the person. The answer carries the Thread's `address` | `null` | Not added: {who} is new to the person, so give the person the address of {thread} to send; they knock, and the person lets them in. |
 | `invalid_field` | `with` is a typed email, before the service meets the three terms; or a stored id | `null` | Not shared: IdeaSpaces takes a handle here, so ask the person for it. *(AX's to word; Built as the CLI's refusal of an email)* |
 | `limit_reached` | the day's count is used. `until` says when | `null` | Not shared: today's limit is reached until {until}, and taking back still works. |
@@ -737,7 +737,7 @@ Gap 30.
 **Left this table:** `not_from_person` and `take_back_limit`, with the rules they were for (2026-12-16), and
 `person_press` for a Collaborate (2026-12-24). `not_from_person` and `person_only` stay in the protocol for `change_context`.
 
-All Proposed (the draft verbs page), with AX's words of 2026-12-04 (msg_8e71dec7), except the email refusal, which is Built, and `limit_reached`, which the service answers in its own words. `which_team` and `no_team` are AX's codes for Gap 15: nothing in the value is wrong, so `invalid_field` would send an agent to respell it.
+All Proposed (the draft verbs page), with AX's words of 2026-12-04 (msg_8e71dec7), except `person_press`, whose words are Copy's of 2026-12-31 (msg_4076e594), the email refusal, which is Built, and `limit_reached`, which the service answers in its own words. `which_team` and `no_team` are AX's codes for Gap 15: nothing in the value is wrong, so `invalid_field` would send an agent to respell it.
 
 ### 3.7 What reaches other people, and its guards
 
