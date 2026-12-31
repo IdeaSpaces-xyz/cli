@@ -4,7 +4,8 @@ import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, r
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-import { LOCAL_READ, pathStatus, READING_COMMAND, sanitizedGitEnvironment, stagePaths, withCallSettings } from "../git.js";
+import { checkBoards } from "../commands/board.js";
+import { LOCAL_READ, pathStatus, READ_ONLY, READING_COMMAND, sanitizedGitEnvironment, stagePaths, withCallSettings } from "../git.js";
 import { inspectLocalRootIdentity } from "../root-identity.js";
 import { commitDate, movedSincePin, readCheckoutAt } from "../local/map-resolve.js";
 import { appendPost, createThread } from "../local/threads.js";
@@ -168,6 +169,39 @@ describe.skipIf(!posix)("a folder that was unpacked", () => {
   });
   it("one file's state is read the same way", () => {
     expect(pathStatus("note.md", dir)).toMatchObject({ exists: true, modified: false, inTracked: true });
+    expect(marked()).toBe(false);
+  });
+});
+
+describe.skipIf(!posix)("a board check, called without the command around it", () => {
+  const board = (dir: string) => { writeFileSync(join(dir, "index.html"), "<p>\n"); writeFileSync(join(dir, "README.md"), "---\nname: Board\nsummary: A board.\n---\n"); };
+
+  it.each(["blob:none", "tree:0"])("stays in a copy made without its content (%s)", (filter) => {
+    repo(join(tmp, "full"), NAMED);
+    const dir = join(tmp, "copy"); withoutContent(join(tmp, "full"), dir, filter); board(dir);
+    run(dir, "show", "HEAD:note.md");
+    expect(marked()).toBe(true); // the control
+    expect(checkBoards(dir).boards).toMatchObject([{ to_know: expect.arrayContaining([expect.objectContaining({ code: "order_unknown" })]) }]);
+    expect(marked()).toBe(false);
+  });
+  it("starts every one of its reads the same way", () => {
+    const dir = join(tmp, "folder"); repo(dir, NAMED); board(dir);
+    git(dir, "add", "index.html"); git(dir, "commit", "-q", "-m", "page"); git(dir, "add", "."); git(dir, "commit", "-q", "-m", "text");
+    git(dir, "config", "hook.own=one.command", program); git(dir, "config", "filter.own.clean", program);
+    const asked = join(tmp, "asked"); const recording = join(tmp, "recording-git");
+    writeFileSync(recording, `#!/bin/sh\n{ printf '%s|' "$@"; env | grep '^GIT_' | tr '\\n' ' '; echo; } >> "${asked}"\nexec git "$@"\n`); chmodSync(recording, 0o755);
+    process.env.IDEASPACES_GIT_BIN = recording;
+    try {
+      expect(checkBoards(dir).boards).toMatchObject([{ to_know: expect.arrayContaining([expect.objectContaining({ code: "text_after_page" })]) }]);
+    } finally { delete process.env.IDEASPACES_GIT_BIN; }
+    const calls = readFileSync(asked, "utf8").trim().split("\n");
+    for (const call of calls) for (const setting of Object.entries(LOCAL_READ)) expect(call).toContain(setting.join("="));
+    const reads = calls.filter((call) => !/^(?:-C\|[^|]*\|)?(?:config|check-attr)\|/.test(call));
+    expect(reads.map((call) => /\|(rev-parse|ls-files|status|log|rev-list)\|/.exec(call)?.[1]).sort()).toEqual(["log", "log", "ls-files", "rev-list", "rev-parse", "rev-parse", "status"]);
+    for (const read of reads) {
+      expect(read.startsWith(`--literal-pathspecs|${READ_ONLY.join("|")}|`), read).toBe(true);
+      expect(read).toContain("=hook.own=one.enabled");
+    }
     expect(marked()).toBe(false);
   });
 });
