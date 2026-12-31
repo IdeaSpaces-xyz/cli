@@ -40,9 +40,26 @@ const MAX_NOTE_BYTES = 32 * 1024; // the service refuses a larger Note (413)
 
 export type HostedFailure = "signed_out" | "expired" | "forbidden" | "not_found" | "offline" | "rate_limited" | "conflict" | "invalid_request" | "invalid_response" | "unavailable";
 
-function messages(state: HostedFailure, subject: "thread" | "vaults"): string {
+type Subject = "thread" | "vaults" | "repo";
+
+/** The same states for a read of a repo: nothing here is about a reply. */
+function repoMessages(state: HostedFailure, signIn: string): string {
+  switch (state) {
+    case "signed_out": return `Not signed in to IdeaSpaces. ${signIn} to read what is on it.`;
+    case "expired": return `IdeaSpaces refused this sign-in (401). ${signIn} again.`;
+    case "forbidden": case "not_found": return "There is nothing there that this sign-in can read.";
+    case "offline": return "IdeaSpaces could not be reached. Check your connection and try again.";
+    case "rate_limited": return "IdeaSpaces is busy. Wait, then try again.";
+    case "conflict": case "invalid_request": return "IdeaSpaces couldn't take that address.";
+    case "invalid_response": return "IdeaSpaces returned an answer this CLI can't read. Try again, or update the ideaspaces CLI.";
+    case "unavailable": return "IdeaSpaces is unavailable. Try again later.";
+  }
+}
+
+function messages(state: HostedFailure, subject: Subject): string {
   const host = isHostAuth();
   const signIn = host ? "Sign in under Account settings in Idea Explorer" : "Run `ideaspaces login`";
+  if (subject === "repo") return repoMessages(state, signIn);
   const thread = subject === "thread";
   switch (state) {
     case "signed_out": return `Not signed in to IdeaSpaces. ${signIn} to ${thread ? "read or reply to hosted Threads" : "list your Vaults"}.`;
@@ -115,7 +132,7 @@ function serviceDetail(body: string): string {
 const STATUS: Record<number, HostedFailure> = { 401: "expired", 403: "forbidden", 404: "not_found", 409: "conflict", 429: "rate_limited", 400: "invalid_request", 422: "invalid_request" };
 
 /** Name the state of any failure; a HostAuthRefusal is not a state, it stays a refusal. */
-function failureOf(error: unknown, subject: "thread" | "vaults"): HostedError {
+function failureOf(error: unknown, subject: Subject): HostedError {
   if (error instanceof HostedError) return error.message === error.state ? new HostedError(error.state, messages(error.state, subject), error.retryAfterMs) : error;
   if (error instanceof ApiStatusError) {
     // A retired route. The state stays what hosts parse; the words say what fixes it.
@@ -139,10 +156,10 @@ function failureOf(error: unknown, subject: "thread" | "vaults"): HostedError {
 /** Default combined list shares the same named failure contract as explicit hosted verbs. */
 export function hostedFailure(error: unknown): HostedError { return failureOf(error, "thread"); }
 
-function requireValue(ok: unknown, state: HostedFailure = "invalid_response"): asserts ok {
+export function requireValue(ok: unknown, state: HostedFailure = "invalid_response"): asserts ok {
   if (!ok) throw new HostedError(state);
 }
-const record = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
+export const record = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
 const seq = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0;
 
 function pageLimit(raw: string | boolean | undefined, dflt = 50): number {
@@ -256,7 +273,7 @@ function bodyOf(note: string): string {
 }
 
 /** Remote text on one line, with control and format characters (bidi included) removed. */
-function remoteLine(value: unknown, max = 200): string {
+export function remoteLine(value: unknown, max = 200): string {
   const text = typeof value === "string" ? value.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").replace(/\s+/g, " ").trim() : "";
   return [...text].length > max ? `${[...text].slice(0, max - 1).join("")}…` : text;
 }
@@ -292,7 +309,7 @@ function postText(post: HostedPost): string {
 
 // ─── Notes ───────────────────────────────────────────────────────
 
-function str(flags: Record<string, string | boolean>, key: string): string | undefined {
+export function str(flags: Record<string, string | boolean>, key: string): string | undefined {
   const value = flags[key];
   if (value === true) throw new HostedError("invalid_request", `--${key} requires a value.`);
   return typeof value === "string" ? value : undefined;
@@ -397,7 +414,7 @@ const AMBIGUOUS: ReadonlySet<HostedFailure> = new Set(["offline", "unavailable",
 export const NAMED_THREAD_HINT = "An x_ name with no folder in this Space's _threads/ is read as a hosted id; for a local Thread, give its path.";
 const HINTED: ReadonlySet<HostedFailure> = new Set(["not_found", "signed_out", "offline", "unavailable"]);
 
-async function runHosted(output: Output, json: boolean, what: string, subject: "thread" | "vaults", work: Run, { retry, namesThread = false, unread }: { retry?: { postId: string; verb: string }; namesThread?: boolean; unread?: (failure: HostedError) => { data: unknown; text: string } } = {}): Promise<number> {
+export async function runHosted(output: Output, json: boolean, what: string, subject: Subject, work: Run, { retry, namesThread = false, unread }: { retry?: { postId: string; verb: string }; namesThread?: boolean; unread?: (failure: HostedError) => { data: unknown; text: string } } = {}): Promise<number> {
   try {
     // Host mode without --token-fd: HostAuthRefusal, rethrown below as every remote command refuses.
     const config = hostedConfig(what);

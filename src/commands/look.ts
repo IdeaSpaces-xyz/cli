@@ -8,6 +8,7 @@
  * --pin <sha>` reads the caller's own checkout at an authored commit.
  *
  * `look <x_id | thread:x_id | link>` reads a hosted Thread at the same rungs.
+ * `look repo:<id>[//<path>]` reads an artifact, a folder or a text file in a repo on IdeaSpaces.
  *
  * The protocol owns all five Note/directory rung semantics and canonical text.
  * This adapter applies the CLI's Agreement-first selection policy and adds a
@@ -44,7 +45,8 @@ import { entriesAsOf, folderKeeping, folderState, renderFolderState, sinceCursor
 import { loadThread, parseTimeCursor } from "../local/threads.js";
 import { hereFiles, renderHere, threadOwner, type HereFiles } from "../local/thread-here.js";
 import type { CommandDef } from "../types.js";
-import { HOSTED_FORMS, hostedThreadId, isAddress, plainReason } from "../local/plain.js";
+import { HOSTED_FORMS, hostedRepoTarget, hostedThreadId, isAddress, plainReason, REPO_FORMS } from "../local/plain.js";
+import { lookRepoVerb } from "./hosted-repos.js";
 import { lookVerb } from "./hosted-threads.js";
 import { allowedFlags } from "../agent-tools/flags.js";
 
@@ -52,7 +54,8 @@ const DEPTHS = "<name|summary|surface|children|full>";
 const USAGE =
   `ideaspaces look [<path>] [--depth ${DEPTHS}] [--contract <foundation|agreement>] [--agreement <summary|full>] [--frame <short|full>] [--limit <n>] [--since <child|id|date>] [--order older|newer] [--post msg_…] [--as-of <date|id|file>] [--pin <id>] [--count] [--json]\n` +
   `       ideaspaces look <@root//position | //position> [--map <note.md>] [--at <pin|now>] [--depth ${DEPTHS}] [--agreement <summary|full>] [--frame <short|full>] [--limit <n>] [--since <child>] [--order older|newer] [--post msg_…] [--json]\n` +
-  `       ideaspaces look <x_id | thread:x_id | link> [--depth ${DEPTHS}] [--limit <n>] [--since <cursor>] [--json]`;
+  `       ideaspaces look <x_id | thread:x_id | link> [--depth ${DEPTHS}] [--limit <n>] [--since <cursor>] [--json]\n` +
+  `       ideaspaces look <repo:n_id | repo:n_id//path> [--depth ${DEPTHS}] [--limit <n>] [--since <name>] [--pin <id>] [--json]`;
 
 interface PortableProjection {
   root: LocalProjectionRoot;
@@ -80,7 +83,7 @@ function parseLimit(value: string | boolean | undefined): number | null | undefi
 
 export const lookCommand: CommandDef = {
   name: "look",
-  description: "Read one Note, folder or Thread at the depth you ask for, on this computer or a Thread on IdeaSpaces",
+  description: "Read one Note, folder or Thread at the depth you ask for, on this computer or on IdeaSpaces",
   usage: USAGE,
   examples: [
     "ideaspaces look notes/decision.md",
@@ -98,6 +101,8 @@ export const lookCommand: CommandDef = {
     "ideaspaces look --post msg_75cc2f37 --depth summary  # searches only the current repo root (cwd)",
     "ideaspaces look @home//_threads/decision/msg_75cc2f37 --map thread.map.md --at pin --depth full",
     "ideaspaces look thread:x_0123456789abcdef01234567 --depth children  # a hosted Thread, one line a post",
+    "ideaspaces look repo:n_0123456789abcdef01234567  # an artifact on IdeaSpaces you can open: its text and its Map; without --depth, read whole",
+    "ideaspaces look repo:n_0123456789abcdef01234567//artifacts --depth children  # the artifacts in a repo that holds several",
     "ideaspaces look . --contract foundation --depth summary",
     "ideaspaces look _threads/decision --count  # one line: how many posts it holds, nothing else",
     "ideaspaces look _threads/decision --frame full  # also every Agreement in scope and every skill; a read is short by default",
@@ -149,9 +154,10 @@ export const lookCommand: CommandDef = {
     if (postId && (flags.limit !== undefined || since || order)) {
       output.error("--post selects one id; omit limit, since and order, which page a directory."); return 1;
     }
-    const hosted = looksLikeMapAddress(raw) ? undefined : hostedThreadId(raw);
-    if (!hosted && !looksLikeMapAddress(raw) && isAddress(raw)) {
-      output.error(`Not read: look can't open ${raw} yet. It reads a path or Map address on this computer, or ${HOSTED_FORMS}.`);
+    const repo = hostedRepoTarget(raw);
+    const hosted = looksLikeMapAddress(raw) || repo ? undefined : hostedThreadId(raw);
+    if (repo === "unreadable" || (!repo && !hosted && !looksLikeMapAddress(raw) && isAddress(raw))) {
+      output.error(`Not read: look can't open ${raw} yet. It reads a path or Map address on this computer, ${HOSTED_FORMS}, or ${REPO_FORMS}.`);
       return 1;
     }
     // Without --depth, a paging flag asks for a page of children and --post for that post whole.
@@ -166,6 +172,14 @@ export const lookCommand: CommandDef = {
     if (limit === null) {
       output.error("--limit must be a non-negative integer");
       return 1;
+    }
+    if (repo) {
+      const other = Object.keys(flags).find((flag) => !["depth", "limit", "since", "pin"].includes(flag));
+      if (other) {
+        output.error(`--${other} is for reading on this computer; a repo on IdeaSpaces takes --depth, --limit, --since and --pin.`);
+        return 1;
+      }
+      return lookRepoVerb(output, global.json, repo, flags.depth === undefined ? undefined : depth, flags);
     }
     if (hosted) {
       const other = Object.keys(flags).find((flag) => !["depth", "limit", "since"].includes(flag));
