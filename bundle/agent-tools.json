@@ -2,14 +2,14 @@
   "schema": "ideaspaces.agent-tools",
   "version": 1,
   "cli": {
-    "version": "0.15.2",
-    "commit": "c9ad2edc639800e18b442bb8d1bcc26b431bbeab"
+    "version": "0.15.3",
+    "commit": "81177f1e878e02617a05f59bff37908615aa6466"
   },
   "protocol": {
     "version": "0.40.0",
-    "commit": "4873d918c5eff3eea553f3043512d532e0642c04"
+    "commit": "2ad158251f434558ba7969f71644350e95f6cec3"
   },
-  "digest": "sha256:fb54665562e65bf2b5975c54583ac852e8e15d2981121b44694b46974a44bd74",
+  "digest": "sha256:a108e3a6acef2627eff9a51699fae10f58a0ef71fe967e072548d54486749e11",
   "groups": [
     {
       "id": "read",
@@ -124,7 +124,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "Local path to the target. In the CLI also repo:n_…, an artifact on IdeaSpaces the person can open, or repo:n_…//<path>, any folder or text file in that repo; without depth those are read whole, and pin asks for the version a Map gives."
+            "description": "Local path to the target. In the CLI also repo:n_…, a board on IdeaSpaces the person can open, or repo:n_…//<path>, any folder or text file in that repo; without depth those are read whole, and pin asks for the version a Map gives."
           },
           "depth": {
             "type": "string",

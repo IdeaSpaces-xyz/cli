@@ -11,7 +11,7 @@
  * module owns the writes git can't do read-only.
  */
 
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isIdeaspacePath } from "@ideaspaces/protocol";
@@ -40,6 +40,160 @@ export function gitBinary(): string {
   return normalizeGitBin(envBin);
 }
 
+/** Settings every local Git call of the CLI starts with, so a call goes the same way in every folder. */
+const CALL_SETTINGS: ReadonlyArray<readonly [string, string]> = [["core.fsmonitor", "false"], ["log.showSignature", "false"]];
+
+/**
+ * `env` with {@link CALL_SETTINGS} added after the settings it already carries (GIT_CONFIG_COUNT), so the caller's own
+ * pairs stay and the CLI's are read last. A setting that is already the last word on its key isn't added again.
+ */
+export function withCallSettings(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out = { ...env };
+  let count = /^\d+$/.test(out.GIT_CONFIG_COUNT ?? "") ? Number(out.GIT_CONFIG_COUNT) : 0;
+  for (const [key, value] of CALL_SETTINGS) {
+    let last: string | undefined;
+    for (let i = 0; i < count; i++) if (out[`GIT_CONFIG_KEY_${i}`]?.toLowerCase() === key.toLowerCase()) last = out[`GIT_CONFIG_VALUE_${i}`];
+    if (last === value) continue;
+    out[`GIT_CONFIG_KEY_${count}`] = key;
+    out[`GIT_CONFIG_VALUE_${count}`] = value;
+    count += 1;
+  }
+  out.GIT_CONFIG_COUNT = String(count);
+  return out;
+}
+
+/**
+ * What a command that only reads starts with, for all its Git calls. A remote it is asked to look at, as `map` and
+ * `catalog --fetch` do, can still answer.
+ */
+export const READING_COMMAND: Readonly<Record<string, string>> = { GIT_NO_LAZY_FETCH: "1", GIT_OPTIONAL_LOCKS: "0" };
+
+/**
+ * For one read: Git answers from what the folder holds, without the network, and writes nothing back. Git before 2.44
+ * doesn't know `GIT_NO_LAZY_FETCH`; there, no transport being allowed has the same effect.
+ */
+export const LOCAL_READ: Readonly<Record<string, string>> = { ...READING_COMMAND, GIT_ALLOW_PROTOCOL: "none" };
+
+/**
+ * Put before the verb of a read that compares with the files on disk, so it goes the same way in every folder, and
+ * of the CLI's own mark of what was seen. Never for a commit: there the person's own steps run.
+ */
+export const READ_ONLY: readonly string[] = [
+  "-c", "core.hooksPath=/dev/null", "-c", "hook.post-index-change.enabled=false", "-c", "hook.reference-transaction.enabled=false",
+];
+
+/** Of every `diff` that only says whether something differs: Git compares the contents itself, and starts no program that a setting names for it. */
+export const PLAIN_DIFF: readonly string[] = ["--no-ext-diff", "--no-textconv"];
+
+/**
+ * The names of all settings Git reads here; with `--show-scope` each has where it is from before it. They are picked by
+ * our own patterns: a search by Git goes by the language it runs in, and there it passes over a name it can't read.
+ * Half an answer would leave one out, so it stops the read.
+ */
+function listSettings(env: NodeJS.ProcessEnv, cwd: string | undefined, ...options: string[]): SpawnSyncReturns<string> {
+  const read = spawnSync(gitBinary(), ["config", "-z", ...options, "--list", "--name-only"], { encoding: "utf-8", cwd, env, timeout: 5_000, maxBuffer: 16 * 1024 * 1024 });
+  if (["ETIMEDOUT", "ENOBUFS"].includes((read.error as NodeJS.ErrnoException | undefined)?.code ?? "")) throw new GitError("this folder's Git settings couldn't be read in full: they take too long or are too large");
+  return read;
+}
+const NAMES_STEP = /^hook\..*\.(command|event)$/s;
+const NAMES_FILTER = /^filter\..*\.(clean|process)$/s;
+/** Git LFS reads its settings without regard to case. */
+const NAMES_LFS_STEP = /^lfs\.extension\./i;
+
+/**
+ * `env` for a call that starts with {@link READ_ONLY}: from Git 2.54 a setting can name a step too, and here each is off
+ * by its name, after the settings `env` already has. 2.54 has only the names; later ones also have the events above.
+ */
+export function namedStepsOff(env: NodeJS.ProcessEnv, cwd?: string): NodeJS.ProcessEnv {
+  const out = { ...env };
+  const found = listSettings(env, cwd);
+  let count = /^\d+$/.test(out.GIT_CONFIG_COUNT ?? "") ? Number(out.GIT_CONFIG_COUNT) : 0;
+  for (const name of new Set((found.stdout ?? "").split("\0").filter((key) => NAMES_STEP.test(key)).map((key) => key.slice("hook.".length, key.lastIndexOf("."))))) {
+    out[`GIT_CONFIG_KEY_${count}`] = `hook.${name}.enabled`;
+    out[`GIT_CONFIG_VALUE_${count}`] = "false";
+    count += 1;
+  }
+  if (count) out.GIT_CONFIG_COUNT = String(count);
+  return out;
+}
+
+/** On every status and diff that reads: what a submodule is at counts, the files inside it don't. A setting of the folder can't undo it here. */
+export const SUBMODULE_AT = "--ignore-submodules=dirty";
+
+export interface OwnFilters {
+  /** The environment for one read: each filter that the folder's own settings name is off. Never for a commit or a file Git writes. */
+  env: NodeJS.ProcessEnv;
+  /** Whether the folder names any. */
+  own: boolean;
+  /** Of these files, named from the repository's top, the ones with such a filter: that they look different says nothing. */
+  undetermined(paths: readonly string[]): string[];
+}
+
+/**
+ * A read that compares with the files on disk doesn't run a filter that the folder's own settings name. One from the
+ * person's own settings isn't among them and still runs, unless the folder names extensions for Git LFS: those are steps
+ * that the person's own filter would take, so there every filter counts. It does too with Git before 2.26, which doesn't
+ * say where a setting comes from. Stops where they can't all be told, because a comparison would then run one.
+ */
+export function ownFilters(env: NodeJS.ProcessEnv, cwd?: string): OwnFilters {
+  const ask = (args: string[], input?: string) => spawnSync(gitBinary(), args, { encoding: "utf-8", cwd, env, input, timeout: 5_000, maxBuffer: 16 * 1024 * 1024 });
+  const name = (key: string) => key.slice("filter.".length, key.lastIndexOf("."));
+  const mine: string[] = [];
+  const found = listSettings(env, cwd, "--show-scope");
+  if (found.status === 0) {
+    const parts = found.stdout.split("\0");
+    const others: string[] = [];
+    for (let i = 0; i + 1 < parts.length; i += 2) (parts[i] === "local" || parts[i] === "worktree" ? mine : others).push(parts[i + 1]!);
+    if (mine.some((key) => NAMES_LFS_STEP.test(key))) mine.push(...others);
+  } else {
+    const every = listSettings(env, cwd);
+    if (every.status !== 0 && !every.error) throw new GitError(`this folder's Git settings couldn't be read: ${(every.stderr ?? "").trim() || "Git stopped"}`);
+    mine.push(...(every.stdout ?? "").split("\0"));
+  }
+  const own = new Set(mine.filter((key) => NAMES_FILTER.test(key)).map(name));
+  // Only a name that is read back right can be given to Git to switch it off.
+  if ([...own].some((filter) => filter.includes("\uFFFD"))) throw new GitError("this folder's Git settings name a filter whose name isn't UTF-8, so whether files changed can't be read here");
+  if (!own.size) return { env, own: false, undetermined: () => [] };
+  // Never written down: with a filter off a changed file can look unchanged, and a later commit would leave it out.
+  const off: NodeJS.ProcessEnv = { ...env, GIT_OPTIONAL_LOCKS: "0" };
+  let count = /^\d+$/.test(off.GIT_CONFIG_COUNT ?? "") ? Number(off.GIT_CONFIG_COUNT) : 0;
+  for (const filter of own) {
+    for (const [key, value] of [["clean", ""], ["process", ""], ["required", "false"]] as const) {
+      off[`GIT_CONFIG_KEY_${count}`] = `filter.${filter}.${key}`;
+      off[`GIT_CONFIG_VALUE_${count}`] = value;
+      count += 1;
+    }
+  }
+  off.GIT_CONFIG_COUNT = String(count);
+  return {
+    env: off,
+    own: true,
+    undetermined(paths) {
+      if (!paths.length) return [];
+      // Paths are named from the top, and attributes are asked from where Git stands.
+      const top = ask(["rev-parse", "--show-toplevel"]);
+      const asked = top.status === 0 ? ask(["-C", top.stdout.replace(/\r?\n$/, ""), "check-attr", "-z", "--stdin", "filter"], `${paths.join("\0")}\0`) : undefined;
+      if (asked?.status !== 0) return [...paths];
+      const fields = asked.stdout.split("\0");
+      const known = new Set<string>();
+      for (let i = 0; i + 2 < fields.length; i += 3) if (!own.has(fields[i + 2]!)) known.add(fields[i]!);
+      return paths.filter((path) => !known.has(path));
+    },
+  };
+}
+
+/** The files a `status --porcelain -z` calls changed on disk: the ones a filter could make look so. */
+export function changedOnDisk(porcelain: string): string[] {
+  const entries = porcelain.split("\0").filter(Boolean);
+  const paths: string[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]!;
+    if (entry[1] === "M") paths.push(entry.slice(3));
+    if (entry[0] === "R" || entry[0] === "C") i++;
+  }
+  return paths;
+}
+
 /** Remove ambient repository and identity overrides before a bounded Git operation. */
 export function sanitizedGitEnvironment(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env = { ...process.env };
@@ -62,7 +216,7 @@ export function sanitizedGitEnvironment(overrides: NodeJS.ProcessEnv = {}): Node
   for (const key of Object.keys(env)) {
     if (/^GIT_CONFIG_(?:KEY|VALUE)_\d+$/.test(key)) delete env[key];
   }
-  return { ...env, ...overrides };
+  return { ...withCallSettings(env), ...overrides };
 }
 
 /**
@@ -152,7 +306,7 @@ export function gitAvailable(): boolean {
 function git(args: string[], cwd?: string): { ok: boolean; out: string; err: string } {
   const bin = gitBinary();
   const isCustom = bin !== "git";
-  const r = spawnSync(bin, args, { encoding: "utf-8", cwd, env: { ...process.env, GIT_CONFIG_PARAMETERS: undefined } });
+  const r = spawnSync(bin, args, { encoding: "utf-8", cwd, env: withCallSettings({ ...process.env, GIT_CONFIG_PARAMETERS: undefined }) });
   // ENOENT & friends — git not on PATH. spawnSync sets r.error and leaves
   // status null; surface the actionable hint instead of a blank "git … failed".
   if (r.error) {
@@ -169,8 +323,8 @@ function git(args: string[], cwd?: string): { ok: boolean; out: string; err: str
 }
 
 /** Exit code of a git invocation (for `--quiet` diff probes). -1 on spawn error. */
-function gitExit(args: string[], cwd?: string): number {
-  const r = spawnSync(gitBinary(), args, { encoding: "utf-8", cwd, env: { ...process.env, GIT_CONFIG_PARAMETERS: undefined } });
+function gitExit(args: string[], cwd?: string, forOne = (env: NodeJS.ProcessEnv) => env): number {
+  const r = spawnSync(gitBinary(), args, { encoding: "utf-8", cwd, env: forOne(withCallSettings({ ...process.env, GIT_CONFIG_PARAMETERS: undefined })) });
   return r.status ?? -1;
 }
 
@@ -343,22 +497,36 @@ export interface PathStatus {
   inIndex: boolean;
   /** Has unstaged modifications. */
   modified: boolean;
+  /** `modified` can't be told: the folder's own settings name a filter for this file, and a comparison doesn't run it. */
+  undetermined?: true;
   /** In the git index (staged or committed) — `ls-files --error-unmatch`. */
   inTracked: boolean;
 }
 
-/** Single-path git state — the `if_match` token source for first updates. */
+/** Single-path git state — the `if_match` token source for first updates. The id is made as a commit makes it, with the file's filter. */
 export function pathStatus(path: string, cwd?: string): PathStatus {
   const sha = blobSha(path, cwd);
+  return { path, exists: sha !== null, sha, ...pathCompared(path, cwd) };
+}
+
+/** The same without the file's id: only a comparison, so a filter that the folder's own settings name isn't run. */
+export function pathCompared(path: string, cwd?: string): Omit<PathStatus, "path" | "exists" | "sha"> {
+  const filters = ownFilters(withCallSettings({ ...process.env, GIT_CONFIG_PARAMETERS: undefined }), cwd);
+  const disk = (): { modified: boolean; undetermined?: true } => {
+    // `diff` notes file times again in the index, and with a filter off that would be from half a comparison: `status` answers instead.
+    const status = spawnSync(gitBinary(), [...READ_ONLY, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=no", SUBMODULE_AT, "--", path], {
+      encoding: "utf-8", cwd, env: namedStepsOff({ ...filters.env, ...LOCAL_READ }, cwd),
+    });
+    const changed = (status.stdout ?? "").split("\0").filter((entry) => entry && entry[1] !== " ");
+    const unknown = filters.undetermined(changedOnDisk(status.stdout ?? "")).length;
+    return { modified: changed.length > unknown, ...(unknown && changed.length === unknown ? { undetermined: true as const } : {}) };
+  };
   // Use diff exit codes rather than porcelain columns — the git() helper trims
   // output, which would destroy the leading-space that separates the staged (X)
   // and worktree (Y) columns. `--quiet` exits 1 when there are differences.
   return {
-    path,
-    exists: sha !== null,
-    sha,
-    inIndex: gitExit(["diff", "--cached", "--quiet", "--", path], cwd) === 1,
-    modified: gitExit(["diff", "--quiet", "--", path], cwd) === 1,
+    inIndex: gitExit(["diff", "--cached", "--quiet", ...PLAIN_DIFF, SUBMODULE_AT, "--", path], cwd) === 1,
+    ...(filters.own ? disk() : { modified: gitExit([...READ_ONLY, "diff", "--quiet", ...PLAIN_DIFF, SUBMODULE_AT, "--", path], cwd, (env) => namedStepsOff(env, cwd)) === 1 }),
     inTracked: git(["ls-files", "--error-unmatch", "--", path], cwd).ok,
   };
 }
@@ -377,6 +545,19 @@ export function statusEntries(cwd?: string): PorcelainEntry[] {
     status: line.slice(0, 2),
     path: line.slice(3),
   }));
+}
+
+/**
+ * What differs from history, for a read: {@link statusEntries} without the filters that the folder's own settings name.
+ * `undetermined` are the files that only look different; they are in neither answer.
+ */
+export function readDifferences(cwd?: string): { different: boolean; undetermined: string[] } {
+  const filters = ownFilters(withCallSettings({ ...process.env, GIT_CONFIG_PARAMETERS: undefined }), cwd);
+  const status = spawnSync(gitBinary(), ["status", "--porcelain", "-z", "--no-renames", SUBMODULE_AT], { encoding: "utf-8", cwd, env: filters.env, maxBuffer: 64 * 1024 * 1024 });
+  if (status.error || status.status !== 0) throw new GitError((status.stderr ?? "").trim() || status.error?.message || "git status failed");
+  const undetermined = filters.undetermined(changedOnDisk(status.stdout));
+  const unknown = new Set(undetermined);
+  return { different: status.stdout.split("\0").filter(Boolean).some((entry) => !(entry.startsWith(" M") && unknown.has(entry.slice(3)))), undetermined };
 }
 
 /** True if any tracked file has staged or unstaged modifications. */
