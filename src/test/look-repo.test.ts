@@ -9,8 +9,8 @@ import { hostedRepoTarget, repoAddress } from "../local/plain.js";
 
 // `look repo:<id>` against the service's answers: keys and refusals as its own code gave them, values made up.
 const SERVICE = "https://api.ideaspaces.test";
-const ONE = "n_111111111111111111111111"; // one artifact, at the top
-const MANY = "n_222222222222222222222222"; // several, in artifacts/, and no README at the top
+const ONE = "n_111111111111111111111111"; // one board, at the top
+const MANY = "n_222222222222222222222222"; // several, in boards/, and no README at the top
 const SOURCES = "n_333333333333333333333333";
 const HIDDEN = "n_444444444444444444444444"; // not shared with this person
 const FOLDER = "n_666666666666666666666666"; // a folder's id, not a repo's
@@ -117,9 +117,9 @@ beforeEach(() => {
     [`${ONE}/README.md`]: garden,
     [`${ONE}/index.html`]: { content: "<!doctype html>", frontmatter: {} },
     [`${ONE}/source/plan.mjs`]: { content: "export const plan = 1;", frontmatter: {} },
-    [`${MANY}/artifacts/bridge/README.md`]: { content: "# The bridge\n\nBegun.", frontmatter: { name: "The bridge", summary: "How the bridge is going." } },
-    [`${MANY}/artifacts/harbour/README.md`]: { content: "# The harbour\n\nHalf done.", frontmatter: { name: "The harbour", summary: "How the harbour is going." } },
-    [`${MANY}/artifacts/unfinished/index.html`]: { content: "", frontmatter: {} },
+    [`${MANY}/boards/bridge/README.md`]: { content: "# The bridge\n\nBegun.", frontmatter: { name: "The bridge", summary: "How the bridge is going." } },
+    [`${MANY}/boards/harbour/README.md`]: { content: "# The harbour\n\nHalf done.", frontmatter: { name: "The harbour", summary: "How the harbour is going." } },
+    [`${MANY}/boards/unfinished/index.html`]: { content: "", frontmatter: {} },
     [`${SOURCES}/README.md`]: { content: "# Sources", frontmatter: { name: "Sources" } },
     [`${SOURCES}/notes/rain.md`]: { content: "# Rain\n\nMay had 52 mm, corrected.", frontmatter: { name: "Rain", summary: "Rain by month." } },
     [`${SOURCES}/notes/soil.md`]: { content: "# Soil\n\nClay.", frontmatter: { name: "Soil" } },
@@ -144,7 +144,7 @@ beforeEach(() => {
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }); });
 
-describe("an artifact at the top of a repo", () => {
+describe("a board at the top of a repo", () => {
   it("is read whole without --depth: name, summary, Map and text, with reads only, on this person's sign-in", async () => {
     const looked = await look(`repo:${ONE}`);
     expect(looked.exit, looked.err).toBe(0);
@@ -245,34 +245,51 @@ describe("an artifact at the top of a repo", () => {
   });
 });
 
-describe("several artifacts in one repo", () => {
+describe("several boards in one repo", () => {
   it("lists them with their names and summaries, and pages", async () => {
-    const all = await look(`repo:${MANY}//artifacts`, { depth: "children" });
-    expect(all.out).toContain(`repo:${MANY}//artifacts/bridge — “The bridge: How the bridge is going.”`);
-    expect(all.out).toMatch(new RegExp(`repo:${MANY}//artifacts/unfinished$`, "m"));
-    const first = await look(`repo:${MANY}//artifacts`, { limit: "1" }, true);
+    const all = await look(`repo:${MANY}//boards`, { depth: "children" });
+    expect(all.out).toContain(`repo:${MANY}//boards/bridge — “The bridge: How the bridge is going.”`);
+    expect(all.out).toMatch(new RegExp(`repo:${MANY}//boards/unfinished$`, "m"));
+    const first = await look(`repo:${MANY}//boards`, { limit: "1" }, true);
     expect(first.data.target.page).toEqual({ total: 3, shown: 1, nextCursor: "bridge" });
-    const rest = await look(`repo:${MANY}//artifacts`, { since: "bridge" }, true);
+    const rest = await look(`repo:${MANY}//boards`, { since: "bridge" }, true);
     expect(rest.data.target.children.map((child: { name: string }) => child.name)).toEqual(["harbour", "unfinished"]);
     expect(rest.data.target.page.nextCursor).toBeUndefined();
-    expect((await look(`repo:${MANY}//artifacts`, { since: "nowhere" })).exit).toBe(1);
+    expect((await look(`repo:${MANY}//boards`, { since: "nowhere" })).exit).toBe(1);
   });
 
   it("shows the list when the repo has no README at its top", async () => {
     const looked = await look(`repo:${MANY}`);
     expect(looked.exit, looked.err).toBe(0);
     expect(looked.out).toContain("no README at the top");
-    expect(looked.out).toContain("//artifacts/harbour");
+    expect(looked.out).toContain("//boards/harbour");
+  });
+
+  it("reads artifacts/, the older name, when there is no boards/, and names it when there are both", async () => {
+    const boards = { ...files };
+    files = Object.fromEntries(Object.entries(files).map(([path, file]) => [path.replace(`${MANY}/boards/`, `${MANY}/artifacts/`), file]));
+    const older = await look(`repo:${MANY}`);
+    expect(older.exit, older.err).toBe(0);
+    expect(older.out).toContain("so this is its artifacts folder.");
+    expect(older.out).toContain("//artifacts/harbour");
+    expect(older.out).not.toContain("Older ones");
+    expect((await look(`repo:${MANY}//artifacts/harbour`)).out).toContain("Half done.");
+
+    files = { ...files, ...boards };
+    const both = await look(`repo:${MANY}`);
+    expect(both.out).toContain(`so this is its boards folder. Older ones are in repo:${MANY}//artifacts.`);
+    expect(both.out).toContain("//boards/harbour");
+    expect(both.out).not.toContain("//artifacts/harbour");
   });
 
   it("reads one of them", async () => {
-    const { out } = await look(`repo:${MANY}//artifacts/harbour`);
+    const { out } = await look(`repo:${MANY}//boards/harbour`);
     expect(out).toContain("Half done.");
     expect(out).not.toContain("bridge");
   });
 
   it("never repeats the id of a version the service lets slip in a list", async () => {
-    expect((await look(`repo:${MANY}//artifacts`, {}, true)).out).not.toContain(LEAKED);
+    expect((await look(`repo:${MANY}//boards`, {}, true)).out).not.toContain(LEAKED);
   });
 });
 
@@ -381,7 +398,7 @@ describe("the address", () => {
   });
 
   it("comes back as it went in", () => {
-    for (const position of ["", "artifacts", "notes/ā.md"]) expect(hostedRepoTarget(repoAddress(ONE, position))).toEqual({ id: ONE, position });
+    for (const position of ["", "boards", "notes/ā.md"]) expect(hostedRepoTarget(repoAddress(ONE, position))).toEqual({ id: ONE, position });
     expect(repoAddress(ONE, "it's $(x).md")).toBe(`'repo:${ONE}//it'\\''s $(x).md'`);
     expect(hostedRepoTarget("notes/repo:x")).toBeUndefined();
   });

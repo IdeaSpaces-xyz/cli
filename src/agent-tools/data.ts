@@ -116,7 +116,7 @@ export const entries: Entry[] = [
       "properties": {
         "path": {
           "type": "string",
-          "description": "Local path to the target. In the CLI also repo:n_…, an artifact on IdeaSpaces the person can open, or repo:n_…//<path>, any folder or text file in that repo; without depth those are read whole, and pin asks for the version a Map gives."
+          "description": "Local path to the target. In the CLI also repo:n_…, a board on IdeaSpaces the person can open, or repo:n_…//<path>, any folder or text file in that repo; without depth those are read whole, and pin asks for the version a Map gives."
         },
         "depth": {
           "type": "string",

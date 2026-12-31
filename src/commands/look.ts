@@ -8,7 +8,7 @@
  * --pin <sha>` reads the caller's own checkout at an authored commit.
  *
  * `look <x_id | thread:x_id | link>` reads a hosted Thread at the same rungs.
- * `look repo:<id>[//<path>]` reads an artifact, a folder or a text file in a repo on IdeaSpaces.
+ * `look repo:<id>[//<path>]` reads a board, a folder or a text file in a repo on IdeaSpaces.
  *
  * The protocol owns all five Note/directory rung semantics and canonical text.
  * This adapter applies the CLI's Agreement-first selection policy and adds a
@@ -102,8 +102,8 @@ export const lookCommand: CommandDef = {
     "ideaspaces look --post msg_75cc2f37 --depth summary  # searches only the current repo root (cwd)",
     "ideaspaces look @home//_threads/decision/msg_75cc2f37 --map thread.map.md --at pin --depth full",
     "ideaspaces look thread:x_0123456789abcdef01234567 --depth children  # a hosted Thread, one line a post",
-    "ideaspaces look repo:n_0123456789abcdef01234567  # an artifact on IdeaSpaces you can open: its text and its Map; without --depth, read whole",
-    "ideaspaces look repo:n_0123456789abcdef01234567//artifacts --depth children  # the artifacts in a repo that holds several",
+    "ideaspaces look repo:n_0123456789abcdef01234567  # a board on IdeaSpaces you can open: its text and its Map; without --depth, read whole",
+    "ideaspaces look repo:n_0123456789abcdef01234567//boards --depth children  # the boards in a repo that holds several",
     "ideaspaces look . --contract foundation --depth summary",
     "ideaspaces look _threads/decision --count  # one line: how many posts it holds, nothing else",
     "ideaspaces look _threads/decision --frame full  # also every Agreement in scope and every skill; a read is short by default",

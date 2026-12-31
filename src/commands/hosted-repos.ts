@@ -1,6 +1,6 @@
 /**
- * `look repo:<id>[//<path>]`: one artifact, folder or text file in a repo on IdeaSpaces, read on the
- * person's own sign-in, with no copy made. An artifact is a folder with a page (`index.html`) and a
+ * `look repo:<id>[//<path>]`: one board, folder or text file in a repo on IdeaSpaces, read on the
+ * person's own sign-in, with no copy made. A board is a folder with a page (`index.html`) and a
  * text (`README.md`); this reads the text, and the Map of where to go next.
  *
  * The rungs are the ones `look` has for a Note and a folder on this computer. Three rules are this
@@ -199,7 +199,8 @@ function limitOf(raw: string | undefined): number {
 
 /**
  * `look` at a repo on IdeaSpaces. With no `--depth`, a file or a folder with a README is read whole, and a folder
- * without one is listed. A repo with no README at its top is read as its `artifacts/`, when it has that folder.
+ * without one is listed. A repo with no README at its top is read as its `boards/`, or as its `artifacts/`, the name
+ * that folder had before. With both, the answer names the older one too.
  */
 export async function lookRepoVerb(output: Output, json: boolean, target: HostedRepoTarget, asked: RepoLookDepth | undefined, flags: Record<string, string | boolean>): Promise<number> {
   return runHosted(output, json, "Reading a repo on IdeaSpaces", "repo", async (config) => {
@@ -231,8 +232,13 @@ export async function lookRepoVerb(output: Output, json: boolean, target: Hosted
       };
       read = await readme(position);
       if (!read && position === "") {
-        tree = await readFolder(config, id, "artifacts");
-        if (tree) { position = "artifacts"; note = "There is no README at the top of this repo, so this is its artifacts folder."; read = await readme(position); }
+        const [boards, older] = await Promise.all([readFolder(config, id, "boards"), readFolder(config, id, "artifacts")]);
+        tree = boards ?? older;
+        if (tree) {
+          position = boards ? "boards" : "artifacts";
+          note = `There is no README at the top of this repo, so this is its ${position} folder.${boards && older ? ` Older ones are in ${repoAddress(id, "artifacts")}.` : ""}`;
+          read = await readme(position);
+        }
       }
     }
 
