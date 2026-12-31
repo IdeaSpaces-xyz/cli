@@ -401,6 +401,16 @@ export function reportText(report: CheckReport): string {
   return lines.join("\n");
 }
 
+/**
+ * Runs work that never pauses so that an ordinary stop signal ends it at once. A listener for one, such as the lock
+ * library's, is only called when the work pauses. Only for work that writes nothing: there is nothing to put back.
+ */
+function endedByAStop<T>(work: () => T): T {
+  const kept = (["SIGINT", "SIGTERM", "SIGHUP"] as const).map((signal) => ({ signal, listeners: process.rawListeners(signal) as NodeJS.SignalsListener[] }));
+  for (const { signal } of kept) process.removeAllListeners(signal);
+  try { return work(); } finally { for (const { signal, listeners } of kept) for (const listener of listeners) process.on(signal, listener); }
+}
+
 export const boardCommand: CommandDef = {
   name: "board",
   description: "Check that a board, a folder of pages and their text, can be read and sent",
@@ -431,7 +441,7 @@ and what the site doesn't show. It ends with what it didn't check.`,
         output.error(`${said(folder)} is a file. Name the folder it is in.`);
         return 1;
       }
-      const report = checkBoards(folder ?? process.cwd(), folder !== undefined);
+      const report = endedByAStop(() => checkBoards(folder ?? process.cwd(), folder !== undefined));
       output.result(report, reportText(report));
       return report.ok ? 0 : 1;
     } catch (error) {

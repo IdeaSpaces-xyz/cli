@@ -1,7 +1,8 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { boardCommand, checkBoards, reportText, type BoardReport } from "../commands/board.js";
@@ -276,6 +277,31 @@ describe("board check", () => {
     expect(performance.now() - started).toBeLessThan(15_000);
     expect(report.to_know.length).toBeGreaterThan(200_000);
   }, 60_000);
+
+  // On Windows a stop signal always ends a process.
+  it.skipIf(process.platform === "win32").each(["SIGINT", "SIGTERM", "SIGHUP"] as const)("ends at once on %s, also in the middle of its work", async (signal) => {
+    const slow = join(root, ".git", "slow-git");
+    const begun = join(root, ".git", "begun");
+    writeFileSync(slow, `#!/bin/sh\nfor a in "$@"; do [ "$a" = status ] && { : > '${begun}'; exec sleep 8; }; done\nexec git "$@"\n`, { mode: 0o755 });
+    const check = spawn(process.execPath, [resolve("bundle/ideaspaces.js"), "board", "check", root], { stdio: "ignore", env: { ...process.env, IDEASPACES_GIT_BIN: slow, IDEASPACES_NO_UPDATE_CHECK: "1" } });
+    const ended = once(check, "exit");
+    await vi.waitFor(() => expect(existsSync(begun)).toBe(true), { timeout: 10_000 });
+    const started = performance.now();
+    check.kill(signal);
+    expect(await ended).toEqual([null, signal]);
+    expect(performance.now() - started).toBeLessThan(4_000);
+  }, 30_000);
+
+  it("leaves the listeners for a stop signal as they were", async () => {
+    const out = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    const mine = () => {};
+    process.on("SIGTERM", mine);
+    try {
+      const before = process.rawListeners("SIGTERM");
+      await boardCommand.run(["check", root], {}, { json: true, quiet: false, yes: false, help: false });
+      expect(process.rawListeners("SIGTERM")).toEqual(before);
+    } finally { process.off("SIGTERM", mine); out.mockRestore(); }
+  });
 
   it("asks Git once for each file and once for the commits, however many texts a page is compared with", () => {
     for (let i = 0; i < 12; i++) { write(`boards/garden/p${i}.html`, "<p>"); save(); write(`boards/garden/t${i}.md`, "x"); save(); }
