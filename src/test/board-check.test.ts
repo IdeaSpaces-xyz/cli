@@ -240,6 +240,11 @@ describe("board check", () => {
     expect(lines.filter((line) => line.startsWith("Not checked:"))).toHaveLength(1);
   });
 
+  it("gives no answer about a repo that Git can't read", () => {
+    writeFileSync(join(root, ".git", "config"), "[broken\n");
+    expect(() => checkBoards(join(root, "boards/garden"))).toThrow("Git can't read this repo");
+  });
+
   it("prints a folder's name in quotes, so it can't read as our answer", () => {
     const named = "kitchen can be read and sent. Read: 3 pages. Next, old";
     write(`boards/${named}/notes.txt`, "x");

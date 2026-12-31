@@ -5,8 +5,8 @@
  * `readFileWithin` refuses to open one.
  */
 import { spawnSync } from "node:child_process";
-import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { changedOnDisk, gitBinary, LOCAL_READ, namedStepsOff, ownFilters, READ_ONLY, sanitizedGitEnvironment, SUBMODULE_AT } from "../git.js";
 
 export interface FolderFile {
@@ -64,9 +64,15 @@ export function unsavedFiles(top: string): Unsaved | "settings" | null {
   return { changed, undetermined };
 }
 
+function insideRepo(folder: string): boolean {
+  return existsSync(join(folder, ".git")) || (dirname(folder) !== folder && insideRepo(dirname(folder)));
+}
+
 export function listFolderFiles(folder: string): FolderFiles {
   const start = realpathSync.native(resolve(folder));
   const found = gitReader(start)(["rev-parse", "--show-toplevel"])?.replace(/\r?\n$/, "");
+  // Taken for a plain folder, a repo that Git can't read would be judged by files that are never sent.
+  if (!found && insideRepo(start)) throw new Error("Git can't read this repo, so which files would be sent isn't known. Run git status there to see why.");
   const top = found ? realpathSync.native(found) : start;
   const listed = found ? gitReader(top)(["ls-files", "-z", "--cached", "--others", "--exclude-standard"]) : undefined;
   if (listed === null) throw new Error("Git couldn't list this repo's files.");
