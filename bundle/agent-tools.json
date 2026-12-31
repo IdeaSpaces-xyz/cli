@@ -3,13 +3,13 @@
   "version": 1,
   "cli": {
     "version": "0.15.3",
-    "commit": "66765cff413cbb84e0dbce8764bf1de95ba5cbfc"
+    "commit": "9e4dfc615bc4d9cc801a2f5b12035cba4a5460ff"
   },
   "protocol": {
     "version": "0.40.0",
     "commit": "2ad158251f434558ba7969f71644350e95f6cec3"
   },
-  "digest": "sha256:a108e3a6acef2627eff9a51699fae10f58a0ef71fe967e072548d54486749e11",
+  "digest": "sha256:58876d520cec011c083005402302dc68959a55c9feef36f23f98128c05647d48",
   "groups": [
     {
       "id": "read",
@@ -417,6 +417,56 @@
           "repoRoot",
           "manifest",
           "space"
+        ]
+      }
+    },
+    {
+      "id": "board.check",
+      "owner": "cli",
+      "status": "active",
+      "job": "J1",
+      "effect": "read",
+      "reach": "local",
+      "confirm": "none",
+      "requires": {
+        "cli": ">=0.16.0"
+      },
+      "text": {
+        "does": "Check whether a board, a folder of pages and their text, can be read and sent.",
+        "use_when": "Before you say a board is ready, or send it.",
+        "check": "Exit 1 names what to fix. Read \"To know\" too: it stops nothing, but a page may be older than its text. It never says that a page is true.",
+        "bound": "One repo, or one folder in it; reads files only, and works offline."
+      },
+      "bound": "n/a",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string",
+            "description": "The board's folder. Left out, every board of this repo."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "cli": {
+        "argv": [
+          "board",
+          "check"
+        ],
+        "positional": [
+          "folder"
+        ],
+        "flags": {}
+      },
+      "output": {
+        "json": [
+          "schema",
+          "ok",
+          "repo",
+          "refused",
+          "boards",
+          "not_checked"
         ]
       }
     },

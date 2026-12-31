@@ -413,6 +413,56 @@ export const entries: Entry[] = [
     }
   },
   {
+    "id": "board.check",
+    "owner": "cli",
+    "status": "active",
+    "job": "J1",
+    "effect": "read",
+    "reach": "local",
+    "confirm": "none",
+    "requires": {
+      "cli": ">=0.16.0"
+    },
+    "text": {
+      "does": "Check whether a board, a folder of pages and their text, can be read and sent.",
+      "use_when": "Before you say a board is ready, or send it.",
+      "check": "Exit 1 names what to fix. Read \"To know\" too: it stops nothing, but a page may be older than its text. It never says that a page is true.",
+      "bound": "One repo, or one folder in it; reads files only, and works offline."
+    },
+    "bound": "n/a",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string",
+          "description": "The board's folder. Left out, every board of this repo."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "cli": {
+      "argv": [
+        "board",
+        "check"
+      ],
+      "positional": [
+        "folder"
+      ],
+      "flags": {}
+    },
+    "output": {
+      "json": [
+        "schema",
+        "ok",
+        "repo",
+        "refused",
+        "boards",
+        "not_checked"
+      ]
+    }
+  },
+  {
     "id": "inspect",
     "owner": "cli",
     "status": "active",

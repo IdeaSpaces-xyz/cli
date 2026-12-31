@@ -134,7 +134,7 @@ be coordinated; merging this source does not update installed plugins.
 
 | Job | Commands |
 |---|---|
-| Look around | `navigate`, `look`, `status`, `inspect`, `ls`, `search`, `skills`, `map`, `times` |
+| Look around | `navigate`, `look`, `status`, `inspect`, `board check`, `ls`, `search`, `skills`, `map`, `times` |
 | Write things down | `write`, `commit`, `change`, `node` |
 | Start, bring home | `create`, `get` (`clone`, `fork`, `link`), `clones`, `forget` |
 | Stay current | `--version`, `upgrade` (`--check`), `status doctor` |
