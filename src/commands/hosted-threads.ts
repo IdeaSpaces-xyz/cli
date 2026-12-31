@@ -30,6 +30,8 @@ import {
   fetchHostedThreadPosts, fetchVaults, listHostedThreads, NetworkError, openHostedThread, removeHostedThreadMember,
   UnauthorizedError, type ApiConfig,
 } from "../auth/api.js";
+import { indentedText, POST_TEXT_NOTE } from "../local/claims.js";
+import { hostedRepoTarget, repoAddress } from "../local/plain.js";
 import { HostAuthRefusal, hostedConfig, isHostAuth, type HostedConfig } from "../auth/credentials.js";
 import type { Output } from "../output.js";
 import { outOfDateMessage } from "../update-check.js";
@@ -278,6 +280,15 @@ export function remoteLine(value: unknown, max = 200): string {
   return [...text].length > max ? `${[...text].slice(0, max - 1).join("")}…` : text;
 }
 
+/** Someone else's words among ours, in quotes: no double quote of any kind stays inside, so the words can't close them. */
+export const quoted = (words: string) => `“${words.replace(/["“”„‟❝❞〝〞〟＂]/g, "'")}”`;
+
+/** A Map's free address: a repo's as `look` takes it, any other in quotes as its author's words. */
+function addressText(address: unknown): string {
+  const repo = typeof address === "string" ? hostedRepoTarget(address) : undefined;
+  return repo && repo !== "unreadable" ? repoAddress(repo.id, repo.position) : quoted(remoteLine(address, 160));
+}
+
 /**
  * The Map a hosted post carries, as lines a reader can see: where each member is, its depth, and what
  * its author disclosed. These are the author's words, not the note's, and naming a place grants no
@@ -293,18 +304,19 @@ export function mapText(post: HostedPost, limit = 40): string {
     const m = member as { root?: number; position?: string; address?: string; depth?: string; disclosure?: { name?: string; summary?: string } };
     const root = typeof m.root === "number" ? roots[m.root] : undefined;
     const rootText = root ? remoteLine(root.root_node_id ?? root.repo, 80) + (root.sha ? `@${remoteLine(root.sha, 80).slice(0, 12)}` : "") : "";
-    const where = typeof m.position === "string" ? `${rootText} ${remoteLine(m.position, 160)}`.trim() : remoteLine(m.address, 160);
+    const where = typeof m.position === "string" ? `${rootText} ${remoteLine(m.position, 160)}`.trim() : addressText(m.address);
     const said = [remoteLine(m.disclosure?.name, 120), remoteLine(m.disclosure?.summary, 240)].filter(Boolean).join(": ");
-    return `  ${i}. ${where}${m.depth ? ` · ${remoteLine(m.depth, 16)}` : ""}${said ? ` — “${said}”` : ""}`;
+    return `  ${i}. ${where}${m.depth ? ` · ${remoteLine(m.depth, 16)}` : ""}${said ? ` — ${quoted(said)}` : ""}`;
   });
   const more = members.length > limit ? [`  … ${members.length - limit} more members not shown`] : [];
   return `\n\nMap (${members.length} member${members.length === 1 ? "" : "s"}; the author's own words, and naming a place grants no access to it):\n${[...lines, ...more].join("\n")}`;
 }
 
+/** One post among others: our two lines, then its text indented under them, so no line of it reads as one of ours. */
 function postText(post: HostedPost): string {
-  const name = typeof post.fields.name === "string" ? `  ${post.fields.name}` : "";
-  const via = post.author_ref !== post.actor ? ` (via ${post.actor_label})` : "";
-  return `[${post.seq}] ${post.id}${name}\n  ${post.author}${via} · ${post.date} · ${post.surface}\n\n${bodyOf(post.note)}${mapText(post)}`;
+  const name = remoteLine(post.fields.name, 600);
+  const via = post.author_ref !== post.actor ? ` (via ${remoteLine(post.actor_label)})` : "";
+  return `[${post.seq}] ${post.id}${name ? `  ${name}` : ""}\n  ${remoteLine(post.author)}${via} · ${remoteLine(post.date, 40)} · ${remoteLine(post.surface, 40)}\n\n${indentedText(bodyOf(post.note))}${mapText(post)}`;
 }
 
 // ─── Notes ───────────────────────────────────────────────────────
@@ -482,7 +494,7 @@ export async function listVerb(output: Output, json: boolean, flags: Record<stri
     const threads = raw.threads.filter((t: any) => !(flags.new || flags.unread) || t.unread_count > 0);
     const next = raw.next_cursor ? encode(config, "list", raw.next_cursor) : null;
     const text = threads.length
-      ? threads.map((t: any) => `${t.id}  ${t.name}${t.closed ? " · closed" : ""}${t.unread_count ? ` · ${t.unread_count} unread` : ""}`).join("\n")
+      ? threads.map((t: any) => `${t.id}  ${remoteLine(t.name)}${t.closed ? " · closed" : ""}${t.unread_count ? ` · ${t.unread_count} unread` : ""}`).join("\n")
         + (next ? `\n\nMore: ideaspaces threads list --hosted --cursor ${next}` : "")
       : "No hosted Threads.";
     return { data: { schema: "ideaspaces.hosted-threads.list.v1", threads, cursor: next }, text };
@@ -517,7 +529,7 @@ export async function openVerb(output: Output, json: boolean, id: string, flags:
     const follow = encode(config, "follow", next, id);
     const status = `${h.thread.closed ? "closed" : "open"} · ${gradeLabel(h.thread.grade)}${h.thread.can_reply ? "" : " · read only"}${knockStatus(h.thread.knock)}`;
     const text = [
-      `${id}  ${h.thread.name}\n${status}`,
+      `${id}  ${remoteLine(h.thread.name)}\n${status}${rows.length ? `\n${POST_TEXT_NOTE}` : ""}`,
       ...rows.map(postText),
       [older && `Older: ideaspaces threads open ${id} --cursor ${older}`, `Newer: ideaspaces threads open ${id} --cursor ${follow}`, `Mark read: ideaspaces threads ack ${id} --cursor ${follow}`].filter(Boolean).join("\n"),
     ].join("\n\n");
@@ -538,11 +550,11 @@ export async function lookVerb(output: Output, json: boolean, id: string, depth:
     const rows = withPosts ? await posts(config, id, { limit, ...(cursor ? { before_seq: Number(cursor.value) } : {}) }) : [];
     const older = rows.length === limit && rows[0].seq > 1 ? encode(config, "older", rows[0].seq, id) : null;
     const status = `${h.thread.closed ? "closed" : "open"} · ${gradeLabel(h.thread.grade)}${h.thread.can_reply ? "" : " · read only"}${knockStatus(h.thread.knock)}`;
-    const line = (post: HostedPost) => `  ${post.id}  ${post.author}  ${post.date}  ${remoteLine(post.fields.name ?? bodyOf(post.note), 100)}`;
+    const line = (post: HostedPost) => `  ${post.id}  ${remoteLine(post.author)}  ${remoteLine(post.date, 40)}  ${remoteLine(post.fields.name ?? bodyOf(post.note), 100)}`;
     const text = [
       depth === "name" ? name : [`${name} (a Thread on IdeaSpaces, thread:${id})`, status, summary].filter(Boolean).join("\n"),
       ...(depth === "children" ? [rows.length ? rows.map(line).join("\n") : "No posts."] : []),
-      ...(depth === "full" ? rows.map(postText) : []),
+      ...(depth === "full" && rows.length ? [POST_TEXT_NOTE, ...rows.map(postText)] : []),
       depth === "summary" || depth === "surface" ? `Posts: ideaspaces look thread:${id} --depth children` : "",
       older ? `Older: ideaspaces look thread:${id} --depth ${depth} --since ${older}` : "",
     ].filter(Boolean).join("\n\n");
@@ -676,7 +688,7 @@ export async function newVerb(output: Output, json: boolean, flags: Record<strin
     const data = { schema: "ideaspaces.hosted-thread.new.v1", thread_id: raw.thread_id, ...reach, post: opening };
     if (!knocked) return { data, text: `Opened ${raw.thread_id}: ${name}` };
     // The service names a knock, so the form's name is not what they see.
-    const title = typeof opening.fields.name === "string" ? opening.fields.name : "A knock";
+    const title = remoteLine(opening.fields.name) || "A knock";
     const stored = opening.id === msgId;
     const who = recipients[0] ?? "them";
     const lines = stored

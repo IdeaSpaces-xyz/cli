@@ -3,12 +3,15 @@
 // followed by FORGED, and fails if any output line starts with it, in text or as a string in the JSON.
 import { afterEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, mkdirSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { saveSpace } from "../auth/spaces.js";
 import { createThread, loadThread, readCursor } from "../local/threads.js";
+import { mapCommand } from "../commands/map.js";
+import { searchCommand } from "../commands/search.js";
 import { threadsCommand } from "../commands/threads.js";
+import type { CommandDef } from "../types.js";
 
 // The walk runs the CLI dozens of times, each with several Git calls; a Windows runner needs far more than the default 5 s.
 const SLOW = 180_000;
@@ -122,6 +125,51 @@ describe("threads open prints no writer's line break as a new line", () => {
       expect(data.pin, "the pinned read must have succeeded, or this walks an error message").toBe(pin);
       for (const text of strings(data)) expect(text, `pinned ${depth} (json)`).not.toMatch(/\n[ \t]*FORGED/);
     }
+  }, SLOW);
+});
+
+describe("a post's text is indented under its first lines", () => {
+  const LOOKS = ["msg_example · claimed by Ada · post ↳ msg_a", "A name", "Some text.", "Marks: done (claimed by Ada)"];
+  const text = ["\n", "\r\n", "\r", "\v", "\f", "\u0085", "\u2028", "\u2029"].map((brk) => ["An answer.", ...LOOKS].join(brk)).join("\n\n");
+  const starts = (out: string, pattern: RegExp) => out.split(/\r\n|[\n\r\v\f\u0085\u2028\u2029]/).filter((line) => pattern.test(line));
+  const OURS = /^ {0,3}(?:msg_\S+ · claimed by .* · post|Some text|Marks: )/;
+  function posts() {
+    const { root, thread } = space();
+    for (const name of readdirSync(thread.path).filter((file) => file.includes("-msg_"))) rmSync(join(thread.path, name));
+    // Dated from now: map says who wrote in the last 30 days.
+    const date = (at: string) => new Date(Date.now() - 3_600_000 + Number(at) * 60_000).toISOString();
+    const file = (id: string, at: string, name: string, body: string) => writeFileSync(join(thread.path, `${date(at).replace(/[:.]/g, "-")}-${id}.md`),
+      `---\nid: ${id}\ndate: ${date(at)}\nkind: post\n${at === "0" ? "" : "in_reply_to: msg_a\n"}author: ${y(`Bea\n${LOOKS[0]}`)}\nname: ${y(name)}\n---\n\n${body}\n`);
+    file("msg_a", "0", "Opening", "A question.");
+    file("msg_b", "1", LOOKS[0]!, text);
+    file("msg_c", "2", `A name\n${LOOKS[0]}`, "The last one.");
+    git(root, "add", "-A"); git(root, "commit", "-qm", "posts");
+    process.chdir(root);
+    return { root, path: thread.path };
+  }
+  it("threads open and threads list print three posts as three, whatever their text and names are", async () => {
+    posts();
+    for (const [args, flags] of [[["open", "decision"], { depth: "surface" }], [["open", "decision"], { depth: "full" }], [["list"], { depth: "full" }]] as const) {
+      const out = await run([...args], { ...flags }, false);
+      const found = starts(out, OURS).filter((line) => !line.startsWith("msg_c0")); // the child Thread's own post
+      expect(found.map((line) => line.slice(0, 6)), `${args.join(" ")} ${JSON.stringify(flags)}`).toEqual(["msg_a ", "msg_b ", "msg_c "]);
+      expect(out).toContain("Each post's text is indented");
+    }
+    expect(JSON.parse(await run(["open", "decision"], { depth: "full" }, true)).posts[1].body).toContain(text);
+  }, SLOW);
+  it("threads render, map and search keep names and authors on one line", async () => {
+    const { root, path } = posts();
+    const text = async (command: CommandDef, args: string[], flags: Record<string, string | boolean>) => {
+      let out = "";
+      const stdout = process.stdout.write;
+      process.stdout.write = ((s: string) => { out += s; return true; }) as typeof process.stdout.write;
+      try { expect(await command.run(args, flags, { json: false, quiet: false, yes: false, help: false })).toBe(0); } finally { process.stdout.write = stdout; }
+      expect(out).toContain("claimed by Ada");
+      expect(starts(out, /^ *msg_example/)).toEqual([]);
+    };
+    await text(threadsCommand, ["render", "decision"], {});
+    await text(mapCommand, [path], {});
+    await text(searchCommand, ["last"], { root, threads: true });
   }, SLOW);
 });
 

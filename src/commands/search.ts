@@ -35,6 +35,7 @@ import {
   type RootListing,
 } from "../search-corpus.js";
 import { fold } from "../search.js";
+import { singleLine } from "../local/claims.js";
 import { projectSearchMap, searchMapLine, type SearchMapProjection } from "../search-map.js";
 import { createOutput } from "../output.js";
 import type { CommandDef } from "../types.js";
@@ -553,7 +554,7 @@ async function searchRoots(
   }
   const lines = results.map((r) => {
     const where = toPosix(relative(base, `${r.root}/${r.path}`)) || r.path;
-    const head = `${where}${r.line ? `:${r.line}` : ""}  ${r.title}`;
+    const head = `${where}${r.line ? `:${r.line}` : ""}  ${singleLine(r.title, 200)}`;
     return r.snippet ? `${head}\n    ${r.snippet}` : head;
   });
   output.result(data, `${lines.join("\n")}\n\n${footer}`);

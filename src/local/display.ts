@@ -12,7 +12,8 @@
  * `--new`, `--since` and `--post`, so what is written to disk names the real ids, and prints only from this copy.
  *
  * What stays as written, on purpose:
- * - a post's `body`, which is its text and is shown as the body;
+ * - a post's `body`, which is its text; where posts are printed one after another it is indented (`indentedText`), so
+ *   no line of it starts where a line of ours does;
  * - `--post` and a pinned read, which print the file exactly as it is, frontmatter included;
  * - the Thread's README and Agreement prose, shown under their own labels (`Current frame:`, `Goal:`);
  * - paths: a post's `path`, a Thread's, a parent's or a child Thread's `path` and `unreadable_posts` name files on disk and stay
