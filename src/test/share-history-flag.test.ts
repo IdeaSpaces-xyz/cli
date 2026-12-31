@@ -63,14 +63,26 @@ describe("share person --history", () => {
 });
 
 describe("share team --history", () => {
-  it("shares with history off, which a team grade never attaches", async () => {
+  it("shares at Explore with history off", async () => {
     expect(await share("team acme.com --history off")).toBe(0);
     expect(sent).toEqual([{ grade: "explore" }]);
   });
 
-  it.each(["--history", "--history on"])("still refuses %s", async (flag) => {
+  it("shares at Copy with history off, and at Collaborate when history isn't named", async () => {
+    expect(await share("team acme.com --grade copy --history off")).toBe(0);
+    expect(await share("team acme.com --grade collaborate")).toBe(0);
+    expect(sent).toEqual([{ grade: "fork" }, { grade: "collaborate" }]);
+  });
+
+  it.each(["collaborate", "editor"])("refuses %s with history off, and nothing is sent", async (grade) => {
+    expect(await share(`team acme.com --grade ${grade} --history off`)).toBe(1);
+    expect(stderr).toBe("At Collaborate a team always gets every earlier version, so it can't be shared with history off. Choose Explore or Copy. Nothing was shared.\n");
+    expect(sent).toEqual([]);
+  });
+
+  it.each(["--history", "--history on", "--grade copy --history", "--grade collaborate --history"])("refuses %s, and says which level has the earlier versions", async (flag) => {
     expect(await share(`team acme.com ${flag}`)).toBe(1);
-    expect(stderr).toContain("cannot be attached to a team grade");
+    expect(stderr).toBe("A team gets every earlier version at Collaborate, and never at Explore or Copy. Leave out --history. Nothing was shared.\n");
     expect(sent).toEqual([]);
   });
 });

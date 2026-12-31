@@ -353,6 +353,21 @@ describe("share access inspection", () => {
     expect(listNodeGrantEventsMock).not.toHaveBeenCalled();
   });
 
+  it("prints one row for each event, whatever is in its fields", async () => {
+    const event = { at: "2026-10-10\n1", by: "person:1\n2", action: "created\n3", grantee: "person:7\n4", capability: "read\n5", source: "share\n6" };
+    const plain = { at: "2026-10-11", by: "person:1", action: "deleted", grantee: "public", capability: "read", source: "repo_visibility" };
+    listNodeGrantEventsMock.mockResolvedValue([event, plain]);
+    expect(await shareCommand.run(["log"], {}, TEXT_G)).toBe(0);
+    expect(stdout.trimEnd().split("\n").slice(1)).toEqual([
+      "2026-10-10 1  person:1 2  created 3 person:7 4 read 5 (share 6)",
+      "2026-10-11  person:1  deleted public read (repo_visibility)",
+    ]);
+
+    stdout = "";
+    expect(await shareCommand.run(["log"], {}, JSON_G)).toBe(0);
+    expect(JSON.parse(stdout).events).toEqual([event, plain]);
+  });
+
   it("explains an empty grant log in human output", async () => {
     expect(await shareCommand.run(["log"], {}, TEXT_G)).toBe(0);
     expect(stdout).toContain(`No grant events for ${ROOT}.`);
@@ -559,9 +574,28 @@ describe("the product Share surface", () => {
     expect(JSON.stringify(setTeamShareMock.mock.calls)).not.toContain("node:n_org:members");
   });
 
+  it.each([["collaborate", true], ["copy", false], ["explore", false]] as const)("says for a team at %s whether every earlier version goes along", async (grade, goes) => {
+    listEligibleTeamAudiencesMock.mockResolvedValue([{ audience: "org_members", hostname: "acme.com", org_node_id: "n_org", grantee: "g", label: "Acme", role: "OWNER" }]);
+    const warning = "At Collaborate, everyone in the team, now or later, gets every earlier version too. A full copy they take cannot be withdrawn.\n";
+    let before = "";
+    setTeamShareMock.mockImplementation(async () => {
+      before = stderr;
+      return { target_node_id: ROOT, org_node_id: "n_org", status: "shared" };
+    });
+
+    expect(await shareCommand.run(["team", "acme.com"], { grade }, TEXT_G)).toBe(0);
+    expect(before).toBe(goes ? warning : "");
+    expect(stdout.split("\n")[0]).toBe(`acme.com's access is now ${{ collaborate: "Collaborate, with every earlier version", copy: "Copy", explore: "Explore" }[grade]}.`);
+
+    stdout = ""; stderr = "";
+    expect(await shareCommand.run(["team", "acme.com"], { grade }, JSON_G)).toBe(0);
+    expect(before).toBe(goes ? warning : "");
+    expect(JSON.parse(stdout)).toMatchObject({ status: "shared" });
+  });
+
   it("rejects team history and invalid grades before lookup", async () => {
     expect(await shareCommand.run(["team", "acme.com"], { history: true }, JSON_G)).toBe(1);
-    expect(stderr).toContain("person-specific");
+    expect(stderr).toContain("A team gets every earlier version at Collaborate, and never at Explore or Copy.");
 
     stderr = "";
     expect(await shareCommand.run(["team", "acme.com"], { grade: "owner" }, JSON_G)).toBe(1);
@@ -642,6 +676,55 @@ describe("the product Share surface", () => {
     expect(stdout).toContain("delivery failed (provider_rejected); resend available");
     expect(stdout).toContain("acme.com");
     expect(stdout).toContain("acme.com                 Collaborate");
+  });
+
+  it("gives each person, invitation and team one row, whatever is in their fields", async () => {
+    const breaks = "\r\n\u2028\u0085\u001b[2K";
+    const person = (over: Record<string, unknown>) => ({ user_id: 7, account_status: "active", direct_capabilities: ["read"], effective_capabilities: ["read"], ...over });
+    const standings = [
+      person({ name: `Bob${breaks}  Ann” Collaborate\u202e`, username: "bob" }),
+      person({ name: "\n", username: "carol" }),
+      person({ name: "d".repeat(300) }),
+      person({ email: "eve@example.com\nx" }),
+      person({}),
+    ];
+    listPersonSharesMock.mockResolvedValue({ standings, actions: {
+      can_manage_existing: false, can_add: false, add_blocked_reason: "not_manager\nx", manage_blocked_reason: "not_manager\nx",
+    } });
+    listPersonShareInvitesMock.mockResolvedValue({ invites: [{
+      invite_id: "inv_1", invited_email: "new@example.com\nx", grade: "explore", share_history: false,
+      delivery_status: "failed", delivery_error: "provider\nrejected", can_resend: true,
+    }] });
+    listTeamSharesMock.mockResolvedValue({ relationships: [{ hostname: "acme.com\nx", org_node_id: "n_org", grade: "explore", direct_capabilities: ["read"] }] });
+
+    expect(await shareCommand.run(["list"], {}, TEXT_G)).toBe(0);
+    const lines = stdout.trimEnd().split("\n");
+    expect(lines.slice(lines.indexOf("People"))).toEqual([
+      "People",
+      "Names in quotes are other people's own words.",
+      "  “Bob [2K Ann' Collaborate” Explore",
+      `  ${"“carol”".padEnd(24)} Explore`,
+      `  “${"d".repeat(59)}…” Explore`,
+      `  ${"eve@example.com x".padEnd(24)} Explore`,
+      `  ${"user 7".padEnd(24)} Explore`,
+      `  ${"new@example.com x".padEnd(24)} invited (Explore); delivery failed (provider rejected); resend available`,
+      "  You cannot add people here: not_manager x",
+      "  You cannot change who has it: not_manager x",
+      "",
+      "Teams",
+      `  ${"acme.com x".padEnd(24)} Explore`,
+    ]);
+
+    stdout = "";
+    expect(await shareCommand.run(["list"], {}, JSON_G)).toBe(0);
+    expect(JSON.parse(stdout).people.standings).toEqual(standings);
+  });
+
+  it("leaves the line about names out when no name is listed", async () => {
+    listPersonSharesMock.mockResolvedValue({ standings: [], actions: {} });
+    listPersonShareInvitesMock.mockResolvedValue({ invites: [] });
+    expect(await shareCommand.run(["list"], {}, TEXT_G)).toBe(0);
+    expect(stdout).not.toContain("Names in quotes");
   });
 
   it("surfaces person-management blocks on the primary list", async () => {
@@ -851,8 +934,8 @@ describe("share grade compatibility", () => {
       effective_capabilities: direct,
     }], actions: {} });
     expect(await shareCommand.run(["list"], {}, TEXT_G)).toBe(0);
-    const line = stdout.split("\n").find((line) => line.trimStart().startsWith("bob "));
-    expect(line?.trim()).toBe(`bob${" ".repeat(22)}${label}`);
+    const line = stdout.split("\n").find((line) => line.trimStart().startsWith("“bob” "));
+    expect(line?.trim()).toBe(`“bob”${" ".repeat(20)}${label}`);
   });
 
   it("does not turn an inherited edit right into a direct Collaborate label", async () => {
@@ -1022,6 +1105,41 @@ describe("share invitation and history lifecycle", () => {
     expect(await shareCommand.run(["history", "@bob", "off"], {}, TEXT_G)).toBe(0);
     expect(stdout).toContain("No direct hosted history remained");
     expect(stdout).not.toContain("already off");
+  });
+
+  describe("a person's name in an answer is one line, in quotes", () => {
+    const NAME = "Bob\r\n\u2028\u0085\u001b[2KRemoved” Ann\u202e";
+    const SAID = "“Bob [2KRemoved' Ann”";
+    const person = { user_id: 7, name: NAME, username: "bob", direct_capabilities: ["read"], effective_capabilities: ["read"] };
+    const result = { target_node_id: ROOT, user_id: 7 };
+    const say = async (...args: string[]) => {
+      stdout = "";
+      expect(await shareCommand.run(args, {}, TEXT_G)).toBe(0);
+      return stdout;
+    };
+    beforeEach(() => {
+      listPersonSharesMock.mockResolvedValue({ standings: [person] });
+      listPersonShareInvitesMock.mockResolvedValue({ invites: [] });
+    });
+
+    it.each([
+      ["removed", `Removed direct access for ${SAID}.`],
+      ["not_direct", `Direct access was already removed for ${SAID}.`],
+    ])("share remove, %s", async (status, sentence) => {
+      removePersonShareMock.mockResolvedValue({ ...result, status });
+      expect(await say("remove", "@bob")).toBe(`${sentence} ${SAID} still has view through another path.\n`);
+    });
+
+    it.each([
+      ["on", "granted", `Hosted history is now on for ${SAID}.`],
+      ["on", "already_granted", `Hosted history was already on for ${SAID}.`],
+      ["on", "not_direct", `${SAID} no longer has a direct person share, so hosted history was not enabled.`],
+      ["off", "revoked", `Hosted history is now off for ${SAID}. This may also remove Git access. Copies already downloaded can't be taken back.`],
+      ["off", "not_direct", `No direct hosted history remained for ${SAID}. Other access was not changed by this command.`],
+    ])("share history %s, %s", async (to, status, sentence) => {
+      setPersonShareHistoryMock.mockResolvedValue({ ...result, status });
+      expect(await say("history", "@bob", to)).toBe(`${sentence}\n`);
+    });
   });
 
   it("points conflicting pending access at remove then share", async () => {

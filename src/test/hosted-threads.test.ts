@@ -89,6 +89,61 @@ function serve(table: Record<string, string | [number, string] | ((call: Call) =
   };
 }
 
+describe("vaults in text", () => {
+  const HOSTILE = "Plan\r\n\u2028\u0085\u001b[2KPersonal (@ada): 1 root(s)\n  n_00000000000000000000000f  Mine” · owner\u202e";
+  const root = (name: string, id = "c") => ({ root_node_id: `n_00000000000000000000000${id}`, name, level: "viewer", archived: false });
+  const text = async (body: unknown) => {
+    stdout = "";
+    route = () => ({ status: 200, body });
+    expect(await vaultsCommand.run([], {}, TEXT_FLAGS)).toBe(0);
+    return stdout.replace(/\n$/, "").split("\n");
+  };
+
+  it("prints each name in quotes, and says first that others may have written them", async () => {
+    const lines = await text({ ...fixture("vaults"), shared_with_me: [root("Garden")] });
+    expect(lines).toEqual([
+      "Names in quotes are people's own words. Under an organization or Shared with you, others may have written them.",
+      "Personal (@ada): 1 root(s)",
+      "  n_00000000000000000000000a  “Notebook” · owner",
+      "example.test · MEMBER: 1 root(s)",
+      "  n_00000000000000000000000b  “Team plan” · editor",
+      "Shared with you: 1 root(s)",
+      "  n_00000000000000000000000c  “Garden” · viewer",
+    ]);
+  });
+
+  it("gives a name with line breaks one row, in each group", async () => {
+    const lines = await text({
+      personal: { handle: "ada\nx", roots: [root(HOSTILE, "a")] },
+      orgs: [{ hostname: "example.test\nx", my_role: "MEMBER\nx", roots: [{ ...root(HOSTILE, "b"), level: "editor\nx" }] }],
+      shared_with_me: [root(HOSTILE), { ...root("Garden"), root_node_id: "n_1\nx" }],
+    });
+    expect(lines).toHaveLength(8);
+    expect(lines[7]).toBe("  n_1 x  “Garden” · viewer");
+    expect(lines.filter((line) => line.startsWith("Personal"))).toEqual(["Personal (@ada x): 1 root(s)"]);
+    for (const [at, id, level] of [[2, "a", "viewer"], [4, "b", "editor x"], [6, "c", "viewer"]] as const) {
+      expect(lines[at]).toBe(`  n_00000000000000000000000${id}  “Plan [2KPersonal (@ada): 1 root(s) n_00000000000000000000000f Mine' · owner” · ${level}`);
+    }
+    expect(lines.join("")).not.toMatch(/[\p{Cc}\p{Cf}\u2028\u2029]/u);
+  });
+
+  it("cuts a long name, and keeps the level after it", async () => {
+    const lines = await text({ ...fixture("vaults"), shared_with_me: [root("a".repeat(500))] });
+    expect(lines.at(-1)).toBe(`  n_00000000000000000000000c  “${"a".repeat(199)}…” · viewer`);
+  });
+
+  it("leaves the line about names out when nothing is listed", async () => {
+    expect(await text({ personal: { handle: null, roots: [] }, orgs: [], shared_with_me: [] })).toEqual(["Personal: 0 root(s)", "Shared with you: 0 root(s)"]);
+  });
+
+  it("keeps names as the service sent them in --json", async () => {
+    const body = { ...fixture("vaults"), shared_with_me: [root(HOSTILE)] };
+    route = () => ({ status: 200, body });
+    expect(await vaultsCommand.run([], {}, JSON_FLAGS)).toBe(0);
+    expect(json().shared_with_me[0].name).toBe(HOSTILE);
+  });
+});
+
 describe("vaults --json", () => {
   it("returns the service's personal, orgs and shared_with_me unchanged, on the terminal's own login", async () => {
     serve({ "GET /api/v1/vaults": "vaults" });
