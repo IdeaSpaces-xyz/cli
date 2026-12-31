@@ -45,6 +45,7 @@ import { entriesAsOf, folderKeeping, folderState, renderFolderState, sinceCursor
 import { loadThread, parseTimeCursor } from "../local/threads.js";
 import { hereFiles, renderHere, threadOwner, type HereFiles } from "../local/thread-here.js";
 import type { CommandDef } from "../types.js";
+import { singleLine } from "../local/claims.js";
 import { HOSTED_FORMS, hostedRepoTarget, hostedThreadId, isAddress, plainReason, REPO_FORMS } from "../local/plain.js";
 import { lookRepoVerb } from "./hosted-repos.js";
 import { lookVerb } from "./hosted-threads.js";
@@ -388,7 +389,7 @@ export const lookCommand: CommandDef = {
         const thread = loadThread(path);
         const owner = threadOwner(thread);
         const files = hereFiles(thread, { holder: owner.owner_source === "readme" ? owner.owner : null });
-        here = { ...files, text: renderHere(files).join("\n") };
+        here = { ...files, text: renderHere(files).map((line) => singleLine(line, Number.MAX_SAFE_INTEGER)).join("\n") };
       } catch { /* the look stands on its own; the block is a pointer, never a reason to refuse it */ }
     }
     const stateText = state ? `${renderFolderState(state)}${here ? `\n\n${here.text}` : ""}` : undefined;
@@ -397,7 +398,7 @@ export const lookCommand: CommandDef = {
     const rendered = withIdentity(renderFramed(looked, frame), identity);
     const framed = framedData(looked, frame);
     const text = stateText ? `${stateText}\n\n${rendered}`
-      : stateProblem ? `State of ${raw}: not derived (${stateProblem})\n\n${rendered}` : rendered;
+      : stateProblem ? `${singleLine(`State of ${raw}: not derived (${stateProblem})`, Number.MAX_SAFE_INTEGER)}\n\n${rendered}` : rendered;
     const data = {
       text,
       kind: looked.kind,
