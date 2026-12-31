@@ -431,6 +431,11 @@ async function shareWithTeam(
   }
   const grade = parseGrade(flags, output);
   if (!grade) return 1;
+  // As for a person: said no to history, and asked for the grade that carries it.
+  if (grade === "collaborate" && flags.history !== undefined) {
+    output.error("At Collaborate a team always gets every earlier version, so it can't be shared with history off. Choose Explore or Copy. Nothing was shared.");
+    return 1;
+  }
   const config = requireConfig(output);
   if (!config) return 1;
   const target = await resolveTarget(repoFlag(flags), config, output);
