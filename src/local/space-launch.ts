@@ -18,6 +18,7 @@ import { referenceBody } from "./thread-launch.js";
 import { cheapThreads, frontmatterHead, HERE_CAPS, HERE_CAPS_SMALL, HERE_DAYS, plain, shortWhen, shownFolder, stampAt, zoneOf, type HereCaps, type HereFacts, type HereFiles } from "./thread-here.js";
 import { agreementLinkedTerms, threadBase } from "./threads.js";
 import { whoCanBeAsked } from "./who-can-be-asked.js";
+import { writerLine } from "./claims.js";
 
 /** The Threads that moved: the landing page's window, two weeks. */
 export const MOVED_DAYS = 14;
@@ -65,9 +66,10 @@ function skillLines(root: string): string[] {
 
 function forYouRows(you: string | undefined, inbox: InboxResult | undefined, max: number): string[] {
   if (!you || !inbox) return ["For you: who you are isn't known to this launch (the app's facts or --pov name you), so nothing is picked out for you."];
+  const from = (post: Parameters<typeof writerLine>[0]) => { const writer = plain(writerLine(post), 200); return writer ? ` from ${writer}` : ""; };
   const rows = [
-    ...inbox.asks.map((ask) => `- asks you, open: ${ask.post.id} in ${ask.slug}${ask.post.author ? ` from ${plain(ask.post.author, 80)}` : ""}${ask.post.name ? ` — ${referenceBody(plain(ask.post.name, 140))}` : ""}`),
-    ...inbox.replies.map((reply) => `- replied to you: ${reply.post.id} in ${reply.slug}${reply.writer ? ` from ${plain(reply.writer, 80)}` : ""}${reply.post.name ? ` — ${referenceBody(plain(reply.post.name, 140))}` : ""}`),
+    ...inbox.asks.map((ask) => `- asks you, open: ${ask.post.id} in ${ask.slug}${from(ask.post)}${ask.post.name ? ` — ${referenceBody(plain(ask.post.name, 140))}` : ""}`),
+    ...inbox.replies.map((reply) => `- replied to you: ${reply.post.id} in ${reply.slug}${from(reply.post)}${reply.post.name ? ` — ${referenceBody(plain(reply.post.name, 140))}` : ""}`),
   ];
   if (!rows.length) return [`For you (${plain(you, 80)}): nothing in this Space asks you or replies to you now.`];
   const shown = rows.slice(0, Math.max(0, max));

@@ -26,7 +26,7 @@ import { aboutLinkProblem } from "../local/about-links.js";
 import { readInbox, readInboxReaders, type AskSince, type InboxAsk, type InboxGroup, type InboxReply, type SincePost } from "../local/inbox.js";
 import { ASK_RULE_CUTOVER } from "../local/ask-rule.js";
 import { listIndexed, type IndexInfo } from "../local/thread-index.js";
-import { claimedWriter, indentedText, markText, POST_TEXT_NOTE, singleLine } from "../local/claims.js";
+import { claimedWriter, indentedText, markText, POST_TEXT_NOTE, singleLine, writerLine, writtenByRow } from "../local/claims.js";
 import { agentIn, agentWriter, whoIsReading, whoIsWriting } from "../local/who-is-writing.js";
 import { agentsNamed, agentsOfSpace, nameKey } from "../local/who-can-be-asked.js";
 import { ROLE_NAMES } from "../local/writer-identity.js";
@@ -94,7 +94,7 @@ export function inboxReplyLines(replies: readonly InboxReply[], cursor: string):
   for (const reply of replies) {
     const what = reply.post.kind === "mark" && reply.post.mark ? `marked your post ${singleLine(reply.post.mark, 40)} (${reply.replying_to})`
       : reply.post.kind && reply.post.kind !== "post" ? `${reply.post.kind} on your post ${reply.replying_to}` : `replying to ${reply.replying_to}`;
-    lines.push(`  ${reply.slug}  ${reply.post.id} · ${reply.writer ? singleLine(reply.writer, 60) : "unsigned"} · ${what}`,
+    lines.push(`  ${reply.slug}  ${reply.post.id} · ${writerLine(reply.post) ?? "unsigned"} · ${what}`,
       `    ${singleLine(reply.post.name ?? reply.post.excerpt, 200)}`);
   }
   lines.push("", `One clears when you see it: threads ack <thread> --post <id> (or --through latest for a Thread's), or all with threads ack --recent ${cursor}. Reading them wakes no one and ends no ask.`);
@@ -651,7 +651,7 @@ export const threadsCommand: CommandDef = {
           for (const warning of result.warnings) output.log(warning);
           const lines = result.readers.flatMap((row) => [
             row.asks.length ? `${row.reader}: asks you (${row.asks.length}):` : `${row.reader}: nothing asks you.`,
-            ...row.asks.map((ask) => `  ${ask.slug}  ${ask.post.id} · ${ask.post.author ?? "unknown"} · to ${ask.matched.join(", ")}\n    ${ask.post.name ?? ask.post.excerpt}`),
+            ...row.asks.map((ask) => `  ${ask.slug}  ${ask.post.id} · ${writerLine(ask.post) ?? "unknown"} · to ${ask.matched.join(", ")}\n    ${ask.post.name ?? ask.post.excerpt}`),
           ]);
           if (result.readers.some((row) => row.asks.length)) lines.push(ANSWER_LINE);
           output.result({ schema: "ideaspaces.threads.inbox-readers.v1", readers: result.readers,
@@ -1109,7 +1109,7 @@ export const threadsCommand: CommandDef = {
             ? clip(p.body, SURFACE_BODY_BYTES, `… [body truncated; use --post ${p.id} for the complete post]`) : p.body })) : posts;
         const projected = effectiveRung === "name" || effectiveRung === "children" ? [] : boundedPosts.map((p) => effectiveRung === "summary"
           ? { id: p.id, path: p.path, kind: p.kind, date: p.date ?? null, name: p.frontmatter.name ?? p.id,
-            summary: p.frontmatter.summary ?? null, in_reply_to: p.inReplyTo, author: p.frontmatter.author ?? null,
+            summary: p.frontmatter.summary ?? null, in_reply_to: p.inReplyTo, author: p.frontmatter.author ?? null, ...writtenByRow(p.frontmatter),
             ...stateField(p), ...(p.marks?.length ? { marks: p.marks } : {}), ...(p.frontmatter.tags?.length ? { tags: p.frontmatter.tags } : {}), ...(p.to?.length ? { to: p.to } : {}) }
           : { ...p, ...stateField(p) });
         const frame = effectiveRung === "name" ? threadFrame(thread) : undefined;

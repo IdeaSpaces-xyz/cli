@@ -10,6 +10,13 @@ export function isPersonName(name: string, ...people: (string | undefined)[]): b
   const key = nameKey(name);
   return key === SPACE_PERSON || people.some(person => person && nameKey(person) === key);
 }
+/** Words that name the app or whoever reads, beside the role names: no agent goes by one. */
+const NOT_AN_AGENT = new Set(["app", "you", "me", "ideaspaces", "service", "engine"]);
+/** A claimed name that poses as someone else: a role or the app, with or without "the", "your" or "my" before it, or the person's own name, full-width letters included. */
+export function posesAsSomeone(name: string, ...people: (string | undefined)[]): boolean {
+  const key = nameKey(name.normalize("NFKC")), bare = key.replace(/^(?:the|your|my) /, "");
+  return [key, bare].some((one) => ROLE_NAMES.has(one) || NOT_AN_AGENT.has(one) || isPersonName(one, ...people));
+}
 export function checkAgentName(name: string, ...people: (string | undefined)[]): void {
   if (ROLE_NAMES.has(nameKey(name)) || isPersonName(name, ...people)) {
     throw new Error("An agent needs its own name, not a role or the person's name. Nothing was written.");

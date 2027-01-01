@@ -19,6 +19,8 @@ import { changedOnDisk, gitBinary, LOCAL_READ, ownFilters, sanitizedGitEnvironme
 import { checkoutRootNodeId } from "./space-map.js";
 import { threadOwner } from "../commands/threads.js";
 import { attachmentText, latestLocalActivity, listLocal, NoAgreementError, parseTimeCursor, type LocalThread } from "./threads.js";
+import { writerLine, writtenByRow } from "./claims.js";
+import type { WrittenBy } from "./writer-identity.js";
 
 /** Folders never entered while looking for repositories that hold Threads. */
 const SKIPPED = new Set(["node_modules", ".git", "_threads", "_agent", "_assets", "_scratch", "dist", "bundle"]);
@@ -105,7 +107,7 @@ export interface ThreadTreeMember {
   about?: string[];
   current_map?: { post: string | null; members: number };
   child_slugs?: string[];
-  newest?: Array<{ id: string; kind: string; date: string | null; name: string; author: string | null }>;
+  newest?: Array<{ id: string; kind: string; date: string | null; name: string; author: string | null; written_by?: WrittenBy | null }>;
 }
 
 export interface ThreadProblem { code: ProblemCode; root: number; slug: string; detail: string }
@@ -373,7 +375,7 @@ export function assembleThreadTree(start: string, options: ThreadTreeOptions): T
       member.child_slugs = [...node.children].sort(bySlug).map((child) => child.thread.slug);
     }
     if (options.depth === "surface" || options.depth === "full") {
-      member.newest = t.posts.slice(-5).reverse().map((post) => ({ id: post.id, kind: post.kind, date: post.date ?? null, name: post.frontmatter.name ?? post.id, author: post.frontmatter.author ?? null }));
+      member.newest = t.posts.slice(-5).reverse().map((post) => ({ id: post.id, kind: post.kind, date: post.date ?? null, name: post.frontmatter.name ?? post.id, author: post.frontmatter.author ?? null, ...writtenByRow(post.frontmatter) }));
     }
     members.push(member);
   }
@@ -423,7 +425,7 @@ export function renderThreadTree(tree: ThreadTree): string {
     lines.push(head);
     if (member.summary !== undefined) lines.push(`${indent}  ${clip(member.summary, 200)}${member.holder ? ` · holder: ${member.holder}` : ""}${member.about?.length ? ` · about: ${member.about.join(", ")}` : ""}${member.current_map ? ` · Map: ${member.current_map.post ? `${member.current_map.members} members` : "none"}` : ""}`);
     if (member.child_slugs?.length && flat) lines.push(`${indent}  children: ${member.child_slugs.join(", ")}`);
-    for (const post of member.newest ?? []) lines.push(`${indent}    ${post.date?.slice(0, 10) ?? "undated"} ${post.id} (${post.kind}${post.author ? `, ${post.author}` : ""}) — ${clip(post.name, 120)}`);
+    for (const post of member.newest ?? []) lines.push(`${indent}    ${post.date?.slice(0, 10) ?? "undated"} ${post.id} (${[post.kind, writerLine(post)].filter(Boolean).join(", ")}) — ${clip(post.name, 120)}`);
   }
   if (tree.problems.length) {
     lines.push("", `Problems (${tree.problems.length}):`);
