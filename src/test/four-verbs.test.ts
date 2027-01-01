@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SAID_FORBIDDEN_WORDS } from "@ideaspaces/protocol";
+import { SAID_FORBIDDEN_WORDS } from "../said-words.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { lookCommand } from "../commands/look.js";
@@ -47,8 +47,7 @@ async function run(command: CommandDef, args: string[], flags: Record<string, st
 function plainly(text: string) {
   // A `repo:n_…` address is the service's own id for a thing, echoed back; not a word said about it.
   const read = text.split(root).join("<space>").split(home).join("<home>").replace(/\brepo:n_[0-9a-f]+/g, "<address>").replace(/https:\/\/ideaspaces\.xyz\/repos\/n_[0-9a-f]+/g, "<address>");
-  // `repo` and `repos` are the person's words for a folder of Markdown (protocol PR 130 drops them from the list); the installed package still has them.
-  for (const word of SAID_FORBIDDEN_WORDS.filter((w) => w !== "repo" && w !== "repos")) {
+  for (const word of SAID_FORBIDDEN_WORDS) {
     expect(read, `"${word}" in:\n${read}`).not.toMatch(new RegExp(`(?<![\\w-])${word}(?![\\w-])|--[\\w-]*${word}\\b`, "i"));
   }
 }
