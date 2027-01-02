@@ -135,6 +135,6 @@ export function whoIsReading(cwd = process.cwd()): string[] {
 export function writerNames(frontmatter: Record<string, unknown>, person?: string): string[] {
   const by = writtenBy(frontmatter);
   if (by) return [...(!ROLE_NAMES.has(nameKey(by.name)) && !isPersonName(by.name, person, typeof frontmatter.author === "string" ? frontmatter.author : undefined) ? [by.name] : []), by.agent];
-  if (frontmatter.written_by !== undefined) return [];
+  if (frontmatter.written_by !== undefined && frontmatter.written_by !== null) return []; // an empty field names nobody, as in claims.ts
   return typeof frontmatter.author === "string" && frontmatter.author ? [frontmatter.author] : [];
 }

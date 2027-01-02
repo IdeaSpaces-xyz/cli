@@ -31,14 +31,15 @@ import { attachmentText, loadThread, readCursor, type LocalThread } from "./thre
 import { recentForReader, type MovedThread } from "./thread-recent.js";
 import type { WrittenBy } from "./writer-identity.js";
 import { writtenBy } from "./who-is-writing.js";
+import { writtenByRow } from "./claims.js";
 import { HEAD_BYTES, sameFacts, scanThread, ThreadIndex, type IndexInfo, type ThreadRecord, type ThreadScan } from "./thread-index.js";
 /** How much of an ask's body a row shows. */
 export const EXCERPT_CHARS = 280;
 
 export interface InboxAsk {
   thread: string; slug: string; thread_name: string;
-  /** `written_by` is the parsed claim of the agent that wrote it, beside the person in `author`. */
-  post: { id: string; date: string | null; author: string | null; written_by?: WrittenBy; name?: string; summary?: string; excerpt: string;
+  /** `written_by` is the parsed claim of the agent that wrote it, beside the person in `author`; null when the post carries one that can't be read. */
+  post: { id: string; date: string | null; author: string | null; written_by?: WrittenBy | null; name?: string; summary?: string; excerpt: string;
     /** Its place in the Thread's folder: the index of its file among the post files, by name. */
     seq?: number;
     /** Its tags as written, one line each, at most 20. */
@@ -96,7 +97,7 @@ export const ENDING_BODY_BYTES = 32 * 1024;
 
 export interface InboxMoved extends MovedThread {
   path: string; name: string;
-  newest?: { id: string; date: string | null; author: string | null; name?: string };
+  newest?: { id: string; date: string | null; author: string | null; written_by?: WrittenBy | null; name?: string };
 }
 
 /**
@@ -105,7 +106,7 @@ export interface InboxMoved extends MovedThread {
  */
 export interface InboxReply {
   thread: string; slug: string; thread_name: string;
-  post: { id: string; date: string | null; author: string | null; written_by?: WrittenBy; name?: string; summary?: string; kind?: string; mark?: string; excerpt: string };
+  post: { id: string; date: string | null; author: string | null; written_by?: WrittenBy | null; name?: string; summary?: string; kind?: string; mark?: string; excerpt: string };
   /** Who wrote it, by the protocol's rule (`entryWriter`): the agent `written_by` names, else its author; null when nobody signed it. */
   writer: string | null;
   /** The reader's post it replies to; the first, in the reply's own order, when it names several. */
@@ -181,7 +182,7 @@ function askRow(thread: LocalThread, ask: Ask, post: ThreadPost, said: ThreadPos
   const tags = tagsOf((said.frontmatter as Record<string, unknown>).tags);
   return { thread: thread.path, slug: thread.slug, thread_name: thread.name,
     post: { id: said.id, date: said.date ?? null, author: post.frontmatter.author ?? null,
-      ...(writtenBy(post.frontmatter) ? { written_by: writtenBy(post.frontmatter)! } : {}),
+      ...writtenByRow(post.frontmatter),
       ...(said.frontmatter.name ? { name: said.frontmatter.name } : {}), ...(said.frontmatter.summary ? { summary: said.frontmatter.summary } : {}),
       excerpt: plain(said.body), ...(seq !== undefined ? { seq } : {}), ...(tags ? { tags } : {}) },
     ...(said.id !== post.id ? { asks_since: post.id } : {}),
@@ -551,9 +552,8 @@ export function repliesTo(thread: LocalThread, count: number, names: ReadonlySet
     if (writer !== undefined && names.has(writer)) return [];
     const mine = post.inReplyTo.find((id) => { const parent = byId.get(id); const by = parent && entryWriter(parent); return by !== undefined && names.has(by); });
     if (mine === undefined) return [];
-    const written = writtenBy(post.frontmatter);
     return [{ thread: thread.path, slug: thread.slug, thread_name: thread.name,
-      post: { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null, ...(written ? { written_by: written } : {}),
+      post: { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null, ...writtenByRow(post.frontmatter),
         ...(post.frontmatter.name ? { name: post.frontmatter.name } : {}), ...(post.frontmatter.summary ? { summary: post.frontmatter.summary } : {}),
         ...(post.kind !== "post" ? { kind: post.kind } : {}), ...(post.mark !== undefined ? { mark: post.mark } : {}), excerpt: plain(post.body) },
       writer: writer ?? null, replying_to: mine, reason: "replied" }];
@@ -636,7 +636,7 @@ export function readInbox(root: string, threadsDir: string, names: readonly stri
 }
 
 function newestOf(post: ThreadPost): NonNullable<InboxMoved["newest"]> {
-  return { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null, ...(post.frontmatter.name ? { name: post.frontmatter.name } : {}) };
+  return { id: post.id, date: post.date ?? null, author: post.frontmatter.author ?? null, ...writtenByRow(post.frontmatter), ...(post.frontmatter.name ? { name: post.frontmatter.name } : {}) };
 }
 
 /** What asks each of several readers in one read: each reader's list kept apart (AX, msg_409f891d). */
